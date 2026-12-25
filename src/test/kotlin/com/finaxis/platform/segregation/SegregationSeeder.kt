@@ -19,6 +19,7 @@ import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
 import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
+import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
@@ -61,6 +62,12 @@ import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
+import com.finaxis.platform.member.application.change.MemberChangeActCommand
+import com.finaxis.platform.member.application.change.MemberChangeDocumentService
+import com.finaxis.platform.member.application.change.MemberChangeProposal
+import com.finaxis.platform.member.application.change.MemberChangeService
+import com.finaxis.platform.member.application.change.ProposeMemberChangeCommand
+import com.finaxis.platform.member.application.change.UploadChangeDocumentCommand
 import com.finaxis.platform.member.application.employer.Employer
 import com.finaxis.platform.member.application.employer.EmployerService
 import com.finaxis.platform.member.application.employer.RegisterEmployerCommand
@@ -76,6 +83,7 @@ import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.EmployerStatus
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentType
+import com.finaxis.platform.member.domain.MemberStatus
 import com.finaxis.platform.member.domain.RelatedParty
 import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationOutcome
@@ -93,6 +101,8 @@ import org.springframework.context.ApplicationContext
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
+
+private const val MEMBER_NUMBER_LENGTH = 40
 
 /**
  * The application services the seeders call, as the application wires them (#514). A data class,
@@ -125,6 +135,8 @@ data class SeedingServices(
     val signatories: MemberSignatoryService,
     val bylaws: BylawPolicyService,
     val documents: MemberDocumentService,
+    val changes: MemberChangeService,
+    val changeDocuments: MemberChangeDocumentService,
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
 ) {
@@ -158,6 +170,8 @@ data class SeedingServices(
                 signatories = context.getBean(MemberSignatoryService::class.java),
                 bylaws = context.getBean(BylawPolicyService::class.java),
                 documents = context.getBean(MemberDocumentService::class.java),
+                changes = context.getBean(MemberChangeService::class.java),
+                changeDocuments = context.getBean(MemberChangeDocumentService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
             )
@@ -197,6 +211,8 @@ class SegregationSeeder(
     private val dataRequests = services.dataRequests
     private val employments = services.employments
     private val memberStore = services.memberStore
+    private val changes = services.changes
+    private val changeDocuments = services.changeDocuments
     private val signatories = services.signatories
     private val bylaws = services.bylaws
     private val documents = services.documents
@@ -251,6 +267,7 @@ class SegregationSeeder(
         val bylaw = seedBylaw(organisation, admin)
         val template = seedTemplate(organisation, admin, marker)
         val dataRequest = seedPrivacy(organisation, admin, member.id)
+        val changes = seedChanges(organisation, admin, seeded, marker)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -262,6 +279,7 @@ class SegregationSeeder(
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     memberIds +
+                    changes.ids +
                     (ResourceKind.EMPLOYER to employer.id) +
                     (ResourceKind.DATA_SUBJECT_REQUEST to dataRequest) +
                     (ResourceKind.EMPLOYED_MEMBER to employed.id) +
@@ -270,11 +288,91 @@ class SegregationSeeder(
                     (ResourceKind.NOTIFICATION_TEMPLATE to template.id),
             values =
                 seeded.values + planted.values +
-                    rowVersions(member, employed, group) +
+                    rowVersions(member, employed, group) + changes.values +
                     ("employer_row_version" to employer.rowVersion.toString()) +
                     ("document_type" to MemberDocumentType.ID_SCAN.name) +
                     templateValues(template),
         )
+    }
+
+    private data class SeededChanges(
+        val ids: Map<ResourceKind, UUID>,
+        val values: Map<String, String>,
+    )
+
+    /**
+     * An admitted member with a pending change and one file proposed with it, and a second with
+     * none. Admission needs a second person and a whole application, so the state is set directly.
+     */
+    private fun seedChanges(
+        organisation: UUID,
+        admin: UUID,
+        seeded: LifecycleResourceSeeder.Seeded,
+        marker: String,
+    ): SeededChanges {
+        val changed = admit(seedMember(organisation, admin, seeded, marker), "$marker-C")
+        val admitted = admit(seedMember(organisation, admin, seeded, marker), "$marker-A")
+        val actor = MemberActor(admin, organisation)
+        val attached =
+            TenantDataScope.within(organisation) {
+                val change =
+                    changes.propose(
+                        ProposeMemberChangeCommand(
+                            actor,
+                            changed.id,
+                            changed.rowVersion,
+                            MemberChangeProposal(
+                                addresses =
+                                    listOf(
+                                        MemberAddress(
+                                            type = AddressType.PHYSICAL,
+                                            line1 = "$marker lane",
+                                            line2 = null,
+                                            locality = null,
+                                            region = null,
+                                            postalCode = null,
+                                            countryCode = "KE",
+                                        ),
+                                    ),
+                                documents = true,
+                            ),
+                        ),
+                    )
+                changeDocuments.upload(
+                    UploadChangeDocumentCommand(
+                        MemberChangeActCommand(actor, changed.id, change.id, change.rowVersion),
+                        MemberDocumentType.ID_SCAN,
+                        null,
+                        UploadedFile("application/pdf", "%PDF-1.7 change".toByteArray()),
+                    ),
+                )
+            }
+        return SeededChanges(
+            mapOf(
+                ResourceKind.CHANGED_MEMBER to changed.id,
+                ResourceKind.ADMITTED_MEMBER to admitted.id,
+                ResourceKind.MEMBER_CHANGE to attached.revision.id,
+                ResourceKind.MEMBER_CHANGE_DOCUMENT to attached.documentId,
+            ),
+            mapOf(
+                "admitted_member_row_version" to admitted.rowVersion.toString(),
+                "member_change_row_version" to attached.revision.rowVersion.toString(),
+            ),
+        )
+    }
+
+    private fun admit(
+        member: MemberRecord,
+        number: String,
+    ): MemberRecord {
+        dsl
+            .update(MEMBER)
+            .set(MEMBER.STATUS, MemberStatus.ACTIVE.name)
+            .set(MEMBER.MEMBER_NUMBER, number.takeLast(MEMBER_NUMBER_LENGTH))
+            .set(MEMBER.ADMITTED_ON, LocalDate.of(2024, 1, 2))
+            .where(MEMBER.ID.eq(member.id))
+            .execute()
+        return member
     }
 
     /** One consent and one access request of [member]. */

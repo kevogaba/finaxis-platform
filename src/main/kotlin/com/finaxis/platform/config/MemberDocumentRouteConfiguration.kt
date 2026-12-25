@@ -21,4 +21,15 @@ class MemberDocumentRouteConfiguration {
                 "/api/{version}${ApiPaths.Routes.MEMBERS}/{member_id}/documents/{document_type}",
             maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
         )
+
+    /** The same for a file attached to a change to an admitted member (#545). */
+    @Bean
+    fun memberChangeDocumentUploadRoute(): RawBodyRoute =
+        RawBodyRoute(
+            method = "POST",
+            pathPattern =
+                "/api/{version}${ApiPaths.Routes.MEMBERS}/{member_id}/changes/{change_id}" +
+                    "/documents/{document_type}",
+            maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
+        )
 }

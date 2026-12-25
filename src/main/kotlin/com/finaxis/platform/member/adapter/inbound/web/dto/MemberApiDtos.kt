@@ -296,6 +296,8 @@ data class MemberResponse(
     val decidedBy: UUID?,
     @field:Schema(description = "Of a returned draft, a rejected or withdrawn application.")
     val statusReason: String?,
+    @field:Schema(description = "The change waiting for a second person, if any.")
+    val pendingChangeId: UUID?,
 )
 
 /** The mutation answer of this member. */
@@ -324,32 +326,8 @@ fun MemberRecord.toResponse() =
         homeBranchId = homeBranchId,
         displayName = displayName,
         preferredLanguage = preferredLanguage,
-        person =
-            person?.let {
-                MemberPersonResponse(
-                    it.firstName,
-                    it.middleName,
-                    it.lastName,
-                    it.dateOfBirth,
-                    it.placeOfBirth,
-                    it.occupation,
-                    it.gender,
-                    it.maritalStatus,
-                    it.nationality,
-                )
-            },
-        addresses =
-            addresses.map { (_, address) ->
-                MemberAddressResponse(
-                    address.type,
-                    address.line1,
-                    address.line2,
-                    address.locality,
-                    address.region,
-                    address.postalCode,
-                    address.countryCode,
-                )
-            },
+        person = person?.toResponse(),
+        addresses = addresses.map { it.address.toResponse() },
         createdAt = OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC),
         updatedAt = OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC),
         rowVersion = rowVersion,
@@ -358,4 +336,23 @@ fun MemberRecord.toResponse() =
         submittedAt = submittedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
         decidedBy = decidedBy,
         statusReason = statusReason.takeIf { status in REASONED_STATES },
+        pendingChangeId = pendingChangeId,
     )
+
+/** A person's details as served. */
+internal fun MemberPerson.toResponse() =
+    MemberPersonResponse(
+        firstName,
+        middleName,
+        lastName,
+        dateOfBirth,
+        placeOfBirth,
+        occupation,
+        gender,
+        maritalStatus,
+        nationality,
+    )
+
+/** An address as served. */
+internal fun MemberAddress.toResponse() =
+    MemberAddressResponse(type, line1, line2, locality, region, postalCode, countryCode)

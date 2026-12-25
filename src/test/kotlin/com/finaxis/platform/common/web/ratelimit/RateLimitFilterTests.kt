@@ -384,6 +384,30 @@ class RateLimitFilterTests {
 
         private const val DATA_EXPORT = "/api/v1/data-subject-requests/1/export"
 
+        private fun memberRoutes() =
+            listOf(
+                Arguments.of("POST", "/api/v1/members/search", RateLimitPolicyId.MEMBER_SEARCH),
+                Arguments.of(
+                    "POST",
+                    "/api/v1/members/00000000-0000-7000-8000-000000000001/identifiers/" +
+                        "00000000-0000-7000-8000-000000000002/verifications",
+                    RateLimitPolicyId.MEMBER_VERIFICATION,
+                ),
+                Arguments.of(
+                    "POST",
+                    "/api/v1/members/a/changes",
+                    RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL,
+                ),
+                Arguments.of(
+                    "POST",
+                    "/api/v1/members/a/changes/b/withdraw",
+                    RateLimitPolicyId.TENANT_COMMAND,
+                ),
+                Arguments.of("GET", DATA_EXPORT, RateLimitPolicyId.MEMBER_DATA_EXPORT),
+                Arguments.of("GET", DOCUMENT, RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT),
+                Arguments.of("POST", "/api/v1/members", RateLimitPolicyId.TENANT_COMMAND),
+            )
+
         @JvmStatic
         fun policyRoutes() =
             listOf(
@@ -393,16 +417,6 @@ class RateLimitFilterTests {
                     RateLimitPolicyId.AUTH_SELECTION,
                 ),
                 Arguments.of("GET", "/api/v1/auth/me", RateLimitPolicyId.PLATFORM_READ),
-                Arguments.of("POST", "/api/v1/members/search", RateLimitPolicyId.MEMBER_SEARCH),
-                Arguments.of(
-                    "POST",
-                    "/api/v1/members/00000000-0000-7000-8000-000000000001/identifiers/" +
-                        "00000000-0000-7000-8000-000000000002/verifications",
-                    RateLimitPolicyId.MEMBER_VERIFICATION,
-                ),
-                Arguments.of("GET", DATA_EXPORT, RateLimitPolicyId.MEMBER_DATA_EXPORT),
-                Arguments.of("GET", DOCUMENT, RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT),
-                Arguments.of("POST", "/api/v1/members", RateLimitPolicyId.TENANT_COMMAND),
                 Arguments.of("POST", "/api/v1/auth/refresh", RateLimitPolicyId.PLATFORM_COMMAND),
                 Arguments.of("PUT", "/api/v1/auth/profile", RateLimitPolicyId.PLATFORM_COMMAND),
                 Arguments.of("PATCH", "/api/v1/auth/profile", RateLimitPolicyId.PLATFORM_COMMAND),
@@ -443,7 +457,7 @@ class RateLimitFilterTests {
                 Arguments.of("PUT", "/api/v1/records/1", RateLimitPolicyId.TENANT_COMMAND),
                 Arguments.of("PATCH", "/api/v1/records/1", RateLimitPolicyId.TENANT_COMMAND),
                 Arguments.of("DELETE", "/api/v1/records/1", RateLimitPolicyId.TENANT_COMMAND),
-            )
+            ) + memberRoutes()
     }
 }
 
@@ -464,6 +478,7 @@ private fun testPolicies(
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_VERIFICATION to RateLimitPolicy(),
+        RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_DATA_EXPORT to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT to RateLimitPolicy(),
         RateLimitPolicyId.UNMATCHED to unmatched,

@@ -556,7 +556,8 @@ allow-list above; it never carries the amount or the limit.
 no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
 `identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount`,
-`employmentCount`, `proposal`, `signatoryCount`, `mandateRule` and `refusalCode` (ADR 0062 P11).
+`employmentCount`, `proposal`, `signatoryCount`, `mandateRule`, `changeId`, `changeSections`,
+`changeStatus` and `refusalCode` (ADR 0062 P11).
 Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
@@ -585,6 +586,13 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   per accepted act with `documentId` and `documentType`, never a file, reference or date. A second
   person's is a `DENIED` row. The change log records `member_document` rows (entity
   `MEMBER_DOCUMENT`) with the expiry date and payment reference masked.
+- `member.change_propose`, `member.change_withdraw` and `member.change_reject` (#545), one row per
+  accepted act with `changeId`, `changeSections` and `changeStatus`, never a value or reason;
+  `member.change_document_upload` and `member.change_document_remove` add `documentId` and
+  `documentType`. A second person's refusal is a `DENIED` row, and so is a proposal refused as
+  `member.change_empty` (the member and the section names; it can answer a guessed masked value,
+  so it is written though the request rolls back). Opening a proposed file is a
+  `member.document_view` row with `changeId`.
 - `member.document_view` (#543), one row per opening of a document other than a photo or
   signature, written independently before the bytes leave; if it cannot be written the read fails.
 - A second person's replacement is a `DENIED` `member.identifiers_replace` row; a second person's

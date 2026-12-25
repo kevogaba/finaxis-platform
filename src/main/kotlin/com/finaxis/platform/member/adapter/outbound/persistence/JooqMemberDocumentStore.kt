@@ -35,8 +35,27 @@ class JooqMemberDocumentStore(
         memberId: UUID,
         document: NewMemberDocument,
         actorId: UUID,
+    ): MemberDocument = insertRow(organisationId, memberId, null, document, actorId)
+
+    override fun insertProposed(
+        organisationId: UUID,
+        memberId: UUID,
+        changeId: UUID,
+        document: NewMemberDocument,
+        actorId: UUID,
+    ): MemberDocument = insertRow(organisationId, memberId, changeId, document, actorId)
+
+    /** A file with a [changeId] waits for that change; without one it is the member's. */
+    private fun insertRow(
+        organisationId: UUID,
+        memberId: UUID,
+        changeId: UUID?,
+        document: NewMemberDocument,
+        actorId: UUID,
     ): MemberDocument {
         val now = OffsetDateTime.now()
+        val status =
+            if (changeId == null) MemberDocumentStatus.CURRENT else MemberDocumentStatus.PROPOSED
         return checkNotNull(
             dsl
                 .insertInto(MEMBER_DOCUMENT)
@@ -45,7 +64,8 @@ class JooqMemberDocumentStore(
                 .set(MEMBER_DOCUMENT.DOCUMENT_TYPE, document.type.name)
                 .set(MEMBER_DOCUMENT.STORED_OBJECT_ID, document.storedObjectId)
                 .set(MEMBER_DOCUMENT.EXPIRES_ON, document.expiresOn)
-                .set(MEMBER_DOCUMENT.STATUS, MemberDocumentStatus.CURRENT.name)
+                .set(MEMBER_DOCUMENT.STATUS, status.name)
+                .set(MEMBER_DOCUMENT.MEMBER_REVISION_ID, changeId)
                 .set(MEMBER_DOCUMENT.CREATED_AT, now)
                 .set(MEMBER_DOCUMENT.CREATED_BY, actorId)
                 .set(MEMBER_DOCUMENT.UPDATED_AT, now)
@@ -55,9 +75,37 @@ class JooqMemberDocumentStore(
         ).toDocument()
     }
 
+    override fun proposed(
+        organisationId: UUID,
+        changeId: UUID,
+    ): List<MemberDocument> =
+        dsl
+            .selectFrom(MEMBER_DOCUMENT)
+            .where(MEMBER_DOCUMENT.ORGANISATION_ID.eq(organisationId))
+            .and(MEMBER_DOCUMENT.MEMBER_REVISION_ID.eq(changeId))
+            .and(MEMBER_DOCUMENT.STATUS.eq(MemberDocumentStatus.PROPOSED.name))
+            .orderBy(MEMBER_DOCUMENT.DOCUMENT_TYPE, MEMBER_DOCUMENT.ID)
+            .fetch()
+            .map { it.toDocument() }
+
     override fun end(
         organisationId: UUID,
         ids: List<UUID>,
+        status: MemberDocumentStatus,
+        actorId: UUID,
+    ) = move(organisationId, ids, MemberDocumentStatus.CURRENT, status, actorId)
+
+    override fun endProposed(
+        organisationId: UUID,
+        ids: List<UUID>,
+        status: MemberDocumentStatus,
+        actorId: UUID,
+    ) = move(organisationId, ids, MemberDocumentStatus.PROPOSED, status, actorId)
+
+    private fun move(
+        organisationId: UUID,
+        ids: List<UUID>,
+        from: MemberDocumentStatus,
         status: MemberDocumentStatus,
         actorId: UUID,
     ) {
@@ -70,7 +118,7 @@ class JooqMemberDocumentStore(
             .set(MEMBER_DOCUMENT.ROW_VERSION, MEMBER_DOCUMENT.ROW_VERSION.plus(1))
             .where(MEMBER_DOCUMENT.ORGANISATION_ID.eq(organisationId))
             .and(MEMBER_DOCUMENT.ID.`in`(ids))
-            .and(MEMBER_DOCUMENT.STATUS.eq(MemberDocumentStatus.CURRENT.name))
+            .and(MEMBER_DOCUMENT.STATUS.eq(from.name))
             .execute()
     }
 

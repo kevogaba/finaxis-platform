@@ -425,6 +425,7 @@ class HighRiskOperationAuditCoverageTests(
                 "user.update" to "user.update",
                 "membership.update" to "membership.update",
                 "member.approve" to "member.approve",
+                "member_change.approve" to "member.change_reject",
                 "bylaw.approve" to "bylaw.approve",
                 "employer.approve" to "employer.approve",
                 "data_subject_request.manage" to "data_subject_request.open",

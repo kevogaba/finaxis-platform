@@ -352,6 +352,38 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
 - `decided_by` is who last returned, rejected or approved since the latest submission. A queue of
   submitted, reviewed or approved applications is listed oldest submission first.
 
+### As built (#545b): proposing a change to an admitted member
+
+- One `member_revision` holds several sections (`sections`), each a full replacement; one pending
+  change per member. `ACTIVE`, `DORMANT`, `SUSPENDED` and `EXITING` members can be changed.
+  Proposing changes nothing on the member, and no identifier, payroll number or relative's contact
+  is shown to a reader other than the proposer of the pending change.
+- A move of home branch needs `member.capture` at both branches to propose and
+  `member_change.approve` at both to reject.
+- Files are attached only to a change that declared `DOCUMENTS`, by its proposer, as `PROPOSED`
+  documents outside the member's list; withdrawal and rejection destroy them. Every type but proof
+  of payment and death record is attachable, at most five per type, and a photo or signature
+  replaces the proposed one.
+- A route the plan did not list reads a proposed file, gated, rate-limited and audited as a
+  member's document is.
+- Approving and applying a change, the retyped values (decisions 14, 34), the signed request
+  (decision 37) and the message to the old phone (decision 40) are #545c's.
+- **Accepted residual risk.** A `member.capture` holder can propose a guessed value and learn
+  whether it equals a masked one: by `changed_fields` on their own pending change, or by
+  `member.change_empty`. The proposal's `member-change-proposal` rate limit (30 a minute per user)
+  slows, but does not stop, this, and like every limit it is fail-open. It leaves a trace: an
+  accepted proposal is audited and a `member.change_empty` refusal is a `DENIED` row (ids and
+  section names). Every section passes its rules before any equality is answered, so one
+  section's refusal says nothing about another's. A refusal that follows from a section's own
+  comparison (an employer that takes no new employments refuses only an entry not already held)
+  is not audited.
+- Erasing a member also blanks their role in every change that names them as a signatory, which
+  moves that change's `row_version`.
+- An access export also holds the member's role on each side of other members' changes that name
+  them as a signatory, whatever became of the change (`signatory_changes`); the rest of the change,
+  its reason included, is the other member's. The values are sealed, so the export opens every
+  change with signatories in the tenant, as an erasure does.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

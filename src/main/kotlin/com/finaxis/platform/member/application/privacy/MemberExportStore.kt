@@ -3,9 +3,12 @@ package com.finaxis.platform.member.application.privacy
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmployment
 import com.finaxis.platform.member.application.MemberIdentifier
+import com.finaxis.platform.member.application.change.MemberChangePayload
+import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
+import com.finaxis.platform.member.domain.MemberRevisionStatus
 import com.finaxis.platform.member.domain.RelatedParty
 import java.time.Instant
 import java.time.LocalDate
@@ -67,6 +70,18 @@ data class HeldDocument(
     val endedAt: Instant?,
 )
 
+/** A proposed change, whatever became of it. Its values are null once the member is erased. */
+data class HeldChange(
+    val sections: List<ChangeSection>,
+    val status: MemberRevisionStatus,
+    val proposedAt: Instant,
+    val decidedAt: Instant?,
+    val decisionReason: String?,
+    val values: MemberChangePayload?,
+) {
+    override fun toString(): String = "HeldChange(status=$status)"
+}
+
 /** A signing relation with [memberId], the other side of it. */
 data class HeldSigning(
     val memberId: UUID,
@@ -74,6 +89,21 @@ data class HeldSigning(
     val recordedAt: Instant,
     val endedAt: Instant?,
 )
+
+/**
+ * What a change proposed for [memberId] says of this member as its signatory: their role on each
+ * side, null where that side does not name them. Nothing else of the change is theirs.
+ */
+data class HeldSignatoryChange(
+    val memberId: UUID,
+    val status: MemberRevisionStatus,
+    val proposedAt: Instant,
+    val decidedAt: Instant?,
+    val oldRole: String?,
+    val newRole: String?,
+) {
+    override fun toString(): String = "HeldSignatoryChange(member=$memberId, status=$status)"
+}
 
 /** One change of status. */
 data class HeldStatusChange(
@@ -97,6 +127,9 @@ data class HeldRecords(
     /** Which members this one signs for. */
     val signatoryFor: List<HeldSigning>,
     val statusHistory: List<HeldStatusChange>,
+    val changes: List<HeldChange> = emptyList(),
+    /** What changes to other members say of this one's signing. */
+    val signatoryChanges: List<HeldSignatoryChange> = emptyList(),
 ) {
     override fun toString(): String = "HeldRecords([redacted])"
 }

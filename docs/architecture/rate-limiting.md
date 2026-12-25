@@ -110,8 +110,9 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `accounting-report` | 60 | `GET /api/v1/accounting/reports/**`, `.../accounting/journals` |
 | `member-search` | 30 | `POST /api/v1/members/search` |
 | `member-verification` | 30 | `POST .../members/{id}/identifiers/{id}/verifications` |
+| `member-change-proposal` | 30 | `POST /api/v1/members/{id}/changes` |
 | `member-data-export` | 5 | `GET /api/v1/data-subject-requests/{id}/export` |
-| `member-document-content` | 120 | `GET .../members/{id}/documents/{id}/content` |
+| `member-document-content` | 120 | `GET .../members/{id}/documents/{id}/content` and `.../changes/{id}/documents/{id}/content` |
 | `unmatched` | 60 | Any request no rule names (unknown path, `TRACE`; `HEAD` counts as `GET`) |
 
 ### Accounting reports and journal search (`accounting-report`)
@@ -145,6 +146,16 @@ typed number matches the stored one. It has its own policy of **30 requests per 
 default, keyed per user and tenant, apart from the search's bucket, set with
 `FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`.
 
+### Member change proposals (`member-change-proposal`)
+
+`POST /api/v1/members/{member_id}/changes` (#545) answers whether a proposed value equals the one
+held: by each entry's `changed` flag, or by refusing `member.change_empty`. A caller who sees a
+value masked could so try its hidden characters. It has its own policy of **30 requests per
+minute** by default, keyed per user and tenant, set with
+`FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`.
+This slows such guessing; it does not stop it, and like every policy it is fail-open. Its rule sits
+before the `POST /api/v1/**` rule.
+
 ### Member data export (`member-data-export`)
 
 The export answering an access request (#542) returns a member's identifiers in full. It has its
@@ -158,7 +169,8 @@ rule sits before the `GET /api/v1/**` rule.
 document store and decrypts it, up to 5 MiB, on each request. It has its own policy of **120
 requests per minute** per user and tenant, set with
 `FINAXIS_RATE_LIMIT_MEMBER_DOCUMENT_CONTENT_CAPACITY`, `..._REFILL_TOKENS` and
-`..._REFILL_PERIOD`. Its rule sits before `GET /api/v1/**`.
+`..._REFILL_PERIOD`. A file proposed with a change (#545) shares it. Their rules sit before
+`GET /api/v1/**`.
 
 ### Audit export (`tenant-export`)
 

@@ -83,6 +83,7 @@ val APPLICATION_TABLES =
         "member_identifier",
         "member_person",
         "member_related_party",
+        "member_revision",
         "member_signatory",
         "member_transition_log",
         "membership_permission",

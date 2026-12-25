@@ -169,14 +169,19 @@ class RateLimitPropertiesTests {
     }
 
     @Test
-    fun `member search and verification each have a policy of thirty a minute`() {
+    fun `member guessing routes each have a policy of thirty a minute`() {
         assertEquals("member-search", RateLimitPolicyId.MEMBER_SEARCH.externalId)
         assertEquals("member-verification", RateLimitPolicyId.MEMBER_VERIFICATION.externalId)
+        assertEquals(
+            "member-change-proposal",
+            RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL.externalId,
+        )
         val routes =
             mapOf(
                 RateLimitPolicyId.MEMBER_SEARCH to "/api/v1/members/search",
                 RateLimitPolicyId.MEMBER_VERIFICATION to
                     "/api/v1/members/*/identifiers/*/verifications",
+                RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL to "/api/v1/members/*/changes",
             )
         listOf(bindApplicationYaml(), RateLimitProperties()).forEach { properties ->
             val rules = properties.paths.rules

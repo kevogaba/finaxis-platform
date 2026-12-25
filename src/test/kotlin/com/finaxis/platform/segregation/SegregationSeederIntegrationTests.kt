@@ -223,6 +223,12 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.MEMBER to Locator("member", "id", "organisation_id"),
                 ResourceKind.MEMBER_IDENTIFIER to
                     Locator("member_identifier", "id", "organisation_id"),
+                ResourceKind.CHANGED_MEMBER to Locator("member", "id", "organisation_id"),
+                ResourceKind.ADMITTED_MEMBER to Locator("member", "id", "organisation_id"),
+                ResourceKind.MEMBER_CHANGE to
+                    Locator("member_revision", "id", "organisation_id"),
+                ResourceKind.MEMBER_CHANGE_DOCUMENT to
+                    Locator("member_document", "id", "organisation_id"),
                 ResourceKind.MEMBER_DOCUMENT to
                     Locator("member_document", "id", "organisation_id"),
                 ResourceKind.EMPLOYER to Locator("employer", "id", "organisation_id"),

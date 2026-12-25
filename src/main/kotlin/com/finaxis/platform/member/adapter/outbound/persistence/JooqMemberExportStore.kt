@@ -2,6 +2,7 @@ package com.finaxis.platform.member.adapter.outbound.persistence
 
 import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.decryptText
+import com.finaxis.platform.jooq.tables.records.MemberRevisionRecord
 import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.IDENTITY_VERIFICATION
 import com.finaxis.platform.jooq.tables.references.MEMBER
@@ -10,26 +11,33 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
+import com.finaxis.platform.jooq.tables.references.MEMBER_REVISION
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmployment
 import com.finaxis.platform.member.application.MemberIdentifier
+import com.finaxis.platform.member.application.change.MemberChangePayload
+import com.finaxis.platform.member.application.change.SignatoryValues
 import com.finaxis.platform.member.application.privacy.HeldAddress
+import com.finaxis.platform.member.application.privacy.HeldChange
 import com.finaxis.platform.member.application.privacy.HeldDocument
 import com.finaxis.platform.member.application.privacy.HeldEmployment
 import com.finaxis.platform.member.application.privacy.HeldIdentifier
 import com.finaxis.platform.member.application.privacy.HeldMemberFacts
 import com.finaxis.platform.member.application.privacy.HeldRecords
 import com.finaxis.platform.member.application.privacy.HeldRelatedParty
+import com.finaxis.platform.member.application.privacy.HeldSignatoryChange
 import com.finaxis.platform.member.application.privacy.HeldSigning
 import com.finaxis.platform.member.application.privacy.HeldStatusChange
 import com.finaxis.platform.member.application.privacy.HeldVerification
 import com.finaxis.platform.member.application.privacy.MemberExportStore
 import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
+import com.finaxis.platform.member.domain.MemberRevisionStatus
 import com.finaxis.platform.member.domain.VerificationStatus
 import org.jooq.DSLContext
 import org.jooq.TableField
@@ -62,7 +70,14 @@ class JooqMemberExportStore(
             signatories = signings(own, of = MEMBER_SIGNATORY.MEMBER_ID),
             signatoryFor = signings(own, of = MEMBER_SIGNATORY.SIGNATORY_MEMBER_ID),
             statusHistory = statusHistory(own),
+            changes = changes(own),
+            signatoryChanges = signatoryChanges(own),
         )
+    }
+
+    private companion object {
+        /** A document that is the member's, or waits to be. */
+        val UNENDED = setOf(MemberDocumentStatus.CURRENT, MemberDocumentStatus.PROPOSED)
     }
 
     private data class Subject(
@@ -216,9 +231,75 @@ class JooqMemberExportStore(
                     row.expiresOn,
                     checkNotNull(row.createdAt).toInstant(),
                     // An ended row is not written again, so its last update is when it ended.
-                    row.updatedAt?.toInstant().takeIf { status != MemberDocumentStatus.CURRENT },
+                    row.updatedAt?.toInstant().takeIf { status !in UNENDED },
                 )
             }
+
+    private fun changes(own: Subject): List<HeldChange> =
+        dsl
+            .selectFrom(MEMBER_REVISION)
+            .where(MEMBER_REVISION.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_REVISION.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_REVISION.ID)
+            .fetch { row ->
+                HeldChange(
+                    checkNotNull(row.sections).map { ChangeSection.valueOf(checkNotNull(it)) },
+                    MemberRevisionStatus.valueOf(checkNotNull(row.status)),
+                    checkNotNull(row.createdAt).toInstant(),
+                    row.decidedAt?.toInstant(),
+                    row.decisionReason,
+                    values(own.organisationId, row),
+                )
+            }
+
+    /**
+     * The subject's side of other members' changes. Their values are sealed, so every change with
+     * signatories is opened, as an erasure does.
+     */
+    private fun signatoryChanges(own: Subject): List<HeldSignatoryChange> =
+        dsl
+            .selectFrom(MEMBER_REVISION)
+            .where(MEMBER_REVISION.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_REVISION.MEMBER_ID.ne(own.memberId))
+            .and(
+                MEMBER_REVISION.SECTIONS.contains(
+                    arrayOf<String?>(ChangeSection.SIGNATORIES.name),
+                ),
+            ).orderBy(MEMBER_REVISION.ID)
+            .fetch()
+            .mapNotNull { row ->
+                val change = values(own.organisationId, row)?.signatories
+                val old = change?.before?.roleOf(own.memberId)
+                val new = change?.after?.roleOf(own.memberId)
+                if (old == null && new == null) {
+                    null
+                } else {
+                    HeldSignatoryChange(
+                        checkNotNull(row.memberId),
+                        MemberRevisionStatus.valueOf(checkNotNull(row.status)),
+                        checkNotNull(row.createdAt).toInstant(),
+                        row.decidedAt?.toInstant(),
+                        old,
+                        new,
+                    )
+                }
+            }
+
+    private fun SignatoryValues.roleOf(memberId: UUID): String? =
+        signatories.firstOrNull { it.memberId == memberId }?.role
+
+    /** The values of a change, or null once its member is erased. */
+    private fun values(
+        organisationId: UUID,
+        row: MemberRevisionRecord,
+    ): MemberChangePayload? =
+        cipher
+            .decryptText(
+                organisationId,
+                MemberRevisionCiphertextSource.payloadContext(checkNotNull(row.id)),
+                checkNotNull(row.payloadEnc),
+            ).takeIf { it.isNotEmpty() }
+            ?.let(MemberChangePayloadCodec::decode)
 
     /** The rows whose [of] is the subject; the other column is the other side. */
     private fun signings(

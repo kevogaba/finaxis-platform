@@ -49,6 +49,21 @@ enum class ResourceKind {
 
     /** An access request of [MEMBER], with one consent of theirs (#542). */
     DATA_SUBJECT_REQUEST,
+
+    /**
+     * An ACTIVE member with a pending change proposed by the administrator (#545): no other
+     * route writes to it, so the change and its file stay readable.
+     */
+    CHANGED_MEMBER,
+
+    /** An ACTIVE member with no change, which the propose route's own-id control changes. */
+    ADMITTED_MEMBER,
+
+    /** The pending change of [CHANGED_MEMBER]. */
+    MEMBER_CHANGE,
+
+    /** The identity scan proposed with [MEMBER_CHANGE]. */
+    MEMBER_CHANGE_DOCUMENT,
     GL_ACCOUNT,
 
     /**
@@ -162,6 +177,7 @@ object SegregationRegistry {
             "{membership_id}" to resource(ResourceKind.MEMBERSHIP),
             "{member_id}" to resource(ResourceKind.MEMBER),
             "{identifier_id}" to resource(ResourceKind.MEMBER_IDENTIFIER),
+            "{change_id}" to resource(ResourceKind.MEMBER_CHANGE),
             "{employer_id}" to resource(ResourceKind.EMPLOYER),
             "data-subject-requests/{request_id}" to resource(ResourceKind.DATA_SUBJECT_REQUEST),
             "{document_id}" to resource(ResourceKind.MEMBER_DOCUMENT),
@@ -195,6 +211,32 @@ object SegregationRegistry {
                 resource(ResourceKind.EMPLOYED_MEMBER),
             "GET /api/{version}/members/{member_id}/employments|{member_id}" to
                 resource(ResourceKind.EMPLOYED_MEMBER),
+            // A change is made to an admitted member (#545).
+            "GET /api/{version}/members/{member_id}/changes|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "GET /api/{version}/members/{member_id}/changes/{change_id}|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/changes/{change_id}/withdraw|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/changes/{change_id}/reject|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/changes/{change_id}/documents/{document_type}|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/changes/{change_id}/documents/{document_id}/remove|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "GET /api/{version}/members/{member_id}" +
+                "/changes/{change_id}/documents/{document_id}/content|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/changes|{member_id}" to
+                resource(ResourceKind.ADMITTED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/changes/{change_id}/documents/{document_id}/remove|{document_id}" to
+                resource(ResourceKind.MEMBER_CHANGE_DOCUMENT),
+            "GET /api/{version}/members/{member_id}" +
+                "/changes/{change_id}/documents/{document_id}/content|{document_id}" to
+                resource(ResourceKind.MEMBER_CHANGE_DOCUMENT),
             // A DRAFT account the administrator authored: only a draft reaches the parent check.
             "PATCH /api/{version}/accounting/gl-accounts/{id}|{id}" to
                 resource(ResourceKind.DRAFT_GL_ACCOUNT),
@@ -295,6 +337,9 @@ object SegregationRegistry {
             "RecordIdentityVerificationRequest" to "member_row_version",
             "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
             "ReplaceMemberEmploymentsRequest" to "employed_member_row_version",
+            "ProposeMemberChangeRequest" to "admitted_member_row_version",
+            "MemberChangeVersionRequest" to "member_change_row_version",
+            "RejectMemberChangeRequest" to "member_change_row_version",
             "UpdateMemberDocumentRequest" to "member_row_version",
             "RemoveMemberDocumentRequest" to "member_row_version",
             "ChangeEmployerRequest" to "employer_row_version",
@@ -317,6 +362,9 @@ object SegregationRegistry {
         mapOf(
             "POST /api/{version}/members/{member_id}/documents/{document_type}" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
+            "POST /api/{version}/members/{member_id}/changes/{change_id}" +
+                "/documents/{document_type}" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
         )
 
     /**
@@ -335,6 +383,14 @@ object SegregationRegistry {
                 "a reporting line is platform reference data keyed to the pack",
             "RequestChartTemplateAdoptionRequest|chart_template_id" to
                 "a chart template is platform reference data keyed to the pack",
+            // The own-id control of a proposal needs values that differ from the member's: the
+            // head office is the only active branch, and an individual takes no signatory. Both
+            // lookups are proven on PUT /members/{member_id} and .../signatories, and another
+            // tenant's branch at proposal by MemberChangeApiIntegrationTests.
+            "ProposeMemberChangeRequest|home_branch_id" to
+                "the head office is the only active branch a control could move from",
+            "ProposeMemberChangeRequest|signatories.signatories[].member_id" to
+                "an individual takes no signatory; the lookup is the signatory applier's",
         )
 
     /**
@@ -372,6 +428,7 @@ object SegregationRegistry {
             // An employer that is not the caller's is refused with the code an inactive employer
             // of the caller's also gets, so the own-id control proves the lookup (#540).
             "PUT /api/{version}/members/{member_id}/employments" to setOf(ResourceKind.EMPLOYER),
+            "POST /api/{version}/members/{member_id}/changes" to setOf(ResourceKind.EMPLOYER),
             // Another tenant's signatory is refused with the code any ineligible one gets (#541).
             "PUT /api/{version}/members/{member_id}/signatories" to setOf(ResourceKind.MEMBER),
             // A branch-scoped assignment is refused with a generic conflict unless the user holds
@@ -504,6 +561,8 @@ object SegregationRegistry {
             "GET /api/{version}/tenant/employers" to ResourceKind.EMPLOYER,
             // B's member signs for B's group, which the answer names.
             "GET /api/{version}/members/{member_id}/mandates" to ResourceKind.ENTITY_MEMBER,
+            "GET /api/{version}/members/{member_id}/changes" to ResourceKind.MEMBER_CHANGE,
+            "GET /api/{version}/member-changes" to ResourceKind.MEMBER_CHANGE,
             "GET /api/{version}/data-subject-requests" to ResourceKind.DATA_SUBJECT_REQUEST,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,

@@ -36,6 +36,9 @@ import org.springframework.test.context.TestConstructor
         "finaxis.rate-limit.policies.member-search.refill-tokens=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.member-verification.capacity=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.member-verification.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.member-change-proposal.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.member-change-proposal.refill-tokens=" +
+            "$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.member-data-export.capacity=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.member-data-export.refill-tokens=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.member-document-content.capacity=$SEGREGATION_RATE_LIMIT",
