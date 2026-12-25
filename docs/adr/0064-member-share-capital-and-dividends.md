@@ -493,11 +493,12 @@ rule).
 | `share_transfer.request`, `.approve` | mutation | `MEDIUM`, `HIGH` | `share_account.view` | #556 |
 | `share_offset.request`, `.approve` | mutation | `HIGH` | `share_account.view` | #558 |
 | `dividend.view` | view | `LOW` | | #559 |
-| `dividend.prepare`, `.approve` | mutation | `MEDIUM`, `HIGH` | `dividend.view` | #559 |
+| `dividend.prepare` | mutation | `MEDIUM` | `dividend.view` | #559 |
+| `dividend.approve` | mutation | `HIGH` | `dividend.view` | #562 |
 
 A `HIGH` code must have an audited call site in the change that seeds it, or
-`HighRiskOperationAuditCoverageTests` fails; #559 therefore seeds `dividend.approve` as pending
-until #562. #557 and #563 reuse accounting's opening-batch permissions.
+`HighRiskOperationAuditCoverageTests` fails; `dividend.approve` therefore comes with the approval
+itself (#562), not with the draft. #557 and #563 reuse accounting's opening-batch permissions.
 
 ## Changes to the issues
 

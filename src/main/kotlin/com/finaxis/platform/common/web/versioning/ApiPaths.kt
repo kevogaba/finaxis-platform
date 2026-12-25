@@ -146,6 +146,9 @@ object ApiPaths {
         /** Offsets of shares against a loan (#558, ADR 0064 S5). */
         const val SHARE_OFFSETS = "/share-offsets"
 
+        /** Dividends declared out of a surplus appropriation (#559, ADR 0064 S6). */
+        const val DIVIDEND_DECLARATIONS = "/dividend-declarations"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
         const val MEMBER_CHANGES = "/member-changes"
@@ -366,6 +369,9 @@ object ApiPaths {
 
     /** Offsets of shares against a loan (#558, ADR 0064 S5). */
     const val SHARE_OFFSETS = "$API_V1${Routes.SHARE_OFFSETS}"
+
+    /** Dividends declared out of a surplus appropriation (#559, ADR 0064 S6). */
+    const val DIVIDEND_DECLARATIONS = "$API_V1${Routes.DIVIDEND_DECLARATIONS}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

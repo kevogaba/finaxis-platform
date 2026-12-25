@@ -244,7 +244,7 @@ class SurplusAppropriationSchemaIntegrationTests(
             line(organisationId, id, reserve, number = 0)
         }
         assertViolates("chk_surplus_appropriation_line_kind") {
-            line(organisationId, id, reserve, kind = "DIVIDEND")
+            line(organisationId, id, reserve, kind = "BONUS")
         }
         assertViolates("chk_surplus_appropriation_line_amount") {
             line(organisationId, id, reserve, amount = BigDecimal.ZERO)

@@ -370,9 +370,10 @@ STD, TENANT. #559. `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `POSTED`, `CANCELLED
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `appropriation_id` | `UUID` | no | FK(surplus_appropriation); one declaration per appropriation that is not `CANCELLED` or `REVERSED` |
-| `total_declared` | Money | yes | `> 0`; the sum of the counting run's gross amounts, set by the computation; not above the appropriation's dividend total (service rule) |
+| `total_declared` | Money | yes | `>= 0`; the sum of the counting run's gross amounts, set by the computation, null before the first; not above the appropriation's dividend total from submission on (service rule) |
 | `basis` | `TEXT` | no | `YEAR_END_BALANCE`, `WEIGHTED_AVERAGE` |
 | `eligibility` | `TEXT` | no | `HOLDER_AT_YEAR_END`, `HELD_DURING_YEAR`; the by-law in force (S21) |
+| `requested_run` | `INTEGER` | no | `>= computation_run`; the last run asked for. While it is ahead, the dividend is being computed |
 | `computation_run` | `INTEGER` | no | `>= 0`; the run whose allocations count |
 | `withholding_tax_percent` | `NUMERIC(7, 4)` | yes | Read from the pack at approval |
 | `pack_version_id` | `UUID` | yes | The pack version the gates and rate came from |
@@ -420,6 +421,31 @@ STD, TENANT. #559. A recomputation inserts a new run; earlier runs stay.
 Privileges: `SELECT, INSERT`, `UPDATE (withholding_tax, dues_deducted, arrears_to_shares, net,
 payout_route, status, journal_entry_id, updated_at, updated_by, row_version)`. The basis and gross
 cannot be rewritten (S9).
+
+### As built (#559)
+
+`V106__dividend_declarations.sql` transcribes the three tables, widens
+`chk_surplus_appropriation_line_kind` with `DIVIDEND` (at most one line, by
+`uq_surplus_appropriation_line_dividend`) and seeds `dividend.view` (`LOW`, `44000000-…-011`) and
+`dividend.prepare` (`MEDIUM`, `…012`). `dividend.approve` comes with the approval (#562).
+
+- `shares` reads the appropriation through accounting's base-package port `AppropriatedDividends`,
+  and answers `AppropriationDependants`, which refuses to reverse an appropriation that a live
+  dividend rests on. Declaring takes the appropriation with `claim`, which writes its row, so
+  a reversal whose snapshot is older than the dividend is retried and then refused.
+- A draft takes its basis and eligibility from the by-laws in force on the business date, and asks
+  the pack for `dividend_allowed_bases`. Computing it again reads both again.
+- Asking for a run raises `requested_run` and publishes `DividendComputationRequested`; the outbox
+  handler queues one job per declaration and run. The job writes a run whole or not at all, in one
+  `REPEATABLE_READ` transaction, and only while the draft still asks for that run.
+- A balance on a day is the sum of the account's movements valued on or before it, so a
+  contribution recorded late counts from its value date. `basis_amount` is the balance of the year's
+  last day, or the mean of the twelve month-end balances; `gross` is worked out from their sum in one
+  division, so the mean's own rounding never reaches it.
+- An opening movement valued after the first day a basis needs makes the year incomplete, and the
+  declaration is refused.
+- The total may pass what was appropriated while the dividend is a draft: the read shows what is
+  left, negative included. It is refused at submission (#562).
 
 ## Changes outside `shares`
 

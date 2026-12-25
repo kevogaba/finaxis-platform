@@ -67,4 +67,5 @@ office.
 
 A wrong appropriation is reversed (`journal.reverse` and `appropriation.view`, a reason, a third person who is not
 its maker, submitter or approver) and prepared again. A year with a posted appropriation cannot be
-reopened: reverse it first.
+reopened: reverse it first. An appropriation with a declared dividend is not reversed either
+(#559): cancel the dividend first (`POST /api/v1/dividend-declarations/{id}/cancel`).

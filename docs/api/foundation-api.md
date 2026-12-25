@@ -2760,6 +2760,38 @@ The codes marked "port" reach a caller through the lender's own route.
 | `422` | `shares.offset_grounds_invalid` | Port: the loan, the notice or the officers are not stated |
 | `422` | `shares.offset_division_invalid` | Port: the parts of the loan do not make up the amount |
 
+### Dividends (#559)
+
+**A draft dividend and what each account earns** (ADR 0064 S6, S21). It is paid out of a posted
+surplus appropriation with a `dividend` line, at one rate for each share product. The by-laws say how
+the year is measured (`dividend_basis`) and who earns (`dividend_eligibility`), within the pack's
+`dividend_allowed_bases`. Submission, approval and tax follow in #562.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/dividend-declarations?status&page&size` | `dividend.view` | `200` page, newest first |
+| `GET /api/v1/dividend-declarations/{dividend_declaration_id}` | `dividend.view` | `200` |
+| `GET /api/v1/dividend-declarations/{dividend_declaration_id}/allocations?page&size` | `dividend.view` | `200` page by account number, before tax |
+| `POST /api/v1/dividend-declarations` `{appropriation_id, rates: [{share_product_id, rate_percent}]}` | `dividend.prepare` | `201` id, status, `computing`, `row_version` |
+| `PUT /api/v1/dividend-declarations/{dividend_declaration_id}/rates` `{rates}` | `dividend.prepare` | `200`, the same |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/compute` | `dividend.prepare` | `200`, the same |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/cancel` | `dividend.prepare` | `200`, the same |
+
+Every route is checked tenant-wide. The figures are worked out in the background: `computing` is
+`true` until they are those of the last request, and until then the read shows the run before.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `404` | `resource_not_found` | No such dividend in the tenant |
+| `409` | `shares.dividend_not_appropriated` | The appropriation is unknown, not posted or has no dividend line |
+| `409` | `shares.dividend_already_declared` | The appropriation has a dividend that is neither cancelled nor reversed |
+| `409` | `shares.dividend_basis_not_allowed` | The pack does not allow the by-laws' basis |
+| `409` | `shares.dividend_year_incomplete` | Shares were brought over after a day the basis needs a balance of |
+| `409` | `shares.dividend_not_draft` | The dividend is no longer a draft |
+| `409` | `member.bylaw_parameter_missing`, `regulatory.parameter_missing` | The by-laws or the pack do not state what the dividend needs |
+| `422` | `shares.dividend_rates_invalid` | A repeated product, or a rate above 100 or of more than 4 decimals |
+| `422` | `shares.dividend_product_unknown` | A rate names an unknown share product |
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is
@@ -5235,13 +5267,13 @@ account. Every mutation is `@IdempotentMutation(SERIALIZABLE)`.
 | --- | --- | --- | --- |
 | GET | `/surplus-appropriations` | Offset page, filter `status`, without lines | `appropriation.view` |
 | GET | `/surplus-appropriations/{id}` | One, with its `lines` | `appropriation.view` |
-| POST | `/surplus-appropriations` | Prepare a `DRAFT`, 201 | `appropriation.prepare` |
+| POST | `/surplus-appropriations` | Prepare a `DRAFT`, 201; `dividend` (`gl_account_id`, `amount`) sets money aside for the members' dividend (#559) | `appropriation.prepare` |
 | PUT | `/surplus-appropriations/{id}` | Replace a `DRAFT` by its maker (`row_version`) | `appropriation.prepare` |
 | POST | `/surplus-appropriations/{id}/submit` | Submit a `DRAFT` by its maker | `appropriation.prepare` |
 | POST | `/surplus-appropriations/{id}/cancel` | Withdraw a `DRAFT`, `{"reason"?}` | `appropriation.prepare` |
 | POST | `/surplus-appropriations/{id}/approve` | Approve and post, `{"reason"?}` | `appropriation.approve` |
 | POST | `/surplus-appropriations/{id}/reject` | Back to `DRAFT`, `{"reason"}` | `appropriation.approve` |
-| POST | `/surplus-appropriations/{id}/reverse` | Reverse, `{"reason", "posting_date"?}` | `journal.reverse`, `appropriation.view` |
+| POST | `/surplus-appropriations/{id}/reverse` | Reverse, `{"reason", "posting_date"?}`; 409 `accounting.appropriation_has_dividend` while a dividend rests on it | `journal.reverse`, `appropriation.view` |
 
 The body of a draft is `{"year_end_date", "agm_date", "posting_date", "surplus_source",
 "declared_net_surplus"?, "statutory_reserve_amount"?, "transfers"?: [{"gl_account_id",
@@ -5261,6 +5293,7 @@ posted), and `journal` on approve and reverse.
 | 409 | `accounting.appropriation_surplus_changed` | The year's surplus changed since submission |
 | 409 | `accounting.appropriation_declared_year_overlaps` | A `DECLARED` year end outside the fiscal calendar is less than twelve months from a posted appropriation's |
 | 409 | `accounting.appropriation_exists` | The year already has a posted appropriation |
+| 409 | `accounting.appropriation_has_dividend` | A dividend that is not cancelled or reversed rests on it (#559) |
 | 409 | `accounting.appropriation_exceeds_retained_earnings` | The lines exceed retained earnings |
 | 409 | `accounting.appropriation_stale`, `accounting.appropriation_transition_not_allowed` | `row_version` or status does not fit |
 | 409 | `regulatory.binding_missing`, `regulatory.pack_version_missing`, `regulatory.parameter_missing`, `regulatory.pack_version_content_mismatch` | No verified pack value on the posting date |

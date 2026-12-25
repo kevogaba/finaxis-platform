@@ -87,12 +87,18 @@ internal class ShareProductFixture(
         val minHoldingMonths: Int? = null,
         /** The days of notice before an offset (#558). */
         val offsetNoticeDays: Int? = null,
+        /** The bases a dividend may be worked out on (#559), a JSON list. */
+        val dividendBases: String? = null,
     )
 
-    /** A tenant with the by-law [minimum] (null: not stated), bound to a pack of [flags]. */
+    /**
+     * A tenant with the by-law [minimum] (null: not stated) and the other by-laws [bylaws], bound
+     * to a pack of [flags].
+     */
     fun tenant(
         flags: PackFlags = PackFlags(),
         minimum: String? = "1000",
+        bylaws: Map<String, Any> = emptyMap(),
     ): Tenant {
         val pack = packs.freshPack(MARKET)
         publish(pack, FROM, flags)
@@ -102,7 +108,12 @@ internal class ShareProductFixture(
         val people = listOf(packs.bareUser("share-maker"), packs.bareUser("share-checker"))
         people.forEach { tenants.grantTenantPermissionsWithViews(id, it, *SETUP_PERMISSIONS) }
         val (maker, checker) = people
-        approveBylaws(id, maker, checker, minimum)
+        approveBylaws(
+            id,
+            maker,
+            checker,
+            listOfNotNull(minimum?.let { "minimum_share_capital" to money(it) }).toMap() + bylaws,
+        )
         val accounts = accounts(id)
         val ledger = ledgerTenant(id, maker, checker, accounts)
         SharePostingEvent.entries
@@ -182,6 +193,7 @@ internal class ShareProductFixture(
                 "share_transfer_allowed" to flags.transferAllowed,
                 "share_transfer_min_holding_months" to flags.minHoldingMonths,
                 "share_offset_notice_days" to flags.offsetNoticeDays,
+                "dividend_allowed_bases" to flags.dividendBases,
             )
         packs.approved(
             tenants.createPlatformOperator("share-pack-maker"),
@@ -207,7 +219,7 @@ internal class ShareProductFixture(
         organisation: UUID,
         maker: UUID,
         checker: UUID,
-        minimum: String?,
+        more: Map<String, Any>,
     ) {
         val version =
             withRequestContext {
@@ -215,15 +227,12 @@ internal class ShareProductFixture(
                     ProposeBylawCommand(
                         MemberActor(maker, organisation),
                         BUSINESS_DATE,
-                        listOfNotNull(
+                        listOf(
                             BylawParameterInput("entrance_fee", money("500")),
                             BylawParameterInput("exit_notice_days", 60),
                             BylawParameterInput("dormancy_months", 12),
                             BylawParameterInput("allowed_member_types", listOf("INDIVIDUAL")),
-                            minimum?.let {
-                                BylawParameterInput("minimum_share_capital", money(it))
-                            },
-                        ),
+                        ) + more.map { (key, value) -> BylawParameterInput(key, value) },
                     ),
                 )
             }

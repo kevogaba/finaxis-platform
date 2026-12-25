@@ -77,8 +77,9 @@ internal class ShareAccountFixture(
     fun society(
         flags: PackFlags,
         minimum: String = "1000",
+        bylaws: Map<String, Any> = emptyMap(),
     ): Society {
-        val tenant = products.tenant(flags, minimum)
+        val tenant = products.tenant(flags, minimum, bylaws)
         val branch = branch(tenant.id, "HQ")
         openBooks(tenant)
         return Society(

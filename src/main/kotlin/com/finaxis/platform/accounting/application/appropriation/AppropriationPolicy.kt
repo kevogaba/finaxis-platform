@@ -91,9 +91,11 @@ internal object AppropriationPolicy {
         fractionDigits: Int,
     ) {
         val transfers = lines.count { it.kind == AppropriationLineKind.RESERVE_TRANSFER }
-        if (lines.isEmpty() || transfers > MAX_TRANSFERS) {
+        val dividends = lines.count { it.kind == AppropriationLineKind.DIVIDEND }
+        if (lines.isEmpty() || transfers > MAX_TRANSFERS || dividends > 1) {
             throw invalidLines(
-                "An appropriation has at least one line and at most $MAX_TRANSFERS transfers.",
+                "An appropriation has at least one line, at most $MAX_TRANSFERS transfers and " +
+                    "one dividend line.",
             )
         }
         for (line in lines) {
@@ -101,18 +103,7 @@ internal object AppropriationPolicy {
                 line.amount.signum() > 0 &&
                     line.amount.stripTrailingZeros().scale() <= fractionDigits
             val account = accounts.getValue(line.accountId)
-            val accountValid =
-                when (line.kind) {
-                    AppropriationLineKind.STATUTORY_RESERVE -> {
-                        account.designation == GlAccountDesignation.STATUTORY_RESERVE &&
-                            account.isPostable
-                    }
-
-                    AppropriationLineKind.RESERVE_TRANSFER -> {
-                        canTakeTransfer(account, functionalCurrency)
-                    }
-                }
-            if (!amountValid || !accountValid) {
+            if (!amountValid || !canTake(line.kind, account, functionalCurrency)) {
                 throw invalidLines(
                     "Line ${line.lineNumber} needs a positive amount within the currency's minor " +
                         "unit and an active, postable equity account in the functional currency " +
@@ -121,6 +112,21 @@ internal object AppropriationPolicy {
             }
         }
     }
+
+    private fun canTake(
+        kind: AppropriationLineKind,
+        account: GlAccount,
+        functionalCurrency: String,
+    ): Boolean =
+        when (kind) {
+            AppropriationLineKind.STATUTORY_RESERVE -> {
+                account.designation == GlAccountDesignation.STATUTORY_RESERVE && account.isPostable
+            }
+
+            AppropriationLineKind.RESERVE_TRANSFER, AppropriationLineKind.DIVIDEND -> {
+                canTakeTransfer(account, functionalCurrency)
+            }
+        }
 
     private fun canTakeTransfer(
         account: GlAccount,

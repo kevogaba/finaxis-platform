@@ -197,6 +197,12 @@ and approves for a person who holds them; rejecting needs the approval permissio
 the request one. The person who asked approves only while the tenant's switch is off. The catalogue
 is now 163 codes, 162 `ACTIVE`.
 
+`V106__dividend_declarations.sql` (#559) adds `dividend.view` (`…011`, `VIEW`, `LOW`) and
+`dividend.prepare` (`…012`, `MUTATION`, `MEDIUM`, requires the view), held by the same administrators
+only and checked tenant-wide: a dividend belongs to the society, not to a branch. Preparing covers
+declaring, setting the rates, computing and cancelling a draft. The catalogue is now 165 codes, 164
+`ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

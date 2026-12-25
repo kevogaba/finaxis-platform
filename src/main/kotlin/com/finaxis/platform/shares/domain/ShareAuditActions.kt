@@ -68,6 +68,18 @@ object ShareAuditActions {
     /** An offset request was withdrawn, or a withdrawal was refused. */
     const val OFFSET_WITHDRAW = "share_offset.withdraw"
 
+    /** A dividend was declared as a draft. */
+    const val DIVIDEND_DECLARE = "dividend.declare"
+
+    /** The rates of a draft dividend were set, which computes it again. */
+    const val DIVIDEND_SET_RATES = "dividend.set_rates"
+
+    /** A draft dividend was computed again. */
+    const val DIVIDEND_RECOMPUTE = "dividend.recompute"
+
+    /** A draft dividend was cancelled. */
+    const val DIVIDEND_CANCEL = "dividend.cancel"
+
     /** An approved opening batch opened the members' shares; one row for all of them. */
     const val OPENING_POST = "share_opening.post"
 

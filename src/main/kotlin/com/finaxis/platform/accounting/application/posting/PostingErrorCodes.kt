@@ -1140,6 +1140,9 @@ object PostingErrorCodes {
     /** The statutory-reserve account cannot be deactivated (#524): appropriations book there. */
     const val STATUTORY_RESERVE_ACCOUNT_IN_USE = "accounting.statutory_reserve_account_in_use"
 
+    /** A dividend that is neither cancelled nor reversed rests on the appropriation (409, #559). */
+    const val APPROPRIATION_HAS_DIVIDEND = "accounting.appropriation_has_dividend"
+
     /** The appropriation transfers to the statutory reserve and no account is designated (409). */
     const val STATUTORY_RESERVE_ACCOUNT_MISSING = "accounting.statutory_reserve_account_missing"
 

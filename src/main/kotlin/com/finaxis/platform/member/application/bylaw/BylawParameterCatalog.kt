@@ -30,6 +30,12 @@ enum class BylawParameterKey(
 
     /** The share capital every member holds at least (ADR 0064 S4): money, zero for none. */
     MINIMUM_SHARE_CAPITAL("minimum_share_capital", required = false),
+
+    /** What a dividend is worked out on (ADR 0064 S6): one of the pack's bases. */
+    DIVIDEND_BASIS("dividend_basis", required = false),
+
+    /** Who earns a dividend (ADR 0064 S21). */
+    DIVIDEND_ELIGIBILITY("dividend_eligibility", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -50,6 +56,8 @@ object BylawParameterCatalog {
     private const val MAX_INTEGER_DIGITS = 17
     private const val AMOUNT = "amount"
     private const val CURRENCY = "currency"
+    private val DIVIDEND_BASES = listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE")
+    private val DIVIDEND_ELIGIBILITIES = listOf("HOLDER_AT_YEAR_END", "HELD_DURING_YEAR")
     private val AMOUNT_TEXT = Regex("""\d+(\.\d+)?""")
 
     /** Validates [inputs] as a complete version, returning the canonical values by key. */
@@ -89,6 +97,8 @@ object BylawParameterCatalog {
             BylawParameterKey.DORMANCY_MONTHS -> whole(key, value, 1, MAX_DORMANCY_MONTHS)
             BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
             BylawParameterKey.MINIMUM_SHARE_CAPITAL -> money(key, value, currencyCode)
+            BylawParameterKey.DIVIDEND_BASIS -> oneOf(key, value, DIVIDEND_BASES)
+            BylawParameterKey.DIVIDEND_ELIGIBILITY -> oneOf(key, value, DIVIDEND_ELIGIBILITIES)
         }
 
     private fun money(
@@ -145,6 +155,14 @@ object BylawParameterCatalog {
         }
         return number.toInt()
     }
+
+    private fun oneOf(
+        key: BylawParameterKey,
+        value: Any?,
+        allowed: List<String>,
+    ): String =
+        allowed.firstOrNull { it == value }
+            ?: refuse(BylawErrors.VALUE_INVALID, "${key.key} is one of ${allowed.joinToString()}.")
 
     private fun memberTypes(value: Any?): List<String> {
         val names = (value as? List<*>).orEmpty()

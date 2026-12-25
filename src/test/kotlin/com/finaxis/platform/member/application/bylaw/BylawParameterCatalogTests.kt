@@ -16,6 +16,8 @@ class BylawParameterCatalogTests {
             "dormancy_months" to 12,
             "allowed_member_types" to listOf("GROUP", "INDIVIDUAL"),
             "minimum_share_capital" to fee("1000.00"),
+            "dividend_basis" to "YEAR_END_BALANCE",
+            "dividend_eligibility" to "HOLDER_AT_YEAR_END",
         )
 
     @Test
@@ -109,6 +111,19 @@ class BylawParameterCatalogTests {
                 BylawParameterKey.MINIMUM_SHARE_CAPITAL,
             ],
         )
+    }
+
+    @Test
+    fun `the dividend keys take one of their codes, and may be left out`() {
+        val kept = check(valid - "dividend_basis" - "dividend_eligibility")
+        assertTrue(BylawParameterKey.DIVIDEND_BASIS !in kept)
+        assertTrue(BylawParameterKey.DIVIDEND_ELIGIBILITY !in kept)
+        listOf<Any?>("weighted_average", "HOLDER_AT_YEAR_END", "", 1, null).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + ("dividend_basis" to it))
+        }
+        listOf<Any?>("YEAR_END_BALANCE", listOf("HELD_DURING_YEAR"), null).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + ("dividend_eligibility" to it))
+        }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.appropriation
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.AppropriationDependants
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.AuthorityLimitGuard
@@ -71,6 +72,7 @@ class AppropriationPostingService(
     private val permissions: AccountingPermissionGuard,
     private val controls: AccountingControls,
     private val limits: AuthorityLimitGuard,
+    private val dependants: List<AppropriationDependants>,
     private val auditService: AuditService,
     private val clock: Clock,
 ) {
@@ -187,7 +189,8 @@ class AppropriationPostingService(
     /**
      * Reverses a posted appropriation under `journal.reverse` and `appropriation.view`, with a
      * reason, by a person who neither made, submitted nor approved it (R10), dated [postingDate]
-     * or the business date and never before the journal it reverses.
+     * or the business date and never before the journal it reverses. Refused while a dividend
+     * rests on it (#559).
      */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = [Throwable::class])
     fun reverse(
@@ -218,6 +221,12 @@ class AppropriationPostingService(
             listOf(posted.createdBy, posted.submittedBy, posted.decidedBy),
             ::selfReversal,
         )
+        if (dependants.any { it.restOn(context.organisationId, posted.id) }) {
+            throw ConflictException(
+                code = PostingErrorCodes.APPROPRIATION_HAS_DIVIDEND,
+                safeDetail = "A dividend rests on this appropriation; cancel or reverse it first.",
+            )
+        }
         val receipt = postReversal(context, attempt, posted, reason, postingDate)
         val now = Instant.now(clock)
         val reversed =

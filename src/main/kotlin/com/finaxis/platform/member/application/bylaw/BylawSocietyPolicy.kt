@@ -63,6 +63,8 @@ class BylawSocietyPolicy(
                             ?.map { MemberType.valueOf(it as String) }
                             ?.toSet(),
                     minimumShareCapital = money(stated[BylawParameterKey.MINIMUM_SHARE_CAPITAL]),
+                    dividendBasis = stated[BylawParameterKey.DIVIDEND_BASIS] as String?,
+                    dividendEligibility = stated[BylawParameterKey.DIVIDEND_ELIGIBILITY] as String?,
                 ),
         )
     }

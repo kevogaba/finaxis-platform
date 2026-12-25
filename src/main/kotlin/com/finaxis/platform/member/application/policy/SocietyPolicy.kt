@@ -58,6 +58,8 @@ data class SocietyPolicyValues(
     val dormancyMonths: Int?,
     val allowedMemberTypes: Set<MemberType>?,
     val minimumShareCapital: SocietyMoney?,
+    val dividendBasis: String? = null,
+    val dividendEligibility: String? = null,
 )
 
 /**
@@ -89,6 +91,14 @@ class SocietyPolicySnapshot(
     /** The share capital every member holds at least; zero means none. */
     val minimumShareCapital: SocietyMoney
         get() = values.minimumShareCapital ?: missing("minimum_share_capital")
+
+    /** What a dividend is worked out on: `YEAR_END_BALANCE` or `WEIGHTED_AVERAGE`. */
+    val dividendBasis: String
+        get() = values.dividendBasis ?: missing("dividend_basis")
+
+    /** Who earns a dividend: `HOLDER_AT_YEAR_END` or `HELD_DURING_YEAR`. */
+    val dividendEligibility: String
+        get() = values.dividendEligibility ?: missing("dividend_eligibility")
 
     private fun missing(key: String): Nothing =
         throw ConflictException(
