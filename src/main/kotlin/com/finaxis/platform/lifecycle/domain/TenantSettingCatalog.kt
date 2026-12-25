@@ -25,6 +25,11 @@ data class TenantSettingDefinition(
     val maximum: Int? = null,
     /** For a `STRING` setting, the text a write must match in full; null for any. */
     val pattern: Regex? = null,
+    /**
+     * A maker-checker switch under ADR 0065: the ordinary write paths refuse to store `false`,
+     * which only an approved switch request writes.
+     */
+    val guardedSwitch: Boolean = false,
 ) {
     /** [value] if it matches [pattern] in full; refused otherwise. */
     fun requirePattern(value: String): String {
@@ -348,13 +353,14 @@ object TenantSettingCatalog {
 
     /**
      * Validates [rawValue] for [key] and returns the canonical stored string form. Throws
-     * [InvalidOperationException] for an unknown key or a value that fails its type rule.
+     * [InvalidOperationException] for an unknown key or a value that fails its type rule. A caller
+     * that resolved [definition] itself, a declared switch included, passes it.
      */
     fun canonicalize(
         key: String,
         rawValue: String,
+        definition: TenantSettingDefinition = require(key),
     ): String {
-        val definition = require(key)
         val trimmed = rawValue.trim()
         if (trimmed.isEmpty()) {
             throw InvalidOperationException()

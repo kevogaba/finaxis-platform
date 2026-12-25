@@ -37,6 +37,7 @@ class TenantSettingsService(
     private val permissionGuard: PermissionGuard,
     private val auditService: AuditService,
     private val configurationChanges: ConfigurationChangeRecorder,
+    private val definitions: TenantSettingDefinitions,
 ) {
     /** Creates or updates one tenant setting for an active organisation. */
     @Transactional
@@ -44,11 +45,17 @@ class TenantSettingsService(
         inDataScope(command.organisationId, command.platformScope) {
             if (command.platformScope) requirePlatformAdministrator(command.actorId)
             requireActive(command.organisationId, command.platformScope)
-            val definition = TenantSettingCatalog.require(command.key)
+            val definition = definitions.require(command.key)
             authorize(definition, command.organisationId, command.actorId, command.platformScope)
             refuseMirroredKey(command.key)
             serialiseWithApprovals(command.organisationId, command.key)
-            val canonical = TenantSettingCatalog.canonicalize(command.key, command.value)
+            val canonical =
+                TenantSettingCatalog.canonicalize(
+                    definition.key,
+                    command.value,
+                    definition,
+                )
+            refuseSwitchingOff(definition, canonical)
             requireAuthorityToAutoAdvance(command, canonical)
 
             val before =
@@ -92,7 +99,7 @@ class TenantSettingsService(
         inDataScope(command.organisationId, command.platformScope) {
             if (command.platformScope) requirePlatformAdministrator(command.actorId)
             requireActive(command.organisationId, command.platformScope)
-            val definition = TenantSettingCatalog.require(command.key)
+            val definition = definitions.require(command.key)
             authorize(definition, command.organisationId, command.actorId, command.platformScope)
             refuseMirroredKey(command.key)
             serialiseWithApprovals(command.organisationId, command.key)
@@ -146,7 +153,7 @@ class TenantSettingsService(
         if (query.platformScope) {
             return inDataScope(query.organisationId, platformScope = true) { getAsPlatform(query) }
         }
-        val definition = TenantSettingCatalog.definition(query.key)
+        val definition = definitions.definition(query.key)
         if (definition != null) {
             authorize(definition, query.organisationId, query.actorId, isMutation = false)
         } else {
@@ -158,7 +165,7 @@ class TenantSettingsService(
         }
         val stored = storedSetting(query.organisationId, query.key)
         if (definition == null && stored == null) {
-            TenantSettingCatalog.require(query.key)
+            definitions.require(query.key)
         }
         return view(
             query.key,
@@ -195,7 +202,7 @@ class TenantSettingsService(
                 .filterNot { it.key in TenantSettingCatalog.internalKeys }
                 .associateBy { it.key }
         val catalogViews =
-            TenantSettingCatalog.definitions.map { definition ->
+            definitions.all.map { definition ->
                 view(
                     definition.key,
                     definition,
@@ -205,7 +212,7 @@ class TenantSettingsService(
             }
         val extraViews =
             stored.values
-                .filter { TenantSettingCatalog.definition(it.key) == null }
+                .filter { definitions.definition(it.key) == null }
                 .map { view(it.key, definition = null, stored = it, rawValue = it.value) }
 
         return pageOf((catalogViews + extraViews).sortedBy { it.key }, query) { setting ->
@@ -275,8 +282,26 @@ class TenantSettingsService(
         organisationId: UUID,
         key: String,
     ) {
-        if (key in TenantSettingCatalog.makerCheckerKeys) {
+        if (definitions.isMakerCheckerSwitch(key)) {
             lifecycleStore.lockOrganisation(organisationId)
+        }
+    }
+
+    /**
+     * A switch of ADR 0065 is turned off only by a request a second person approves, so no
+     * ordinary write stores its `false`. Turning it on, or deleting the row, stays immediate.
+     */
+    private fun refuseSwitchingOff(
+        definition: TenantSettingDefinition,
+        canonical: String,
+    ) {
+        if (definition.guardedSwitch && canonical == "false") {
+            throw ConflictException(
+                code = LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL,
+                safeDetail =
+                    "This maker-checker switch is turned off only by a switch request that a " +
+                        "second person approves.",
+            )
         }
     }
 
@@ -307,7 +332,7 @@ class TenantSettingsService(
         if (lifecycleStore.lifecycleState(query.organisationId) == null) {
             throw ResourceNotFoundException()
         }
-        val definition = TenantSettingCatalog.require(query.key)
+        val definition = definitions.require(query.key)
         authorize(definition, query.organisationId, query.actorId, platformScope = true)
         val stored = storedSetting(query.organisationId, query.key)
         return view(query.key, definition, stored, rawValue = stored?.value)
@@ -323,7 +348,7 @@ class TenantSettingsService(
         }
         val stored = settingsStore.currentSettingsList(query.organisationId).associateBy { it.key }
         val views =
-            TenantSettingCatalog.definitions
+            definitions.all
                 .filter { it.platformAdminOnly }
                 .sortedBy { it.key }
                 .map { view(it.key, it, stored[it.key], stored[it.key]?.value) }
@@ -401,7 +426,7 @@ class TenantSettingsService(
             reason = reason,
             // Switching a maker-checker control is loosening a safeguard, so it is HIGH.
             severity =
-                if (key in TenantSettingCatalog.makerCheckerKeys) {
+                if (definitions.isMakerCheckerSwitch(key)) {
                     AuditSeverity.HIGH
                 } else {
                     AuditSeverity.INFO

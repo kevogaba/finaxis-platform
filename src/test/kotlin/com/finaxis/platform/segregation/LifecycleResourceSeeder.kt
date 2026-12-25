@@ -18,6 +18,7 @@ import com.finaxis.platform.lifecycle.application.BranchAssignmentType
 import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosureService
 import com.finaxis.platform.lifecycle.application.calendar.ProposeClosureCommand
+import com.finaxis.platform.lifecycle.application.makerchecker.MakerCheckerSwitchRequestStore
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
@@ -39,6 +40,7 @@ import java.util.UUID
 class LifecycleResourceSeeder(
     private val branches: BranchProvisioningService,
     private val closures: BusinessCalendarClosureService,
+    private val switchRequests: MakerCheckerSwitchRequestStore,
     private val authorityLimits: AuthorityLimitService,
     private val dsl: DSLContext,
 ) {
@@ -85,6 +87,7 @@ class LifecycleResourceSeeder(
                     ResourceKind.ORGANISATION to organisation,
                     ResourceKind.USER to admin,
                     ResourceKind.CLOSURE to closure.id,
+                    ResourceKind.SWITCH_REQUEST to switchRequestOf(organisation, admin, marker),
                     ResourceKind.AUTHORITY_LIMIT to limit.id,
                     ResourceKind.AUDIT_EVENT to auditEventOf(organisation),
                 )
@@ -107,6 +110,23 @@ class LifecycleResourceSeeder(
             )
         return Seeded(ids = ids, values = values)
     }
+
+    /**
+     * A pending request to turn a switch off. No flow declares one yet, so it is written through
+     * the store, which takes any well-formed key.
+     */
+    private fun switchRequestOf(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+    ): UUID =
+        switchRequests
+            .insert(
+                organisation,
+                "require_maker_checker_for_segregation_probe",
+                "$marker switch",
+                admin,
+            ).id
 
     /**
      * The organisation's head office, the administrator's membership, role assignment and branch

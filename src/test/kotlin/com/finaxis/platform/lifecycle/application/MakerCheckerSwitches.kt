@@ -10,7 +10,8 @@ internal class MakerCheckerSwitches {
     private val settings = mock(OrganisationSettingsStore::class.java)
 
     /** The policy under test, reading what [switchOff] stored. */
-    val policy = MakerCheckerPolicy(settings)
+    val policy =
+        MakerCheckerPolicy(settings, mock(OrganisationLifecycleProvisioningStore::class.java))
 
     /** Stores `false` for the membership approval control of [organisationId]. */
     fun switchOffUserInvites(organisationId: UUID) =

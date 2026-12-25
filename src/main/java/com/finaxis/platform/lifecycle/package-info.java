@@ -20,6 +20,7 @@
       "common::id",
       "common::integration",
       "common::jobs",
+      "common::maker-checker",
       "common::persistence",
       "common::scheduling",
       "common::transitions",

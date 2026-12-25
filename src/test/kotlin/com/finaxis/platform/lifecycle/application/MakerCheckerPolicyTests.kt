@@ -1,12 +1,14 @@
 package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.makerchecker.MakerCheckerSwitch
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.whenever
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /**
  * The maker-checker policy: required unless a tenant stored the literal `false`, except the
@@ -14,7 +16,8 @@ import kotlin.test.assertEquals
  */
 class MakerCheckerPolicyTests {
     private val settings = mock(OrganisationSettingsStore::class.java)
-    private val policy = MakerCheckerPolicy(settings)
+    private val organisations = mock(OrganisationLifecycleProvisioningStore::class.java)
+    private val policy = MakerCheckerPolicy(settings, organisations)
     private val organisationId = uuidV7()
 
     private fun store(
@@ -80,5 +83,27 @@ class MakerCheckerPolicyTests {
 
         assertEquals(false, policy.requiredForBranchCreation(organisationId))
         assertEquals(true, policy.requiredForBranchCreation(other))
+    }
+
+    @Test
+    fun `a declared switch is required unless the stored value is the literal false`() {
+        val switch = object : MakerCheckerSwitch("require_maker_checker_for_probe", "P", "P") {}
+        assertEquals(true, policy.requiresSecondPerson(organisationId, switch))
+        listOf("true", "FALSE", "no", "").forEach { value ->
+            whenever(settings.sharedSettingValue(organisationId, switch.key)).thenReturn(value)
+            assertEquals(true, policy.requiresSecondPerson(organisationId, switch), value)
+        }
+        whenever(settings.sharedSettingValue(organisationId, switch.key)).thenReturn("false")
+        assertEquals(false, policy.requiresSecondPerson(organisationId, switch))
+    }
+
+    @Test
+    fun `a switch key names its decision, and two settings cannot share one`() {
+        assertFailsWith<IllegalArgumentException> {
+            object : MakerCheckerSwitch("member_exit", "Exit", "Exit") {}
+        }
+        val one = object : MakerCheckerSwitch("require_maker_checker_for_probe", "P", "P") {}
+        val two = object : MakerCheckerSwitch("require_maker_checker_for_probe", "Q", "Q") {}
+        assertFailsWith<IllegalStateException> { TenantSettingDefinitions(listOf(one, two)) }
     }
 }

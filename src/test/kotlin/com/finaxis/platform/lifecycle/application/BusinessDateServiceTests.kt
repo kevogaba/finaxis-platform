@@ -1041,6 +1041,11 @@ private class RecordingAuditRepositoryForBusinessDate : AuditEventRepository {
  * organisation stores `true` unless it is in [optedOut]. Only [lockedCurrentSetting] is used.
  */
 private class FakeAutoAdvanceSettings : OrganisationSettingsStore {
+    override fun sharedSettingValue(
+        organisationId: UUID,
+        key: String,
+    ): String? = currentSetting(organisationId, key)?.value
+
     val optedOut = mutableSetOf<UUID>()
     val lockedReads = mutableListOf<Pair<UUID, String>>()
 

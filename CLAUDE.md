@@ -1602,6 +1602,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`V80`). The catalogue is now 147 codes, 146 `ACTIVE`.
   `NotificationTemplatePermissionMigrationTests` re-runs it.
 
+- `V92__maker_checker_switch_requests.sql` — **one table, one permission, no trigger** (#550,
+  ADR 0065): `maker_checker_switch_request`, a request to turn a switch off, decided by a second
+  person or withdrawn by its requester; one `PENDING` per switch. The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` on the decision columns.
+  `maker_checker_switch.disable` (`MUTATION`, `TENANT`, `HIGH`, `40000000-…-072`, requires
+  `settings.view`) is held by the administrators only (V23's rule).
+  `MakerCheckerSwitchPermissionMigrationTests` re-runs the permission section.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1698,6 +1706,7 @@ on a line, two settlement flags).
 `V85` is the member signatories (one table, one column).
 `V86` is the consent register and data-subject requests (two tables, a column, four permissions).
 `V87` is the member documents (one table, one permission).
+`V92` is the maker-checker switch requests (one table, one permission).
 `V88` is the changes to admitted members (one table, a column, one permission).
 `V89` is the KYC reviews (one table).
 `V90` is the reason of each member history entry (one table).
@@ -1871,6 +1880,15 @@ Do not invent accounting tables or columns outside those documents.
   `..._reason_too_long` code); a title or narrative is `requireText`, uncapped. A new reason check
   uses `requireReason` too. See `docs/security/accounting-authorization.md` ("Separation of
   duties").
+- **Every maker-checker decision has its own tenant setting** (ADR 0065, a standing rule for all
+  new work): on unless the tenant stores the literal `false`. A flow declares a `MakerCheckerSwitch`
+  bean (`common::maker-checker`) and, when the actor is the proposer, asks
+  `MakerCheckerSwitches.requiresSecondPerson` inside its write transaction. Off keeps the same steps
+  and permissions: the proposer may approve only if they hold the approve permission, audited
+  `HIGH` as a self-approval, so the flow's table has no proposer-is-not-approver `CHECK`. Turning a
+  switch off takes two `maker_checker_switch.disable` holders
+  (`/api/v1/tenant/maker-checker-switch-requests`); turning it on is an ordinary settings write,
+  and no ordinary write stores `false`. The three older switches are unchanged until #550.
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

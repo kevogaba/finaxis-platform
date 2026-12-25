@@ -522,6 +522,20 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V92 (ADR 0065): who asked for which switch to go off, and why, is never rewritten.
+            "maker_checker_switch_request" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V82 (#538): identity verification evidence is never rewritten or removed.
             "identity_verification" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
