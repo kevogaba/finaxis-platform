@@ -171,6 +171,15 @@ setting `member_fee_mapping_set_id`; `docs/operations/entrance-fee-posting.md`).
 `SERIALIZABLE`; with a fee the officer works in the home branch; `GET
 /api/v1/members/{member_id}/admission-fee` reads the fee. **A write that changes what an admission
 decides on but not the member row calls `MemberChangeMarker.markChanged` under the row lock.**
+#547a built suspension, lifting and reactivation (`V93`; `member_status_request`;
+`MemberStatusService`, `MemberStatusRequestQueryService`;
+`/api/v1/members/{member_id}/status-requests` and the queue `/api/v1/member-status-requests`):
+`member_status.change` asks and withdraws (the requester only), `member_status.approve` decides,
+the requester only with the switch `require_maker_checker_for_member_status` off (ADR 0065);
+nothing moves until approval; a suspension sends `member.suspended`. `V93` also creates
+`member_exit`, which no code writes yet (#547b); the setting `member_exit_signed_request_required`
+(default off) has no reader until #547c, which also seeds `member_exit.approve` with its audit
+call site.
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 
@@ -1609,6 +1618,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `maker_checker_switch.disable` (`MUTATION`, `TENANT`, `HIGH`, `40000000-…-072`, requires
   `settings.view`) is held by the administrators only (V23's rule).
   `MakerCheckerSwitchPermissionMigrationTests` re-runs the permission section.
+- `V93__member_status_and_exit.sql` — **two tables, one unique constraint, two permissions, no
+  trigger** (#547): `member_status_request` (`SELECT, INSERT` and a column-level `UPDATE`; one
+  `PENDING` per member; the second-person rule is the service's, behind the switch) and `member_exit` (one `REQUESTED` per
+  member; evidence is required to complete, not to request; documents must be the member's own),
+  `uq_member_document_member`, the `member.deceased.nominee` templates, and `member_status.change`
+  (`MEDIUM`, `43000000-…-020`) and `member_status.approve` (`HIGH`, `…021`), `TENANT` scope,
+  administrators only (`member_exit.approve` is #547c's migration). The catalogue is now 150 codes,
+  149 `ACTIVE`.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1707,6 +1724,7 @@ on a line, two settlement flags).
 `V86` is the consent register and data-subject requests (two tables, a column, four permissions).
 `V87` is the member documents (one table, one permission).
 `V92` is the maker-checker switch requests (one table, one permission).
+`V93` is the status requests and exits (two tables, two permissions).
 `V88` is the changes to admitted members (one table, a column, one permission).
 `V89` is the KYC reviews (one table).
 `V90` is the reason of each member history entry (one table).

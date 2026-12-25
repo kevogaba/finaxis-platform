@@ -72,6 +72,7 @@ erDiagram
     member ||--o{ kyc_review : "reviewed"
     member ||--o{ member_consent : "consents"
     member ||--o{ data_subject_request : "requests"
+    member ||--o{ member_status_request : "status changes"
     member ||--o{ member_exit : "exits"
     member_document |o--o{ member_exit : "death record"
     member ||--o{ member_acknowledgement : "acknowledges"
@@ -893,9 +894,29 @@ refusal_reason, completed_by, completed_at, updated_at, updated_by, row_version)
 - **`V86` also grants `UPDATE (payroll_blind_index)` on `member_employment`**, which erasure nulls
   with the number.
 
+### `member_status_request`
+
+Owner `member`. #547a, `V93`. STD, TENANT. A suspension, its lifting or a reactivation, proposed by
+one person and decided by another.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `kind` | `TEXT` | no | `SUSPEND` (from `ACTIVE`), `LIFT` (from `SUSPENDED`), `REACTIVATE` (from `DORMANT`) |
+| `reason` | `TEXT` | no | 1-500; the history reason once approved |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` |
+| `requested_by` | `UUID` | no | |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null exactly while `PENDING`; a withdrawal's are the requester's |
+| `decision_reason` | `TEXT` | yes | Set exactly when `REJECTED` |
+
+One `PENDING` request per member. The member is unchanged until approval. No `CHECK` compares the
+decider with the requester: the second person is the tenant's switch (ADR 0065).
+Privileges: `SELECT, INSERT`, `UPDATE (reason, status, decided_by, decided_at, decision_reason,
+updated_at, updated_by, row_version)`; `reason` and `decision_reason` for erasure.
+
 ### `member_exit`
 
-Owner `member`. #547. STD, TENANT.
+Owner `member`. #547, `V93` (written from #547b). STD, TENANT.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -903,16 +924,21 @@ Owner `member`. #547. STD, TENANT.
 | `exit_kind` | `TEXT` | no | `VOLUNTARY`, `DECEASED`, `EXPELLED` |
 | `notice_given_on`, `effective_on` | `DATE` | no | `effective_on >= notice_given_on` |
 | `previous_status` | `TEXT` | no | `ACTIVE`, `DORMANT` or `SUSPENDED`; a withdrawn exit returns to it |
-| `death_record_document_id` | `UUID` | yes | FK(member_document); required for `DECEASED` |
-| `resolution_reference` | `TEXT` | yes | Required for `EXPELLED` |
+| `death_record_document_id` | `UUID` | yes | The member's own document; required to complete `DECEASED` |
+| `signed_form_document_id` | `UUID` | yes | The member's own document; required to complete a voluntary exit only under `member_exit_signed_request_required` (decision 45), so no `CHECK` asks for it |
+| `resolution_reference` | `TEXT` | yes | 1-100; required to complete `EXPELLED` |
 | `status` | `TEXT` | no | `REQUESTED`, `WITHDRAWN`, `COMPLETED` |
-| `clearance` | `JSONB` | no | Product codes and reason codes only |
+| `clearance` | `JSONB` | no | Product codes and reason codes only; an array |
 | `requested_by` | `UUID` | no | |
-| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Set when not requested; completer differs from requester |
+| `withdrawal_requested_by`, `withdrawal_requested_at`, `withdrawal_reason` | | yes | A withdrawal waiting for a second person, needed after the effective date (decision 46) |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null exactly while `REQUESTED`; a second person under the tenant's switch (ADR 0065) |
 
-One `REQUESTED` exit per member.
-Privileges: `SELECT, INSERT`, `UPDATE (status, clearance, resolution_reference, decided_by,
-decided_at, updated_at, updated_by, row_version)`; `resolution_reference` for erasure.
+One `REQUESTED` exit per member. `V93` seeds no exit permission: #547c seeds
+`member_exit.approve` in its own migration, with its audit call site.
+Privileges: `SELECT, INSERT`, `UPDATE (death_record_document_id, signed_form_document_id,
+resolution_reference, status, clearance, withdrawal_requested_by, withdrawal_requested_at,
+withdrawal_reason, decided_by, decided_at, updated_at, updated_by, row_version)`; erasure overwrites
+`resolution_reference` and clears `withdrawal_reason`.
 
 ### `member_acknowledgement`
 
@@ -1016,7 +1042,7 @@ At most one migration each. Numbers are taken at merge and are not fixed here.
 | #544 | None | |
 | #545 | `member_revision`; `member_change.approve` | #532 |
 | #546 | `kyc_review` | #532 |
-| #547 | `member_exit`; status and exit permissions | #532, #543 (via #546) |
+| #547 | `member_status_request`, `member_exit`; status permissions, nominee templates (`V93`); `member_exit.approve` (#547c's migration) | #532, #543 (via #546) |
 | #548 | `member_acknowledgement` | #532, #543 (via #546) |
 | #549 | `member_import_batch`; `member.import`, `member.import_approve` | #532, #535, #537 |
 | #550 | None | |

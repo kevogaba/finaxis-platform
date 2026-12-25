@@ -103,6 +103,11 @@ internal object MemberBodySamples {
                 }
                 """.trimIndent(),
             "KycReviewVersionRequest" to """{"row_version": 0}""",
+            "MemberStatusChangeRequest" to
+                """{"row_version": 0, "kind": "SUSPEND", "reason": "Segregation probe reason."}""",
+            "MemberStatusVersionRequest" to """{"row_version": 0}""",
+            "RejectMemberStatusRequest" to
+                """{"row_version": 0, "reason": "Segregation probe reason."}""",
             "ReturnKycReviewRequest" to
                 """{"row_version": 0, "reason": "Segregation probe reason."}""",
             "MemberChangeVersionRequest" to """{"row_version": 0}""",

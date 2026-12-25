@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 class TenantSettingCatalogTests {
     @Test
-    fun `catalog exposes the twelve settings`() {
+    fun `catalog exposes its settings`() {
         assertEquals(
             setOf(
                 "default_timezone",
@@ -23,6 +23,7 @@ class TenantSettingCatalogTests {
                 "member_number_prefix",
                 "member_number_padding",
                 "member_number_includes_branch_code",
+                "member_exit_signed_request_required",
                 "member_exited_retention_years",
                 "member_contact_change_notice_enabled",
                 "member_fee_mapping_set_id",

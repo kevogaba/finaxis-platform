@@ -207,6 +207,8 @@ class MemberBoundaryRuleTests {
                 "MemberRevision",
                 "KycReview",
                 "MemberTransitionReason",
+                "MemberStatusRequest",
+                "MemberExit",
             )
     }
 }

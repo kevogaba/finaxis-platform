@@ -1,8 +1,8 @@
 package com.finaxis.platform.member.domain
 
 /**
- * The member module's permission codes (`V76`, `V77`, `V82`, `V84`, `V86`, `V87` and `V88`, block
- * `43000000-`).
+ * The member module's permission codes (`V76`, `V77`, `V82`, `V84`, `V86`, `V87`, `V88` and
+ * `V93`, block `43000000-`).
  */
 object MemberPermissions {
     /** Reads members (`LOW`, `VIEW`). */
@@ -13,6 +13,12 @@ object MemberPermissions {
 
     /** Approves, returns or rejects an application (`HIGH`, `MUTATION`); first caller #543. */
     const val APPROVE = "member.approve"
+
+    /** Proposes a suspension, its lifting or a reactivation (`MEDIUM`, `MUTATION`, `V93`). */
+    const val STATUS_CHANGE = "member_status.change"
+
+    /** Approves or rejects a status change another person proposed (`HIGH`, `MUTATION`). */
+    const val STATUS_APPROVE = "member_status.approve"
 
     /** Approves or rejects a change to an admitted member (`HIGH`, `MUTATION`, `V88`). */
     const val CHANGE_APPROVE = "member_change.approve"

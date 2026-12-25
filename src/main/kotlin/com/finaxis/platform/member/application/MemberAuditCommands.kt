@@ -132,6 +132,9 @@ object MemberAuditCommands {
     /** The review's state (an enumeration name). */
     const val REVIEW_STATUS = "reviewStatus"
 
+    /** Set when whoever asked also decided, the tenant's switch being off (ADR 0065). */
+    const val SELF_APPROVED = "selfApproved"
+
     /** The stable error code of a refusal. */
     const val REFUSAL_CODE = "refusalCode"
 
@@ -177,6 +180,7 @@ object MemberAuditCommands {
             REUSED_PAYMENT_REFERENCE_COUNT,
             REVIEW_ID,
             REVIEW_STATUS,
+            SELF_APPROVED,
         )
 
     private const val RESOURCE_TYPE = "MEMBER"
@@ -373,7 +377,10 @@ object MemberAuditCommands {
             resourceId = member.id.toString(),
             outcome = outcome,
             branchId = member.homeBranchId.toString(),
-            severity = AuditSeverity.HIGH.takeIf { outcome == AuditOutcome.DENIED },
+            severity =
+                AuditSeverity.HIGH.takeIf {
+                    outcome == AuditOutcome.DENIED || facts[SELF_APPROVED] == true
+                },
             metadata = facts,
         )
     }

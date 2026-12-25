@@ -489,6 +489,27 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
 - `RecipientDirectory.resolve` takes the message's subject id (amends P6), for `{due_date}`.
   `MemberMessaging.request` answers whether it asked for anything new.
 
+### As built (#547a): suspension, lifting and reactivation
+
+- A suspension, its lifting and a reactivation are each a `member_status_request` that a second
+  person approves (D9). The member does not change until then; one request waits per member.
+  `member_status.change` proposes and withdraws (the requester only), `member_status.approve`
+  decides, both at the home branch. The second person is the tenant's switch
+  `require_maker_checker_for_member_status` (ADR 0065, on by default): off, the requester may
+  decide their own request if they also hold `member_status.approve`, audited `HIGH` with
+  `selfApproved`. #547b and #547c give exit completion and late cancellation a switch each.
+- Each starts from one state: `SUSPEND` from `ACTIVE`, `LIFT` from `SUSPENDED`, `REACTIVATE` from
+  `DORMANT` (a dormant member is not suspended). Approval re-checks it. The reason becomes the
+  member's status reason and history reason; erasure and the access export cover it.
+- A suspension sends `member.suspended`; lifting and reactivating send nothing.
+- `V93` creates all of #547's tables. `member_exit` is written from #547b. `member_exit.approve`
+  is not seeded by `V93`: #547c seeds it in its own migration, with its audit call site.
+  `member_exit` also carries the signed request and a
+  two-person withdrawal (decisions 45 and 46), and `member_exit_signed_request_required` is a
+  tenant setting with no reader until #547c.
+- `member.deceased.nominee` has templates in `en` and `sw`; #547c sends it. Its `member_name` is
+  the member who died, not the recipient.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).
@@ -604,7 +625,7 @@ rule); non-admin bundles are decided in the sub-issue that adds the code.
 | `member_consent.record` | mutation | `member.view` | #542 |
 | `data_subject_request.view`, `.manage`, `.approve` | view, mutation, mutation | the view | #542 |
 | `member_change.approve` | mutation | `member.view` | #545 |
-| `member_status.change`, `member_exit.approve` | mutation | `member.view` | #547 |
+| `member_status.change`, `member_status.approve`, `member_exit.approve` | mutation | `member.view` | #547 |
 | `member.import`, `member.import_approve` | mutation, mutation | `member.view` | #549 |
 
 ## Consequences

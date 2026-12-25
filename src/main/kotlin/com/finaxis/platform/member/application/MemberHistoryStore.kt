@@ -4,8 +4,8 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * One transition of a member; [reason] is what a return, rejection or withdrawal stated, null for
- * every other act and once the member is erased.
+ * One transition of a member; [reason] is what a return, rejection, withdrawal, suspension,
+ * lifting or reactivation stated, null for every other act and once the member is erased.
  */
 data class MemberTransitionEntry(
     val id: UUID,

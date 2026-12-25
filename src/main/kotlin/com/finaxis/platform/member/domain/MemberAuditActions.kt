@@ -128,6 +128,18 @@ object MemberAuditActions {
     /** A KYC review was returned, or a return was refused. */
     const val KYC_REVIEW_RETURN = "member.kyc_review_return"
 
+    /** A suspension, lifting or reactivation was proposed. */
+    const val STATUS_REQUEST = "member.status_request"
+
+    /** A proposed status change was withdrawn, or a withdrawal was refused. */
+    const val STATUS_WITHDRAW = "member.status_withdraw"
+
+    /** A proposed status change was rejected, or a rejection was refused. */
+    const val STATUS_REJECT = "member.status_reject"
+
+    /** A status change was approved and applied, or an approval was refused. */
+    const val STATUS_APPROVE = "member.status_approve"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

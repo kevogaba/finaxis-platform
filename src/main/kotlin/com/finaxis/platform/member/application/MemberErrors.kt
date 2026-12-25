@@ -280,4 +280,22 @@ object MemberErrors {
 
     /** The submitter decides their own review. */
     const val KYC_REVIEW_CHECKER_IS_SUBMITTER = "member.kyc_review_checker_is_submitter"
+
+    /** The member's state does not allow the status change asked. */
+    const val STATUS_CHANGE_NOT_ALLOWED = "member.status_request_not_allowed"
+
+    /** A status change of the member already waits for a second person. */
+    const val STATUS_REQUEST_PENDING = "member.status_request_pending"
+
+    /** The status change is no longer pending. */
+    const val STATUS_REQUEST_NOT_PENDING = "member.status_request_not_pending"
+
+    /** The status change was written since it was read. */
+    const val STATUS_REQUEST_STALE = "member.status_request_stale"
+
+    /** Only whoever asked withdraws a status change. */
+    const val STATUS_REQUEST_NOT_REQUESTER = "member.status_request_not_requester"
+
+    /** A status change is decided by a second person. */
+    const val STATUS_CHECKER_IS_REQUESTER = "member.status_checker_is_requester"
 }

@@ -69,6 +69,12 @@ enum class ResourceKind {
     /** The due review of [REVIEWED_MEMBER]. */
     MEMBER_KYC_REVIEW,
 
+    /** An ACTIVE member with a pending suspension (#547). */
+    SUSPENDING_MEMBER,
+
+    /** The pending status change of [SUSPENDING_MEMBER]. */
+    MEMBER_STATUS_REQUEST,
+
     /** The identity scan proposed with [MEMBER_CHANGE]. */
     MEMBER_CHANGE_DOCUMENT,
     GL_ACCOUNT,
@@ -186,6 +192,7 @@ object SegregationRegistry {
             "{identifier_id}" to resource(ResourceKind.MEMBER_IDENTIFIER),
             "{change_id}" to resource(ResourceKind.MEMBER_CHANGE),
             "{review_id}" to resource(ResourceKind.MEMBER_KYC_REVIEW),
+            "status-requests/{request_id}" to resource(ResourceKind.MEMBER_STATUS_REQUEST),
             "{employer_id}" to resource(ResourceKind.EMPLOYER),
             "data-subject-requests/{request_id}" to resource(ResourceKind.DATA_SUBJECT_REQUEST),
             "{document_id}" to resource(ResourceKind.MEMBER_DOCUMENT),
@@ -235,6 +242,20 @@ object SegregationRegistry {
             "POST /api/{version}/members/{member_id}" +
                 "/kyc-reviews/{review_id}/return|{member_id}" to
                 resource(ResourceKind.REVIEWED_MEMBER),
+            // A status change is of an admitted member (#547).
+            "GET /api/{version}/members/{member_id}/status-requests|{member_id}" to
+                resource(ResourceKind.SUSPENDING_MEMBER),
+            "POST /api/{version}/members/{member_id}/status-requests|{member_id}" to
+                resource(ResourceKind.ADMITTED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/status-requests/{request_id}/approve|{member_id}" to
+                resource(ResourceKind.SUSPENDING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/status-requests/{request_id}/reject|{member_id}" to
+                resource(ResourceKind.SUSPENDING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/status-requests/{request_id}/withdraw|{member_id}" to
+                resource(ResourceKind.SUSPENDING_MEMBER),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -369,6 +390,9 @@ object SegregationRegistry {
             "ProposeMemberChangeRequest" to "admitted_member_row_version",
             "KycReviewVersionRequest" to "kyc_review_row_version",
             "ReturnKycReviewRequest" to "kyc_review_row_version",
+            "MemberStatusChangeRequest" to "admitted_member_row_version",
+            "MemberStatusVersionRequest" to "status_request_row_version",
+            "RejectMemberStatusRequest" to "status_request_row_version",
             "MemberChangeVersionRequest" to "member_change_row_version",
             "RejectMemberChangeRequest" to "member_change_row_version",
             "ApproveMemberChangeRequest" to "member_change_row_version",
@@ -605,6 +629,9 @@ object SegregationRegistry {
             "GET /api/{version}/member-changes" to ResourceKind.MEMBER_CHANGE,
             "GET /api/{version}/members/{member_id}/kyc-reviews" to ResourceKind.MEMBER_KYC_REVIEW,
             "GET /api/{version}/kyc-reviews" to ResourceKind.MEMBER_KYC_REVIEW,
+            "GET /api/{version}/members/{member_id}/status-requests" to
+                ResourceKind.MEMBER_STATUS_REQUEST,
+            "GET /api/{version}/member-status-requests" to ResourceKind.MEMBER_STATUS_REQUEST,
             "GET /api/{version}/data-subject-requests" to ResourceKind.DATA_SUBJECT_REQUEST,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,

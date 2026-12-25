@@ -20,6 +20,9 @@ object MemberEvents {
     /** A member's phone number changed; sent to the number they held before (decision 40). */
     const val CONTACT_CHANGED = "member.contact.changed"
 
+    /** A suspension was approved. */
+    const val SUSPENDED = "member.suspended"
+
     /** The applicant was admitted; the message gives the member number. */
     const val ADMITTED = "member.admitted"
 

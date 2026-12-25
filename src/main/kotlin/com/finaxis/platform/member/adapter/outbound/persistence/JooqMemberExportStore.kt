@@ -10,10 +10,12 @@ import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
+import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_REVISION
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
+import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.member.application.MemberAddress
@@ -25,6 +27,7 @@ import com.finaxis.platform.member.application.privacy.HeldAddress
 import com.finaxis.platform.member.application.privacy.HeldChange
 import com.finaxis.platform.member.application.privacy.HeldDocument
 import com.finaxis.platform.member.application.privacy.HeldEmployment
+import com.finaxis.platform.member.application.privacy.HeldExit
 import com.finaxis.platform.member.application.privacy.HeldIdentifier
 import com.finaxis.platform.member.application.privacy.HeldKycReview
 import com.finaxis.platform.member.application.privacy.HeldMemberFacts
@@ -33,6 +36,7 @@ import com.finaxis.platform.member.application.privacy.HeldRelatedParty
 import com.finaxis.platform.member.application.privacy.HeldSignatoryChange
 import com.finaxis.platform.member.application.privacy.HeldSigning
 import com.finaxis.platform.member.application.privacy.HeldStatusChange
+import com.finaxis.platform.member.application.privacy.HeldStatusRequest
 import com.finaxis.platform.member.application.privacy.HeldVerification
 import com.finaxis.platform.member.application.privacy.MemberExportStore
 import com.finaxis.platform.member.domain.AddressType
@@ -43,6 +47,8 @@ import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberRevisionStatus
+import com.finaxis.platform.member.domain.MemberStatusChangeKind
+import com.finaxis.platform.member.domain.MemberStatusRequestStatus
 import com.finaxis.platform.member.domain.VerificationStatus
 import org.jooq.DSLContext
 import org.jooq.TableField
@@ -78,6 +84,8 @@ class JooqMemberExportStore(
             changes = changes(own),
             signatoryChanges = signatoryChanges(own),
             kycReviews = kycReviews(own),
+            statusRequests = statusRequests(own),
+            exits = exits(own),
         )
     }
 
@@ -321,6 +329,43 @@ class JooqMemberExportStore(
                     row.outcome?.let(KycReviewOutcome::valueOf),
                     row.returnReason,
                     checkNotNull(row.createdAt).toInstant(),
+                )
+            }
+
+    private fun statusRequests(own: Subject): List<HeldStatusRequest> =
+        dsl
+            .selectFrom(MEMBER_STATUS_REQUEST)
+            .where(MEMBER_STATUS_REQUEST.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_STATUS_REQUEST.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_STATUS_REQUEST.ID)
+            .fetch { row ->
+                HeldStatusRequest(
+                    MemberStatusChangeKind.valueOf(checkNotNull(row.kind)),
+                    MemberStatusRequestStatus.valueOf(checkNotNull(row.status)),
+                    checkNotNull(row.reason),
+                    checkNotNull(row.createdAt).toInstant(),
+                    row.decidedAt?.toInstant(),
+                    row.decisionReason,
+                )
+            }
+
+    private fun exits(own: Subject): List<HeldExit> =
+        dsl
+            .selectFrom(MEMBER_EXIT)
+            .where(MEMBER_EXIT.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_EXIT.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_EXIT.ID)
+            .fetch { row ->
+                HeldExit(
+                    checkNotNull(row.exitKind),
+                    checkNotNull(row.status),
+                    checkNotNull(row.noticeGivenOn),
+                    checkNotNull(row.effectiveOn),
+                    checkNotNull(row.previousStatus),
+                    row.resolutionReference,
+                    row.withdrawalReason,
+                    checkNotNull(row.createdAt).toInstant(),
+                    row.decidedAt?.toInstant(),
                 )
             }
 

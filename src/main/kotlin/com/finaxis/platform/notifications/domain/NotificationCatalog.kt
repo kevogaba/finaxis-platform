@@ -70,6 +70,12 @@ enum class NotificationEvent(
     /** A member exited. */
     MEMBER_EXITED("member.exited", MEMBER),
 
+    /**
+     * A member has died; told to their nominees by #547c. `member_name` is the member who died,
+     * not the recipient.
+     */
+    DECEASED_NOMINEE("member.deceased.nominee", APPLICANT),
+
     /** An admitted member's contact details changed, told to the old number by SMS only. */
     MEMBER_CONTACT_CHANGED(
         "member.contact.changed",

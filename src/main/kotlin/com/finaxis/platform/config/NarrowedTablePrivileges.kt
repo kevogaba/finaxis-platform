@@ -429,6 +429,43 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V93 (#547): whose request it is, what was asked and who asked are never rewritten;
+            // the reason is only erased, and no row is deleted.
+            "member_status_request" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "reason",
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V93 (#547): whose exit it is, its kind, dates and requester are never rewritten,
+            // and no row is deleted.
+            "member_exit" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "death_record_document_id",
+                            "signed_form_document_id",
+                            "resolution_reference",
+                            "status",
+                            "clearance",
+                            "withdrawal_requested_by",
+                            "withdrawal_requested_at",
+                            "withdrawal_reason",
+                            "decided_by",
+                            "decided_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V89 (#546): whose review it is and when it was due are never rewritten, and no row
             // is deleted.
             "kyc_review" to

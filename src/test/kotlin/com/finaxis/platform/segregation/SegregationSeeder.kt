@@ -21,7 +21,9 @@ import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
 import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
+import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.TenantMarket
@@ -87,6 +89,8 @@ import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberStatus
+import com.finaxis.platform.member.domain.MemberStatusChangeKind
+import com.finaxis.platform.member.domain.MemberStatusRequestStatus
 import com.finaxis.platform.member.domain.RelatedParty
 import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationOutcome
@@ -365,11 +369,13 @@ class SegregationSeeder(
                 ResourceKind.ADMITTED_MEMBER to admitted.id,
                 ResourceKind.MEMBER_CHANGE to attached.revision.id,
                 ResourceKind.MEMBER_CHANGE_DOCUMENT to attached.documentId,
-            ) + seedKycReview(organisation, admin, seeded, marker),
+            ) + seedKycReview(organisation, admin, seeded, marker) +
+                seedStatusRequest(organisation, admin, seeded, marker),
             mapOf(
                 "admitted_member_row_version" to admitted.rowVersion.toString(),
                 "member_change_row_version" to attached.revision.rowVersion.toString(),
                 "kyc_review_row_version" to "0",
+                "status_request_row_version" to "0",
             ),
         )
     }
@@ -399,6 +405,50 @@ class SegregationSeeder(
         return mapOf(
             ResourceKind.REVIEWED_MEMBER to member.id,
             ResourceKind.MEMBER_KYC_REVIEW to reviewId,
+        )
+    }
+
+    /** An admitted member with a pending suspension. */
+    private fun seedStatusRequest(
+        organisation: UUID,
+        admin: UUID,
+        seeded: LifecycleResourceSeeder.Seeded,
+        marker: String,
+    ): Map<ResourceKind, UUID> {
+        val member = admit(seedMember(organisation, admin, seeded, marker), "$marker-S")
+        val requestId =
+            checkNotNull(
+                dsl
+                    .insertInto(MEMBER_STATUS_REQUEST)
+                    .set(MEMBER_STATUS_REQUEST.ORGANISATION_ID, organisation)
+                    .set(MEMBER_STATUS_REQUEST.MEMBER_ID, member.id)
+                    .set(MEMBER_STATUS_REQUEST.KIND, MemberStatusChangeKind.SUSPEND.name)
+                    .set(MEMBER_STATUS_REQUEST.REASON, "$marker suspension")
+                    .set(MEMBER_STATUS_REQUEST.STATUS, MemberStatusRequestStatus.PENDING.name)
+                    .set(MEMBER_STATUS_REQUEST.REQUESTED_BY, admin)
+                    .set(MEMBER_STATUS_REQUEST.CREATED_AT, OffsetDateTime.now())
+                    .set(MEMBER_STATUS_REQUEST.UPDATED_AT, OffsetDateTime.now())
+                    .returning(MEMBER_STATUS_REQUEST.ID)
+                    .fetchOne()
+                    ?.id,
+            )
+        // No route reads an exit yet (#547b); the row covers the table's segregation.
+        dsl
+            .insertInto(MEMBER_EXIT)
+            .set(MEMBER_EXIT.ORGANISATION_ID, organisation)
+            .set(MEMBER_EXIT.MEMBER_ID, member.id)
+            .set(MEMBER_EXIT.EXIT_KIND, "VOLUNTARY")
+            .set(MEMBER_EXIT.NOTICE_GIVEN_ON, LocalDate.of(2026, 1, 2))
+            .set(MEMBER_EXIT.EFFECTIVE_ON, LocalDate.of(2026, 3, 2))
+            .set(MEMBER_EXIT.PREVIOUS_STATUS, "ACTIVE")
+            .set(MEMBER_EXIT.STATUS, "REQUESTED")
+            .set(MEMBER_EXIT.REQUESTED_BY, admin)
+            .set(MEMBER_EXIT.CREATED_AT, OffsetDateTime.now())
+            .set(MEMBER_EXIT.UPDATED_AT, OffsetDateTime.now())
+            .execute()
+        return mapOf(
+            ResourceKind.SUSPENDING_MEMBER to member.id,
+            ResourceKind.MEMBER_STATUS_REQUEST to requestId,
         )
     }
 
