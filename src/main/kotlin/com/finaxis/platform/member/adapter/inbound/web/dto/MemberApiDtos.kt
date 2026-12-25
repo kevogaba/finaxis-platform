@@ -306,6 +306,9 @@ data class MemberResponse(
     val statusReason: String?,
     @field:Schema(description = "The change waiting for a second person, if any.")
     val pendingChangeId: UUID?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(type = "string", description = "The business date of admission.")
+    val admittedOn: LocalDate?,
 )
 
 /** The mutation answer of this member. */
@@ -350,6 +353,7 @@ fun MemberRecord.toResponse() =
         decidedBy = decidedBy,
         statusReason = statusReason.takeIf { status in REASONED_STATES },
         pendingChangeId = pendingChangeId,
+        admittedOn = admittedOn,
     )
 
 /** A person's details as served. */

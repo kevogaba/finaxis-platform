@@ -6,6 +6,7 @@ import com.finaxis.platform.member.application.policy.SocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
 import com.finaxis.platform.member.application.policy.SocietyPolicySnapshot
+import com.finaxis.platform.member.domain.BylawStatus
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -25,10 +26,24 @@ class BylawSocietyPolicy(
     ): SocietyPolicySnapshot {
         val version =
             store.inForce(organisationId, date)
-                ?: throw ConflictException(
-                    code = SocietyPolicyErrors.VERSION_MISSING,
-                    safeDetail = "No by-laws are in force on the date.",
-                )
+                ?: missing("No by-laws are in force on the date.")
+        return snapshot(version)
+    }
+
+    @Transactional(readOnly = true, noRollbackFor = [ConflictException::class])
+    override fun version(
+        organisationId: UUID,
+        policyVersionId: UUID,
+    ): SocietyPolicySnapshot {
+        val version =
+            store
+                .find(organisationId, policyVersionId)
+                ?.takeIf { it.status in DECIDED_AND_APPLIED }
+                ?: missing("The by-law version is not one that applied.")
+        return snapshot(version)
+    }
+
+    private fun snapshot(version: BylawPolicyVersion): SocietyPolicySnapshot {
         val values = version.parameters
         return SocietyPolicySnapshot(
             policyVersionId = version.id,
@@ -49,5 +64,12 @@ class BylawSocietyPolicy(
                     ?.map { MemberType.valueOf(it as String) }
                     ?.toSet(),
         )
+    }
+
+    private fun missing(detail: String): Nothing =
+        throw ConflictException(code = SocietyPolicyErrors.VERSION_MISSING, safeDetail = detail)
+
+    private companion object {
+        val DECIDED_AND_APPLIED = setOf(BylawStatus.APPROVED, BylawStatus.SUPERSEDED)
     }
 }

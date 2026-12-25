@@ -28,6 +28,9 @@ private val REASONED =
         MemberTransition.WITHDRAW_APPROVED,
     ).map { it.name }
 
+/** The metadata key a submission records its by-law version under. */
+private const val BYLAW_VERSION_KEY = "bylawVersionId"
+
 /** A member's transition log, read. */
 @Component
 class JooqMemberHistoryStore(
@@ -54,6 +57,25 @@ class JooqMemberHistoryStore(
             .fetchOne()
             ?.value1()
     }
+
+    override fun submittedBylawVersion(
+        organisationId: UUID,
+        memberId: UUID,
+    ): UUID? =
+        dsl
+            .select(
+                DSL.jsonbGetAttributeAsText(
+                    MEMBER_TRANSITION_LOG.METADATA_JSONB,
+                    BYLAW_VERSION_KEY,
+                ),
+            ).from(MEMBER_TRANSITION_LOG)
+            .where(ofMember(organisationId, memberId))
+            .and(MEMBER_TRANSITION_LOG.TRANSITION_NAME.eq(MemberTransition.SUBMIT.name))
+            .orderBy(MEMBER_TRANSITION_LOG.CREATED_AT.desc(), MEMBER_TRANSITION_LOG.ID.desc())
+            .limit(1)
+            .fetchOne()
+            ?.value1()
+            ?.let(UUID::fromString)
 
     override fun latestReasonedId(
         organisationId: UUID,

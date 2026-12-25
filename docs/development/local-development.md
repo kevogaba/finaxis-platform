@@ -36,7 +36,10 @@ and permissions. `local.checker` holds the same `local-admin` role so it can app
 every tenant-scope permission, so both are full administrators of `FINAXIS-LOCAL`: rotate or
 deactivate them in any deployment that is exposed (see
 [production hardening](../security/production-hardening.md)). The local profile
-additionally seeds the platform membership needed for the full smoke path. The seeded
+additionally seeds the platform membership needed for the full smoke path, for both identities, so
+a platform act and its second person can both be performed locally. To take members through
+admission, see [publishing the member KYC keys](../operations/publish-member-kyc-keys.md).
+The seeded
 organisation and branch IDs are intentionally stable so smoke tests can be scripted.
 
 ## Running Locally

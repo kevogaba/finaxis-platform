@@ -1821,7 +1821,7 @@ refused `403` `accounting.authority_limit_exceeded` on those accounting routes (
 
 **The SACCO member register** (ADR 0062). Base path: `/api/v1/members`. This slice captures,
 amends and reads a `DRAFT` member, searches the register and runs the application (submit, check,
-approve, return, reject, withdraw; #543); admission comes later.
+approve, return, reject, withdraw, admit; #543).
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
@@ -1865,6 +1865,7 @@ approve, return, reject, withdraw; #543); admission comes later.
 | `POST /api/v1/members/{member_id}/return` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/reject` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/approve` | `member.approve`; not the captor or a submitter | `200` the same |
+| `POST /api/v1/members/{member_id}/admit` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/withdraw` | the author with `member.capture`, anyone else with `member.approve` | `200` the same |
 
 **Approving a change** (#545) takes `{"row_version", "confirmations"}`; `row_version` is the
@@ -1948,6 +1949,21 @@ Return releases the identity numbers and marks them unverified; reject and withd
 end the employments (freeing the payroll numbers) and the signatories. The author withdraws
 with `member.capture`; an author who no longer holds it needs `member.approve`.
 
+**Admission.** `admit` moves `APPROVED` to `ACTIVE`, takes `{"row_version"}` and gives the member
+their number; read the member for `member_number` and `admitted_on` (`dd-MM-yyyy`, the business
+date). Whoever approved may admit; the captor and the submitters may not
+(`403 member.checker_is_maker`, audited). It checks again, in this order: the business date
+(`409 member.business_date_missing`), the home branch (`422 member.home_branch_not_active`),
+`PROCESSING` consent (`422 member.consent_required`), the by-laws in force and that they admit the
+type (`409 member.bylaw_version_missing`, `422 member.member_type_not_allowed`), and for a joint,
+group or company member that enough signatories can still sign
+(`422 member.signatories_insufficient`). It does not check identity numbers or documents again.
+
+The entrance fee is the one of the by-laws the application was **last submitted** under, not of the
+day of admission. No fee can be posted yet, so a fee above zero refuses with
+`409 member.admission_fee_not_supported` (#544). A refused or rolled back admission takes no
+number. `409` also answers `member.not_approved` and `member.stale`.
+
 `transitions` shows a reason for **the latest returned, rejected or withdrawn act only**. A reason
 lives on the member row, which a later one overwrites and erasure can clear; the transition log is
 append-only and holds no free text, so every earlier entry has no reason.
@@ -1962,9 +1978,9 @@ is in force), `en` and the pack's languages, and the default language. `transiti
 latest return, rejection or withdrawal only, because only the latest is kept.
 
 A member's read adds `created_by`, `submitted_by`, `submitted_at`, `decided_by` (who last
-returned, rejected or approved it since submission) and `status_reason` (of a returned draft, a
-rejected or withdrawn application); the list rows add `submitted_at`, and a list filtered to
-`SUBMITTED`, `UNDER_REVIEW` or `APPROVED` is ordered oldest submission first.
+returned, rejected or approved it since submission), `status_reason` (of a returned draft, a
+rejected or withdrawn application) and `admitted_on`; the list rows add `submitted_at`, and a list
+filtered to `SUBMITTED`, `UNDER_REVIEW` or `APPROVED` is ordered oldest submission first.
 
 **List filters and the home branch.** `member_type` keeps one kind of member, and
 `captured_by_me=true` only the members the caller captured (`false`, the default, filters nothing).

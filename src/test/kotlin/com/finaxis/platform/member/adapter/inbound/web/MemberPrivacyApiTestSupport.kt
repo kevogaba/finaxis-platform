@@ -181,7 +181,7 @@ open class MemberPrivacyApiTestSupport(
 
     protected fun member(id: UUID) = dsl.selectFrom(MEMBER).where(MEMBER.ID.eq(id)).fetchSingle()
 
-    /** No route admits or exits a member yet (#543, #547), so the state is written. */
+    /** Writes an admitted or exited state directly: no route exits a member yet (#547). */
     protected fun admitted(
         id: UUID,
         number: String,

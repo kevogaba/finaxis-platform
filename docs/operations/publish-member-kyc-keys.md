@@ -1,0 +1,51 @@
+# Publishing the member KYC keys, and preparing a development tenant (#543)
+
+A member is submitted, and so admitted, only where the tenant's bound pack states the KYC keys of
+[ADR 0062 P3](../adr/0062-member-register-kyc-and-lifecycle.md). **No seeded pack version
+holds them**, so until a version that does is published, `submit` answers
+`409 regulatory.parameter_missing`. Publishing is a platform act by two people.
+
+## Publishing, on any environment
+
+1. **Propose** a version with `POST /api/v1/platform/regulatory-packs/{pack_id}/versions`. Its
+   parameters are the full set of the version it succeeds plus the keys below, cited
+   `owner decision dd-MM-yyyy` with the date of the decision.
+
+   | Key | Tanzania | Kenya |
+   | --- | --- | --- |
+   | `member_identity_document` | `["NATIONAL_ID"]` | `["NATIONAL_ID","PASSPORT"]` |
+   | `member_tax_identifier_required` | `true` | `true` |
+   | `individual_required_documents` | `["PHOTO","ID_SCAN","PROOF_OF_PAYMENT"]` | `["PHOTO","SIGNATURE","ID_SCAN"]` |
+   | `entity_required_documents` | `["REGISTRATION_CERTIFICATE","MANDATE"]` | same |
+   | `entity_required_identifiers` | `["REGISTRATION_NUMBER","TAX_ID"]` | same |
+
+   **None of these values is verified against a legal text** (ADR 0062 O1).
+2. **Choose the effective date.** It must be after the start of the latest version (version 2
+   starts on 2027-01-01) and after the business date of every tenant bound to the pack, so
+   2027-01-02 at the earliest. If `V66` skipped, seed the weekend first
+   (`docs/operations/regulatory-weekend-seed.md`).
+3. **Submit** it (the maker), then **approve** it as a second platform person
+   (`.../versions/{version_id}/submit` and `.../approve`).
+
+## A development tenant
+
+`scripts/local-member-kyc.sh` does the above for `KE-SASRA-NWDT` on a local environment, then
+creates a tenant on the version's first day with `local.admin` and `local.checker` as its
+administrators, and approves by-laws with an entrance fee of zero. Start the application with the
+`local` profile first:
+
+```bash
+docker compose up -d postgres redis keycloak seaweedfs
+SPRING_PROFILES_ACTIVE=local ./gradlew bootRun    # in another shell
+scripts/local-member-kyc.sh
+```
+
+The `local` profile makes both identities platform super administrators. A member then needs two
+people: capture and submit as `local.admin`, verify, approve and admit as `local.checker`, because
+whoever captured or submitted may do none of the three.
+
+To let the tenant's only person invite the second, the script creates the tenant with
+`require_maker_checker_for_user_invites` off and turns it on again once `local.checker` is in. That
+is a development shortcut: do not copy it to a shared or production environment.
+
+`FINAXIS-LOCAL` is left as it is, on its own pack version and business date.

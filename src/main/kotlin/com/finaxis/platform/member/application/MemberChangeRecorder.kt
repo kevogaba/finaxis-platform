@@ -43,14 +43,26 @@ class MemberChangeRecorder(
         member.addresses.forEach { recordAddress(actorId, member, it) { column -> column.added() } }
     }
 
-    /** Records a change of state; no reason or submitter is copied. */
+    /**
+     * Records a change of state, and at admission the member number (masked, as every column that
+     * names a person) and date; no reason or submitter is copied.
+     */
     fun statusChanged(
         actorId: UUID,
         before: MemberRecord,
         after: MemberRecord,
     ) {
-        val change = ColumnChange.diff(STATUS_COLUMN, before.status, after.status) ?: return
-        record(actorId, after, MEMBER_TABLE, listOf(change))
+        val (was, now) =
+            listOf(before, after).map { member ->
+                listOf(
+                    Column(STATUS_COLUMN, member.status, sensitive = false),
+                    personal("member_number", member.memberNumber),
+                    Column("admitted_on", member.admittedOn, sensitive = false),
+                )
+            }
+        val changes = diff(was, now)
+        if (changes.isEmpty()) return
+        record(actorId, after, MEMBER_TABLE, changes)
     }
 
     /** Records what differs between [before] and [after]. */

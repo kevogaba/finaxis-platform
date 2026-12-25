@@ -80,11 +80,17 @@ of birth encrypted under the tenant's data key, and `MemberAuditCommands`, the o
 member audit row. A member mutation returns id, status and `row_version` only, and a `MemberActor`
 is built by `MemberCaller` only (ADR 0062 P11; `ReadGateRules`). #543 built
 the application: `POST .../{member_id}/submit` (the author), `complete-verification`, `return`,
-`reject`, `approve` and `withdraw` (`MemberSubmissionService`, `MemberReviewService`,
+`reject`, `approve`, `admit` and `withdraw` (`MemberSubmissionService`, `MemberReviewService`,
+`MemberAdmissionService`,
 `MemberWithdrawalService`; `MemberStateChange` is the one write path of `member.status`), and the
 `capture-options`, `readiness` and `transitions` reads (`MemberApplicationQueryService`). The
 checker of a decision is never the captor or a submitter. Submission rules are functions over
-member data (`domain/ApplicationRequirements.kt`, `MemberApplicationRequirements`). #537 built a draft's identifiers (`PUT` and `GET
+member data (`domain/ApplicationRequirements.kt`, `MemberApplicationRequirements`). Admission
+(`member.approve`, never the captor or a submitter) checks branch, consent, by-laws and signatories
+again, takes the number last (gapless) and charges the fee of the by-law version the application was
+submitted under; with no `MemberAdmissionFee` bean (#544 adds it) a fee above zero is refused
+(`scripts/local-member-kyc.sh` prepares a development tenant,
+`docs/operations/publish-member-kyc-keys.md`). #537 built a draft's identifiers (`PUT` and `GET
 /api/v1/members/{member_id}/identifiers`; `MemberIdentifierService`, the draft's author under the
 member row lock, with `MemberDraftLock` shared with amendment): values normalised (a phone number to
 E.164, read in the organisation's country through the port `MemberCountryLookup`, `lifecycle`),
@@ -105,8 +111,8 @@ are captured (an individual also with none in force), `PUT` and `GET
 `GET /api/v1/members/{member_id}/mandates` lists whom a member signs for, in viewable branches only,
 a signatory who is suspended, leaving or gone is flagged and no longer counts, the port
 `MemberMandates` is for `MemberStanding` (#546), and `MemberSignatoryCompleteness`
-(submission wants every signatory `ACTIVE`; `requireForAdmission`, enough who still sign, has no
-caller until admission, #543c); submission also demands the signed mandate document. #542 built the consent
+(submission wants every signatory `ACTIVE`; `requireForAdmission`, enough who still sign, is
+admission's); submission also demands the signed mandate document. #542 built the consent
 register, data-subject requests and erasure (`V86`): `GET`/`POST
 /api/v1/members/{member_id}/consents` (`MemberConsentService`; append-only, no row means no; the
 port `MemberConsents`, which no marketing send calls yet) and `/api/v1/data-subject-requests`

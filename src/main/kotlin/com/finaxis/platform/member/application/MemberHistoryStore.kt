@@ -32,6 +32,12 @@ interface MemberHistoryStore {
         memberId: UUID,
     ): UUID?
 
+    /** The by-law version the latest submission recorded, null when there is none. */
+    fun submittedBylawVersion(
+        organisationId: UUID,
+        memberId: UUID,
+    ): UUID?
+
     /** The newest return, rejection or withdrawal, which `member.status_reason` explains. */
     fun latestReasonedId(
         organisationId: UUID,

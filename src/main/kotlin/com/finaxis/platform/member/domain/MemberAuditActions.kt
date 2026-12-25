@@ -23,6 +23,9 @@ object MemberAuditActions {
     /** A reviewed application was approved, or that was refused. */
     const val APPROVE = "member.approve"
 
+    /** An approved applicant was admitted, or that was refused. */
+    const val ADMIT = "member.admit"
+
     /** A draft or approved application was withdrawn. */
     const val WITHDRAW = "member.withdraw"
 
