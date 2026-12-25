@@ -665,7 +665,9 @@ Effective permissions are resolved for one active membership and optional select
    added, whatever the roles and overrides say, so every active member can sign in.
 
 A direct `DENY` of a built-in code therefore has no effect, and neither has taking one out of a
-role. **To keep a person out of an organisation, suspend or revoke their membership**
+role. The code's status in the permission catalogue does not matter either: setting a built-in code
+to `DISABLED` or `DEPRECATED` does not take it from an active member. **To keep a person out of an
+organisation, suspend or revoke their membership**
 ([ADR 0065](../adr/0065-built-in-sign-in-permissions.md)). The codes are `BuiltInPermissions.CODES`.
 
 The schema supports direct membership overrides in `membership_permission` with `ALLOW` and

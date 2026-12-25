@@ -42,7 +42,7 @@ permissions are evaluated.
    gives a member no platform permission.
 5. **The catalogue and the seeded roles are unchanged.** The codes stay in the catalogue, in the
    seeded bundles and assignable. Adding them to a role, or removing them from one, has no effect on
-   an active member. No migration is needed.
+   an active member, and neither has a code's status in the catalogue. No migration is needed.
 
 ## Alternatives rejected
 

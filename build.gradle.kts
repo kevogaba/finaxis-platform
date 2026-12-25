@@ -1179,22 +1179,27 @@ tasks.matching { it.name == "processTestAot" }.configureEach {
     enabled = false
 }
 
-// `processAot` starts the application context, so the `FINAXIS_*` environment of the build is part
-// of its output. Only a digest is declared: an input value can be shown by `--info` and in a build
-// scan, and these variables can hold secrets. Sentry's bundle id, new on every build, happens to
-// keep the task from being reused at all; this must not be the only thing that does.
-val finaxisEnvironmentDigest =
-    providers.environmentVariablesPrefixedBy("FINAXIS_").map { variables ->
-        val digest = MessageDigest.getInstance("SHA-256")
-        variables.toSortedMap().forEach { (name, value) ->
-            digest.update("$name=$value\u0000".toByteArray())
+// `processAot` starts the application context, so the environment of the build is part of its
+// output: the `FINAXIS_*` and `OTEL_*` variables `application.yaml` names, and `SPRING_*`, which
+// selects the profile and sets Spring's own properties. Only a digest is declared: an input value
+// can be shown by `--info` and in a build scan, and these variables can hold secrets. Sentry's
+// bundle id, new on every build, happens to keep the task from being reused at all; this must not
+// be the only thing that does.
+val aotEnvironmentDigest =
+    listOf("FINAXIS_", "OTEL_", "SPRING_")
+        .map(providers::environmentVariablesPrefixedBy)
+        .reduce { all, prefixed -> all.zip(prefixed) { some, more -> some + more } }
+        .map { variables ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            variables.toSortedMap().forEach { (name, value) ->
+                digest.update("$name=$value\u0000".toByteArray())
+            }
+            HexFormat.of().formatHex(digest.digest())
         }
-        HexFormat.of().formatHex(digest.digest())
-    }
 
 tasks.matching { it.name == "processAot" }.configureEach {
     enabled = aotEnabled
-    inputs.property("finaxisEnvironment", finaxisEnvironmentDigest)
+    inputs.property("aotEnvironment", aotEnvironmentDigest)
 }
 
 // `processAot` writes the `aot` sources but `compileAotJava` compiles whatever is in that source
