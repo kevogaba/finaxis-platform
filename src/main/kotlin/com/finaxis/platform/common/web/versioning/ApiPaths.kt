@@ -137,6 +137,9 @@ object ApiPaths {
         /** Requests to reverse a share movement (#554, ADR 0064 S19). */
         const val SHARE_REVERSALS = "/share-reversals"
 
+        /** Transfers of shares between members (#556, ADR 0064 S20). */
+        const val SHARE_TRANSFERS = "/share-transfers"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
         const val MEMBER_CHANGES = "/member-changes"
@@ -348,6 +351,9 @@ object ApiPaths {
 
     /** Requests to reverse a share movement (#554, ADR 0064 S19). */
     const val SHARE_REVERSALS = "$API_V1${Routes.SHARE_REVERSALS}"
+
+    /** Transfers of shares between members (#556, ADR 0064 S20). */
+    const val SHARE_TRANSFERS = "$API_V1${Routes.SHARE_TRANSFERS}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

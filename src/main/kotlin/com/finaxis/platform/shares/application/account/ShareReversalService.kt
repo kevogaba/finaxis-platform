@@ -13,7 +13,7 @@ import com.finaxis.platform.shares.application.requireShareReason
 import com.finaxis.platform.shares.application.unseen
 import com.finaxis.platform.shares.domain.ShareAuditActions
 import com.finaxis.platform.shares.domain.SharePermissions
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -73,7 +73,7 @@ class ShareReversalService(
             ShareAuditActions.REVERSAL_APPROVE,
             actor,
             pending,
-            ShareReversalStatus.APPROVED,
+            ShareRequestStatus.APPROVED,
         )
     }
 
@@ -98,7 +98,7 @@ class ShareReversalService(
             ShareAuditActions.REVERSAL_APPROVE,
             actor,
             pending,
-            ShareReversalStatus.APPROVED,
+            ShareRequestStatus.APPROVED,
         )
     }
 
@@ -117,7 +117,7 @@ class ShareReversalService(
             ShareAuditActions.REVERSAL_REJECT,
             actor,
             pending,
-            ShareReversalStatus.REJECTED,
+            ShareRequestStatus.REJECTED,
             stated,
         )
     }
@@ -141,7 +141,7 @@ class ShareReversalService(
             ShareAuditActions.REVERSAL_WITHDRAW,
             actor,
             pending,
-            ShareReversalStatus.WITHDRAWN,
+            ShareRequestStatus.WITHDRAWN,
         )
     }
 
@@ -158,7 +158,7 @@ class ShareReversalService(
                 ?: throw unseen(visibility)
         members.lock(actor.organisationId, seen.memberId, visibility)
         val locked = checkNotNull(reversals.lock(actor.organisationId, reversalId))
-        if (locked.status != ShareReversalStatus.PENDING) {
+        if (locked.status != ShareRequestStatus.PENDING) {
             conflict(ShareAccountErrors.REVERSAL_NOT_PENDING, "The reversal is not pending.")
         }
         return locked
@@ -178,7 +178,7 @@ class ShareReversalService(
         action: String,
         actor: ShareActor,
         pending: ShareReversal,
-        to: ShareReversalStatus,
+        to: ShareRequestStatus,
         reason: String? = null,
     ): ShareReversal {
         check(reversals.decide(pending, to, actor.actorId, reason)) {

@@ -5,7 +5,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_REVERSAL
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.account.ShareReversalStore
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Record
@@ -32,7 +32,7 @@ class JooqShareReversalStore(
                     .insertInto(SHARE_REVERSAL)
                     .set(SHARE_REVERSAL.ORGANISATION_ID, organisationId)
                     .set(SHARE_REVERSAL.SHARE_MOVEMENT_ID, movementId)
-                    .set(SHARE_REVERSAL.STATUS, ShareReversalStatus.PENDING.name)
+                    .set(SHARE_REVERSAL.STATUS, ShareRequestStatus.PENDING.name)
                     .set(SHARE_REVERSAL.REQUEST_REASON, reason)
                     .set(SHARE_REVERSAL.PROPOSED_BY, proposedBy)
                     .set(SHARE_REVERSAL.PROPOSED_AT, now)
@@ -73,16 +73,16 @@ class JooqShareReversalStore(
             SHARE_REVERSAL,
             SHARE_REVERSAL.ORGANISATION_ID.eq(organisationId),
             SHARE_REVERSAL.SHARE_MOVEMENT_ID.eq(movementId),
-            SHARE_REVERSAL.STATUS.eq(ShareReversalStatus.PENDING.name),
+            SHARE_REVERSAL.STATUS.eq(ShareRequestStatus.PENDING.name),
         )
 
     override fun decide(
         reversal: ShareReversal,
-        to: ShareReversalStatus,
+        to: ShareRequestStatus,
         actorId: UUID,
         reason: String?,
     ): Boolean {
-        val self = to == ShareReversalStatus.APPROVED && reversal.proposedBy == actorId
+        val self = to == ShareRequestStatus.APPROVED && reversal.proposedBy == actorId
         val now = DSL.currentOffsetDateTime()
         return dsl
             .update(SHARE_REVERSAL)
@@ -96,7 +96,7 @@ class JooqShareReversalStore(
             .set(SHARE_REVERSAL.ROW_VERSION, SHARE_REVERSAL.ROW_VERSION.plus(1))
             .where(SHARE_REVERSAL.ORGANISATION_ID.eq(reversal.organisationId))
             .and(SHARE_REVERSAL.ID.eq(reversal.id))
-            .and(SHARE_REVERSAL.STATUS.eq(ShareReversalStatus.PENDING.name))
+            .and(SHARE_REVERSAL.STATUS.eq(ShareRequestStatus.PENDING.name))
             .execute() == 1
     }
 }
@@ -132,7 +132,7 @@ internal fun Record.toShareReversal() =
         accountNumber = checkNotNull(get(SHARE_ACCOUNT.ACCOUNT_NUMBER)),
         memberId = checkNotNull(get(SHARE_ACCOUNT.MEMBER_ID)),
         branchId = checkNotNull(get(SHARE_ACCOUNT.BRANCH_ID)),
-        status = ShareReversalStatus.valueOf(checkNotNull(get(SHARE_REVERSAL.STATUS))),
+        status = ShareRequestStatus.valueOf(checkNotNull(get(SHARE_REVERSAL.STATUS))),
         requestReason = checkNotNull(get(SHARE_REVERSAL.REQUEST_REASON)),
         proposedBy = checkNotNull(get(SHARE_REVERSAL.PROPOSED_BY)),
         proposedAt = checkNotNull(get(SHARE_REVERSAL.PROPOSED_AT)).toInstant(),

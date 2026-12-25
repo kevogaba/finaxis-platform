@@ -152,6 +152,7 @@ class ProbeSender(
             setOf(
                 "accounting.branch_not_in_organisation",
                 "iam.authority_limit_user_not_member",
+                "shares.transferee_unknown",
             )
 
         /**

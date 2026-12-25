@@ -26,4 +26,12 @@ class ShareTermsPolicy internal constructor(
     /** The most of the share capital one member may hold, a percentage from 0 to 100. */
     fun maxShareOwnershipPercent(): BigDecimal =
         values.required(RegulatoryParameterCatalog.MAX_SHARE_OWNERSHIP_PERCENT)
+
+    /** Whether a member may transfer shares to another (S20). */
+    fun shareTransferAllowed(): Boolean =
+        values.required(RegulatoryParameterCatalog.SHARE_TRANSFER_ALLOWED)
+
+    /** The months shares are held before they are transferred; zero asks for none (S20). */
+    fun shareTransferMinHoldingMonths(): Long =
+        values.required(RegulatoryParameterCatalog.SHARE_TRANSFER_MIN_HOLDING_MONTHS)
 }

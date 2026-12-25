@@ -15,6 +15,7 @@ import com.finaxis.platform.shares.adapter.inbound.web.ShareAccountController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareProductController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareProductVersionController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareReversalController
+import com.finaxis.platform.shares.adapter.inbound.web.ShareTransferController
 import org.junit.jupiter.api.Test
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
@@ -52,6 +53,7 @@ class TargetAwareReadGateRuleTests {
                 ShareProductVersionController::class.java to listOf("get"),
                 ShareAccountController::class.java to listOf("list", "get", "movements"),
                 ShareReversalController::class.java to listOf("list", "get"),
+                ShareTransferController::class.java to listOf("list", "get"),
             )
 
         routes.forEach { (controller, names) ->

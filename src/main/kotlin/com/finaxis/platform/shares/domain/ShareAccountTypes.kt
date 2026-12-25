@@ -42,12 +42,15 @@ enum class ShareAccountStatus {
     CLOSED,
 }
 
-/** The states of a reversal (ADR 0064 S19); `V102`'s `chk_share_reversal_status`. */
-enum class ShareReversalStatus {
+/**
+ * The states of a request that a second person decides (ADR 0064 S19): a reversal (`V102`) and a
+ * transfer (`V103`).
+ */
+enum class ShareRequestStatus {
     /** Asked for, awaiting a second person. */
     PENDING,
 
-    /** Approved, and the movement reversed. */
+    /** Approved, and what was asked for is done. */
     APPROVED,
 
     /** Refused by a second person, with a reason. */

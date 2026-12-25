@@ -254,6 +254,10 @@ is checked when a dividend is declared, not here. Dues are credited by the dues 
 event. #564 adds the event that turns a payable into shares (`REINVEST`): debit `MEMBER_PAYABLE`,
 credit `SHARE_CAPITAL`.
 
+An event states its amount as the fact `SHARE_CAPITAL`. A transfer states two, `SHARE_CAPITAL_OUT`
+for the debit and `SHARE_CAPITAL_IN` for the credit, because each belongs to its own account and
+branch (S17).
+
 ### S11. Versions follow the by-law shape
 
 A version is proposed whole, then approved, rejected or withdrawn, and superseded by the next, as

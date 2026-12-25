@@ -42,6 +42,9 @@ enum class ResourceKind {
     /** The PENDING request to reverse that contribution (#554). */
     SHARE_REVERSAL,
 
+    /** The PENDING request to give some of that account to another person (#556). */
+    SHARE_TRANSFER,
+
     /** A DRAFT member the tenant's administrator captured (#532). */
     MEMBER,
 
@@ -243,6 +246,7 @@ object SegregationRegistry {
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
             "{share_reversal_id}" to resource(ResourceKind.SHARE_REVERSAL),
+            "{share_transfer_id}" to resource(ResourceKind.SHARE_TRANSFER),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
             "{switch_request_id}" to resource(ResourceKind.SWITCH_REQUEST),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
@@ -763,6 +767,7 @@ object SegregationRegistry {
             "GET /api/{version}/share-accounts/{share_account_id}/movements" to
                 ResourceKind.SHARE_MOVEMENT,
             "GET /api/{version}/share-reversals" to ResourceKind.SHARE_REVERSAL,
+            "GET /api/{version}/share-transfers" to ResourceKind.SHARE_TRANSFER,
             "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
             "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
             "GET /api/{version}/tenant/users" to ResourceKind.USER,

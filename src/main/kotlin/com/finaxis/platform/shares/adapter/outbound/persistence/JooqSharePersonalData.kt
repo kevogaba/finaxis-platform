@@ -3,17 +3,21 @@ package com.finaxis.platform.shares.adapter.outbound.persistence
 import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_REVERSAL
+import com.finaxis.platform.jooq.tables.references.SHARE_TRANSFER
 import com.finaxis.platform.member.MemberDataEraser
 import com.finaxis.platform.member.MemberHolding
 import com.finaxis.platform.member.MemberHoldingEntry
 import com.finaxis.platform.member.MemberHoldings
 import com.finaxis.platform.shares.application.account.ShareAccount
+import com.finaxis.platform.shares.application.account.ShareTransfer
 import com.finaxis.platform.shares.domain.ShareAmounts
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -33,7 +37,7 @@ class JooqSharePersonalData(
             .selectAccounts(organisationId, SHARE_ACCOUNT.MEMBER_ID.eq(memberId))
             .orderBy(SHARE_ACCOUNT.OPENED_ON, SHARE_ACCOUNT.ID)
             .fetch { it.toShareAccount() }
-            .map(::holding)
+            .map(::holding) + offeredShares(organisationId, memberId)
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun erase(
@@ -74,6 +78,63 @@ class JooqSharePersonalData(
                     dsl.select(SHARE_MOVEMENT.ID).from(SHARE_MOVEMENT).where(movements),
                 ),
             ).execute()
+        dsl
+            .update(SHARE_TRANSFER)
+            .set(SHARE_TRANSFER.REQUEST_REASON, ERASED_REASON)
+            .set(
+                SHARE_TRANSFER.DECISION_REASON,
+                DSL
+                    .`when`(SHARE_TRANSFER.DECISION_REASON.isNotNull, ERASED_REASON)
+                    .otherwise(SHARE_TRANSFER.DECISION_REASON),
+            ).set(SHARE_TRANSFER.UPDATED_AT, DSL.currentOffsetDateTime())
+            .set(SHARE_TRANSFER.UPDATED_BY, actorId)
+            .set(SHARE_TRANSFER.ROW_VERSION, SHARE_TRANSFER.ROW_VERSION.plus(1))
+            .where(SHARE_TRANSFER.ORGANISATION_ID.eq(organisationId))
+            .and(
+                SHARE_TRANSFER.FROM_ACCOUNT_ID
+                    .`in`(accounts)
+                    .or(SHARE_TRANSFER.TO_MEMBER_ID.eq(memberId)),
+            ).execute()
+    }
+
+    /**
+     * The transfers to the member that no approval gave an account: pending, rejected or withdrawn.
+     * The giver is another member, so their account and name stay out.
+     */
+    private fun offeredShares(
+        organisationId: UUID,
+        memberId: UUID,
+    ): List<MemberHolding> =
+        dsl
+            .selectTransfers(
+                organisationId,
+                SHARE_TRANSFER.TO_MEMBER_ID
+                    .eq(memberId)
+                    .and(SHARE_TRANSFER.TO_ACCOUNT_ID.isNull),
+            ).orderBy(SHARE_TRANSFER.PROPOSED_AT, SHARE_TRANSFER.ID)
+            .fetch { it.toShareTransfer() }
+            .map(::offered)
+
+    private fun offered(transfer: ShareTransfer): MemberHolding {
+        val asked = transfer.requestedAt.atOffset(ZoneOffset.UTC).toLocalDate()
+        return MemberHolding(
+            kind = "SHARE_TRANSFER_REQUEST",
+            accountNumber = null,
+            openedOn = asked,
+            closedOn = transfer.decidedAt?.atOffset(ZoneOffset.UTC)?.toLocalDate(),
+            currencyCode = transfer.currencyCode,
+            balance = ShareAmounts.atMinorUnit(BigDecimal.ZERO, transfer.currencyCode),
+            entries =
+                listOf(
+                    MemberHoldingEntry(
+                        asked,
+                        transfer.status.name,
+                        ShareAmounts.atMinorUnit(transfer.amount, transfer.currencyCode),
+                        transfer.requestReason,
+                    ),
+                ),
+            notes = listOfNotNull(transfer.decisionReason),
+        )
     }
 
     private fun holding(account: ShareAccount) =
@@ -109,7 +170,16 @@ class JooqSharePersonalData(
             .selectReversals(account.organisationId, SHARE_ACCOUNT.ID.eq(account.id))
             .orderBy(SHARE_REVERSAL.PROPOSED_AT, SHARE_REVERSAL.ID)
             .fetch { it.toShareReversal() }
-            .flatMap { listOfNotNull(it.requestReason, it.decisionReason) }
+            .flatMap { listOfNotNull(it.requestReason, it.decisionReason) } +
+            dsl
+                .selectTransfers(
+                    account.organisationId,
+                    SHARE_TRANSFER.FROM_ACCOUNT_ID
+                        .eq(account.id)
+                        .or(SHARE_TRANSFER.TO_ACCOUNT_ID.eq(account.id)),
+                ).orderBy(SHARE_TRANSFER.PROPOSED_AT, SHARE_TRANSFER.ID)
+                .fetch { it.toShareTransfer() }
+                .flatMap { listOfNotNull(it.requestReason, it.decisionReason) }
 
     private companion object {
         const val ERASED_REASON = "[erased]"

@@ -136,6 +136,18 @@ class PolicySnapshotTests {
     }
 
     @Test
+    fun `the months shares are held may be none`() {
+        val key = RegulatoryParameterCatalog.SHARE_TRANSFER_MIN_HOLDING_MONTHS
+
+        listOf(0L, 24L).forEach {
+            assertEquals(
+                it,
+                snapshot(withValue(key, "$it")).shares.shareTransferMinHoldingMonths(),
+            )
+        }
+    }
+
+    @Test
     fun `the share view returns what the version holds, each from its own key`() {
         val keys =
             listOf(

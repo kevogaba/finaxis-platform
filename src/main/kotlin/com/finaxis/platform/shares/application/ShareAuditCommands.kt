@@ -6,6 +6,7 @@ import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.shares.application.account.ShareAccount
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareReversal
+import com.finaxis.platform.shares.application.account.ShareTransfer
 import com.finaxis.platform.shares.application.product.ShareProduct
 import com.finaxis.platform.shares.application.product.ShareProductVersion
 import com.finaxis.platform.shares.domain.ShareAuditActions
@@ -119,6 +120,37 @@ object ShareAuditCommands {
                     put("shareAccountId", reversal.shareAccountId.toString())
                     put("status", reversal.status.name)
                     if (reversal.selfApproved) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
+        )
+
+    /**
+     * An act on [transfer]. It succeeded unless [refusalCode] says why not; it is marked when the
+     * person who asked also approved (S19). The committee's minute is on the transfer.
+     */
+    fun transfer(
+        action: String,
+        actorId: UUID,
+        transfer: ShareTransfer,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = transfer.organisationId.toString(),
+            action = action,
+            resourceType = "SHARE_TRANSFER",
+            resourceId = transfer.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            branchId = transfer.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("fromAccountId", transfer.fromAccountId.toString())
+                    put("toMemberId", transfer.toMemberId.toString())
+                    transfer.toAccountId?.let { put("toAccountId", it.toString()) }
+                    put("status", transfer.status.name)
+                    if (transfer.selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
         )

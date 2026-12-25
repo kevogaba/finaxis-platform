@@ -154,6 +154,12 @@ object RegulatoryParameterCatalog {
     /** The most of a society's share capital one member may hold (ADR 0064 S2). */
     const val MAX_SHARE_OWNERSHIP_PERCENT = "max_share_ownership_percent"
 
+    /** Whether a member may transfer shares to another (ADR 0064 S20). */
+    const val SHARE_TRANSFER_ALLOWED = "share_transfer_allowed"
+
+    /** The months shares are held before they are transferred (ADR 0064 S20). */
+    const val SHARE_TRANSFER_MIN_HOLDING_MONTHS = "share_transfer_min_holding_months"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

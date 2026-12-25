@@ -688,6 +688,10 @@ another module took it (#555).
   `shareAccountId` and `status`. An approval by the person who asked carries `selfApproved` (ADR
   0064 S19). A refused self-decision, or a withdrawal by another person, is one `DENIED` row with
   `refusalCode`, written independently.
+- `share_movement.transfer` (#556), one row for each of a transfer's two movements, as above.
+- `share_transfer.request`, `share_transfer.approve`, `share_transfer.reject` and
+  `share_transfer.withdraw`, resource type `SHARE_TRANSFER`, in the shape of the reversal's rows.
+  The committee's minute is on the transfer, never in an audit row.
 
 ## Regulatory pack versions (#509)
 

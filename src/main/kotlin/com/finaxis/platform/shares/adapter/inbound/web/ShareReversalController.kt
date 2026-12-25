@@ -11,9 +11,9 @@ import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareReversalResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.shares.application.account.ShareReversalService
 import com.finaxis.platform.shares.application.query.ShareAccountQueryService
-import com.finaxis.platform.shares.application.query.ShareReversalQuery
+import com.finaxis.platform.shares.application.query.ShareRequestQuery
 import com.finaxis.platform.shares.domain.SharePermissions
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -58,11 +58,11 @@ class ShareReversalController(
         ApiResponse(responseCode = "400", description = "The page or size is out of range"),
     )
     fun list(
-        @RequestParam(required = false) status: ShareReversalStatus?,
+        @RequestParam(required = false) status: ShareRequestStatus?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<ShareReversalResponse> {
-        val query = ShareReversalQuery(status, page, size)
+        val query = ShareRequestQuery(status, page, size)
         val result = reads.reversals(ShareCaller.tenant(), query)
         return apiPageOf(
             items = result.items.map { it.toResponse() },

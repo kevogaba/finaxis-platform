@@ -227,6 +227,7 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.SHARE_ACCOUNT to Locator("share_account", "id", "organisation_id"),
                 ResourceKind.SHARE_MOVEMENT to Locator("share_movement", "id", "organisation_id"),
                 ResourceKind.SHARE_REVERSAL to Locator("share_reversal", "id", "organisation_id"),
+                ResourceKind.SHARE_TRANSFER to Locator("share_transfer", "id", "organisation_id"),
                 ResourceKind.AUDIT_EVENT to Locator("audit_event", "id", "organisation_id"),
                 ResourceKind.MEMBER to Locator("member", "id", "organisation_id"),
                 ResourceKind.MEMBER_IDENTIFIER to

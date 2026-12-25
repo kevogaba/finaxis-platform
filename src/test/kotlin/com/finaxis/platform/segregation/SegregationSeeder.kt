@@ -279,7 +279,12 @@ class SegregationSeeder(
         val dataRequest = seedPrivacy(organisation, admin, member.id)
         val changes = seedChanges(organisation, admin, seeded, marker)
         val shares =
-            seedShares(organisation, admin, marker, seeded.ids + planted.ids + changes.ids)
+            seedShares(
+                organisation,
+                admin,
+                marker,
+                seeded.ids + planted.ids + memberIds + changes.ids,
+            )
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -329,6 +334,7 @@ class SegregationSeeder(
                 admin = admin,
                 marker = marker,
                 member = seeded.getValue(ResourceKind.CHANGED_MEMBER),
+                receiver = seeded.getValue(ResourceKind.MEMBER),
                 branch = seeded.getValue(ResourceKind.BRANCH),
                 journal = seeded.getValue(ResourceKind.JOURNAL),
             )

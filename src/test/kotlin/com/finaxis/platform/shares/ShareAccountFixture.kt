@@ -12,7 +12,10 @@ import com.finaxis.platform.common.context.TenantContext
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
@@ -33,6 +36,7 @@ import com.finaxis.platform.shares.domain.ShareRefundRule
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -44,7 +48,7 @@ import java.util.UUID
 internal class ShareAccountFixture(
     private val context: ApplicationContext,
     private val dsl: DSLContext,
-    database: IsolatedPostgresDatabase,
+    private val database: IsolatedPostgresDatabase,
 ) {
     /** The products, packs and settings of the tenant. */
     val products = ShareProductFixture(context, dsl, database)
@@ -67,8 +71,14 @@ internal class ShareAccountFixture(
     fun society(
         cap: String? = "100",
         minimum: String = "1000",
+    ): Society = society(PackFlags(maxOwnership = cap), minimum)
+
+    /** A society whose pack says [flags] of shares and whose by-laws ask [minimum]. */
+    fun society(
+        flags: PackFlags,
+        minimum: String = "1000",
     ): Society {
-        val tenant = products.tenant(PackFlags(maxOwnership = cap), minimum)
+        val tenant = products.tenant(flags, minimum)
         val branch = branch(tenant.id, "HQ")
         openBooks(tenant)
         return Society(
@@ -122,6 +132,7 @@ internal class ShareAccountFixture(
         tenant: Tenant,
         code: String,
         shareClass: ShareClass = ShareClass.COMPULSORY,
+        transferable: Boolean = true,
     ): UUID =
         withRequestContext {
             val maker = ShareActor(tenant.maker, tenant.id)
@@ -129,7 +140,7 @@ internal class ShareAccountFixture(
                 bean<ShareProductService>().create(
                     CreateShareProductCommand(maker, code, "Shares $code", shareClass),
                 )
-            approveTerms(tenant, created.id, tenant.mappingSetId)
+            approveTerms(tenant, created.id, tenant.mappingSetId, transferable)
             created.id
         }
 
@@ -138,6 +149,7 @@ internal class ShareAccountFixture(
         tenant: Tenant,
         product: UUID,
         mappingSet: UUID,
+        transferable: Boolean = true,
     ) = withRequestContext {
         val versions = bean<ShareProductVersionService>()
         val terms =
@@ -145,7 +157,7 @@ internal class ShareAccountFixture(
                 effectiveFrom = tenant.today,
                 parValue = BigDecimal("20"),
                 minimumPaid = BigDecimal("1000"),
-                transferable = true,
+                transferable = transferable,
                 refundRule = ShareRefundRule.NEVER,
                 seizableOnDefault = false,
                 mappingSetId = mappingSet,
@@ -226,6 +238,35 @@ internal class ShareAccountFixture(
         }
     }
 
+    /** Makes every payment of [member] so far one of [date], as if it had been taken then. */
+    fun paidSince(
+        member: UUID,
+        date: LocalDate,
+    ) {
+        database.ownerDsl
+            .update(SHARE_MOVEMENT)
+            .set(SHARE_MOVEMENT.VALUE_DATE, date)
+            .where(
+                SHARE_MOVEMENT.SHARE_ACCOUNT_ID.`in`(
+                    dsl
+                        .select(SHARE_ACCOUNT.ID)
+                        .from(SHARE_ACCOUNT)
+                        .where(SHARE_ACCOUNT.MEMBER_ID.eq(member))
+                        .fetch(SHARE_ACCOUNT.ID),
+                ),
+            ).execute()
+    }
+
+    /** Gives [society] the account that links the journals of two branches. */
+    fun linkBranches(society: Society) {
+        val account = journals.insertAccount(society.id, "1900", "ASSET")
+        dsl
+            .update(GL_ACCOUNT)
+            .set(GL_ACCOUNT.DESIGNATION, "INTER_BRANCH")
+            .where(GL_ACCOUNT.ID.eq(account))
+            .execute()
+    }
+
     /** Runs [block] as a request of [person] in [branch] would, which the ledger checks. */
     fun <T> asOfficer(
         society: Society,
@@ -257,6 +298,16 @@ internal class ShareAccountFixture(
         society.tenant,
         on,
         TenantSettingCatalog.MAKER_CHECKER_SHARE_REVERSALS_KEY,
+    )
+
+    /** Stores the society's switch for the second person on a share transfer (ADR 0064 S19). */
+    fun switchTransfers(
+        society: Society,
+        on: Boolean,
+    ) = products.switchSecondPerson(
+        society.tenant,
+        on,
+        "require_maker_checker_for_share_transfers",
     )
 
     private inline fun <reified T : Any> bean(): T = context.getBean(T::class.java)

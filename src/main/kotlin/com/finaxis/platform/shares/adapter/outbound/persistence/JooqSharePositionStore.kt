@@ -55,17 +55,21 @@ class JooqSharePositionStore(
         )
     }
 
-    override fun lockAccountOf(
+    override fun lockAccountsOf(
         organisationId: UUID,
-        memberId: UUID,
         shareProductId: UUID,
-    ): ShareAccount? =
-        lock(
-            organisationId,
-            SHARE_ACCOUNT.MEMBER_ID
-                .eq(memberId)
-                .and(SHARE_ACCOUNT.SHARE_PRODUCT_ID.eq(shareProductId)),
-        )
+        memberIds: Set<UUID>,
+    ): List<ShareAccount> =
+        dsl
+            .selectAccounts(
+                organisationId,
+                SHARE_ACCOUNT.SHARE_PRODUCT_ID
+                    .eq(shareProductId)
+                    .and(SHARE_ACCOUNT.MEMBER_ID.`in`(memberIds)),
+            ).orderBy(SHARE_ACCOUNT.ID)
+            .forUpdate()
+            .of(SHARE_ACCOUNT, SHARE_BALANCE)
+            .fetch { it.toShareAccount() }
 
     override fun lockAccount(
         organisationId: UUID,
@@ -127,6 +131,46 @@ class JooqSharePositionStore(
                 .fetchSingle()
                 .value1(),
         )
+
+    override fun heldThroughout(
+        account: ShareAccount,
+        since: LocalDate,
+    ): BigDecimal {
+        val ofAccount =
+            SHARE_MOVEMENT.ORGANISATION_ID
+                .eq(account.organisationId)
+                .and(SHARE_MOVEMENT.SHARE_ACCOUNT_ID.eq(account.id))
+        val atStart =
+            checkNotNull(
+                dsl
+                    .select(DSL.coalesce(DSL.sum(SHARE_MOVEMENT.AMOUNT), BigDecimal.ZERO))
+                    .from(SHARE_MOVEMENT)
+                    .where(ofAccount)
+                    .and(SHARE_MOVEMENT.VALUE_DATE.le(since))
+                    .fetchSingle()
+                    .value1(),
+            )
+        val change =
+            DSL
+                .sum(SHARE_MOVEMENT.AMOUNT)
+                .over()
+                .orderBy(SHARE_MOVEMENT.VALUE_DATE, SHARE_MOVEMENT.ID)
+                .`as`("change")
+        val later =
+            dsl
+                .select(change)
+                .from(SHARE_MOVEMENT)
+                .where(ofAccount)
+                .and(SHARE_MOVEMENT.VALUE_DATE.gt(since))
+                .asTable("later")
+        val lowestChange =
+            dsl
+                .select(DSL.min(later.field(change)))
+                .from(later)
+                .fetchSingle()
+                .value1() ?: BigDecimal.ZERO
+        return atStart + lowestChange.min(BigDecimal.ZERO)
+    }
 
     override fun movementBySource(
         account: ShareAccount,

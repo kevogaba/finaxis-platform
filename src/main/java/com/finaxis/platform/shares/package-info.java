@@ -1,12 +1,13 @@
 /**
- * Member share capital (epic #551, ADR 0064): share products, accounts, movements, offsets and
- * dividends.
+ * Member share capital (epic #551, ADR 0064): share products, accounts, movements, transfers,
+ * offsets and dividends.
  *
  * <p>#553 holds the share products and their versioned terms, #554 the accounts, their movements
  * and reversals ({@code ShareMovementService} is the one writer of a balance). The base package is
  * what other modules may use: {@code iam} implements {@code SharePermissionGuard} and {@code
  * lifecycle} implements {@code ShareTenantLookup} there, and this module depends on neither. A
- * module that receives money pays into an account through {@code ShareContributions} (#555).
+ * module that receives money pays into an account through {@code ShareContributions} (#555), and
+ * one that lends says who owes through {@code MemberIndebtedness} (#556).
  *
  * <p>BIAN: Position Keeping (adapted), Corporate Action (adapted) — no BIAN domain covers a
  * member's equity in the society (FX-DEV-006). See docs/architecture/bian-service-landscape.md.
@@ -21,6 +22,7 @@
       "common::audit",
       "common::context",
       "common::maker-checker",
+      "common::persistence",
       "common::web-api",
       "common::web-idempotency",
       "common::web-versioning",

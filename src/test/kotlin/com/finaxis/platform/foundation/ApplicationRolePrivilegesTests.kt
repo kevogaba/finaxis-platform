@@ -164,6 +164,7 @@ class ApplicationRolePrivilegesTests(
                 "share_product",
                 "share_product_version",
                 "share_reversal",
+                "share_transfer",
             ),
             tablesWithColumnAcl(),
         )

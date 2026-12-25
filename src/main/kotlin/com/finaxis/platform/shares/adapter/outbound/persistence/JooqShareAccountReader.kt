@@ -9,7 +9,7 @@ import com.finaxis.platform.shares.application.account.ShareAccountReader
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.product.SharePage
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
@@ -99,7 +99,7 @@ class JooqShareAccountReader(
 
     override fun reversals(
         organisationId: UUID,
-        status: ShareReversalStatus?,
+        status: ShareRequestStatus?,
         visibleBranchIds: Set<UUID>?,
         page: Int,
         size: Int,

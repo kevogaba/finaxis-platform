@@ -1,5 +1,6 @@
 package com.finaxis.platform.shares.application.account
 
+import com.finaxis.platform.member.RegisteredMember
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.ShareMovementType
@@ -33,11 +34,16 @@ data class NewShareAccount(
     val organisationId: UUID,
     val memberId: UUID,
     val shareProductId: UUID,
-    val branchId: UUID,
-    val accountNumber: String,
+    val registered: RegisteredMember,
+    val productCode: String,
     val openedOn: LocalDate,
     val openedBy: UUID,
-)
+) {
+    val branchId: UUID = registered.homeBranchId
+
+    /** The member's number and the product's code (S22). */
+    val accountNumber: String = "${registered.memberNumber}-$productCode"
+}
 
 /** One movement of an account; [amount] is signed. The string form holds no reason. */
 data class ShareMovement(
@@ -90,12 +96,12 @@ interface SharePositionStore {
         actorId: UUID,
     ): BigDecimal
 
-    /** The member's account of the product, locked, or null. */
-    fun lockAccountOf(
+    /** The accounts [memberIds] have of the product, locked in ascending id. */
+    fun lockAccountsOf(
         organisationId: UUID,
-        memberId: UUID,
         shareProductId: UUID,
-    ): ShareAccount?
+        memberIds: Set<UUID>,
+    ): List<ShareAccount>
 
     /** The account [accountId], locked, or null. */
     fun lockAccount(
@@ -111,6 +117,15 @@ interface SharePositionStore {
         organisationId: UUID,
         memberId: UUID,
         currencyCode: String,
+    ): BigDecimal
+
+    /**
+     * The least the locked [account] held at any time from the end of [since] until now, which is
+     * what it has held throughout.
+     */
+    fun heldThroughout(
+        account: ShareAccount,
+        since: LocalDate,
     ): BigDecimal
 
     /** The movement [sourceReference] made on the account, or null. */
