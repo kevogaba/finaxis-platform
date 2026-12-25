@@ -47,12 +47,20 @@ data class Recipient(
     override fun toString(): String = "Recipient([redacted])"
 }
 
+/**
+ * Who a message is being sent to, and for what: an event may name, in [subjectId], the record
+ * its address comes from.
+ */
+data class RecipientQuery(
+    val organisationId: UUID,
+    val recipientKind: RecipientKind,
+    val recipientId: UUID,
+    val eventCode: String,
+    val subjectId: UUID? = null,
+)
+
 /** Says who a recipient is. */
 fun interface RecipientDirectory {
     /** The recipient, or null when the tenant has none such. */
-    fun resolve(
-        organisationId: UUID,
-        recipientKind: RecipientKind,
-        recipientId: UUID,
-    ): Recipient?
+    fun resolve(query: RecipientQuery): Recipient?
 }

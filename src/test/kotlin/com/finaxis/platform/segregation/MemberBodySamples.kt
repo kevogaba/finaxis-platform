@@ -105,5 +105,6 @@ internal object MemberBodySamples {
             "MemberChangeVersionRequest" to """{"row_version": 0}""",
             "RejectMemberChangeRequest" to
                 """{"row_version": 0, "reason": "Segregation probe reason."}""",
+            "ApproveMemberChangeRequest" to """{"row_version": 0, "confirmations": []}""",
         )
 }

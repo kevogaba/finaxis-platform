@@ -8,8 +8,9 @@ import org.springframework.test.web.servlet.get
 import tools.jackson.databind.JsonNode
 
 /**
- * A query parameter as the OpenAPI document publishes it. [structured] is true when its schema is
- * an array or an object: such a parameter cannot be probed by a single identifier.
+ * A query parameter as the OpenAPI document publishes it. A list of uuids is [uuid]: a probe
+ * sends it one identifier, which is a list of one. [structured] is true when the schema is any
+ * other array or an object: such a parameter cannot be probed by a single identifier.
  */
 data class QueryParameter(
     val name: String,
@@ -79,11 +80,15 @@ class OpenApiIndex(
             .filter { it.path("in").asString() == "query" }
             .map { parameter ->
                 val schema = resolve(parameter.path("schema"), SCHEMAS)
+                val uuidList =
+                    hasType(schema, "array") &&
+                        resolve(schema.path("items"), SCHEMAS).path("format").asString() == UUID
                 QueryParameter(
                     name = parameter.path("name").asString(),
                     required = parameter.path("required").asBoolean(),
-                    uuid = schema.path("format").asString() == UUID,
-                    structured = hasType(schema, "array") || hasType(schema, "object"),
+                    uuid = uuidList || schema.path("format").asString() == UUID,
+                    structured =
+                        !uuidList && (hasType(schema, "array") || hasType(schema, "object")),
                 )
             }
 

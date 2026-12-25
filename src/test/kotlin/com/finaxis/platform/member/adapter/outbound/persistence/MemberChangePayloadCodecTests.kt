@@ -69,11 +69,15 @@ class MemberChangePayloadCodecTests {
 
     @Test
     fun `the stored field names are version 1's`() {
+        val file = uuidV7()
+        val replaced = uuidV7()
         val stored =
             """
             {"version":1,"language":{"before":"en","after":"sw"},
              "identifiers":{"before":[],"after":[
-              {"type":"PASSPORT","value":"AB123456","expiresOn":"2030-01-31"}]}}
+              {"type":"PASSPORT","value":"AB123456","expiresOn":"2030-01-31"}]},
+             "documentReplacements":[
+              {"documentId":"$file","replaces":["$replaced"]}]}
             """.trimIndent()
 
         val read = MemberChangePayloadCodec.decode(stored)
@@ -86,6 +90,7 @@ class MemberChangePayloadCodecTests {
                 ?.single()
                 ?.value,
         )
+        assertEquals(setOf(replaced), read.replacedBy(listOf(file)))
     }
 
     private fun person(first: String) =

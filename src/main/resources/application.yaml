@@ -667,7 +667,8 @@ finaxis:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_SEARCH_CAPACITY:30}
         refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_SEARCH_REFILL_TOKENS:30}
         refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_SEARCH_REFILL_PERIOD:1m}
-      # The identity verification of a typed number (#538), apart from the search's cap.
+      # The identity verification of a typed number (#538), and the approval of a member change
+      # that types numbers again (#545), apart from the search's cap.
       member-verification:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY:30}
         refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_REFILL_TOKENS:30}
@@ -779,6 +780,9 @@ finaxis:
         - method: POST
           path: /api/v1/members/*/changes
           policy: member-change-proposal
+        - method: POST
+          path: /api/v1/members/*/changes/*/approve
+          policy: member-verification
         - method: POST
           path: /api/v1/**
           policy: tenant-command

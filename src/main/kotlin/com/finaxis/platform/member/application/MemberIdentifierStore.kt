@@ -71,6 +71,15 @@ interface MemberIdentifierStore {
         memberId: UUID,
     ): List<StoredIdentifierIndex>
 
+    /**
+     * The member's identifier row [identifierId], current or superseded, with its value, or null.
+     */
+    fun find(
+        organisationId: UUID,
+        memberId: UUID,
+        identifierId: UUID,
+    ): MemberIdentifier?
+
     /** Ends the current rows [ids]; they are kept and are no longer live. */
     fun supersede(
         organisationId: UUID,

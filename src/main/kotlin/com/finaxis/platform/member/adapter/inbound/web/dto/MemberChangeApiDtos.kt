@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.application.MemberDocument
+import com.finaxis.platform.member.application.change.ChangeConfirmation
 import com.finaxis.platform.member.application.change.IdentityValues
 import com.finaxis.platform.member.application.change.MemberChangeDocumentResult
 import com.finaxis.platform.member.application.change.MemberChangeProposal
@@ -13,6 +14,7 @@ import com.finaxis.platform.member.application.change.QueuedMemberRevision
 import com.finaxis.platform.member.application.change.SignatoryValue
 import com.finaxis.platform.member.application.change.SignatoryValues
 import com.finaxis.platform.member.application.query.MemberChangeDetail
+import com.finaxis.platform.member.application.query.ProposedDocument
 import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.IdentificationType
 import com.finaxis.platform.member.domain.IdentifierType
@@ -40,6 +42,8 @@ private const val MAX_IDENTIFIERS = 6
 private const val MAX_PARTIES = 20
 private const val MAX_EMPLOYMENTS = 20
 private const val MAX_SIGNATORIES = 50
+private const val MAX_CONFIRMATIONS = 5
+private const val MAX_TYPED = 254
 
 /** An individual's personal details, or an entity's name, as they are to be. */
 data class MemberIdentityChangeRequest(
@@ -280,6 +284,16 @@ data class MemberChangeSectionsResponse(
     override fun toString(): String = "MemberChangeSectionsResponse([redacted])"
 }
 
+/** A current document a proposed file is to replace. */
+data class ReplacedDocumentResponse(
+    val id: UUID,
+    val documentType: MemberDocumentType,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(type = "string", description = "dd-MM-yyyy")
+    val expiresOn: LocalDate?,
+    val uploadedAt: Instant,
+)
+
 /** A file proposed with a change. */
 data class ChangeDocumentResponse(
     val id: UUID,
@@ -288,6 +302,11 @@ data class ChangeDocumentResponse(
     @field:Schema(type = "string", description = "dd-MM-yyyy")
     val expiresOn: LocalDate?,
     val uploadedAt: Instant,
+    @field:Schema(
+        description =
+            "The member's current documents this file replaces when the change is approved.",
+    )
+    val replaces: List<ReplacedDocumentResponse>,
 )
 
 /** One change in full. */
@@ -367,7 +386,52 @@ fun MemberChangeDetail.toResponse() =
         documents = documents.map { it.toChangeResponse() },
     )
 
-private fun MemberDocument.toChangeResponse() =
-    ChangeDocumentResponse(id, type, expiresOn, createdAt)
+private fun ProposedDocument.toChangeResponse() =
+    ChangeDocumentResponse(
+        document.id,
+        document.type,
+        document.expiresOn,
+        document.createdAt,
+        replaces.map { it.toReplacedResponse() },
+    )
+
+private fun MemberDocument.toReplacedResponse() =
+    ReplacedDocumentResponse(id, type, expiresOn, createdAt)
 
 private fun Instant.utc(): OffsetDateTime = OffsetDateTime.ofInstant(this, ZoneOffset.UTC)
+
+/** One number the approver reads from the document or the new phone. Personal data. */
+data class MemberChangeConfirmationRequest(
+    @field:NotNull
+    val identifierType: IdentifierType?,
+    @field:NotBlank
+    @field:Size(max = MAX_TYPED)
+    val value: String?,
+) {
+    override fun toString(): String =
+        "MemberChangeConfirmationRequest(type=$identifierType, [redacted])"
+}
+
+/** An approval of a pending change. */
+data class ApproveMemberChangeRequest(
+    /** The change's version. */
+    @field:NotNull
+    @field:Min(0)
+    val rowVersion: Long?,
+    @field:Size(max = MAX_CONFIRMATIONS)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
+    @field:Schema(
+        description =
+            "One value for each national ID, passport, tax number, registration number and " +
+                "phone the change writes.",
+    )
+    val confirmations: List<@Valid MemberChangeConfirmationRequest>? = null,
+) {
+    /** The command form; validation has run. */
+    fun toConfirmations(): List<ChangeConfirmation> =
+        confirmations.orEmpty().map {
+            ChangeConfirmation(checkNotNull(it.identifierType), checkNotNull(it.value))
+        }
+
+    override fun toString(): String = "ApproveMemberChangeRequest([redacted])"
+}

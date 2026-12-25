@@ -61,6 +61,7 @@ class JooqNotificationDispatchStore(
                     recipientKind = RecipientKind.valueOf(checkNotNull(it.recipientKind)),
                     recipientId = checkNotNull(it.recipientId),
                     status = DispatchStatus.valueOf(checkNotNull(it.status)),
+                    subjectId = it.subjectId,
                 )
             }
 

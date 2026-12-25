@@ -26,6 +26,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Size
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
@@ -48,6 +49,8 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 
 private const val CHANGE_UPLOAD_PATH =
     "/{member_id}/changes/{change_id}/documents/{document_type}"
+
+private const val MAX_REPLACED = 5
 
 /**
  * The files proposed with a change to an admitted member (ADR 0062 D7, P12). The read carries no
@@ -72,6 +75,9 @@ class MemberChangeDocumentController(
             "The body is the file itself (not multipart): a JPEG, PNG or PDF of at most 5 MiB, " +
                 "named by `Content-Type`. The change must have declared `documents`. A new " +
                 "PHOTO or SIGNATURE replaces the proposed one; other types hold up to 5. " +
+                "`replaces` names the member's current documents of the same type that the " +
+                "file supersedes on approval; any other current document stays current (except " +
+                "a PHOTO or SIGNATURE, which is always replaced). " +
                 "`row_version` is the change's. Only the proposer may attach. Requires " +
                 "`member.capture` at the home branch.",
         parameters = [
@@ -119,20 +125,21 @@ class MemberChangeDocumentController(
             responseCode = "409",
             description =
                 "The change is not pending, `row_version` is stale, it declared no documents, " +
-                    "or it holds 5 files of this type",
+                    "or approval would leave the member more than 5 files of this type",
         ),
         ApiResponse(
             responseCode = "422",
             description =
                 "The file is empty, not a JPEG, PNG or PDF, or its bytes do not match its " +
-                    "type, or this kind of document is not attached to a change",
+                    "type, this kind of document is not attached to a change, or `replaces` " +
+                    "names something that is not a current document of this member and type",
         ),
         ApiResponse(
             responseCode = "503",
             description = "The document store cannot be used (`document_store.unavailable`)",
         ),
     )
-    @Suppress("LongParameterList") // Three path variables, two query parameters and the body.
+    @Suppress("LongParameterList") // Three path variables, three query parameters and the body.
     fun upload(
         @PathVariable("member_id") memberId: UUID,
         @PathVariable("change_id") changeId: UUID,
@@ -140,6 +147,14 @@ class MemberChangeDocumentController(
         @RequestParam("row_version") @Min(0) rowVersion: Long,
         @Parameter(description = "dd-MM-yyyy")
         @RequestParam("expires_on", required = false) expiresOn: String?,
+        @Parameter(
+            description =
+                "Ids of the member's current documents of this type that the file replaces; " +
+                    "repeat the parameter for each.",
+        )
+        @RequestParam("replaces", required = false)
+        @Size(max = MAX_REPLACED)
+        replaces: List<UUID>?,
         file: HttpEntity<ByteArray>,
     ): ResponseEntity<MemberChangeDocumentMutationResponse> {
         val change =
@@ -160,6 +175,7 @@ class MemberChangeDocumentController(
                             mediaTypeOf(file.headers.contentType),
                             file.body ?: ByteArray(0),
                         ),
+                    replaces = replaces.orEmpty().toSet(),
                 ),
             )
         return ResponseEntity.status(HttpStatus.CREATED).body(change.toResponse())

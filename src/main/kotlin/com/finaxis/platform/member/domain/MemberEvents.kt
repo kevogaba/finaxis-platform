@@ -1,7 +1,7 @@
 package com.finaxis.platform.member.domain
 
 /**
- * The message events of an application (ADR 0062 "Notification event"), as codes of the
+ * The message events of the register (ADR 0062 "Notification event"), as codes of the
  * notification catalogue: the member module depends on no notification type.
  */
 object MemberEvents {
@@ -16,4 +16,7 @@ object MemberEvents {
 
     /** An application was approved. */
     const val APPLICATION_APPROVED = "member.application.approved"
+
+    /** A member's phone number changed; sent to the number they held before (decision 40). */
+    const val CONTACT_CHANGED = "member.contact.changed"
 }

@@ -200,6 +200,9 @@ object MemberErrors {
     /** The member holds as many current documents of the type as it may. */
     const val DOCUMENT_LIMIT_REACHED = "member.document_limit_reached"
 
+    /** A file said to replace something that is not a current document of its type. */
+    const val DOCUMENT_REPLACEMENT_INVALID = "member.document_replacement_invalid"
+
     /** An expiry date outside years 1 to 9999. */
     const val DOCUMENT_EXPIRY_INVALID = "member.document_expiry_invalid"
 
@@ -223,6 +226,15 @@ object MemberErrors {
 
     /** The change was written since the caller read it. */
     const val CHANGE_STALE = "member.change_stale"
+
+    /** An approval without a number the approver must type again. */
+    const val CONFIRMATION_REQUIRED = "member.confirmation_required"
+
+    /** A typed number that is not the one the change holds. */
+    const val CONFIRMATION_MISMATCH = "member.confirmation_mismatch"
+
+    /** A typed number for something the change does not write, or typed twice. */
+    const val CONFIRMATION_NOT_EXPECTED = "member.confirmation_not_expected"
 
     /** Only the proposer attaches files to a change and withdraws it. */
     const val CHANGE_NOT_PROPOSER = "member.change_not_proposer"

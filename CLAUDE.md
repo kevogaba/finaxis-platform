@@ -129,6 +129,14 @@ photo and signature open to `member.view`, every other file also needing `member
 with each opening audited, a payment reference shown only to the author and to
 `member_document.view` holders, the metadata in the access export, and `MemberDocumentErasure`
 (a `MemberDataEraser`).
+#545 built changes to an admitted member: propose, read, withdraw, reject (`V88`,
+`member_revision`) and, with no migration, `POST .../changes/{change_id}/approve`
+(`MemberChangeApprovalService`: a second person, old values still held, numbers typed again, required
+files, submission rules on the result, identifiers verified and live, old phone told unless
+`member_contact_change_notice_enabled` is `false`). A new change section adds its drift check,
+evidence rule and completeness check. An approval supersedes only the documents the proposer named
+for a proposed file (`replaces` on its upload, kept in the sealed payload) and the current photo or
+signature, never every file of a type; a type keeps at most five current files.
 #546a built `MemberStandings` (base package; `of`, and `lockForAct`, `MANDATORY`, the member and
 signatory rows `FOR SHARE` and the business date held): status, KYC currency computed on the
 business date from identifier and identity, registration and mandate document expiry, the

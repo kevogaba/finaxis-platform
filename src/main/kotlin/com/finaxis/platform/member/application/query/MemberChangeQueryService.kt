@@ -15,6 +15,7 @@ import com.finaxis.platform.member.application.MemberDocumentStore
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.change.ChangeMask
 import com.finaxis.platform.member.application.change.MemberChangeDiff
+import com.finaxis.platform.member.application.change.MemberChangePayload
 import com.finaxis.platform.member.application.change.MemberRevision
 import com.finaxis.platform.member.application.change.MemberRevisionPage
 import com.finaxis.platform.member.application.change.MemberRevisionStore
@@ -31,6 +32,12 @@ import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
+/** A proposed file and the current documents it is to replace. */
+data class ProposedDocument(
+    val document: MemberDocument,
+    val replaces: List<MemberDocument>,
+)
+
 /**
  * One change in full: its row, the values (null once the member is erased) and the files still
  * proposed with it.
@@ -38,7 +45,7 @@ import java.util.UUID
 data class MemberChangeDetail(
     val revision: MemberRevision,
     val changes: MemberChangeDiff?,
-    val documents: List<MemberDocument>,
+    val documents: List<ProposedDocument>,
 )
 
 /**
@@ -113,14 +120,34 @@ class MemberChangeQueryService(
         val own =
             revision.proposedBy == actor.actorId &&
                 revision.status == MemberRevisionStatus.PENDING
+        val payload = revisions.payload(actor.organisationId, revision.id)
         return MemberChangeDetail(
             revision = revision,
             changes =
-                revisions
-                    .payload(actor.organisationId, revision.id)
-                    ?.diff(ChangeMask.ALL, if (own) ChangeMask.NONE else ChangeMask.ALL),
-            documents = documents.proposed(actor.organisationId, revision.id),
+                payload?.diff(ChangeMask.ALL, if (own) ChangeMask.NONE else ChangeMask.ALL),
+            documents = proposedDocuments(actor, revision, payload),
         )
+    }
+
+    /** Each proposed file with what approval would supersede for it, as far as still current. */
+    private fun proposedDocuments(
+        actor: MemberActor,
+        revision: MemberRevision,
+        payload: MemberChangePayload?,
+    ): List<ProposedDocument> {
+        val proposed = documents.proposed(actor.organisationId, revision.id)
+        if (proposed.isEmpty()) return emptyList()
+        val current = documents.current(actor.organisationId, revision.memberId)
+        return proposed.map { file ->
+            val named = payload?.replacedBy(listOf(file.id)).orEmpty()
+            // A photo or signature also takes the current one's place without naming it.
+            ProposedDocument(
+                file,
+                current.filter {
+                    it.id in named || (file.type.singleCurrent && it.type == file.type)
+                },
+            )
+        }
     }
 
     /**

@@ -109,7 +109,7 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `tenant-export`   | 5                    | `GET /api/v1/tenant/audit-events/export`, `GET /api/v1/accounting/reports/trial-balance/export` |
 | `accounting-report` | 60 | `GET /api/v1/accounting/reports/**`, `.../accounting/journals` |
 | `member-search` | 30 | `POST /api/v1/members/search` |
-| `member-verification` | 30 | `POST .../members/{id}/identifiers/{id}/verifications` |
+| `member-verification` | 30 | `POST .../members/{id}/identifiers/{id}/verifications` and `.../changes/{id}/approve` |
 | `member-change-proposal` | 30 | `POST /api/v1/members/{id}/changes` |
 | `member-data-export` | 5 | `GET /api/v1/data-subject-requests/{id}/export` |
 | `member-document-content` | 120 | `GET .../members/{id}/documents/{id}/content` and `.../changes/{id}/documents/{id}/content` |
@@ -142,7 +142,8 @@ before the `POST /api/v1/**` rule.
 
 The identity verification `POST`
 (`/api/v1/members/{member_id}/identifiers/{identifier_id}/verifications`, #538) answers whether a
-typed number matches the stored one. It has its own policy of **30 requests per minute** by
+typed number matches the stored one, and so does the approval of a member change
+(`/api/v1/members/{member_id}/changes/{change_id}/approve`, #545). They share one policy, with its own policy of **30 requests per minute** by
 default, keyed per user and tenant, apart from the search's bucket, set with
 `FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`.
 

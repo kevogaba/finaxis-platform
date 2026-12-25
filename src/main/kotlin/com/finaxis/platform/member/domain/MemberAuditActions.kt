@@ -59,6 +59,9 @@ object MemberAuditActions {
     /** A proposed change was rejected, or a rejection was refused. */
     const val CHANGE_REJECT = "member.change_reject"
 
+    /** A proposed change was approved and applied, or an approval was refused. */
+    const val CHANGE_APPROVE = "member.change_approve"
+
     /** A file was attached to a proposed change, or that was refused. */
     const val CHANGE_DOCUMENT_UPLOAD = "member.change_document_upload"
 

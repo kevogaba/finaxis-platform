@@ -433,3 +433,18 @@ class MemberChangeRecorder(
         const val STATUS_COLUMN = "status"
     }
 }
+
+/** The change log of an approval: each row it writes names the approver (ADR 0062 P12). */
+@Component
+class MemberApprovalChangeLog(
+    private val recorder: ConfigurationChangeRecorder,
+) {
+    /** A [MemberChangeRecorder] whose rows name [approverId] as approver. */
+    fun approvedBy(approverId: UUID): MemberChangeRecorder =
+        MemberChangeRecorder(
+            object : ConfigurationChangeRecorder {
+                override fun record(change: ConfigurationChange) =
+                    recorder.record(change.copy(approvedBy = approverId))
+            },
+        )
+}

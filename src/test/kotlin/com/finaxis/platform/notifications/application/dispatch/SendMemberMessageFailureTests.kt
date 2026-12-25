@@ -110,7 +110,7 @@ class SendMemberMessageFailureTests {
             on { resolve(any(), any(), any(), anyOrNull()) } doReturn template
         }
     private val directory =
-        RecipientDirectory { _, _, _ ->
+        RecipientDirectory {
             Recipient("en", mapOf("member_name" to "Asha"), PHONE, null)
         }
     private val sms = mock<SmsGateway>()

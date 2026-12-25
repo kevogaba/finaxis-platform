@@ -8,6 +8,7 @@ import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.FreeText
+import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.RelatedParty
 import java.time.LocalDate
@@ -47,6 +48,20 @@ data class MemberChangeActCommand(
     val rowVersion: Long,
 )
 
+/** The number the approver read from the document or the new phone, for one identifier type. */
+data class ChangeConfirmation(
+    val type: IdentifierType,
+    val value: String,
+) {
+    override fun toString(): String = "ChangeConfirmation(type=$type, [redacted])"
+}
+
+/** An approval and the numbers typed again for it. */
+data class ApproveMemberChangeCommand(
+    val act: MemberChangeActCommand,
+    val confirmations: List<ChangeConfirmation> = emptyList(),
+)
+
 /** A rejection. The reason is free text: never logged, and the string form holds none of it. */
 data class RejectMemberChangeCommand(
     val act: MemberChangeActCommand,
@@ -71,4 +86,6 @@ class UploadChangeDocumentCommand(
     val type: MemberDocumentType,
     val expiresOn: LocalDate?,
     val file: UploadedFile,
+    /** The member's current documents of [type] that this file replaces. */
+    val replaces: Set<UUID> = emptySet(),
 )

@@ -147,6 +147,10 @@ then 145 codes, 144 `ACTIVE`.
 a proposed change to an admitted member, at the home branch and, for a move, at the new one; its
 proposer never does (a `403` recorded `DENIED`). The catalogue is now 146 codes, 145 `ACTIVE`.
 
+Approving a change (#545c, no migration) needs the same code, at the home branch and, for a move,
+at the new one, and the same second person. It does not also need `member_identity.verify`: the
+numbers the approver types are recorded as their verification under `member_change.approve`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

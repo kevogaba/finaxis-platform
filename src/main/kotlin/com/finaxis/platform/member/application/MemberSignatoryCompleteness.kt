@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
+import java.util.UUID
 
 /**
  * Whether a member's type, signatories and entity identifiers allow it to be submitted, and later
@@ -54,6 +55,28 @@ class MemberSignatoryCompleteness(
                 .identity
                 .entityRequiredIdentifiers()
         }.firstOrNull()?.let { refuse(it.requirement) }
+    }
+
+    /**
+     * What a changed mandate or signatory list must meet, read after it is written: a signatory
+     * the change [added] is `ACTIVE`, and enough still sign. One who was already there and has
+     * since left is only not counted (decision 10).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun requireForChange(
+        member: MemberRecord,
+        added: Set<UUID>,
+    ) {
+        val rule = member.mandateRule ?: refuse(ApplicationRequirement.MANDATE_RULE)
+        val current = signatories.lockCurrent(member.organisationId, member.id)
+        if (current.any { it.signatoryMemberId in added && it.status != MemberStatus.ACTIVE }) {
+            refuse(ApplicationRequirement.SIGNATORIES_ACTIVE)
+        }
+        if (current.count { it.status.countsTowardsMandate } <
+            rule.requiredSignatories(member.memberType)
+        ) {
+            refuse(ApplicationRequirement.SIGNATORIES_SUFFICIENT)
+        }
     }
 
     /** The by-law type rule, for the readiness read and submission: the one problem, or none. */

@@ -22,6 +22,7 @@ class IdentityVerificationRecorder(
         member: MemberRecord,
         identifier: StoredIdentifierIndex,
         verification: NewIdentityVerification,
+        changeLog: MemberChangeRecorder = changes,
     ): MemberRecord {
         val actorId: UUID = verification.verifiedBy
         val outcome = verification.evidence.outcome
@@ -45,7 +46,7 @@ class IdentityVerificationRecorder(
                     ),
             ),
         )
-        changes.identifierVerified(actorId, after, identifier, outcome.status)
+        changeLog.identifierVerified(actorId, after, identifier, outcome.status)
         return after
     }
 }

@@ -6,6 +6,7 @@ import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.messaging.RecipientDirectory
 import com.finaxis.platform.common.messaging.RecipientKind
+import com.finaxis.platform.common.messaging.RecipientQuery
 import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
@@ -264,7 +265,16 @@ class MemberErasureApiIntegrationTests
             assertNothingPersonalIn(id)
             assertIdentifiersAndJobsCleared(tenant, id, employer)
             assertFalse(consents.allows(tenant.id, id, ConsentPurpose.MARKETING, null))
-            assertNull(recipients.resolve(tenant.id, RecipientKind.MEMBER, id))
+            assertNull(
+                recipients.resolve(
+                    RecipientQuery(
+                        tenant.id,
+                        RecipientKind.MEMBER,
+                        id,
+                        "member.application.approved",
+                    ),
+                ),
+            )
             assertEquals(3, audits(tenant.id, "member.erase"))
             assertFalse(
                 "Somebody Else" in

@@ -178,22 +178,26 @@ class RateLimitPropertiesTests {
         )
         val routes =
             mapOf(
-                RateLimitPolicyId.MEMBER_SEARCH to "/api/v1/members/search",
+                RateLimitPolicyId.MEMBER_SEARCH to listOf("/api/v1/members/search"),
+                // An approval of a change types numbers again, so it shares the check's cap.
                 RateLimitPolicyId.MEMBER_VERIFICATION to
-                    "/api/v1/members/*/identifiers/*/verifications",
-                RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL to "/api/v1/members/*/changes",
+                    listOf(
+                        "/api/v1/members/*/identifiers/*/verifications",
+                        "/api/v1/members/*/changes/*/approve",
+                    ),
+                RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL to listOf("/api/v1/members/*/changes"),
             )
         listOf(bindApplicationYaml(), RateLimitProperties()).forEach { properties ->
             val rules = properties.paths.rules
             val catchAll = rules.indexOfFirst { it.method == "POST" && it.path == "/api/v1/**" }
-            routes.forEach { (id, path) ->
+            routes.forEach { (id, paths) ->
                 val policy = properties.policies.getValue(id)
                 assertEquals(30, policy.capacity)
                 assertEquals(30, policy.refillTokens)
                 assertEquals(Duration.ofMinutes(1), policy.refillPeriod)
 
                 val matching = rules.filter { it.policy == id }
-                assertEquals(listOf("POST" to path), matching.map { it.method to it.path })
+                assertEquals(paths.map { "POST" to it }, matching.map { it.method to it.path })
                 assertTrue(matching.all { rules.indexOf(it) < catchAll }, "first match wins")
             }
         }

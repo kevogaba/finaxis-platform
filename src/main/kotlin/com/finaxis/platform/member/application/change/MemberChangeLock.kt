@@ -9,8 +9,10 @@ import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberAuditCommands
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.MemberSignatoryStore
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.query.unseenMember
+import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberRevisionStatus
 import org.springframework.stereotype.Component
@@ -23,15 +25,17 @@ data class ChangeInHand(
 )
 
 /**
- * What every act on a change holds first: the member row, then the change row. The member is
- * found by the authorised combined lookup (ADR 0030 point 6): where the caller may act is learnt
- * before the row is read, so an unknown id and a member of another branch are refused alike.
+ * What every act on a change holds first: the member row, then the change row. An approval takes
+ * the signatories' member rows between the two ([lockForApproval]). The member is found by the
+ * authorised combined lookup (ADR 0030 point 6): where the caller may act is learnt before the
+ * row is read, so an unknown id and a member of another branch are refused alike.
  */
 @Component
 class MemberChangeLock(
     private val guard: MemberPermissionGuard,
     private val members: MemberStore,
     private val revisions: MemberRevisionStore,
+    private val signatories: MemberSignatoryStore,
     private val auditService: AuditService,
 ) {
     /** Locks the member for whoever holds [permission] at their home branch. */
@@ -47,6 +51,48 @@ class MemberChangeLock(
         command: MemberChangeActCommand,
         permission: String,
     ): ChangeInHand = inHand(command, permission, lock = true)
+
+    /**
+     * As [lock], holding between the two rows the member rows of the signatories the member has
+     * and the change names, `FOR SHARE`. Erasing a signatory locks their row before the changes
+     * that name them, so an approval that took the change first would deadlock with it.
+     */
+    fun lockForApproval(
+        command: MemberChangeActCommand,
+        permission: String,
+    ): ChangeInHand {
+        val actor = command.actor
+        val member =
+            member(actor.actorId, actor.organisationId, permission, command.memberId, lock = true)
+        val seen =
+            revisions.find(actor.organisationId, member.id, command.changeId)
+                ?: throw ResourceNotFoundException()
+        if (ChangeSection.SIGNATORIES in seen.sections) lockSignatories(member, seen)
+        val revision =
+            revisions.lock(actor.organisationId, member.id, command.changeId)
+                ?: throw ResourceNotFoundException()
+        return ChangeInHand(member, revision)
+    }
+
+    private fun lockSignatories(
+        member: MemberRecord,
+        revision: MemberRevision,
+    ) {
+        val stated =
+            revisions
+                .payload(member.organisationId, revision.id)
+                ?.signatories
+                ?.after
+                ?.signatories
+                .orEmpty()
+                .map { it.memberId }
+        val held =
+            signatories
+                .current(member.organisationId, member.id)
+                .map { it.signatoryMemberId }
+        // One statement, so the rows are taken in id order.
+        signatories.lockEligible(member.organisationId, (held + stated).toSet())
+    }
 
     /**
      * As [lock], without the locks: for a write that stores a file before any row lock

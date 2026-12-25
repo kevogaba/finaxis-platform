@@ -92,6 +92,12 @@ object TenantSettingCatalog {
      */
     const val MEMBER_RETENTION_YEARS_KEY = "member_exited_retention_years"
 
+    /**
+     * Whether an approved change of a member's phone number sends a notice to the number they
+     * held before (#545, decision 40). On unless stored `false`.
+     */
+    const val MEMBER_CONTACT_CHANGE_NOTICE_KEY = "member_contact_change_notice_enabled"
+
     private const val MEMBER_NUMBER_PADDING_MAXIMUM = 12
     private const val MEMBER_RETENTION_MINIMUM_YEARS = 7
     private const val MEMBER_RETENTION_MAXIMUM_YEARS = 100
@@ -256,6 +262,18 @@ object TenantSettingCatalog {
                 description =
                     "When on, a new member number carries the code of the member's home branch " +
                         "and a hyphen before the digits.",
+                group = GROUP_MEMBERS,
+            ),
+            TenantSettingDefinition(
+                key = MEMBER_CONTACT_CHANGE_NOTICE_KEY,
+                valueType = TenantSettingValueType.BOOLEAN,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "true",
+                label = "Tell the old phone number about a change",
+                description =
+                    "When on, a member whose phone number is changed is told by SMS at the " +
+                        "number they held before.",
                 group = GROUP_MEMBERS,
             ),
             TenantSettingDefinition(
