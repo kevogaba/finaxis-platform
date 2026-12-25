@@ -3,6 +3,7 @@ package com.finaxis.platform.member.adapter.outbound.persistence
 import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.jooq.tables.references.DATA_SUBJECT_REQUEST
+import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
@@ -47,6 +48,7 @@ class JooqMemberRegisterEraser(
         employments(write)
         signatories(write)
         requestReasons(write)
+        reviewReasons(write)
     }
 
     private data class Write(
@@ -55,6 +57,18 @@ class JooqMemberRegisterEraser(
         val actorId: UUID,
         val now: OffsetDateTime,
     )
+
+    private fun reviewReasons(write: Write) {
+        dsl
+            .update(KYC_REVIEW)
+            .setNull(KYC_REVIEW.RETURN_REASON)
+            .set(KYC_REVIEW.UPDATED_AT, write.now)
+            .set(KYC_REVIEW.UPDATED_BY, write.actorId)
+            .where(KYC_REVIEW.ORGANISATION_ID.eq(write.organisationId))
+            .and(KYC_REVIEW.MEMBER_ID.eq(write.memberId))
+            .and(KYC_REVIEW.RETURN_REASON.isNotNull)
+            .execute()
+    }
 
     private fun member(write: Write) {
         dsl

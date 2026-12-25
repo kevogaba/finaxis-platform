@@ -6,6 +6,8 @@ import com.finaxis.platform.member.application.MemberIdentifier
 import com.finaxis.platform.member.application.change.MemberChangePayload
 import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.KycReviewOutcome
+import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberRevisionStatus
@@ -82,6 +84,18 @@ data class HeldChange(
     override fun toString(): String = "HeldChange(status=$status)"
 }
 
+/** A KYC review, whatever became of it. */
+data class HeldKycReview(
+    val dueOn: LocalDate,
+    val status: KycReviewStatus,
+    val completedOn: LocalDate?,
+    val outcome: KycReviewOutcome?,
+    val returnReason: String?,
+    val openedAt: Instant,
+) {
+    override fun toString(): String = "HeldKycReview(status=$status)"
+}
+
 /** A signing relation with [memberId], the other side of it. */
 data class HeldSigning(
     val memberId: UUID,
@@ -130,6 +144,7 @@ data class HeldRecords(
     val changes: List<HeldChange> = emptyList(),
     /** What changes to other members say of this one's signing. */
     val signatoryChanges: List<HeldSignatoryChange> = emptyList(),
+    val kycReviews: List<HeldKycReview> = emptyList(),
 ) {
     override fun toString(): String = "HeldRecords([redacted])"
 }

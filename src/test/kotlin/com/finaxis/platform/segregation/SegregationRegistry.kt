@@ -62,6 +62,12 @@ enum class ResourceKind {
     /** The pending change of [CHANGED_MEMBER]. */
     MEMBER_CHANGE,
 
+    /** An ACTIVE member with a due KYC review (#546). */
+    REVIEWED_MEMBER,
+
+    /** The due review of [REVIEWED_MEMBER]. */
+    MEMBER_KYC_REVIEW,
+
     /** The identity scan proposed with [MEMBER_CHANGE]. */
     MEMBER_CHANGE_DOCUMENT,
     GL_ACCOUNT,
@@ -178,6 +184,7 @@ object SegregationRegistry {
             "{member_id}" to resource(ResourceKind.MEMBER),
             "{identifier_id}" to resource(ResourceKind.MEMBER_IDENTIFIER),
             "{change_id}" to resource(ResourceKind.MEMBER_CHANGE),
+            "{review_id}" to resource(ResourceKind.MEMBER_KYC_REVIEW),
             "{employer_id}" to resource(ResourceKind.EMPLOYER),
             "data-subject-requests/{request_id}" to resource(ResourceKind.DATA_SUBJECT_REQUEST),
             "{document_id}" to resource(ResourceKind.MEMBER_DOCUMENT),
@@ -211,6 +218,21 @@ object SegregationRegistry {
                 resource(ResourceKind.EMPLOYED_MEMBER),
             "GET /api/{version}/members/{member_id}/employments|{member_id}" to
                 resource(ResourceKind.EMPLOYED_MEMBER),
+            // A review is of an admitted member (#546).
+            "GET /api/{version}/members/{member_id}/kyc-reviews|{member_id}" to
+                resource(ResourceKind.REVIEWED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/kyc-reviews/{review_id}/submit|{member_id}" to
+                resource(ResourceKind.REVIEWED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/kyc-reviews/{review_id}/withdraw|{member_id}" to
+                resource(ResourceKind.REVIEWED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/kyc-reviews/{review_id}/approve|{member_id}" to
+                resource(ResourceKind.REVIEWED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/kyc-reviews/{review_id}/return|{member_id}" to
+                resource(ResourceKind.REVIEWED_MEMBER),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -343,6 +365,8 @@ object SegregationRegistry {
             "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
             "ReplaceMemberEmploymentsRequest" to "employed_member_row_version",
             "ProposeMemberChangeRequest" to "admitted_member_row_version",
+            "KycReviewVersionRequest" to "kyc_review_row_version",
+            "ReturnKycReviewRequest" to "kyc_review_row_version",
             "MemberChangeVersionRequest" to "member_change_row_version",
             "RejectMemberChangeRequest" to "member_change_row_version",
             "ApproveMemberChangeRequest" to "member_change_row_version",
@@ -575,6 +599,8 @@ object SegregationRegistry {
             "GET /api/{version}/members/{member_id}/mandates" to ResourceKind.ENTITY_MEMBER,
             "GET /api/{version}/members/{member_id}/changes" to ResourceKind.MEMBER_CHANGE,
             "GET /api/{version}/member-changes" to ResourceKind.MEMBER_CHANGE,
+            "GET /api/{version}/members/{member_id}/kyc-reviews" to ResourceKind.MEMBER_KYC_REVIEW,
+            "GET /api/{version}/kyc-reviews" to ResourceKind.MEMBER_KYC_REVIEW,
             "GET /api/{version}/data-subject-requests" to ResourceKind.DATA_SUBJECT_REQUEST,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,

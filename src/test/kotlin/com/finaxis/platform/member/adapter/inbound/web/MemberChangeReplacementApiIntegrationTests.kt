@@ -3,8 +3,11 @@ package com.finaxis.platform.member.adapter.inbound.web
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
+import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.lifecycle.withRequestContext
+import com.finaxis.platform.member.application.kyc.KycReviewSchedule
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -32,6 +35,52 @@ class MemberChangeReplacementApiIntegrationTests
             apiJsonCodec,
             organisationProvisioningService,
         ) {
+        @Autowired private lateinit var schedule: KycReviewSchedule
+
+        @Test
+        fun `a KYC review clears once an approved change replaces the expired scan`() {
+            val society = society(refreshMonths = 12)
+            val case = admittedMember(society)
+            val dated = documentChange(case)
+            val expiring =
+                attach(
+                    case,
+                    dated,
+                    "ID_SCAN",
+                    0,
+                    Naming(listOf(currentDocument(case, "ID_SCAN")), "31-12-2045"),
+                ).expect(201).documentId()
+            approveChange(case.checker, case, dated, 1).expect(200)
+            withRequestContext {
+                schedule.openMissing(case.tenant, society.approver.principal.userId)
+            }
+            val review =
+                checkNotNull(
+                    dsl
+                        .select(KYC_REVIEW.ID)
+                        .from(KYC_REVIEW)
+                        .where(KYC_REVIEW.MEMBER_ID.eq(case.member))
+                        .fetchOne(KYC_REVIEW.ID),
+                )
+            val route = "${path(case)}/kyc-reviews/$review"
+            businessDate(case, LocalDate.of(2046, 1, 1))
+            send(case.maker, "$route/submit", json("row_version" to 0)).expect(422)
+
+            val renewal = documentChange(case)
+            attach(
+                case,
+                renewal,
+                "ID_SCAN",
+                0,
+                Naming(listOf(expiring), "31-12-2060"),
+            ).expect(201)
+            approveChange(case.checker, case, renewal, 1).expect(200)
+
+            send(case.maker, "$route/submit", json("row_version" to 0)).expect(200)
+            send(case.checker, "$route/approve", json("row_version" to 1)).expect(200)
+            assertEquals("true", standing(case))
+        }
+
         @Test
         fun `a new passport scan leaves the national ID scan current`() {
             val case = admittedMember()

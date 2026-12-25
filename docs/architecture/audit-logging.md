@@ -557,7 +557,8 @@ no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `st
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
 `identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount`,
 `employmentCount`, `proposal`, `signatoryCount`, `mandateRule`, `changeId`, `changeSections`,
-`changeStatus`, `documentCount`, `reusedPaymentReferenceCount` and `refusalCode` (ADR 0062 P11).
+`changeStatus`, `documentCount`, `reusedPaymentReferenceCount`, `reviewId`, `reviewStatus`, `dueOn`
+and `refusalCode`, with the data-request and reason-length keys below (ADR 0062 P11).
 Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
@@ -571,6 +572,10 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   hold the same reference, `reusedPaymentReferenceCount` (#544), never the reference or a member.
   The change log records `member.status`, `member.admitted_on` and `member.member_number`
   (masked); the transition log records the by-law version and the journal.
+- `member.kyc_review_submit`, `_withdraw`, `_approve` and `_return` (#546), one row per accepted
+  act with `reviewId`, `reviewStatus` and `dueOn`; approval adds `outcomeCode`, a return adds
+  `reasonLength`, never the reason. A refused second-person act, or a withdrawal by anyone but the
+  submitter, is a `DENIED` row. The review that admission or an approval opens has no row of its own.
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`

@@ -112,6 +112,13 @@ interface MemberRevisionStore {
         memberId: UUID,
     ): UUID?
 
+    /** Whether a change of the member was approved after [since], or ever when it is null. */
+    fun approvedSince(
+        organisationId: UUID,
+        memberId: UUID,
+        since: Instant?,
+    ): Boolean
+
     /** A page of the member's changes, newest first. Nothing is decrypted. */
     fun ofMember(
         organisationId: UUID,

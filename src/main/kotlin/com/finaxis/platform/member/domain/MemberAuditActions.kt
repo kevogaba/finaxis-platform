@@ -116,6 +116,18 @@ object MemberAuditActions {
     /** A member's personal data was exported for an access request. */
     const val DATA_EXPORT = "member.data_export"
 
+    /** A KYC review was submitted. */
+    const val KYC_REVIEW_SUBMIT = "member.kyc_review_submit"
+
+    /** A submitted KYC review was taken back, or that was refused. */
+    const val KYC_REVIEW_WITHDRAW = "member.kyc_review_withdraw"
+
+    /** A KYC review was approved, or an approval was refused. */
+    const val KYC_REVIEW_APPROVE = "member.kyc_review_approve"
+
+    /** A KYC review was returned, or a return was refused. */
+    const val KYC_REVIEW_RETURN = "member.kyc_review_return"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

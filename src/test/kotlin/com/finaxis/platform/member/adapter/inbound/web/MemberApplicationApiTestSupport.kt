@@ -102,6 +102,7 @@ open class MemberApplicationApiTestSupport(
         fee: String = "0",
         types: List<String> = listOf("INDIVIDUAL", "JOINT", "GROUP", "CORPORATE"),
         kycKeys: Boolean = true,
+        refreshMonths: Long? = null,
     ): Society {
         val admin = fixture.createPlatformOperator("application-admin")
         val organisation =
@@ -111,15 +112,16 @@ open class MemberApplicationApiTestSupport(
         val user = seedUser("application-maker")
         fixture.grantTenantPermissionsWithViews(organisation, user, MemberPermissions.CAPTURE)
         val tenant = Tenant(organisation, token(organisation, user))
-        if (kycKeys) bind(organisation, rules) else dateOnly(organisation)
+        if (kycKeys) bind(organisation, rules, refreshMonths) else dateOnly(organisation)
         inForce(organisation, rules.currency, fee, types, TODAY)
         return Society(tenant, rules, branch(organisation))
     }
 
     /** Publishes a pack of [rules] and binds the tenant to it on a date it is in force. */
-    private fun bind(
+    protected fun bind(
         organisation: UUID,
         rules: Rules,
+        refreshMonths: Long? = null,
     ) {
         val owner = database.ownerDsl
         val licenceClass = TestLicenceClasses.next()
@@ -134,8 +136,9 @@ open class MemberApplicationApiTestSupport(
                 )
         val set =
             PackVersionTestSupport.everyClassSet(licenceClass).filterNot {
-                it.parameterKey in kyc(rules).map(ProposedParameter::parameterKey)
-            } + kyc(rules)
+                it.parameterKey in
+                    kyc(rules, refreshMonths).map(ProposedParameter::parameterKey)
+            } + kyc(rules, refreshMonths)
         val maker = fixture.createPlatformOperator("pack-maker")
         val checker = fixture.createPlatformOperator("pack-checker")
         val draft =
@@ -171,8 +174,11 @@ open class MemberApplicationApiTestSupport(
             .execute()
     }
 
-    private fun kyc(rules: Rules): List<ProposedParameter> =
-        listOf(
+    private fun kyc(
+        rules: Rules,
+        refreshMonths: Long?,
+    ): List<ProposedParameter> =
+        listOfNotNull(
             RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT to
                 """["NATIONAL_ID","PASSPORT"]""",
             RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED to
@@ -181,6 +187,9 @@ open class MemberApplicationApiTestSupport(
             RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS to """["MANDATE"]""",
             RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to
                 """["REGISTRATION_NUMBER"]""",
+            refreshMonths?.let {
+                RegulatoryParameterCatalog.KYC_REFRESH_MONTHS to it.toString()
+            },
         ).map { (key, value) -> ProposedParameter(key, null, value, "owner decision 24-12-2026") }
 
     private fun json(names: List<String>): String = names.joinToString(",", "[", "]") { "\"$it\"" }

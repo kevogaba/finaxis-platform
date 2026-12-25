@@ -5,6 +5,7 @@ import com.finaxis.platform.common.datakeys.decryptText
 import com.finaxis.platform.jooq.tables.records.MemberRevisionRecord
 import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.IDENTITY_VERIFICATION
+import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
@@ -24,6 +25,7 @@ import com.finaxis.platform.member.application.privacy.HeldChange
 import com.finaxis.platform.member.application.privacy.HeldDocument
 import com.finaxis.platform.member.application.privacy.HeldEmployment
 import com.finaxis.platform.member.application.privacy.HeldIdentifier
+import com.finaxis.platform.member.application.privacy.HeldKycReview
 import com.finaxis.platform.member.application.privacy.HeldMemberFacts
 import com.finaxis.platform.member.application.privacy.HeldRecords
 import com.finaxis.platform.member.application.privacy.HeldRelatedParty
@@ -35,6 +37,8 @@ import com.finaxis.platform.member.application.privacy.MemberExportStore
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.KycReviewOutcome
+import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberRevisionStatus
@@ -72,6 +76,7 @@ class JooqMemberExportStore(
             statusHistory = statusHistory(own),
             changes = changes(own),
             signatoryChanges = signatoryChanges(own),
+            kycReviews = kycReviews(own),
         )
     }
 
@@ -300,6 +305,23 @@ class JooqMemberExportStore(
                 checkNotNull(row.payloadEnc),
             ).takeIf { it.isNotEmpty() }
             ?.let(MemberChangePayloadCodec::decode)
+
+    private fun kycReviews(own: Subject): List<HeldKycReview> =
+        dsl
+            .selectFrom(KYC_REVIEW)
+            .where(KYC_REVIEW.ORGANISATION_ID.eq(own.organisationId))
+            .and(KYC_REVIEW.MEMBER_ID.eq(own.memberId))
+            .orderBy(KYC_REVIEW.ID)
+            .fetch { row ->
+                HeldKycReview(
+                    checkNotNull(row.dueOn),
+                    KycReviewStatus.valueOf(checkNotNull(row.status)),
+                    row.completedOn,
+                    row.outcome?.let(KycReviewOutcome::valueOf),
+                    row.returnReason,
+                    checkNotNull(row.createdAt).toInstant(),
+                )
+            }
 
     /** The rows whose [of] is the subject; the other column is the other side. */
     private fun signings(
