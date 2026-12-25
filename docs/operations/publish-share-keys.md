@@ -1,4 +1,4 @@
-# Publishing the share settings of a market (#553 to #557)
+# Publishing the share settings of a market (#553 to #560)
 
 A share product's terms are approved, and shares are held or transferred, only where the tenant's
 bound pack states the share keys of [ADR 0064](../adr/0064-member-share-capital-and-dividends.md)
@@ -19,6 +19,12 @@ answer `409 regulatory.parameter_missing`. Publishing is a platform act by two p
    | `max_share_ownership_percent` | `20` | `20` | `20` | KE Act s.15; TZ Act s.45(1) |
    | `share_transfer_allowed` | `true` | `true` | `true` | KE Rules r.10; TZ Act s.45(2) |
    | `share_transfer_min_holding_months` | `0` | `0` | `24` | KE no rule found, so `0`: the owner confirms it before it is published; TZ Act s.45(2)(a) |
+
+   Two more are Tanzania's only: `share_buildup_initial_percent` `50` (Act s.41(1)) and
+   `share_buildup_months` `24` (Act s.41(2)). Leave them out for Kenya, where the by-laws alone may
+   state the months. **The night after both a compulsory product and one of these are in force, every
+   member behind is sent a message**, so record what members already hold first
+   ([`opening-member-shares.md`](opening-member-shares.md)).
 
    The laws were read as first made. Confirm each against its current text before approving.
 2. **Choose the effective date.** It must be after the start of the pack's latest version (`V66`'s

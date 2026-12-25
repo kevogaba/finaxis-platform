@@ -83,6 +83,9 @@ enum class NotificationEvent(
         channels = setOf(NotificationChannel.SMS),
     ),
 
+    /** A member has paid less for their shares than is due by now. */
+    SHARES_OVERDUE("member.shares.overdue", MEMBER),
+
     /** A confirmation code is sent, by SMS only. */
     ACKNOWLEDGEMENT_REQUESTED(
         "member.acknowledgement.requested",

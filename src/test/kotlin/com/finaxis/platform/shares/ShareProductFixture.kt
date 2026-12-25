@@ -89,6 +89,9 @@ internal class ShareProductFixture(
         val offsetNoticeDays: Int? = null,
         /** The bases a dividend may be worked out on (#559), a JSON list. */
         val dividendBases: String? = null,
+        /** The part of the minimum due from admission, and the months for the rest (#560). */
+        val buildupInitial: String? = null,
+        val buildupMonths: Int? = null,
     )
 
     /**
@@ -194,6 +197,7 @@ internal class ShareProductFixture(
                 "share_transfer_min_holding_months" to flags.minHoldingMonths,
                 "share_offset_notice_days" to flags.offsetNoticeDays,
                 "dividend_allowed_bases" to flags.dividendBases,
+                "share_buildup_months" to flags.buildupMonths,
             )
         packs.approved(
             tenants.createPlatformOperator("share-pack-maker"),
@@ -201,8 +205,7 @@ internal class ShareProductFixture(
             pack,
             from,
             packs.parametersOf(pack).filterNot {
-                it.parameterKey in values ||
-                    it.parameterKey == MAX_OWNERSHIP
+                it.parameterKey in values || it.parameterKey in PERCENTAGES
             } +
                 values.mapNotNull { (key, value) ->
                     value?.let { ProposedParameter(key, null, it.toString(), CITATION) }
@@ -210,6 +213,9 @@ internal class ShareProductFixture(
                 listOfNotNull(
                     flags.maxOwnership?.let {
                         ProposedParameter(MAX_OWNERSHIP, null, "\"$it\"", INSTRUMENT)
+                    },
+                    flags.buildupInitial?.let {
+                        ProposedParameter(BUILDUP_INITIAL, null, "\"$it\"", INSTRUMENT)
                     },
                 ),
         )
@@ -333,6 +339,8 @@ internal class ShareProductFixture(
         private const val CITATION = "owner decision 23-12-2026"
         private const val INSTRUMENT = "LN 82 of 2020, reg 14(3)"
         private const val MAX_OWNERSHIP = "max_share_ownership_percent"
+        private const val BUILDUP_INITIAL = "share_buildup_initial_percent"
+        private val PERCENTAGES = setOf(MAX_OWNERSHIP, BUILDUP_INITIAL)
 
         /** The fact a share event states, as `ShareLedgerPosting` names it. */
         private const val SHARES_FACT = "SHARE_CAPITAL"

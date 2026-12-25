@@ -178,7 +178,13 @@ internal class ShareAccountFixture(
         number: String?,
         status: String = "ACTIVE",
         branch: UUID = society.branch,
-    ): UUID = members.member(society.id, branch, MemberSchemaFixture.Row(number, status))
+        admittedOn: LocalDate? = number?.let { LocalDate.parse("2027-01-01") },
+    ): UUID =
+        members.member(
+            society.id,
+            branch,
+            MemberSchemaFixture.Row(number, status, admittedOn = admittedOn),
+        )
 
     /** A person holding [codes], and the views they imply, tenant-wide or at [branch] only. */
     fun officer(

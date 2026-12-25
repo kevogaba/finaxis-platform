@@ -149,6 +149,9 @@ object ApiPaths {
         /** Dividends declared out of a surplus appropriation (#559, ADR 0064 S6). */
         const val DIVIDEND_DECLARATIONS = "/dividend-declarations"
 
+        /** Members behind with their compulsory shares (#560, ADR 0064 S8). */
+        const val SHARE_BUILDUP_ARREARS = "/share-buildup-arrears"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
         const val MEMBER_CHANGES = "/member-changes"
@@ -372,6 +375,9 @@ object ApiPaths {
 
     /** Dividends declared out of a surplus appropriation (#559, ADR 0064 S6). */
     const val DIVIDEND_DECLARATIONS = "$API_V1${Routes.DIVIDEND_DECLARATIONS}"
+
+    /** Members behind with their compulsory shares (#560, ADR 0064 S8). */
+    const val SHARE_BUILDUP_ARREARS = "$API_V1${Routes.SHARE_BUILDUP_ARREARS}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

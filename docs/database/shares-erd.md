@@ -447,6 +447,13 @@ cannot be rewritten (S9).
 - The total may pass what was appropriated while the dividend is a draft: the read shows what is
   left, negative included. It is refused at submission (#562).
 
+### Members behind with their shares (#560)
+
+Nothing is stored (ADR 0064 S8). `ShareBuildupRules` works out who is behind from the by-laws, the
+pack, the terms in force, `share_balance` and `share_account.buildup_starts_on`; the listing, the
+reason `SHARE_BUILDUP_OVERDUE` on a member's standing and the nightly reminder all ask it.
+`V107__share_buildup_message.sql` adds the default templates of `member.shares.overdue` only.
+
 ## Changes outside `shares`
 
 | Object | Change | Issue |

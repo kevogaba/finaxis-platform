@@ -42,4 +42,8 @@ class ShareTermsPolicy internal constructor(
     /** The names of the bases a dividend may be worked out on (S6). */
     fun dividendAllowedBases(): List<String> =
         values.required(RegulatoryParameterCatalog.DIVIDEND_ALLOWED_BASES)
+
+    /** The part of the minimum share capital due at admission, a percentage from 0 to 100 (S8). */
+    fun shareBuildupInitialPercent(): BigDecimal =
+        values.required(RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT)
 }

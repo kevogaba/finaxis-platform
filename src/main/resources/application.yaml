@@ -919,6 +919,11 @@ finaxis:
     dormancy:
       schedule: ${FINAXIS_MEMBER_DORMANCY_SCHEDULE:0 40 4 * * *}
 
+  # The nightly reminder of members behind with their compulsory shares (#560).
+  shares:
+    buildup:
+      schedule: ${FINAXIS_SHARES_BUILDUP_SCHEDULE:0 30 4 * * *}
+
 springdoc:
   # An operation that names no media type is `*/*` otherwise; the wire is JSON (an error body is
   # moved to application/problem+json by OpenApiSharedContractConfiguration).

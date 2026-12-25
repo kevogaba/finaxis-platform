@@ -275,6 +275,17 @@ object CatalogueSamples {
                     ),
                 refused = listOf("""["MONTHLY"]""", "\"YEAR_END_BALANCE\"", "[]"),
             ),
+            percent(
+                RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
+                citation = INSTRUMENT_NWDT,
+                sample = "50",
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS,
+                OWNER_DECISION,
+                accepted = listOf("24", "0", "1200"),
+                refused = listOf("-1", "1201", "\"24\"", "1.5"),
+            ),
         )
 
     /**

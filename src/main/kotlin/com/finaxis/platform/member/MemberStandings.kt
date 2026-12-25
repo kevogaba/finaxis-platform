@@ -46,6 +46,9 @@ enum class StandingReason {
 
     /** Too few signatories can still sign for a joint, group or company member. */
     SIGNATORIES_INSUFFICIENT,
+
+    /** The member has paid less for their compulsory shares than is due (ADR 0064 S8). */
+    SHARE_BUILDUP_OVERDUE,
 }
 
 /**

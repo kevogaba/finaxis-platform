@@ -106,6 +106,11 @@ class BylawLegalLimits(
                     BylawLimitKind.MINIMUM,
                     BylawLimitsPolicy::minDormancyMonths,
                 ),
+                Source(
+                    BylawParameterKey.SHARE_BUILDUP_MONTHS,
+                    BylawLimitKind.MAXIMUM,
+                    BylawLimitsPolicy::shareBuildupMonths,
+                ),
             )
 
         val ABSENT =

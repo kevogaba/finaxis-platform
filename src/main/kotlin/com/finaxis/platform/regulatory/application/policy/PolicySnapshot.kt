@@ -168,6 +168,10 @@ class BylawLimitsPolicy internal constructor(
 
     /** The fewest months without activity before dormancy; a by-law may state more. */
     fun minDormancyMonths(): Long = values.required(RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS)
+
+    /** The most months to pay the minimum share capital in full; a by-law may give fewer. */
+    fun shareBuildupMonths(): Long =
+        values.required(RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS)
 }
 
 /**

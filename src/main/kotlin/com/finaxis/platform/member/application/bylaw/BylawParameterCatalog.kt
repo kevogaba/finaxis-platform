@@ -36,6 +36,12 @@ enum class BylawParameterKey(
 
     /** Who earns a dividend (ADR 0064 S21). */
     DIVIDEND_ELIGIBILITY("dividend_eligibility", required = false),
+
+    /**
+     * The months from the first payment to pay the minimum share capital in full (ADR 0064 S8):
+     * 0 to 120. The pack may state the most.
+     */
+    SHARE_BUILDUP_MONTHS("share_buildup_months", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -52,6 +58,7 @@ data class BylawParameterInput(
 object BylawParameterCatalog {
     private const val MAX_NOTICE_DAYS = 365L
     private const val MAX_DORMANCY_MONTHS = 120L
+    private const val MAX_BUILDUP_MONTHS = 120L
     private const val MAX_AMOUNT_LENGTH = 40
     private const val MAX_INTEGER_DIGITS = 17
     private const val AMOUNT = "amount"
@@ -99,6 +106,7 @@ object BylawParameterCatalog {
             BylawParameterKey.MINIMUM_SHARE_CAPITAL -> money(key, value, currencyCode)
             BylawParameterKey.DIVIDEND_BASIS -> oneOf(key, value, DIVIDEND_BASES)
             BylawParameterKey.DIVIDEND_ELIGIBILITY -> oneOf(key, value, DIVIDEND_ELIGIBILITIES)
+            BylawParameterKey.SHARE_BUILDUP_MONTHS -> whole(key, value, 0, MAX_BUILDUP_MONTHS)
         }
 
     private fun money(

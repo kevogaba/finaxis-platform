@@ -36,6 +36,22 @@ class BylawLegalLimitsTests {
     }
 
     @Test
+    fun `the months to pay the minimum shares may be fewer than the law's, never more`() {
+        val buildup = limit(BylawParameterKey.SHARE_BUILDUP_MONTHS, BylawLimitKind.MAXIMUM, 24)
+        val stated = limits { snapshot(RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS to 24L) }
+
+        assertEquals(listOf(buildup), stated)
+        assertEquals(
+            listOf(BylawLimitBreach(25, buildup)),
+            stated.breachedBy(mapOf(BylawParameterKey.SHARE_BUILDUP_MONTHS to 25)),
+        )
+        assertEquals(
+            emptyList(),
+            stated.breachedBy(mapOf(BylawParameterKey.SHARE_BUILDUP_MONTHS to 24)),
+        )
+    }
+
+    @Test
     fun `no value, version or binding is no limit, and another refusal fails`() {
         assertEquals(emptyList(), limits { snapshot() })
         listOf(RegulatoryPolicyErrors.bindingMissing, RegulatoryPolicyErrors.packVersionMissing)
