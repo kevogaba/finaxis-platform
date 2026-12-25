@@ -29,6 +29,12 @@ object MemberEvents {
     /** An exit was requested; a dead member is sent nothing. */
     const val EXIT_REQUESTED = "member.exit.requested"
 
+    /** An exit completed; a dead member is sent nothing. */
+    const val EXITED = "member.exited"
+
+    /** A member died; each nominee is told. */
+    const val DECEASED_NOMINEE = "member.deceased.nominee"
+
     /** The applicant was admitted; the message gives the member number. */
     const val ADMITTED = "member.admitted"
 

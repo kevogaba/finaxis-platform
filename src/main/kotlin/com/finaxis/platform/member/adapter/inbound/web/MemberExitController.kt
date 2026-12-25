@@ -3,6 +3,7 @@ package com.finaxis.platform.member.adapter.inbound.web
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
+import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberExitDocumentResponse
@@ -17,6 +18,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.exit.MemberExitActCommand
+import com.finaxis.platform.member.application.exit.MemberExitCompletionService
 import com.finaxis.platform.member.application.exit.MemberExitDocumentService
 import com.finaxis.platform.member.application.exit.MemberExitService
 import com.finaxis.platform.member.application.exit.MemberExitWithdrawalService
@@ -63,8 +65,8 @@ private const val NOT_FOUND = "The member has no exit of this id"
 private const val STALE = "The exit is over, or `row_version` is stale"
 
 /**
- * Exits of a member: request, evidence and cancellation (ADR 0062 W5). The read carries no
- * `@PreAuthorize`: the target-aware [MemberExitQueryService] is its only gate.
+ * Exits of a member: request, evidence, cancellation and completion (ADR 0062 W5). The read
+ * carries no `@PreAuthorize`: the target-aware [MemberExitQueryService] is its only gate.
  */
 @RestController
 @RequestMapping(ApiPaths.Routes.MEMBERS, version = ApiPaths.VERSION)
@@ -75,6 +77,7 @@ class MemberExitController(
     private val exits: MemberExitService,
     private val withdrawals: MemberExitWithdrawalService,
     private val documents: MemberExitDocumentService,
+    private val completions: MemberExitCompletionService,
     private val reads: MemberExitQueryService,
 ) {
     /** Lists a member's exits. */
@@ -307,13 +310,13 @@ class MemberExitController(
 
     /** Approves a waiting cancellation. */
     @PostMapping("/{member_id}/exits/{exit_id}/withdrawal/approve")
-    @PreAuthorize("hasAuthority('${MemberPermissions.STATUS_APPROVE}')")
+    @PreAuthorize("hasAuthority('${MemberPermissions.EXIT_APPROVE}')")
     @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
     @Operation(
         summary = "Approve an exit's cancellation",
         description =
             "A second person. The exit is `WITHDRAWN` and the member returns to their earlier " +
-                "state. `row_version` is the exit's. Requires `member_status.approve` at the " +
+                "state. `row_version` is the exit's. Requires `member_exit.approve` at the " +
                 "home branch.",
     )
     @ApiResponses(
@@ -332,13 +335,13 @@ class MemberExitController(
 
     /** Refuses a waiting cancellation. */
     @PostMapping("/{member_id}/exits/{exit_id}/withdrawal/reject")
-    @PreAuthorize("hasAuthority('${MemberPermissions.STATUS_APPROVE}')")
+    @PreAuthorize("hasAuthority('${MemberPermissions.EXIT_APPROVE}')")
     @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
     @Operation(
         summary = "Reject an exit's cancellation",
         description =
             "A second person, with a reason, which is kept. The exit goes on. `row_version` " +
-                "is the exit's. Requires `member_status.approve` at the home branch.",
+                "is the exit's. Requires `member_exit.approve` at the home branch.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Cancellation refused"),
@@ -381,6 +384,43 @@ class MemberExitController(
     ): MemberExitMutationResponse =
         withdrawals
             .cancel(act(memberId, exitId, checkNotNull(request.rowVersion)))
+            .toMutationResponse()
+
+    /** Completes an exit; the member is `EXITED`. */
+    @PostMapping("/{member_id}/exits/{exit_id}/complete")
+    @PreAuthorize("hasAuthority('${MemberPermissions.EXIT_APPROVE}')")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @Operation(
+        summary = "Complete a member's exit",
+        description =
+            "A second person, who neither recorded the exit nor its evidence while the tenant's " +
+                "switch is on. On or after the effective date, with the evidence held, nothing " +
+                "waiting for approval and every product cleared. The member becomes `EXITED`, " +
+                "their identifiers and employments end, and the nominees of a member who died " +
+                "are told. `row_version` is the exit's. Requires `member_exit.approve` at the " +
+                "home branch.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Member exited"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+        ApiResponse(
+            responseCode = "409",
+            description =
+                "$STALE, the notice has not ended, evidence is missing, a cancellation, status " +
+                    "change or member change waits, or a product is not cleared " +
+                    "(`member.exit_not_cleared`, naming each product's codes)",
+        ),
+    )
+    fun complete(
+        @PathVariable("member_id") memberId: UUID,
+        @PathVariable("exit_id") exitId: UUID,
+        @RequestBody @Valid request: MemberExitVersionRequest,
+    ): MemberExitMutationResponse =
+        completions
+            .complete(act(memberId, exitId, checkNotNull(request.rowVersion)))
             .toMutationResponse()
 
     /** The media type without its parameters, or empty, which the store refuses. */

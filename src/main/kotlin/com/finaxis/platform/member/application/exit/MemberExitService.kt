@@ -4,6 +4,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.MemberBusinessDateLookup
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.ExpectedState
@@ -20,7 +21,6 @@ import com.finaxis.platform.member.domain.EXITABLE_STATUSES
 import com.finaxis.platform.member.domain.FreeText
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberEvents
-import com.finaxis.platform.member.domain.MemberExitKind
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.exitRequestTransition
 import org.springframework.stereotype.Service
@@ -139,7 +139,11 @@ class MemberExitService(
         val actorId = command.act.actor.actorId
         val reference = referenceFor(hand.exit.kind, command.resolutionReference)
         val written =
-            exits.write(hand.exit, hand.exit.copy(resolutionReference = reference), actorId)
+            exits.write(
+                hand.exit,
+                hand.exit.copy(resolutionReference = reference, resolutionRecordedBy = actorId),
+                actorId,
+            )
         record(MemberAuditActions.EXIT_RESOLUTION, actorId, hand.member, written)
         return written
     }

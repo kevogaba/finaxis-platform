@@ -13,9 +13,10 @@ built the identity verification evidence table (`V82`) and the verification rout
 consent register and data-subject requests (`V86`) with erasure; #543a the member documents
 (`V87`); #543 has built the application and admission; #544 the entrance fee at admission; #545
 changes to an admitted member (`V88`); #546a the standing port and read (no table), #546b the KYC
-reviews (`V89`) and #546c their daily job and reminders; `V90` added each transition's reason. Exit
-(#547) and import (#549) are not built. #548a has built the acknowledgements and guarantor
-eligibility (`V94`), and #548b the SMS code.
+reviews (`V89`) and #546c their daily job and reminders; `V90` added each transition's reason. #547
+has built status requests and exits up to their completion (`V93`, `V97`); dormancy is not built.
+#548a has built the acknowledgements and guarantor eligibility (`V94`), #548b the SMS code, and
+#549a the legacy import up to its decision (`V96`); applying an import is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -801,7 +802,7 @@ last_reminder, updated_at, updated_by, row_version`.
   `CONFIRMED`. A change approved between submission and approval counts too.
 - Standing: `kyc_due_on` is the open review's date and `KYC_EXPIRED` applies from the day after it.
 - `return_reason` is in the access export and nulled by erasure.
-- `CANCELLED` is written by no code yet: the exit (#547) cancels an open review.
+- `CANCELLED` is written by the completion of an exit (#547c) only.
 
 ### As built (#546c): the daily job and reminders
 
@@ -924,7 +925,12 @@ then the exit, then the business date. `row_version` is the exit's. The exit's t
 name its current evidence; a replaced file is superseded and destroyed, and on withdrawal the files
 are superseded and kept. Change requests ignore them (they neither count towards a type's limit nor
 are replaced). A withdrawal from `effective_on` onwards sets the three `withdrawal_*` columns and
-waits; a rejection or a take-back keeps it in `member_exit_dropped_cancellation` and clears them. A completion (#547c) must refuse while they are set.
+waits; a rejection or a take-back keeps it in `member_exit_dropped_cancellation` and clears them. A
+completion refuses while they are set.
+
+A completion (#547c) stores `clearance` as `[{"product": …, "reasons": [...]}]`, one entry per
+product asked, sets `decided_by` and `member.exited_on` (the business date), and takes
+`member_exit.approve` (`V97`).
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -938,11 +944,12 @@ waits; a rejection or a take-back keeps it in `member_exit_dropped_cancellation`
 | `status` | `TEXT` | no | `REQUESTED`, `WITHDRAWN`, `COMPLETED` |
 | `clearance` | `JSONB` | no | Product codes and reason codes only; an array |
 | `requested_by` | `UUID` | no | |
+| `resolution_recorded_by` | `UUID` | yes | Who stated the resolution reference after the request (`V97`) |
 | `withdrawal_requested_by`, `withdrawal_requested_at`, `withdrawal_reason` | | yes | A withdrawal waiting for a second person, needed after the effective date (decision 46) |
 | `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null exactly while `REQUESTED`; a second person under the tenant's switch (ADR 0065) |
 
-One `REQUESTED` exit per member. `V93` seeds no exit permission: #547c seeds
-`member_exit.approve` in its own migration, with its audit call site.
+One `REQUESTED` exit per member. `V93` seeds no exit permission: `V97` seeds
+`member_exit.approve`, with its audit call site.
 Privileges: `SELECT, INSERT`, `UPDATE (death_record_document_id, signed_form_document_id,
 resolution_reference, status, clearance, withdrawal_requested_by, withdrawal_requested_at,
 withdrawal_reason, decided_by, decided_at, updated_at, updated_by, row_version)`; erasure overwrites

@@ -195,8 +195,13 @@ nothing moves until approval; a suspension sends `member.suspended`.
 `MemberExitQueryService`; `/api/v1/members/{member_id}/exits` and the queue
 `/api/v1/member-exits`): the member is `EXITING` at once, a pending status change refuses the
 request, and a cancellation on or after the effective date takes a second person
-(`member_status.approve`, switch `require_maker_checker_for_member_exit_cancellation`). Completion
-is #547c's, which also seeds `member_exit.approve` with its audit call site.
+(`member_exit.approve`, switch `require_maker_checker_for_member_exit_cancellation`).
+#547c built clearance and completion (`V97`; `MemberExitCompletionService`, `POST
+.../exits/{exit_id}/complete`, `SERIALIZABLE`, `member_exit.approve`, switch
+`require_maker_checker_for_member_exit_completion`): every `MemberExitClearance` bean (base
+package; **a product that holds something of a member implements it**) is asked for blockers and
+then settles in the completion's transaction, and nominees are told of a death. **No message is
+sent to a member recorded as dead.**
 #549a built the legacy import up to its decision (`V96`, `member_import_batch`;
 `/api/v1/member-imports`; `MemberImportService`, `MemberImportDryRun`, `MemberImportValidation`,
 which #549b runs again when it applies): the CSV is stored encrypted and destroyed once the batch
@@ -1666,6 +1671,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   The catalogue is now 152 codes, 151 `ACTIVE`. `MemberImportPermissionMigrationTests` re-runs the
   permission section.
 
+- `V97__member_exit_completion.sql` — **one column, one permission, no table, no trigger** (#547c):
+  `member_exit.resolution_recorded_by` (the application role may update it),
+  `member_exit.approve` (`MUTATION`, `TENANT`, `HIGH`, requires `member.view`,
+  `43000000-…-022`), administrators only, and the wording of the default `member.exit.requested`
+  templates, which must also read for an expulsion (a rewritten default is left alone). An open
+  exit's `resolution_recorded_by` is backfilled from its `member.exit_resolution` audit event. The
+  catalogue is now 153 codes, 152 `ACTIVE`. `MemberExitPermissionMigrationTests` re-runs the
+  permission section.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1771,6 +1785,7 @@ on a line, two settlement flags).
 `V94` is the member acknowledgements (one table).
 `V95` is the dropped cancellations of an exit (one table).
 `V96` is the legacy member import batch (one table, one column, two permissions).
+`V97` is the exit completion (a column, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

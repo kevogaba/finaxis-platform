@@ -47,6 +47,18 @@ class MemberApplicationRelease(
         endSignatories(actorId, member)
     }
 
+    /**
+     * A member who left: their identifiers stop being live and their employments end, so both are
+     * free again. Related parties stay, because claims need them, and so do signatory rows.
+     */
+    fun exited(
+        actorId: UUID,
+        member: MemberRecord,
+    ) {
+        liveness.clearLive(member.organisationId, member.id, actorId)
+        endEmployments(actorId, member)
+    }
+
     private fun endEmployments(
         actorId: UUID,
         member: MemberRecord,

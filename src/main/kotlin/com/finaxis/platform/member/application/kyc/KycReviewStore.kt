@@ -77,6 +77,7 @@ data class KycReviewSearch(
 )
 
 /** The persistence port of `kyc_review`. Every statement is restricted to one tenant. */
+@Suppress("TooManyFunctions") // One method per query of the port.
 interface KycReviewStore {
     /** Inserts a `DUE` review; false when the member already has an open one. */
     fun open(review: NewKycReview): Boolean
@@ -117,6 +118,13 @@ interface KycReviewStore {
         after: KycReview,
         actorId: UUID,
     ): KycReview
+
+    /** Cancels the member's open review, if any, as happens when they leave. */
+    fun cancelOpen(
+        organisationId: UUID,
+        memberId: UUID,
+        actorId: UUID,
+    )
 
     /**
      * At most [limit] admitted members who are reviewed and have no open review, their rows locked

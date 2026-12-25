@@ -74,6 +74,8 @@ data class MemberRecord(
     /** Why the latest return, rejection or withdrawal happened. Free text; never logged. */
     val statusReason: String? = null,
     val admittedOn: LocalDate? = null,
+    /** When the member left. */
+    val exitedOn: LocalDate? = null,
     /** Who took the latest decision since the latest submission; only a read fills it. */
     val decidedBy: UUID? = null,
     /** The change waiting for a second person; only a read fills it. */
@@ -165,7 +167,7 @@ data class MemberPage(
 interface MemberStatusStore {
     /**
      * Writes the status columns of the locked [before] from [after] (status, submitter, reason,
-     * member number, admission date) and bumps the `row_version`.
+     * member number, admission and exit dates) and bumps the `row_version`.
      */
     fun changeStatus(
         before: MemberRecord,

@@ -1,16 +1,6 @@
 package com.finaxis.platform.member.domain
 
-/** Why a member leaves (`chk_member_exit_kind`, ADR 0062 W5). */
-enum class MemberExitKind {
-    /** The member asks to leave; waits out the by-law notice. */
-    VOLUNTARY,
-
-    /** An individual member died; needs a death record to complete. */
-    DECEASED,
-
-    /** The society expelled the member; needs a resolution reference to complete. */
-    EXPELLED,
-}
+import com.finaxis.platform.member.MemberExitKind
 
 /** Where an exit stands (`chk_member_exit_status`); only `REQUESTED` moves. */
 enum class MemberExitStatus {
@@ -61,3 +51,31 @@ fun exitKindEvidencedBy(type: MemberDocumentType): MemberExitKind? =
         MemberDocumentType.SIGNED_FORM -> MemberExitKind.VOLUNTARY
         else -> null
     }
+
+/**
+ * What an open exit of [kind] still needs before it can complete; the signed request only when the
+ * tenant asks for it (decision 45).
+ */
+fun missingExitEvidence(
+    kind: MemberExitKind,
+    hasDeathRecord: Boolean,
+    hasSignedForm: Boolean,
+    hasResolutionReference: Boolean,
+    signedRequestRequired: Boolean,
+): List<MemberExitEvidence> {
+    val missing =
+        when (kind) {
+            MemberExitKind.DECEASED -> {
+                MemberExitEvidence.DEATH_RECORD.takeUnless { hasDeathRecord }
+            }
+
+            MemberExitKind.EXPELLED -> {
+                MemberExitEvidence.RESOLUTION_REFERENCE.takeUnless { hasResolutionReference }
+            }
+
+            MemberExitKind.VOLUNTARY -> {
+                MemberExitEvidence.SIGNED_FORM.takeIf { signedRequestRequired && !hasSignedForm }
+            }
+        }
+    return listOfNotNull(missing)
+}

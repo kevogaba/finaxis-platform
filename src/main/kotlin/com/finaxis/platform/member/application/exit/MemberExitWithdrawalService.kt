@@ -51,7 +51,7 @@ data class RejectExitCancellationCommand(
  * Cancels an exit, which stays open until it completes (decision 46). Before its effective date
  * any holder of `member_status.change` cancels it at once: the exit is the member's, not the
  * officer's who recorded it. On or after that date the cancellation waits for a holder of
- * `member_status.approve`, who must be another person while the tenant's switch is on (ADR 0065).
+ * `member_exit.approve`, who must be another person while the tenant's switch is on (ADR 0065).
  * The member returns to the state the exit's row holds.
  */
 @Service
@@ -102,7 +102,7 @@ class MemberExitWithdrawalService(
     /** Agrees to a waiting cancellation and returns the member to where they were. */
     @Transactional
     fun approve(command: MemberExitActCommand): MemberExit {
-        val hand = locks.lock(command, visibility(command.actor, MemberPermissions.STATUS_APPROVE))
+        val hand = locks.lock(command, visibility(command.actor, MemberPermissions.EXIT_APPROVE))
         val actorId = command.actor.actorId
         val asked = waiting(hand)
         val self = selfDecision(actorId, hand, asked, MemberAuditActions.EXIT_WITHDRAW)
@@ -113,7 +113,7 @@ class MemberExitWithdrawalService(
     @Transactional
     fun reject(command: RejectExitCancellationCommand): MemberExit {
         val act = command.act
-        val hand = locks.lock(act, visibility(act.actor, MemberPermissions.STATUS_APPROVE))
+        val hand = locks.lock(act, visibility(act.actor, MemberPermissions.EXIT_APPROVE))
         val actorId = act.actor.actorId
         val asked = waiting(hand)
         val self = selfDecision(actorId, hand, asked, MemberAuditActions.EXIT_WITHDRAW_REJECT)

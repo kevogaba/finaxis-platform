@@ -203,6 +203,7 @@ class JooqMemberStore(
                 ).set(MEMBER.STATUS_REASON, after.statusReason)
                 .set(MEMBER.MEMBER_NUMBER, after.memberNumber)
                 .set(MEMBER.ADMITTED_ON, after.admittedOn)
+                .set(MEMBER.EXITED_ON, after.exitedOn)
                 .set(MEMBER.UPDATED_AT, OffsetDateTime.now())
                 .set(MEMBER.UPDATED_BY, actorId)
                 .set(MEMBER.ROW_VERSION, before.rowVersion + 1)
@@ -344,6 +345,7 @@ class JooqMemberStore(
             submittedAt = summary.submittedAt,
             statusReason = row.statusReason,
             admittedOn = row.admittedOn,
+            exitedOn = row.exitedOn,
         )
     }
 

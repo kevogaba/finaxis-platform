@@ -5,17 +5,18 @@ import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberBusinessDateLookup
-import com.finaxis.platform.member.MemberExitSettings
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.exit.DroppedExitCancellation
 import com.finaxis.platform.member.application.exit.DroppedExitCancellationStore
 import com.finaxis.platform.member.application.exit.MemberExit
+import com.finaxis.platform.member.application.exit.MemberExitReadiness
 import com.finaxis.platform.member.application.exit.MemberExitSearch
 import com.finaxis.platform.member.application.exit.MemberExitStore
+import com.finaxis.platform.member.application.exit.ProductClearance
 import com.finaxis.platform.member.application.exit.QueuedMemberExit
 import com.finaxis.platform.member.domain.MemberExitEvidence
-import com.finaxis.platform.member.domain.MemberExitKind
 import com.finaxis.platform.member.domain.MemberExitStatus
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.springframework.stereotype.Service
@@ -36,7 +37,25 @@ data class MemberExitView(
     val missingEvidence: List<MemberExitEvidence>,
     /** The newest cancellations that did not go ahead. */
     val droppedCancellations: List<DroppedExitCancellation>,
+    /** What each product says now, or said when the exit completed. */
+    val clearance: List<ProductClearance>,
+    /** True when nothing stops a second person completing it today. */
+    val readyToComplete: Boolean,
+    /** Nominees of a completed death exit whom no message can reach. */
+    val nomineesToCall: List<NomineeToCall>,
 )
+
+/**
+ * A nominee staff have to call. [contact] is shown only to a holder of `member_exit.approve` at
+ * the home branch, and is null for everyone else.
+ */
+data class NomineeToCall(
+    val relatedPartyId: UUID,
+    val fullName: String,
+    val contact: String?,
+) {
+    override fun toString(): String = "NomineeToCall(relatedPartyId=$relatedPartyId)"
+}
 
 /** One page of a member's exits and the total of all of them. */
 data class MemberExitViewPage(
@@ -65,16 +84,18 @@ data class MemberExitQueueFilter(
 
 /**
  * The gated reads of exits: `member.view` tenant-wide or at the member's current home branch, as
- * [MemberQueryService]. No clearance is read yet (#547c).
+ * [MemberQueryService]. A member's exit also says what each product makes of it.
  */
 @Service
+@Suppress("LongParameterList") // The collaborators of the exit reads; each is used directly.
 class MemberExitQueryService(
     private val guard: MemberPermissionGuard,
     private val members: MemberStore,
     private val exits: MemberExitStore,
     private val cancellations: DroppedExitCancellationStore,
     private val businessDates: MemberBusinessDateLookup,
-    private val settings: MemberExitSettings,
+    private val readiness: MemberExitReadiness,
+    private val nominees: MemberNomineeCalls,
 ) {
     /** A page of the member's exits, newest first. */
     @GatedRead
@@ -92,7 +113,6 @@ class MemberExitQueryService(
                 ?: throw unseenMember(visibility)
         val found = exits.ofMember(actor.organisationId, member.id, page, size)
         val today = businessDates.currentBusinessDate(actor.organisationId)
-        val signed = settings.requiresSignedRequest(actor.organisationId)
         val dropped =
             cancellations.droppedCancellations(
                 actor.organisationId,
@@ -100,7 +120,10 @@ class MemberExitQueryService(
                 DROPPED_SHOWN,
             )
         return MemberExitViewPage(
-            found.items.map { view(it, today, signed, dropped[it.id].orEmpty()) },
+            found.items.map {
+                view(actor, it, today, member.homeBranchId)
+                    .copy(droppedCancellations = dropped[it.id].orEmpty())
+            },
             found.totalItems,
         )
     }
@@ -136,17 +159,28 @@ class MemberExitQueryService(
     }
 
     private fun view(
+        actor: MemberActor,
         exit: MemberExit,
         today: LocalDate?,
-        signedRequired: Boolean,
-        dropped: List<DroppedExitCancellation>,
-    ): MemberExitView =
-        MemberExitView(
+        homeBranchId: UUID,
+    ): MemberExitView {
+        val open = exit.status == MemberExitStatus.REQUESTED
+        val missing = if (open) readiness.missingEvidence(exit) else emptyList()
+        val clearance = if (open) readiness.clearance(exit, homeBranchId) else exit.clearance
+        val ready =
+            open && today != null && today >= exit.effectiveOn && missing.isEmpty() &&
+                !exit.withdrawalPending && clearance.all { it.cleared } &&
+                !readiness.statusChangePending(exit) && !readiness.memberChangePending(exit)
+        return MemberExitView(
             exit,
             daysRemaining(exit, today),
-            missingEvidence(exit, signedRequired),
-            dropped,
+            missing,
+            emptyList(),
+            clearance,
+            ready,
+            nominees.of(actor, exit, homeBranchId, today),
         )
+    }
 
     private fun daysRemaining(
         exit: MemberExit,
@@ -154,32 +188,6 @@ class MemberExitQueryService(
     ): Long? {
         if (exit.status != MemberExitStatus.REQUESTED || today == null) return null
         return maxOf(0, ChronoUnit.DAYS.between(today, exit.effectiveOn))
-    }
-
-    private fun missingEvidence(
-        exit: MemberExit,
-        signedRequired: Boolean,
-    ): List<MemberExitEvidence> {
-        if (exit.status != MemberExitStatus.REQUESTED) return emptyList()
-        val missing =
-            when (exit.kind) {
-                MemberExitKind.DECEASED -> {
-                    MemberExitEvidence.DEATH_RECORD.takeIf { exit.deathRecordDocumentId == null }
-                }
-
-                MemberExitKind.EXPELLED -> {
-                    MemberExitEvidence.RESOLUTION_REFERENCE.takeIf {
-                        exit.resolutionReference == null
-                    }
-                }
-
-                MemberExitKind.VOLUNTARY -> {
-                    MemberExitEvidence.SIGNED_FORM.takeIf {
-                        signedRequired && exit.signedFormDocumentId == null
-                    }
-                }
-            }
-        return listOfNotNull(missing)
     }
 
     private fun requireView(actor: MemberActor): MemberBranchVisibility {

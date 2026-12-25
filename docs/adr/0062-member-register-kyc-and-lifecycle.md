@@ -525,7 +525,7 @@ Details in the [member ERD](../database/member-erd.md), "`member_exit`". `V95` a
 - Cancellation (decision 46): before the effective date one holder of `member_status.change`, not
   only the one who recorded it; **on or after** it, `member_status.approve` decides, a second
   person under `require_maker_checker_for_member_exit_cancellation` (on by default). A death or
-  expulsion is therefore always a late cancellation. #547c may move the approval to
+  expulsion is therefore always a late cancellation. #547c moved the approval to
   `member_exit.approve`.
 - Every reason is kept (owner decision): a rejection needs one, and a rejected or taken-back
   cancellation is kept with what was asked, exported, and overwritten by erasure. Audit rows hold
@@ -533,6 +533,30 @@ Details in the [member ERD](../database/member-erd.md), "`member_exit`". `V95` a
 - Evidence is a death record or a signed request, attached to the exit. A change to the member
   neither counts nor replaces these files. A withdrawn exit's files are kept, superseded.
 - `member.exit.requested` is sent for a voluntary exit and an expulsion, never for a death.
+
+### As built (#547c): clearance and completion
+
+`V97` (`member_exit.resolution_recorded_by`, `member_exit.approve`, the wording of
+`member.exit.requested`).
+
+- A product module clears an exit through the port `MemberExitClearance` (base package): `blockers`
+  answers reason codes, `settle` runs in the completion's transaction. Products are asked and
+  settled in the order of their codes. No product implements it yet, so every member is clear.
+- `POST .../exits/{exit_id}/complete` takes `member_exit.approve` at the home branch and is
+  `SERIALIZABLE`; one failure rolls everything back. It refuses before the effective date, while a
+  cancellation, a status request or a member change waits, without the evidence, and while a
+  product has a blocker (`member.exit_not_cleared` names each product and code).
+- The second person, under `require_maker_checker_for_member_exit_completion` (on by default), is
+  not the requester, not whoever stated the resolution reference and not whoever uploaded the
+  evidence.
+- Approving or rejecting a late cancellation moved from `member_status.approve` to
+  `member_exit.approve`: it is the same decision about the same exit.
+- Completion makes identifiers not live, ends employments, cancels an open KYC review and pending
+  acknowledgements, and keeps what `clearance` said.
+- For a death, each current nominee is sent `member.deceased.nominee` (a guardian for a nominee
+  under 18). No ordinary message reaches a member recorded as dead, from any event, unless that
+  exit was cancelled. A nominee with no phone or email is listed on the exit's read; the contact is
+  shown to `member_exit.approve` holders only.
 
 ### As built (#548a): acknowledgements and signed forms
 

@@ -58,6 +58,7 @@ class MemberChangeRecorder(
                     Column(STATUS_COLUMN, member.status, sensitive = false),
                     personal("member_number", member.memberNumber),
                     Column("admitted_on", member.admittedOn, sensitive = false),
+                    Column("exited_on", member.exitedOn, sensitive = false),
                 )
             }
         val changes = diff(was, now)

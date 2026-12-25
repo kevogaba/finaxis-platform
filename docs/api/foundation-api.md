@@ -1886,8 +1886,9 @@ approve, return, reject, withdraw, admit; #543).
 | `POST .../exits/{exit_id}/resolution` | `member_status.change` at the home branch | `200` `{id, member_id, status, row_version}` |
 | `POST .../exits/{exit_id}/documents/{document_type}?row_version` | `member_status.change` at the home branch | `201` `{…, document_id}`; the body is the file |
 | `POST .../exits/{exit_id}/withdraw` | `member_status.change` at the home branch | `200`; still `REQUESTED` when it waits for a second person |
-| `POST .../exits/{exit_id}/withdrawal/approve`, `/reject` | `member_status.approve`; not the asker while the switch is on | `200`; a rejection needs a `reason` |
+| `POST .../exits/{exit_id}/withdrawal/approve`, `/reject` | `member_exit.approve`; not the asker while the switch is on | `200`; a rejection needs a `reason` |
 | `POST .../exits/{exit_id}/withdrawal/cancel` | `member_status.change`; the asker only | `200` |
+| `POST .../exits/{exit_id}/complete` | `member_exit.approve` at the home branch; not a maker while the switch is on | `200`; `409` `member.exit_notice_not_ended`, `member.exit_withdrawal_pending`, `member.status_request_pending`, `member.change_pending`, `member.exit_evidence_missing` or `member.exit_not_cleared` |
 | `GET /api/v1/members/{member_id}/acknowledgements?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/members/{member_id}/guarantor-eligibility` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, eligible, reasons}` |
 | `GET /api/v1/member-acknowledgements?page&size` | `member.view`, tenant-wide or at the home branch | `200` page of signed forms waiting, oldest first |
@@ -1922,6 +1923,9 @@ approve, return, reject, withdraw, admit; #543).
 | `POST /api/v1/members/{member_id}/admit` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/withdraw` | the author with `member.capture`, anyone else with `member.approve` | `200` the same |
 | `GET /api/v1/members/{member_id}/admission-fee` | `member.view`, tenant-wide or at the home branch | `200`, the entrance fee |
+
+The member's exit list also shows `clearance` (live while `REQUESTED`, as settled afterwards),
+`ready_to_complete` and, for a completed death, `nominees_to_call`.
 
 **Confirming with a code** (#548b). A request texts the member a six-digit code when it is made,
 if the deployment has an SMS provider and the member a phone number. Staff type it in:

@@ -452,6 +452,7 @@ object NarrowedTablePrivileges {
                     updatableColumns =
                         setOf(
                             "death_record_document_id",
+                            "resolution_recorded_by",
                             "signed_form_document_id",
                             "resolution_reference",
                             "status",

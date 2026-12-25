@@ -14,6 +14,8 @@ data class MemberDocument(
     val paymentReference: String?,
     val expiresOn: LocalDate?,
     val createdAt: Instant,
+    /** Who added it. */
+    val createdBy: UUID? = null,
 ) {
     override fun toString(): String = "MemberDocument(id=$id, type=$type)"
 }

@@ -45,6 +45,22 @@ class JooqKycReviewStore(
             .execute() == 1
     }
 
+    override fun cancelOpen(
+        organisationId: UUID,
+        memberId: UUID,
+        actorId: UUID,
+    ) {
+        dsl
+            .update(KYC_REVIEW)
+            .set(KYC_REVIEW.STATUS, KycReviewStatus.CANCELLED.name)
+            .set(KYC_REVIEW.UPDATED_AT, OffsetDateTime.now())
+            .set(KYC_REVIEW.UPDATED_BY, actorId)
+            .set(KYC_REVIEW.ROW_VERSION, KYC_REVIEW.ROW_VERSION.plus(1))
+            .where(ofMemberCondition(organisationId, memberId))
+            .and(statusIn(OPEN))
+            .execute()
+    }
+
     override fun openDueOn(
         organisationId: UUID,
         memberId: UUID,
