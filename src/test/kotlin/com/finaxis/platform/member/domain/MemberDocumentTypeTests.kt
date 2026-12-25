@@ -18,7 +18,11 @@ class MemberDocumentTypeTests {
     @Test
     fun `death records and signed forms are not added to an application`() {
         assertEquals(
-            listOf(MemberDocumentType.DEATH_RECORD, MemberDocumentType.SIGNED_FORM),
+            listOf(
+                MemberDocumentType.DEATH_RECORD,
+                MemberDocumentType.SIGNED_FORM,
+                MemberDocumentType.GUARANTOR_FORM,
+            ),
             MemberDocumentType.entries.filterNot { it.uploadedWithApplication },
         )
     }

@@ -2,10 +2,14 @@ package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.common.web.api.ApiPage
+import com.finaxis.platform.member.AcknowledgementMethod
+import com.finaxis.platform.member.AcknowledgementPurpose
+import com.finaxis.platform.member.AcknowledgementStatus
 import com.finaxis.platform.member.ConsentChannel
 import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.ExpiredRecord
+import com.finaxis.platform.member.application.privacy.HeldAcknowledgement
 import com.finaxis.platform.member.application.privacy.HeldDocument
 import com.finaxis.platform.member.application.privacy.HeldExit
 import com.finaxis.platform.member.application.privacy.HeldKycReview
@@ -357,6 +361,30 @@ data class ExportedKycReviewResponse(
     }
 }
 
+/** A request that the member agree to something, whatever became of it. */
+data class ExportedAcknowledgementResponse(
+    val purpose: AcknowledgementPurpose,
+    val status: AcknowledgementStatus,
+    val method: AcknowledgementMethod?,
+    val requestedAt: Instant,
+    val expiresAt: Instant,
+    val decidedAt: Instant?,
+) {
+    /** Builds the entry. */
+    companion object {
+        /** This request as served. */
+        fun of(held: HeldAcknowledgement) =
+            ExportedAcknowledgementResponse(
+                held.purpose,
+                held.status,
+                held.method,
+                held.requestedAt,
+                held.expiresAt,
+                held.decidedAt,
+            )
+    }
+}
+
 /** A suspension, lifting or reactivation asked for of the member. */
 data class ExportedStatusRequestResponse(
     val kind: MemberStatusChangeKind,
@@ -434,6 +462,7 @@ data class MemberDataExportResponse(
     val kycReviews: List<ExportedKycReviewResponse>,
     val statusRequests: List<ExportedStatusRequestResponse>,
     val exits: List<ExportedExitResponse>,
+    val acknowledgements: List<ExportedAcknowledgementResponse>,
 )
 
 /** This entry as served. */
@@ -538,6 +567,7 @@ fun MemberDataExport.toResponse() =
         kycReviews = held.kycReviews.map(ExportedKycReviewResponse::of),
         statusRequests = held.statusRequests.map(ExportedStatusRequestResponse::of),
         exits = held.exits.map(ExportedExitResponse::of),
+        acknowledgements = held.acknowledgements.map(ExportedAcknowledgementResponse::of),
     )
 
 private fun MemberDataExport.exportedMember(): ExportedMemberResponse =

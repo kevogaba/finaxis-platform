@@ -124,7 +124,13 @@ approval a list therefore totals the catalogue's twelve keys and no more.
 
 Every maker-checker decision built from [ADR 0065](../adr/0065-a-tenant-switch-for-every-maker-checker-decision.md)
 on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default `true`, group
-`Approvals`, declared by its flow. None is declared yet. They differ from the three switches above:
+`Approvals`, declared by its flow. Declared today:
+
+| Key | Second person for |
+|---|---|
+| `require_maker_checker_for_guarantor_forms` | Confirming a signed guarantor form (#548a) |
+
+They differ from the three switches above:
 
 - `PUT` refuses `false` (`409 lifecycle.maker_checker_switch_needs_approval`), and a tenant draft
   cannot name them. `PUT` `true` and `DELETE` need `settings.update` and apply at once.

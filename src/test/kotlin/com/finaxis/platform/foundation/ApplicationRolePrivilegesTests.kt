@@ -168,6 +168,7 @@ class ApplicationRolePrivilegesTests(
                 "maker_checker_switch_request",
                 "member_status_request",
                 "member_exit",
+                "member_acknowledgement",
             ),
             withColumnAcl,
         )

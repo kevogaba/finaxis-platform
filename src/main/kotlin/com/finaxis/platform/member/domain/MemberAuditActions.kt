@@ -151,4 +151,22 @@ object MemberAuditActions {
 
     /** A by-law version was withdrawn, or a withdrawal was refused. */
     const val BYLAW_WITHDRAW = "bylaw.withdraw"
+
+    /** A product asked a member to agree to something. */
+    const val ACKNOWLEDGEMENT_REQUEST = "member.acknowledgement_request"
+
+    /** A signed form was uploaded for a request. */
+    const val ACKNOWLEDGEMENT_FORM_RECORD = "member.acknowledgement_form_record"
+
+    /** A member's agreement was confirmed, or a confirmation was refused. */
+    const val ACKNOWLEDGEMENT_CONFIRM = "member.acknowledgement_confirm"
+
+    /** A signed form was sent back by its checker. */
+    const val ACKNOWLEDGEMENT_FORM_RETURN = "member.acknowledgement_form_return"
+
+    /** A member declined. */
+    const val ACKNOWLEDGEMENT_DECLINE = "member.acknowledgement_decline"
+
+    /** A request was withdrawn. */
+    const val ACKNOWLEDGEMENT_CANCEL = "member.acknowledgement_cancel"
 }

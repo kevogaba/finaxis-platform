@@ -22,6 +22,9 @@ enum class MemberDocumentType(
     MANDATE,
     DEATH_RECORD(uploadedWithApplication = false),
     SIGNED_FORM(uploadedWithApplication = false),
+
+    /** The form a member signed to agree to an acknowledgement (#548). */
+    GUARANTOR_FORM(uploadedWithApplication = false),
     ;
 
     /** The most current files a member holds of this type (front and back, for example). */

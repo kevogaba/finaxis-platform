@@ -32,4 +32,15 @@ class MemberDocumentRouteConfiguration {
                     "/documents/{document_type}",
             maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
         )
+
+    /** The same for the signed form of a member's acknowledgement (#548). */
+    @Bean
+    fun memberSignedFormUploadRoute(): RawBodyRoute =
+        RawBodyRoute(
+            method = "POST",
+            pathPattern =
+                "/api/{version}${ApiPaths.Routes.MEMBERS}/{member_id}/acknowledgements" +
+                    "/{acknowledgement_id}/signed-form",
+            maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
+        )
 }

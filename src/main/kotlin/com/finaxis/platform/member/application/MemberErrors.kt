@@ -298,4 +298,31 @@ object MemberErrors {
 
     /** A status change is decided by a second person. */
     const val STATUS_CHECKER_IS_REQUESTER = "member.status_checker_is_requester"
+
+    /** The member may not guarantee; the eligibility read names why. */
+    const val GUARANTOR_NOT_ELIGIBLE = "member.guarantor_not_eligible"
+
+    /** A request for the same purpose and subject is pending. */
+    const val ACKNOWLEDGEMENT_PENDING = "member.acknowledgement_pending"
+
+    /** Only a pending request is answered, withdrawn or given a form. */
+    const val ACKNOWLEDGEMENT_NOT_PENDING = "member.acknowledgement_not_pending"
+
+    /** The request expired before the act. */
+    const val ACKNOWLEDGEMENT_EXPIRED = "member.acknowledgement_expired"
+
+    /** The request was written since the caller read it. */
+    const val ACKNOWLEDGEMENT_STALE = "member.acknowledgement_stale"
+
+    /** A signed form already waits for a second person. */
+    const val ACKNOWLEDGEMENT_FORM_WAITING = "member.acknowledgement_form_waiting"
+
+    /** No signed form waits for a second person. */
+    const val ACKNOWLEDGEMENT_NO_FORM = "member.acknowledgement_no_form"
+
+    /** Whoever recorded the form confirms it. */
+    const val ACKNOWLEDGEMENT_CHECKER_IS_RECORDER = "member.acknowledgement_checker_is_recorder"
+
+    /** A request that does not expire in the future. */
+    const val ACKNOWLEDGEMENT_EXPIRY_INVALID = "member.acknowledgement_expiry_invalid"
 }

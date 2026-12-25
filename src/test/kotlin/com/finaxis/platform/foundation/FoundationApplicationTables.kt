@@ -78,6 +78,7 @@ val APPLICATION_TABLES =
         "manual_journal_transition_log",
         "market_public_holiday",
         "member",
+        "member_acknowledgement",
         "member_address",
         "member_consent",
         "member_document",

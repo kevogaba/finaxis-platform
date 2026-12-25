@@ -1,9 +1,14 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.member.AcknowledgementMethod
+import com.finaxis.platform.member.AcknowledgementPurpose
+import com.finaxis.platform.member.AcknowledgementStatus
 import com.finaxis.platform.member.ConsentChannel
 import com.finaxis.platform.member.ConsentPurpose
+import com.finaxis.platform.member.GuarantorEligibilityResult
 import com.finaxis.platform.member.MandateRule
+import com.finaxis.platform.member.MemberAcknowledgement
 import com.finaxis.platform.member.MemberMandate
 import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.MemberStandingStatus
@@ -133,6 +138,14 @@ class HexagonalArchitectureTest {
                     .or(JavaClass.Predicates.equivalentTo(MemberMandate::class.java))
                     .or(JavaClass.Predicates.equivalentTo(MemberStandingStatus::class.java))
                     .or(JavaClass.Predicates.equivalentTo(StandingReason::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(AcknowledgementPurpose::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(AcknowledgementStatus::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(AcknowledgementMethod::class.java))
+                    .or(
+                        JavaClass.Predicates.equivalentTo(
+                            GuarantorEligibilityResult::class.java,
+                        ),
+                    ).or(JavaClass.Predicates.equivalentTo(MemberAcknowledgement::class.java))
                     .or(
                         JavaClass.Predicates.resideInAnyPackage(
                             "..adapter.inbound.web..",
