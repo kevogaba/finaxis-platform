@@ -36,9 +36,7 @@ import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberAcknowledgements
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberType
-import com.finaxis.platform.member.adapter.outbound.persistence.JooqIdentityVerificationStore
 import com.finaxis.platform.member.application.CaptureMemberCommand
-import com.finaxis.platform.member.application.IdentityEvidence
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDetails
 import com.finaxis.platform.member.application.MemberDocumentService
@@ -54,7 +52,6 @@ import com.finaxis.platform.member.application.MemberRelatedPartyService
 import com.finaxis.platform.member.application.MemberSignatoryInput
 import com.finaxis.platform.member.application.MemberSignatoryService
 import com.finaxis.platform.member.application.MemberStore
-import com.finaxis.platform.member.application.NewIdentityVerification
 import com.finaxis.platform.member.application.NewMember
 import com.finaxis.platform.member.application.ReplaceMemberEmploymentsCommand
 import com.finaxis.platform.member.application.ReplaceMemberIdentifiersCommand
@@ -63,10 +60,7 @@ import com.finaxis.platform.member.application.ReplaceRelatedPartiesCommand
 import com.finaxis.platform.member.application.UploadMemberDocumentCommand
 import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.acknowledgement.AcknowledgementDeskService
-import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
-import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
-import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
 import com.finaxis.platform.member.application.change.MemberChangeActCommand
 import com.finaxis.platform.member.application.change.MemberChangeDocumentService
 import com.finaxis.platform.member.application.change.MemberChangeProposal
@@ -86,7 +80,6 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.ConsentMethod
 import com.finaxis.platform.member.domain.DataSubjectRequestKind
-import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.EmployerStatus
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.KycReviewStatus
@@ -96,7 +89,6 @@ import com.finaxis.platform.member.domain.MemberStatusChangeKind
 import com.finaxis.platform.member.domain.MemberStatusRequestStatus
 import com.finaxis.platform.member.domain.RelatedParty
 import com.finaxis.platform.member.domain.RelationKind
-import com.finaxis.platform.member.domain.VerificationOutcome
 import com.finaxis.platform.notifications.application.template.NotificationActor
 import com.finaxis.platform.notifications.application.template.NotificationTemplate
 import com.finaxis.platform.notifications.application.template.NotificationTemplateService
@@ -104,9 +96,7 @@ import com.finaxis.platform.notifications.application.template.PutTemplateComman
 import com.finaxis.platform.notifications.application.template.TemplateContent
 import com.finaxis.platform.notifications.domain.NotificationChannel
 import com.finaxis.platform.notifications.domain.NotificationEvent
-import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import org.jooq.DSLContext
-import org.jooq.impl.DSL
 import org.springframework.context.ApplicationContext
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDate
@@ -245,7 +235,6 @@ class SegregationSeeder(
     private val changes = services.changes
     private val changeDocuments = services.changeDocuments
     private val signatories = services.signatories
-    private val bylaws = services.bylaws
     private val documents = services.documents
     private val businessDates = services.businessDates
     private val templates = services.templates
@@ -270,17 +259,7 @@ class SegregationSeeder(
                 fixture.createActiveOrganisation(marker, admin, TenantMarket.KENYA)
             }
         val seeded = lifecycle.seed(organisation, admin, marker)
-        // A second person to approve what the administrator proposes (ADR 0061 D2, maker-checker).
-        // Only the two approval codes: the checker cannot do anything else the administrator can.
-        val checker = insertAdministrator("$marker-checker")
-        withRequestContext {
-            fixture.grantTenantPermissionsWithViews(
-                organisation,
-                checker,
-                AccountingPermissions.ACCOUNT_MAPPING_APPROVE,
-                AccountingPermissions.POSTING_RULE_APPROVE,
-            )
-        }
+        val checker = seedChecker(organisation, marker)
         val planted =
             accounting.seed(
                 organisation,
@@ -295,10 +274,18 @@ class SegregationSeeder(
         val employer = seedEmployer(organisation, admin, marker)
         val employed = seedEmployment(organisation, admin, seeded, marker, employer)
         val group = seedGroup(organisation, admin, seeded, member.id, marker)
-        val bylaw = seedBylaw(organisation, admin)
+        val bylaw = services.seedBylaw(organisation, admin)
         val template = seedTemplate(organisation, admin, marker)
         val dataRequest = seedPrivacy(organisation, admin, member.id)
         val changes = seedChanges(organisation, admin, seeded, marker)
+        val shares =
+            ShareResourceSeeder(dsl).seed(
+                organisation,
+                admin,
+                marker,
+                planted.ids.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
+                requireNotNull(businessDates.currentBusinessDate(organisation)).plusMonths(1),
+            )
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -306,7 +293,7 @@ class SegregationSeeder(
             adminSubject = adminSubjectOf(admin),
             marker = marker,
             ids =
-                seeded.ids + planted.ids +
+                seeded.ids + planted.ids + shares +
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     memberIds +
@@ -324,6 +311,26 @@ class SegregationSeeder(
                     ("document_type" to MemberDocumentType.ID_SCAN.name) +
                     templateValues(template),
         )
+    }
+
+    /**
+     * A second person to approve what the administrator proposes (ADR 0061 D2, maker-checker). Only
+     * the two approval codes: the checker cannot do anything else the administrator can.
+     */
+    private fun seedChecker(
+        organisation: UUID,
+        marker: String,
+    ): UUID {
+        val checker = insertAdministrator("$marker-checker")
+        withRequestContext {
+            fixture.grantTenantPermissionsWithViews(
+                organisation,
+                checker,
+                AccountingPermissions.ACCOUNT_MAPPING_APPROVE,
+                AccountingPermissions.POSTING_RULE_APPROVE,
+            )
+        }
+        return checker
     }
 
     private data class SeededChanges(
@@ -534,7 +541,7 @@ class SegregationSeeder(
         admin: UUID,
         member: MemberRecord,
     ): Pair<MemberRecord, Map<ResourceKind, UUID>> {
-        val verification = seedVerification(organisation, admin, member.id)
+        val verification = seedVerification(dsl, organisation, admin, member.id)
         val change =
             TenantDataScope.within(organisation) {
                 documents.upload(
@@ -643,74 +650,6 @@ class SegregationSeeder(
                 ),
             )
         }
-
-    /** A PENDING by-law version the administrator proposed, starting next month. */
-    private fun seedBylaw(
-        organisation: UUID,
-        admin: UUID,
-    ): BylawPolicyVersion =
-        withRequestContext {
-            TenantDataScope.within(organisation) {
-                bylaws.propose(
-                    ProposeBylawCommand(
-                        actor = MemberActor(admin, organisation),
-                        effectiveFrom =
-                            requireNotNull(businessDates.currentBusinessDate(organisation))
-                                .plusMonths(1),
-                        parameters =
-                            listOf(
-                                BylawParameterInput(
-                                    "entrance_fee",
-                                    mapOf("amount" to "500", "currency" to "KES"),
-                                ),
-                                BylawParameterInput("exit_notice_days", 60),
-                                BylawParameterInput("dormancy_months", 12),
-                                BylawParameterInput(
-                                    "allowed_member_types",
-                                    listOf("INDIVIDUAL"),
-                                ),
-                            ),
-                    ),
-                )
-            }
-        }
-
-    /**
-     * One check of the member's identifier, written directly: the route needs a submitted member,
-     * which nothing submits yet (#543). Returns the identifier's id.
-     */
-    private fun seedVerification(
-        organisation: UUID,
-        admin: UUID,
-        memberId: UUID,
-    ): UUID {
-        val identifier =
-            checkNotNull(
-                dsl.fetchValue(
-                    DSL
-                        .select(MEMBER_IDENTIFIER.ID)
-                        .from(MEMBER_IDENTIFIER)
-                        .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(organisation))
-                        .and(MEMBER_IDENTIFIER.MEMBER_ID.eq(memberId)),
-                ),
-            )
-        JooqIdentityVerificationStore(dsl).append(
-            NewIdentityVerification(
-                organisationId = organisation,
-                identifierId = identifier,
-                source = IdentityVerificationSource.MANUAL,
-                evidence =
-                    IdentityEvidence(
-                        outcome = VerificationOutcome.NOT_VERIFIED,
-                        documentSeen = DocumentSeen.NATIONAL_ID_CARD,
-                        externalReference = null,
-                    ),
-                fallbackReason = null,
-                verifiedBy = admin,
-            ),
-        )
-        return identifier
-    }
 
     /** A DRAFT member of the head office, named by the marker, whom the administrator wrote. */
     private fun seedMember(

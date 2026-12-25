@@ -887,7 +887,7 @@ the #509 implementation plan (A to Q):
   present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
   never to an audit or change row.
 - **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
-  amend (28 keys today).
+  amend (31 keys today).
 - **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
   propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
   comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
@@ -1490,6 +1490,12 @@ definition byte for byte and names no figure.
   A later version adds it for Kenya
 - `min_dormancy_months`: GAP
   A later version adds it for Kenya
+- `share_refund_allowed`: GAP
+  Not published yet
+- `compulsory_shares_seizable`: GAP
+  Not published yet
+- `share_terms_increase_requires_approval`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1527,6 +1533,12 @@ definition byte for byte and names no figure.
   A later version adds it for Kenya
 - `min_dormancy_months`: GAP
   A later version adds it for Kenya
+- `share_refund_allowed`: GAP
+  Not published yet
+- `compulsory_shares_seizable`: GAP
+  Not published yet
+- `share_terms_increase_requires_approval`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1564,6 +1576,12 @@ definition byte for byte and names no figure.
   A later version adds it for Kenya
 - `min_dormancy_months`: GAP
   A later version adds it for Kenya
+- `share_refund_allowed`: GAP
+  Not published yet
+- `compulsory_shares_seizable`: GAP
+  Not published yet
+- `share_terms_increase_requires_approval`: GAP
+  Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
 - `min_core_capital_amount`: UNVERIFIED
@@ -1615,6 +1633,12 @@ definition byte for byte and names no figure.
   A later version adds it for Kenya
 - `min_dormancy_months`: GAP
   A later version adds it for Kenya
+- `share_refund_allowed`: GAP
+  Not published yet
+- `compulsory_shares_seizable`: GAP
+  Not published yet
+- `share_terms_increase_requires_approval`: GAP
+  Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
   with a year-end date, which suggests but does not state it
@@ -2695,7 +2719,7 @@ amount in the market currency (`TZS`, `KES`). "TZ A" is `TZ-TCDC-TIER3A`, "TZ B"
 `TZ-TCDC-TIER3B` (Q10), "DT" is `KE-SASRA-DT`, "NWDT" is `KE-SASRA-NWDT`. Owning epic is E0 for
 every key here except `required_classification_schemes` and `reserve_transfer_min_of_surplus`,
 which are E1's (D7), and `identity_verification_source` and the six
-keys after it, which are E2's. The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
+keys after it, which are E2's, and the last three, which are E3's (#553). The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
 46(1), 48(1) and 51(3) bind every SACCOS whatever its category.
 
 | Key | Type | Unit | TZ A | TZ B | DT | NWDT |
@@ -2728,6 +2752,9 @@ keys after it, which are E2's. The two Tanzanian columns differ only in `min_cor
 | `data_subject_response_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 | `max_exit_notice_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 | `min_dormancy_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
+| `share_refund_allowed` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
+| `compulsory_shares_seizable` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
+| `share_terms_increase_requires_approval` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -2763,6 +2790,11 @@ instrument or a decision citation.
   `V100` seeds the Kenyan values (`docs/operations/publish-bylaw-limits.md`).
 
 A consumer refuses a submission when a pack lacks the identity, tax or document keys.
+
+`share_refund_allowed`, `compulsory_shares_seizable` and `share_terms_increase_requires_approval`
+(#553, ADR 0064 S3) bound a share product's terms. ADR 0064 ("Pack keys") holds each market's value
+and its citation; two platform people publish them, so they are `GAP` here and in the seed. Until a
+pack version carries a key, a product version whose terms need it is refused.
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the

@@ -47,7 +47,7 @@ class RegulatoryPackSeedDocumentationTests {
     fun `the ERD's key table lists each catalogue key once, in four pack columns`() {
         assertTrue(KEYS_HEADER in block(KEYS_HEADING), "the table's header is as expected")
         val rows = keyRows
-        assertEquals(28, rows.size)
+        assertEquals(31, rows.size)
         assertEquals(RegulatoryParameterCatalog.keys(), rows.keys)
     }
 

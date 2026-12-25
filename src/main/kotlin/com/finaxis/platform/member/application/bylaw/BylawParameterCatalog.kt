@@ -6,10 +6,15 @@ import java.math.BigDecimal
 import java.math.BigInteger
 import java.util.Currency
 
-/** The closed set of by-law keys (ADR 0062 "Catalogue"); every version states all of them. */
+/** The closed set of by-law keys (ADR 0062 "Catalogue"); a version states each [required] one. */
 enum class BylawParameterKey(
     /** The stored and wire name. */
     val key: String,
+    /**
+     * Whether a version has to state it. A key added while tenants are in use is not required, so
+     * their pending and next versions stay valid; what needs its value refuses until it is stated.
+     */
+    val required: Boolean = true,
 ) {
     /** The admission fee: `{"amount": "<decimal>", "currency": "<functional>"}`. */
     ENTRANCE_FEE("entrance_fee"),
@@ -22,6 +27,9 @@ enum class BylawParameterKey(
 
     /** The member kinds the society admits: a non-empty, distinct list. */
     ALLOWED_MEMBER_TYPES("allowed_member_types"),
+
+    /** The share capital every member holds at least (ADR 0064 S4): money, zero for none. */
+    MINIMUM_SHARE_CAPITAL("minimum_share_capital", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -62,12 +70,12 @@ object BylawParameterCatalog {
             }
             stated[key] = input.value
         }
-        return BylawParameterKey.entries.associateWith { key ->
-            if (key !in stated) {
-                refuse(BylawErrors.PARAMETER_REQUIRED, "${key.key} is required.")
-            }
-            canonical(key, stated[key], currencyCode)
+        BylawParameterKey.entries.firstOrNull { it.required && it !in stated }?.let {
+            refuse(BylawErrors.PARAMETER_REQUIRED, "${it.key} is required.")
         }
+        return BylawParameterKey.entries
+            .filter { it in stated }
+            .associateWith { canonical(it, stated[it], currencyCode) }
     }
 
     private fun canonical(
@@ -76,13 +84,15 @@ object BylawParameterCatalog {
         currencyCode: String,
     ): Any =
         when (key) {
-            BylawParameterKey.ENTRANCE_FEE -> money(value, currencyCode)
+            BylawParameterKey.ENTRANCE_FEE -> money(key, value, currencyCode)
             BylawParameterKey.EXIT_NOTICE_DAYS -> whole(key, value, 0, MAX_NOTICE_DAYS)
             BylawParameterKey.DORMANCY_MONTHS -> whole(key, value, 1, MAX_DORMANCY_MONTHS)
             BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
+            BylawParameterKey.MINIMUM_SHARE_CAPITAL -> money(key, value, currencyCode)
         }
 
     private fun money(
+        key: BylawParameterKey,
         value: Any?,
         currencyCode: String,
     ): Map<String, String> {
@@ -92,13 +102,13 @@ object BylawParameterCatalog {
         if (fields?.size != 2 || amountText == null || stated == null) {
             refuse(
                 BylawErrors.VALUE_INVALID,
-                "entrance_fee is an object of an amount string and a currency.",
+                "${key.key} is an object of an amount string and a currency.",
             )
         }
         if (stated != currencyCode) {
             refuse(
                 BylawErrors.CURRENCY_NOT_FUNCTIONAL,
-                "entrance_fee is stated in the functional currency only.",
+                "${key.key} is stated in the functional currency only.",
             )
         }
         val amount =
@@ -109,7 +119,7 @@ object BylawParameterCatalog {
                 ?.takeIf { it.scale() <= Currency.getInstance(currencyCode).defaultFractionDigits }
                 ?: refuse(
                     BylawErrors.VALUE_INVALID,
-                    "entrance_fee.amount is not a non-negative amount of the currency.",
+                    "${key.key}.amount is not a non-negative amount of the currency.",
                 )
         return linkedMapOf(AMOUNT to amount.toPlainString(), CURRENCY to currencyCode)
     }

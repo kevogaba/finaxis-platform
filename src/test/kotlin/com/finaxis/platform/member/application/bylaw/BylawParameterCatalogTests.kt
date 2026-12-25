@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import java.math.BigInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** The typed rules of the by-law catalogue (#534, ADR 0062 D5, D6). */
 class BylawParameterCatalogTests {
@@ -14,6 +15,7 @@ class BylawParameterCatalogTests {
             "exit_notice_days" to 60,
             "dormancy_months" to 12,
             "allowed_member_types" to listOf("GROUP", "INDIVIDUAL"),
+            "minimum_share_capital" to fee("1000.00"),
         )
 
     @Test
@@ -27,6 +29,7 @@ class BylawParameterCatalogTests {
             listOf("INDIVIDUAL", "GROUP"),
             result[BylawParameterKey.ALLOWED_MEMBER_TYPES],
         )
+        assertEquals(fee("1000"), result[BylawParameterKey.MINIMUM_SHARE_CAPITAL])
     }
 
     @Test
@@ -81,6 +84,31 @@ class BylawParameterCatalogTests {
             mapOf("amount" to "5"),
             mapOf("amount" to "5", "currency" to "KES", "extra" to "x"),
         ).forEach { assertRefused(BylawErrors.VALUE_INVALID, valid + ("entrance_fee" to it)) }
+    }
+
+    @Test
+    fun `the minimum share capital is money of the functional currency, and names itself`() {
+        assertEquals(
+            BylawParameterKey.entries - BylawParameterKey.MINIMUM_SHARE_CAPITAL,
+            check(valid - "minimum_share_capital").keys.toList(),
+            "a tenant in use may leave out a key added later",
+        )
+        assertRefused(
+            BylawErrors.CURRENCY_NOT_FUNCTIONAL,
+            valid + ("minimum_share_capital" to mapOf("amount" to "1", "currency" to "USD")),
+        )
+        val refusal =
+            assertFailsWith<InvalidOperationException> {
+                check(valid + ("minimum_share_capital" to fee("-1")))
+            }
+        assertEquals(BylawErrors.VALUE_INVALID, refusal.code)
+        assertTrue("minimum_share_capital" in refusal.safeDetail, refusal.safeDetail)
+        assertEquals(
+            fee("0"),
+            check(valid + ("minimum_share_capital" to fee("0")))[
+                BylawParameterKey.MINIMUM_SHARE_CAPITAL,
+            ],
+        )
     }
 
     @Test

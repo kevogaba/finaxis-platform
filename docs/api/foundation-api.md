@@ -2436,10 +2436,12 @@ approved version the day before the new one starts.
 A version is returned with `parameters` as an object by parameter name. A proposal is
 `{effective_from, parameters: [{parameter_key, value}]}` with `effective_from` in
 `dd-MM-yyyy`, from the business date to one year after it, and after the approved version's start.
-All four keys
-are required: `entrance_fee` (`{"amount": "500", "currency": "KES"}`, the amount a decimal string,
+These keys
+are stated: `entrance_fee` (`{"amount": "500", "currency": "KES"}`, the amount a decimal string,
 zero allowed, in the functional currency), `exit_notice_days` (0 to 365), `dormancy_months` (1 to
-120) and `allowed_member_types` (a non-empty list of distinct member types). One version may be
+120), `allowed_member_types` (a non-empty list of distinct member types) and
+`minimum_share_capital` (money, as `entrance_fee`; ADR 0064). Only the last may be left out, and a
+compulsory share product is then refused with `member.bylaw_parameter_missing`. One version may be
 `PENDING`. A proposal whose start has passed can no longer be approved: withdraw it and propose
 again. The values are checked again at approval.
 
@@ -2500,6 +2502,32 @@ default, then English; with no pack binding the default is English, and only `en
 An existing template can be switched off even when the pack no longer supports its language.
 Repeating the current content changes and records nothing.
 
+### Share products (#553)
+
+**The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what
+never changes: code, name, class and currency (always the tenant's own). Its terms are versions,
+proposed whole by one person and approved or rejected by another; an approval supersedes the
+approved version the day before the new one starts. A product can be used while a version is in
+force. Every mutation is an idempotent tenant mutation in the default transaction.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/share-products?page&size` | `share_product.view` | `200` page, by code |
+| `GET /api/v1/tenant/share-products/{share_product_id}` | `share_product.view` | `200` |
+| `POST /api/v1/tenant/share-products` `{code, name, share_class}` | `share_product.propose` | `201` |
+| `GET .../share-products/{share_product_id}/versions?page&size` | `share_product.view` | `200` page, highest number first |
+| `POST .../share-products/{share_product_id}/versions` | `share_product.propose` | `201` the `PENDING` version |
+| `GET /api/v1/tenant/share-product-versions/{share_product_version_id}` | `share_product.view` | `200` |
+| `POST .../{share_product_version_id}/approve` | `share_product.approve`; not the proposer, unless the tenant switched `require_maker_checker_for_share_products` off | `200` |
+| `POST .../{share_product_version_id}/reject` `{reason}` | `share_product.approve`; not the proposer | `200` |
+| `POST .../{share_product_version_id}/withdraw` | `share_product.propose`; the proposer only | `200` |
+
+A code is `^[A-Z][A-Z0-9_]{0,19}$` and `share_class` is `COMPULSORY` or `VOLUNTARY`. A version is
+`{effective_from, par_value, minimum_paid, transferable, refund_rule, seizable_on_default,
+mapping_set_id, regulator_approval_reference}`. `effective_from` is `dd-MM-yyyy`, from the business
+date to one year after it; the amounts are decimal strings in the product's currency; `refund_rule`
+is `AT_EXIT` or `NEVER`; the reference is optional. The terms are checked again at approval.
+
 | Status | Code | When |
 | --- | --- | --- |
 | `403` | `forbidden` | The permission is missing (named) |
@@ -2523,6 +2551,24 @@ neither created nor switched off. `404` `resource_not_found` when no default has
 `notification.template_stale` when `row_version` is not current, and `422` for the text as above.
 The change applies to every tenant without its own template for that key; it is recorded in the
 platform organisation's audit log (no text) and change log.
+| `403` | `shares.version_self_decision` | The proposer approves while a second person is required, or rejects; audited `DENIED` |
+| `403` | `shares.version_not_proposer` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | No product or version has this id in the tenant |
+| `404` | `accounting.mapping_set_not_found` | No mapping set has this id in the tenant |
+| `409` | `shares.product_code_taken` | The tenant has a product of this code |
+| `409` | `shares.version_pending_exists` | A version of the product awaits a decision |
+| `409` | `shares.version_not_pending` | The version is not `PENDING` |
+| `409` | `shares.business_date_missing` | The tenant has no business date |
+| `409` | `regulatory.parameter_missing` | The pack states no value for a term that needs one |
+| `409` | `member.bylaw_version_missing`, `member.bylaw_parameter_missing` | A compulsory product and no by-law minimum in force on the start |
+| `422` | `shares.product_invalid`, `shares.terms_invalid` | A code, name, amount or reference is not admissible |
+| `422` | `shares.refund_not_allowed`, `shares.seizure_not_allowed` | The pack forbids the refund, or the seizure of compulsory shares |
+| `422` | `shares.approval_reference_required` | A higher par value or minimum without the reference the pack requires |
+| `422` | `shares.minimum_below_bylaws` | A compulsory minimum below the by-laws' |
+| `422` | `shares.effective_from_past`, `shares.effective_from_too_far` | A start outside the window |
+| `422` | `shares.starts_before_predecessor` | A start not after the approved version's |
+| `422` | `accounting.mapping_role_missing` | The set maps no account to a role the terms post through |
+| `422` | `shares.reason_required`, `shares.reason_too_long` | A rejection's reason (1 to 500 characters) |
 
 ### Regulatory Packs (Platform, #513)
 

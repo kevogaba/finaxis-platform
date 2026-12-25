@@ -31,6 +31,8 @@ class AccountRoleTests {
                 "IMPAIRMENT_EXPENSE",
                 "RECOVERY_INCOME",
                 "CLEARING",
+                "DIVIDEND_RESERVE",
+                "MEMBER_PAYABLE",
             ),
             AccountRole.entries.map { it.name },
         )
@@ -63,6 +65,8 @@ class AccountRoleTests {
                 AccountRole.IMPAIRMENT_EXPENSE to (setOf(expense) to false),
                 AccountRole.RECOVERY_INCOME to (setOf(income) to false),
                 AccountRole.CLEARING to (setOf(asset, liability) to false),
+                AccountRole.DIVIDEND_RESERVE to (setOf(equity) to false),
+                AccountRole.MEMBER_PAYABLE to (setOf(liability) to true),
             )
 
         expected.forEach { (role, shape) ->

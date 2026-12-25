@@ -251,7 +251,8 @@ BYLAW_ID="$(
       {"parameter_key": "exit_notice_days", "value": 60},
       {"parameter_key": "dormancy_months", "value": 12},
       {"parameter_key": "allowed_member_types",
-       "value": ["INDIVIDUAL", "JOINT", "GROUP", "CORPORATE"]}
+       "value": ["INDIVIDUAL", "JOINT", "GROUP", "CORPORATE"]},
+      {"parameter_key": "minimum_share_capital", "value": {"amount": "0", "currency": "KES"}}
     ]
   }' | json 'd["id"]'
 )"

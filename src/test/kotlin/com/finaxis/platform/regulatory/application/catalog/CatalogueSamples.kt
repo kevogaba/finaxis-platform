@@ -40,6 +40,17 @@ object CatalogueSamples {
         refused = listOf(sample, "\"100.0001\"", "\"-0.0001\"", "\"8.00001\"", "\"abc\""),
     )
 
+    /** A yes-or-no key's samples. */
+    private fun flag(
+        key: String,
+        citation: String,
+    ) = KeySample(
+        key = key,
+        citation = citation,
+        accepted = listOf("true", "false"),
+        refused = listOf("\"true\"", "1", "null"),
+    )
+
     /** One sample per catalogue key, in the order of the ERD's table. */
     val samples: List<KeySample> =
         listOf(
@@ -229,6 +240,12 @@ object CatalogueSamples {
                 "LN 82 of 2020, reg 27(1)",
                 accepted = listOf("12", "1", "120"),
                 refused = listOf("0", "121", "\"12\"", "1.5"),
+            ),
+            flag(RegulatoryParameterCatalog.SHARE_REFUND_ALLOWED, INSTRUMENT_NWDT),
+            flag(RegulatoryParameterCatalog.COMPULSORY_SHARES_SEIZABLE, OWNER_DECISION),
+            flag(
+                RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL,
+                OWNER_DECISION,
             ),
         )
 

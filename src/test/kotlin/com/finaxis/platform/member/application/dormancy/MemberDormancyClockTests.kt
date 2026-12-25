@@ -6,6 +6,7 @@ import com.finaxis.platform.member.MemberActivity
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
 import com.finaxis.platform.member.application.policy.SocietyPolicySnapshot
+import com.finaxis.platform.member.application.policy.SocietyPolicyValues
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 import java.util.UUID
@@ -93,7 +94,11 @@ class MemberDormancyClockTests {
                     date: LocalDate,
                 ): SocietyPolicySnapshot {
                     refusal?.let { throw ConflictException(code = it, safeDetail = it) }
-                    return SocietyPolicySnapshot(uuidV7(), 1, null, null, 12, null)
+                    return SocietyPolicySnapshot(
+                        uuidV7(),
+                        1,
+                        SocietyPolicyValues(null, null, 12, null, null),
+                    )
                 }
 
                 override fun version(

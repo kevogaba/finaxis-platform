@@ -250,6 +250,10 @@ open class MemberApplicationApiTestSupport(
                                     BylawParameterInput("exit_notice_days", 60),
                                     BylawParameterInput("dormancy_months", 12),
                                     BylawParameterInput("allowed_member_types", types),
+                                    BylawParameterInput(
+                                        "minimum_share_capital",
+                                        mapOf("amount" to "0", "currency" to currency),
+                                    ),
                                 ),
                         ),
                     )

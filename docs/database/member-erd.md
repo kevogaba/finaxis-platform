@@ -593,7 +593,7 @@ Owner `member`. #534. APP, TENANT.
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `policy_version_id` | `UUID` | no | FK(bylaw_policy_version) |
-| `parameter_key` | `TEXT` | no | `entrance_fee`, `exit_notice_days`, `dormancy_months`, `allowed_member_types`; closed catalogue in code |
+| `parameter_key` | `TEXT` | no | `entrance_fee`, `exit_notice_days`, `dormancy_months`, `allowed_member_types`, `minimum_share_capital` (#553); closed catalogue in code |
 | `value` | `JSONB` | no | Typed by the catalogue |
 
 `UNIQUE (organisation_id, policy_version_id, parameter_key)`. Privileges: `SELECT, INSERT`.
@@ -606,7 +606,8 @@ closed, decision, non-blank reason and row-version checks of `V63`, and a key-sh
 submitter" of the issue means "not the proposer"; the pack-bound check is deferred. Values are
 stored canonically: `entrance_fee` as `{"amount": "500", "currency": "KES"}` (a decimal string,
 zero allowed, in the functional currency), the two counts as numbers and the member types as a list
-in enum order; all four keys are required. A start is from the business date to one year after it
+in enum order; `minimum_share_capital` has the form of `entrance_fee` and may be left out (ADR 0064,
+"By-law keys"); the other four are required. A start is from the business date to one year after it
 (so a mistyped year cannot block later versions for long), at proposal and
 again at approval (the date is locked `FOR SHARE`), and after the approved version's; a successor
 closes its predecessor the day before. `SocietyPolicy.forTenant(organisation, date)` reads the

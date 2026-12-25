@@ -165,6 +165,15 @@ Approving a change (#545c, no migration) needs the same code, at the home branch
 at the new one, and the same second person. It does not also need `member_identity.verify`: the
 numbers the approver types are recorded as their verification under `member_change.approve`.
 
+`V101__share_products.sql` (#553, ADR 0064) opens the block `44000000-…` with three `TENANT`-scope
+codes in module `shares`, held by the same administrators only: `share_product.view` (`…001`,
+`VIEW`, `LOW`), `share_product.propose` (`…002`, `MUTATION`, `MEDIUM`) and `share_product.approve`
+(`…003`, `MUTATION`, `HIGH`), the two mutations requiring `share_product.view`. The proposer never
+rejects a version and only the proposer withdraws it (a `403` recorded `DENIED`). The proposer
+approves their own only where the tenant switched `require_maker_checker_for_share_products` off,
+and that is audited `HIGH` as a self-approval (ADR 0064 S19). The catalogue is now 156 codes, 155
+`ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).
