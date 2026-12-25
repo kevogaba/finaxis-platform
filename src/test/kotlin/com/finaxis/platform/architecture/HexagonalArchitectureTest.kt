@@ -1,6 +1,7 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.SubledgerMovement
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementPurpose
 import com.finaxis.platform.member.AcknowledgementStatus
@@ -155,6 +156,9 @@ class HexagonalArchitectureTest {
                     // answered by the access export (#554).
                     .or(JavaClass.Predicates.equivalentTo(MemberHolding::class.java))
                     .or(JavaClass.Predicates.equivalentTo(MemberHoldingEntry::class.java))
+                    // And a line of a member's statement, published by accounting with the
+                    // statement contract (#439).
+                    .or(JavaClass.Predicates.equivalentTo(SubledgerMovement::class.java))
                     .or(
                         JavaClass.Predicates.resideInAnyPackage(
                             "..adapter.inbound.web..",

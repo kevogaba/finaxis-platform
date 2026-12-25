@@ -169,9 +169,9 @@ interface LedgerReportingQueries {
      * opening, so it stays consistent with that page, which is what a walk promises.
      *
      * The comparison is PostgreSQL's own visibility test against the stored snapshot, at every
-     * transaction-id epoch ([com.finaxis.platform.accounting.adapter.outbound.persistence
-     * .SnapshotRowVisibility]), never an ordering of `uuidv7()` ids, which follows when an id was
-     * generated and not when its row committed. Must run in the same `REPEATABLE_READ` transaction
+     * transaction-id epoch ([com.finaxis.platform.common.persistence.SnapshotRowVisibility]),
+     * never an ordering of `uuidv7()` ids, which follows when an id was generated and not when its
+     * row committed. Must run in the same `REPEATABLE_READ` transaction
      * as the page it guards.
      */
     fun recordedBehindCursor(

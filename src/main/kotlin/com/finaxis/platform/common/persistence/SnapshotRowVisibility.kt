@@ -1,4 +1,4 @@
-package com.finaxis.platform.accounting.adapter.outbound.persistence
+package com.finaxis.platform.common.persistence
 
 import org.jooq.Condition
 import org.jooq.Field
@@ -44,7 +44,7 @@ import java.math.BigDecimal
  * widen one epoch low; these checks are read-only, so there is none.
  *
  * Both reads must run in the same `REPEATABLE_READ` transaction as the page they guard, which
- * [com.finaxis.platform.accounting.application.SnapshotIsolationGuard] already requires of every
+ * accounting's `SnapshotIsolationGuard` already requires of every
  * caller, so the "next transaction id" used here is the snapshot the page itself reads.
  */
 object SnapshotRowVisibility {
@@ -62,6 +62,13 @@ object SnapshotRowVisibility {
             "pg_catalog.pg_snapshot_xmax(pg_catalog.pg_current_snapshot())::text::numeric",
             BigDecimal::class.java,
         )
+
+    /**
+     * The snapshot this transaction reads in, as the text token a page seals and [notVisibleIn]
+     * later takes. It means something only at `REPEATABLE_READ` or stronger.
+     */
+    val LIVE_SNAPSHOT: Field<String> =
+        DSL.field("pg_catalog.pg_current_snapshot()::text", String::class.java)
 
     /** The row's own `xmin` system column, unqualified: the one table of a plain `FROM`. */
     val ROW_XMIN: Field<*> = DSL.field("xmin")

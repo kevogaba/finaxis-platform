@@ -228,6 +228,9 @@ Each item below records one decision from the design (its reference is in bracke
       token issued to one actor is refused for another with the statement walk's own
       `accounting.statement_cursor_invalid`, as the ledger cursor refuses a foreign actor. There
       is still no statement route.
+    - **Amendment (#439):** the first provider exists (`shares`), so the first statement route does
+      too: `GET /api/v1/share-accounts/{share_account_id}/statement`, owned by the module whose
+      positions it states. Accounting still serves none of its own.
 
 12. **Rate limits (D12).** Reports and journal search get a new `accounting-report` policy,
     proposed at 60 requests a minute per tenant, ordered before `GET /api/v1/**`. A trial-balance

@@ -770,6 +770,8 @@ object SegregationRegistry {
             "GET /api/{version}/share-accounts" to ResourceKind.SHARE_ACCOUNT,
             "GET /api/{version}/share-accounts/{share_account_id}/movements" to
                 ResourceKind.SHARE_MOVEMENT,
+            "GET /api/{version}/share-accounts/{share_account_id}/statement" to
+                ResourceKind.SHARE_MOVEMENT,
             "GET /api/{version}/share-reversals" to ResourceKind.SHARE_REVERSAL,
             "GET /api/{version}/share-transfers" to ResourceKind.SHARE_TRANSFER,
             "GET /api/{version}/share-openings/{opening_balance_batch_id}/lines" to

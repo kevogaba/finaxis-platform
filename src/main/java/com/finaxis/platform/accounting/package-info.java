@@ -10,8 +10,9 @@
  *
  * <p>Types in this package are cross-module ports that accounting declares and other modules
  * implement, mirroring {@code com.finaxis.platform.lifecycle.PermissionGuard}. The public API for
- * product modules is {@code accounting::posting} plus {@code accounting::domain}; nothing outside
- * accounting may depend on its adapter, config, or outbound-port packages.
+ * product modules is {@code accounting::posting}, {@code accounting::domain} and, for statements,
+ * {@code accounting::statements}; nothing outside accounting may depend on its adapter, config, or
+ * outbound-port packages.
  */
 @org.springframework.modulith.ApplicationModule(
     displayName = "Accounting",

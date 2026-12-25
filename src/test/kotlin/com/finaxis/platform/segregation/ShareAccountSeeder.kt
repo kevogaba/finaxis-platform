@@ -32,10 +32,11 @@ internal class ShareAccountSeeder(
         val branch: UUID,
         val journal: UUID,
         val openingBatch: UUID,
+        /** The tenant's business date, which the probes ask for. */
+        val today: LocalDate,
     )
 
     private val now: OffsetDateTime = OffsetDateTime.now()
-    private val today: LocalDate = LocalDate.now()
 
     /** The account of [holder] in [product], its movement and the requests. */
     fun seed(
@@ -84,7 +85,7 @@ internal class ShareAccountSeeder(
             .set(SHARE_ACCOUNT.BRANCH_ID, holder.branch)
             .set(SHARE_ACCOUNT.ACCOUNT_NUMBER, "${holder.marker}-SEG")
             .set(SHARE_ACCOUNT.STATUS, "OPEN")
-            .set(SHARE_ACCOUNT.OPENED_ON, today)
+            .set(SHARE_ACCOUNT.OPENED_ON, holder.today)
             .set(SHARE_ACCOUNT.CREATED_AT, now)
             .set(SHARE_ACCOUNT.CREATED_BY, holder.admin)
             .set(SHARE_ACCOUNT.UPDATED_AT, now)
@@ -103,7 +104,7 @@ internal class ShareAccountSeeder(
             .set(SHARE_MOVEMENT.SHARE_ACCOUNT_ID, account)
             .set(SHARE_MOVEMENT.MOVEMENT_TYPE, "CONTRIBUTION")
             .set(SHARE_MOVEMENT.AMOUNT, AMOUNT)
-            .set(SHARE_MOVEMENT.VALUE_DATE, today)
+            .set(SHARE_MOVEMENT.VALUE_DATE, holder.today)
             .set(SHARE_MOVEMENT.SOURCE_REFERENCE, holder.marker)
             .set(SHARE_MOVEMENT.JOURNAL_ENTRY_ID, holder.journal)
             .set(SHARE_MOVEMENT.CREATED_AT, now)
@@ -122,7 +123,7 @@ internal class ShareAccountSeeder(
             .set(SHARE_BALANCE.SHARE_ACCOUNT_ID, account)
             .set(SHARE_BALANCE.ORGANISATION_ID, holder.organisation)
             .set(SHARE_BALANCE.PAID_AMOUNT, AMOUNT)
-            .set(SHARE_BALANCE.LAST_MOVEMENT_ON, today)
+            .set(SHARE_BALANCE.LAST_MOVEMENT_ON, holder.today)
             .set(SHARE_BALANCE.LAST_MOVEMENT_ID, movement)
             .set(SHARE_BALANCE.CREATED_AT, now)
             .set(SHARE_BALANCE.UPDATED_AT, now)

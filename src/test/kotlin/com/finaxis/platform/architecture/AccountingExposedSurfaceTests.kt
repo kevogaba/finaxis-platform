@@ -41,6 +41,14 @@ class AccountingExposedSurfaceTests {
         assertEquals(DOMAIN, publicTypesIn("com.finaxis.platform.accounting.domain"))
     }
 
+    @Test
+    fun `the statements named interface exposes exactly the statement API`() {
+        assertEquals(
+            STATEMENTS,
+            publicTypesIn("com.finaxis.platform.accounting.application.subledger"),
+        )
+    }
+
     /** Top-level public types of one package, by simple name; `package-info` is not a type. */
     private fun publicTypesIn(packageName: String): Set<String> =
         production
@@ -103,6 +111,19 @@ class AccountingExposedSurfaceTests {
                 "PostingUnitOfWork",
                 "ReferenceExchangeRate",
                 "ReversePostingCommand",
+            )
+
+        /** `accounting::statements`: what a module that states its own positions calls (#439). */
+        val STATEMENTS =
+            setOf(
+                "StatementWindowPolicy",
+                "SubledgerStatement",
+                "SubledgerStatementAssembler",
+                "SubledgerStatementCursors",
+                "SubledgerStatementReader",
+                "SubledgerStatementRequest",
+                "SubledgerStatementResume",
+                "SubledgerStatementScope",
             )
 
         /**
