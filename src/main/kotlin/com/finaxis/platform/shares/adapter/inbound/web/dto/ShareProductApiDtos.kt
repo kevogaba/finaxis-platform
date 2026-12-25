@@ -16,9 +16,6 @@ import java.util.UUID
 
 private const val DATE_EXAMPLE = "01-01-2027"
 
-/** A decimal string of the stored `NUMERIC(23, 6)`; the service bounds it to the currency. */
-private const val AMOUNT_PATTERN = "^\\d{1,17}(\\.\\d{1,6})?$"
-
 /** A share product to create; its currency is the tenant's own. */
 data class CreateShareProductRequest(
     @field:NotNull

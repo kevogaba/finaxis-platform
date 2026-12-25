@@ -27,11 +27,28 @@ import java.util.UUID
 
 /** A payment for shares. [sourceReference] names it for good: a repeat applies nothing. */
 data class ContributeSharesCommand(
-    val actor: ShareActor,
+    val organisationId: UUID,
+    val actorId: UUID,
     val memberId: UUID,
     val shareProductId: UUID,
     val amount: BigDecimal,
     val sourceReference: String,
+)
+
+/** A payment an officer records, under the number of the receipt or bank slip that proves it. */
+data class RecordShareContributionCommand(
+    val actor: ShareActor,
+    val memberId: UUID,
+    val shareProductId: UUID,
+    val amount: BigDecimal,
+    val receiptNumber: String,
+)
+
+/** The movement a payment made and the ledger's receipt for it, which says if it was replayed. */
+data class RecordedContribution(
+    val movement: ShareMovement,
+    val currencyCode: String,
+    val receipt: PostingReceipt,
 )
 
 /**
@@ -54,17 +71,33 @@ class ShareMovementService(
     private val auditService: AuditService,
 ) {
     /**
+     * Records an officer's payment. Its source has a prefix of its own, which no module may use, so
+     * a receipt number is never taken for a repeat of a payment another module passed on.
+     */
+    fun contribute(command: RecordShareContributionCommand): RecordedContribution =
+        contribute(
+            ContributeSharesCommand(
+                organisationId = command.actor.organisationId,
+                actorId = command.actor.actorId,
+                memberId = command.memberId,
+                shareProductId = command.shareProductId,
+                amount = command.amount,
+                sourceReference = "$OFFICER_SOURCE:${command.receiptNumber}",
+            ),
+        )
+
+    /**
      * Records a member's payment for shares, opening their account in their home branch on the
      * first one. It needs `share_movement.post` at the account's branch. A repeat of the same
-     * reference returns the first receipt, marked replayed, whatever has changed since; a
-     * reference used before for another amount is refused by the ledger.
+     * reference returns the first payment, marked replayed, unless that payment was reversed: its
+     * reference then never pays again. A reference used before for another amount is refused by the
+     * ledger.
      */
-    fun contribute(command: ContributeSharesCommand): PostingReceipt {
-        val actor = command.actor
-        val organisation = actor.organisationId
+    fun contribute(command: ContributeSharesCommand): RecordedContribution {
+        val organisation = command.organisationId
         val visibility =
             guard.mutationBranchVisibility(
-                actor.actorId,
+                command.actorId,
                 organisation,
                 SharePermissions.MOVEMENT_POST,
             )
@@ -72,12 +105,13 @@ class ShareMovementService(
         val product =
             products.find(organisation, command.shareProductId) ?: throw unseen(visibility)
         requireValid(command, product)
-        val total = positions.lockTotal(organisation, product.currencyCode, actor.actorId)
+        val total = positions.lockTotal(organisation, product.currencyCode, command.actorId)
         val existingAccount = positions.lockAccountOf(organisation, command.memberId, product.id)
         val branch = existingAccount?.branchId ?: member.registered.homeBranchId
         if (!visibility.covers(branch)) throw unseen(visibility)
         val earlier =
             existingAccount?.let { positions.movementBySource(it, command.sourceReference) }
+        earlier?.let { requireStanding(existingAccount, it) }
         val terms = termsOn(product, member.businessDate, earlier)
         if (earlier == null) {
             requireMayGrow(member, existingAccount)
@@ -91,24 +125,46 @@ class ShareMovementService(
                 command.amount,
                 command.sourceReference,
                 terms.terms.mappingSetId,
-                actor.actorId,
+                command.actorId,
             )
-        if (earlier == null) {
-            check(!receipt.replayed) { "The ledger holds a contribution that has no movement." }
-            record(
-                ShareAuditActions.CONTRIBUTE,
-                account,
-                NewShareMovement(
-                    type = ShareMovementType.CONTRIBUTION,
-                    amount = command.amount,
-                    valueDate = receipt.businessDate,
-                    sourceReference = command.sourceReference,
-                    journalEntryId = receipt.journalEntryId,
-                    actorId = actor.actorId,
-                ),
+        return RecordedContribution(
+            earlier ?: moved(command, account, receipt),
+            account.currencyCode,
+            receipt,
+        )
+    }
+
+    private fun moved(
+        command: ContributeSharesCommand,
+        account: ShareAccount,
+        receipt: PostingReceipt,
+    ): ShareMovement {
+        check(!receipt.replayed) { "The ledger holds a contribution that has no movement." }
+        return record(
+            ShareAuditActions.CONTRIBUTE,
+            account,
+            NewShareMovement(
+                type = ShareMovementType.CONTRIBUTION,
+                amount = command.amount,
+                valueDate = receipt.businessDate,
+                sourceReference = command.sourceReference,
+                journalEntryId = receipt.journalEntryId,
+                actorId = command.actorId,
+            ),
+        )
+    }
+
+    /** A reversed payment is no payment, so a repeat of its reference must not answer as one. */
+    private fun requireStanding(
+        account: ShareAccount,
+        earlier: ShareMovement,
+    ) {
+        if (positions.movementBySource(account, reversalReference(earlier)) != null) {
+            conflict(
+                ShareAccountErrors.CONTRIBUTION_REVERSED,
+                "The payment with this reference was reversed; use a new reference.",
             )
         }
-        return receipt
     }
 
     /**
@@ -177,13 +233,13 @@ class ShareMovementService(
         product: ShareProduct,
         member: LockedMember,
     ) = NewShareAccount(
-        organisationId = command.actor.organisationId,
+        organisationId = command.organisationId,
         memberId = command.memberId,
         shareProductId = product.id,
         branchId = member.registered.homeBranchId,
         accountNumber = "${member.registered.memberNumber}-${product.code}",
         openedOn = member.businessDate,
-        openedBy = command.actor.actorId,
+        openedBy = command.actorId,
     )
 
     private fun requireValid(
@@ -249,16 +305,20 @@ class ShareMovementService(
 
     private fun reversalReference(movement: ShareMovement) = "$REVERSAL_REFERENCE${movement.id}"
 
-    private companion object {
-        /** Leaves room for the account id in the ledger's own 200-character key. */
-        const val MAX_SOURCE_REFERENCE = 150
+    /** What names an officer's payment, and the limits of a payment. */
+    companion object {
+        /** The source prefix of an officer's payment. */
+        const val OFFICER_SOURCE = "officer"
 
-        const val REVERSAL_REFERENCE = "reversal:"
+        private const val REVERSAL_REFERENCE = "reversal:"
 
         /** The references of the module's own movements, which no payment may take. */
-        val RESERVED_REFERENCES = listOf(REVERSAL_REFERENCE)
+        val RESERVED_REFERENCES = setOf(REVERSAL_REFERENCE)
 
-        val MAY_HOLD_MORE =
+        /** Leaves room for the account id in the ledger's own 200-character key. */
+        private const val MAX_SOURCE_REFERENCE = 150
+
+        private val MAY_HOLD_MORE =
             setOf(
                 MemberStandingStatus.ACTIVE,
                 MemberStandingStatus.DORMANT,

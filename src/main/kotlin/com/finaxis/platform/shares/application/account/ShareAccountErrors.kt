@@ -40,4 +40,7 @@ object ShareAccountErrors {
 
     /** Only the person who asked may withdraw it (403). */
     const val REVERSAL_NOT_PROPOSER = "shares.reversal_not_proposer"
+
+    /** The reference names a payment that has been reversed. */
+    const val CONTRIBUTION_REVERSED = "shares.contribution_reversed"
 }

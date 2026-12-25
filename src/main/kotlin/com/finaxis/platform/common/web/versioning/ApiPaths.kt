@@ -131,6 +131,9 @@ object ApiPaths {
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
 
+        /** The payments for shares an officer records (#555). */
+        const val SHARE_CONTRIBUTIONS = "/share-contributions"
+
         /** Requests to reverse a share movement (#554, ADR 0064 S19). */
         const val SHARE_REVERSALS = "/share-reversals"
 
@@ -339,6 +342,9 @@ object ApiPaths {
     /** Members' share accounts and their movements (#554, ADR 0064). */
     const val SHARE_ACCOUNTS = "$API_V1${Routes.SHARE_ACCOUNTS}"
     const val SHARE_MOVEMENTS = "$API_V1${Routes.SHARE_MOVEMENTS}"
+
+    /** The payments for shares an officer records (#555). */
+    const val SHARE_CONTRIBUTIONS = "$API_V1${Routes.SHARE_CONTRIBUTIONS}"
 
     /** Requests to reverse a share movement (#554, ADR 0064 S19). */
     const val SHARE_REVERSALS = "$API_V1${Routes.SHARE_REVERSALS}"
