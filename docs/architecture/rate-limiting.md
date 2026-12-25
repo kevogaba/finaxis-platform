@@ -111,6 +111,7 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `member-search` | 30 | `POST /api/v1/members/search` |
 | `member-verification` | 30 | `POST .../members/{id}/identifiers/{id}/verifications` and `.../changes/{id}/approve` |
 | `member-change-proposal` | 30 | `POST /api/v1/members/{id}/changes` |
+| `member-acknowledgement-code` | 30 | `POST .../members/{id}/acknowledgements/{id}/confirm` |
 | `member-data-export` | 5 | `GET /api/v1/data-subject-requests/{id}/export` |
 | `member-document-content` | 120 | `GET .../members/{id}/documents/{id}/content` and `.../changes/{id}/documents/{id}/content` |
 | `unmatched` | 60 | Any request no rule names (unknown path, `TRACE`; `HEAD` counts as `GET`) |
@@ -156,6 +157,15 @@ minute** by default, keyed per user and tenant, set with
 `FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`.
 This slows such guessing; it does not stop it, and like every policy it is fail-open. Its rule sits
 before the `POST /api/v1/**` rule.
+
+### Acknowledgement codes (`member-acknowledgement-code`)
+
+`POST /api/v1/members/{member_id}/acknowledgements/{acknowledgement_id}/confirm` (#548b) takes the
+six-digit code a member received. It has its own policy of **30 requests per minute** by default,
+keyed per user and tenant, set with `FINAXIS_RATE_LIMIT_MEMBER_ACKNOWLEDGEMENT_CODE_CAPACITY`,
+`..._REFILL_TOKENS` and `..._REFILL_PERIOD`. It is not what stops guessing: the row counts 5 tries
+a code and 5 codes a request, whether or not Redis answers. Its rule sits before the
+`POST /api/v1/**` rule.
 
 ### Member data export (`member-data-export`)
 

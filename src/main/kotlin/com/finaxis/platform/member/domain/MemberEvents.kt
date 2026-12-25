@@ -20,6 +20,9 @@ object MemberEvents {
     /** A member's phone number changed; sent to the number they held before (decision 40). */
     const val CONTACT_CHANGED = "member.contact.changed"
 
+    /** A confirmation code for a request to agree (#548b). */
+    const val ACKNOWLEDGEMENT_REQUESTED = "member.acknowledgement.requested"
+
     /** A suspension was approved. */
     const val SUSPENDED = "member.suspended"
 

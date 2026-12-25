@@ -545,8 +545,21 @@ Details in the [member ERD](../database/member-erd.md), "`member_acknowledgement
   confirm their own form, recorded `HIGH` as a self-approval (owner decisions 47 and 53).
 - Only individual members guarantee (decision 48).
 - The platform default message for `member.acknowledgement.requested` names guaranteeing a loan,
-  the one purpose there is; nothing sends it until #548b.
+  the one purpose there is.
 - `GET /api/v1/member-acknowledgements` lists the forms waiting for a second person.
+
+### As built (#548b): the SMS code
+
+Details in the [member ERD](../database/member-erd.md), "`member_acknowledgement`".
+
+- P6 holds: the code is minted inside the send job and returned in memory. `common::messaging`
+  gains `OneTimeValues`, which `member` implements and `notifications` calls inside the once-only
+  step, and `SmsAvailability`, so no code is asked for where none can be sent.
+- A code lasts 15 minutes and takes 5 tries; a request is sent at most 5. The limits are in the
+  row, so they hold without the rate limiter.
+- `member.capture` asks for another code and types it in; no second person is involved, because
+  the code is the member's own proof.
+- With no SMS provider (#800) only signed forms work, and the reads say `sms_available: false`.
 
 ### Changes to the issues
 

@@ -2,7 +2,6 @@ package com.finaxis.platform.member.application.acknowledgement
 
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
-import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
 import com.finaxis.platform.member.AcknowledgementMethod
@@ -13,12 +12,9 @@ import com.finaxis.platform.member.application.MemberDocumentRecorder
 import com.finaxis.platform.member.application.MemberDocumentStore
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberRecord
-import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.NewMemberDocument
 import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.query.MemberActor
-import com.finaxis.platform.member.application.query.unseenMember
-import com.finaxis.platform.member.application.requireNotErased
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberPermissions
@@ -35,12 +31,6 @@ data class AcknowledgementActCommand(
     val rowVersion: Long,
 )
 
-/** A request with its member, both locked for one act. */
-private data class InHand(
-    val member: MemberRecord,
-    val acknowledgement: AcknowledgementRecord,
-)
-
 /**
  * The staff acts on a member's request to agree (ADR 0062 W6). `member.capture` at the home branch
  * uploads the signed form, declines and withdraws; `member.approve` there confirms or returns it.
@@ -51,7 +41,7 @@ private data class InHand(
 @Suppress("LongParameterList") // The collaborators of five acts; each is used directly.
 class AcknowledgementDeskService(
     private val guard: MemberPermissionGuard,
-    private val members: MemberStore,
+    private val lock: AcknowledgementLock,
     private val store: MemberAcknowledgementStore,
     private val eligibility: GuarantorEligibility,
     private val switches: MakerCheckerSwitches,
@@ -73,7 +63,12 @@ class AcknowledgementDeskService(
         file: UploadedFile,
     ): AcknowledgementRecord {
         val actorId = command.actor.actorId
-        preview(command)
+        lock
+            .preview(
+                command,
+                visibility(command, MemberPermissions.CAPTURE),
+            ).acknowledgement
+            .requireNoForm()
         val storedObjectId =
             files.store(
                 command.actor.organisationId,
@@ -81,8 +76,8 @@ class AcknowledgementDeskService(
                 file.contentType,
                 actorId,
             )
-        val hand = hold(command, MemberPermissions.CAPTURE)
-        requireNoForm(hand.acknowledgement)
+        val hand = lock.hold(command, visibility(command, MemberPermissions.CAPTURE))
+        hand.acknowledgement.requireNoForm()
         eligibility.requireEligible(hand.member.organisationId, hand.member.id)
         val form =
             documents.insert(
@@ -108,7 +103,7 @@ class AcknowledgementDeskService(
     @Transactional
     fun confirm(command: AcknowledgementActCommand): AcknowledgementRecord {
         val actorId = command.actor.actorId
-        val hand = hold(command, MemberPermissions.APPROVE)
+        val hand = lock.hold(command, visibility(command, MemberPermissions.APPROVE))
         requireForm(hand.acknowledgement)
         val selfApproved = hand.acknowledgement.recordedBy == actorId
         if (selfApproved) requireSelfApprovalAllowed(actorId, hand)
@@ -133,7 +128,7 @@ class AcknowledgementDeskService(
     @Transactional
     fun returnForm(command: AcknowledgementActCommand): AcknowledgementRecord {
         val actorId = command.actor.actorId
-        val hand = hold(command, MemberPermissions.APPROVE)
+        val hand = lock.hold(command, visibility(command, MemberPermissions.APPROVE))
         requireForm(hand.acknowledgement)
         recorder.discardForm(actorId, hand.member, hand.acknowledgement)
         return save(
@@ -164,7 +159,7 @@ class AcknowledgementDeskService(
         action: String,
     ): AcknowledgementRecord {
         val actorId = command.actor.actorId
-        val hand = hold(command, MemberPermissions.CAPTURE)
+        val hand = lock.hold(command, visibility(command, MemberPermissions.CAPTURE))
         recorder.discardForm(actorId, hand.member, hand.acknowledgement)
         return save(
             action,
@@ -177,7 +172,7 @@ class AcknowledgementDeskService(
     private fun save(
         action: String,
         actorId: UUID,
-        hand: InHand,
+        hand: AcknowledgementInHand,
         after: AcknowledgementRecord,
         selfApproved: Boolean = false,
     ): AcknowledgementRecord {
@@ -186,69 +181,14 @@ class AcknowledgementDeskService(
         return saved
     }
 
-    /** What [hold] and the upload check, without a lock, so a refused file is never kept. */
-    private fun preview(command: AcknowledgementActCommand) {
-        val visibility = visibility(command.actor, MemberPermissions.CAPTURE)
-        val member =
-            members.find(command.actor.organisationId, command.memberId, visibility.restriction)
-                ?: throw unseenMember(visibility)
-        val found =
-            store
-                .find(command.actor.organisationId, command.acknowledgementId)
-                ?.takeIf { it.memberId == member.id }
-                ?: throw ResourceNotFoundException()
-        requireAnswerable(command, member, found)
-        requireNoForm(found)
-    }
-
-    /** The member found where the caller may act, then the request, both locked and pending. */
-    private fun hold(
-        command: AcknowledgementActCommand,
-        permission: String,
-    ): InHand {
-        val visibility = visibility(command.actor, permission)
-        val member =
-            members.lock(
-                command.actor.organisationId,
-                command.memberId,
-                visibility.restriction,
-            ) ?: throw unseenMember(visibility)
-        val held =
-            store
-                .lock(command.actor.organisationId, command.acknowledgementId)
-                ?.takeIf { it.memberId == member.id }
-                ?: throw ResourceNotFoundException()
-        requireAnswerable(command, member, held)
-        return InHand(member, held)
-    }
-
     private fun visibility(
-        actor: MemberActor,
-        permission: String,
-    ) = guard.mutationBranchVisibility(actor.actorId, actor.organisationId, permission)
-
-    private fun requireAnswerable(
         command: AcknowledgementActCommand,
-        member: MemberRecord,
-        acknowledgement: AcknowledgementRecord,
-    ) {
-        member.requireNotErased()
-        acknowledgement.requirePendingAt(clock.instant())
-        if (acknowledgement.rowVersion != command.rowVersion) {
-            throw ConflictException(
-                code = MemberErrors.ACKNOWLEDGEMENT_STALE,
-                safeDetail = "The request was written since it was read.",
-            )
-        }
-    }
-
-    private fun requireNoForm(acknowledgement: AcknowledgementRecord) {
-        if (!acknowledgement.formWaiting) return
-        throw ConflictException(
-            code = MemberErrors.ACKNOWLEDGEMENT_FORM_WAITING,
-            safeDetail = "A signed form already waits for a second person.",
-        )
-    }
+        permission: String,
+    ) = guard.mutationBranchVisibility(
+        command.actor.actorId,
+        command.actor.organisationId,
+        permission,
+    )
 
     private fun requireForm(acknowledgement: AcknowledgementRecord) {
         if (acknowledgement.formWaiting) return
@@ -260,7 +200,7 @@ class AcknowledgementDeskService(
 
     private fun requireSelfApprovalAllowed(
         actorId: UUID,
-        hand: InHand,
+        hand: AcknowledgementInHand,
     ) {
         if (!switches.requiresSecondPerson(hand.member.organisationId, formSwitch)) return
         recorder.denied(

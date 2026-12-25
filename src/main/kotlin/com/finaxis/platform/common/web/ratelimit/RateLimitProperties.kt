@@ -82,6 +82,12 @@ enum class RateLimitPolicyId(
     MEMBER_CHANGE_PROPOSAL("member-change-proposal"),
 
     /**
+     * The confirmation of a member's SMS code (#548b): a guess at six digits, so it is capped as
+     * the member search is, in a bucket of its own, over the code's own limit of tries.
+     */
+    MEMBER_ACKNOWLEDGEMENT_CODE("member-acknowledgement-code"),
+
+    /**
      * The export of a member's personal data (#542): every identifier in full, so a few a minute
      * is all an officer answering an access request needs.
      */
@@ -113,6 +119,8 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
         RateLimitPolicyId.MEMBER_VERIFICATION to
             RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL to
+            RateLimitPolicy(capacity = 30, refillTokens = 30),
+        RateLimitPolicyId.MEMBER_ACKNOWLEDGEMENT_CODE to
             RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.MEMBER_DATA_EXPORT to
             RateLimitPolicy(capacity = 5, refillTokens = 5),

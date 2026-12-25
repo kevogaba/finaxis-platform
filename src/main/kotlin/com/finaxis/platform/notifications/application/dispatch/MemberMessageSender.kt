@@ -3,6 +3,8 @@ package com.finaxis.platform.notifications.application.dispatch
 import com.finaxis.platform.common.integration.IntegrationException
 import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.JobStepGuard
+import com.finaxis.platform.common.messaging.OneTimeValues
+import com.finaxis.platform.common.messaging.OneTimeValuesQuery
 import com.finaxis.platform.common.messaging.Recipient
 import com.finaxis.platform.common.messaging.RecipientDirectory
 import com.finaxis.platform.common.messaging.RecipientQuery
@@ -24,6 +26,7 @@ import java.util.UUID
 private const val SOCIETY_NAME = "society_name"
 private const val NO_ADDRESS = "NO_ADDRESS"
 private const val CHANNEL_OFF = "CHANNEL_OFF"
+private const val SUPERSEDED = "SUPERSEDED"
 private const val SEND_STEP = "send-member-message"
 
 /** Whether this deployment sends on a channel at all. */
@@ -37,19 +40,26 @@ class UnsendableMessageException(
     reason: String,
 ) : IntegrationException(IntegrationFailureKind.REJECTED, reason)
 
+/** Leaves the send step undone: the dispatch's secret is no longer wanted. */
+private class NoLongerWanted : RuntimeException()
+
 /**
  * Sends one dispatch: the recipient and the template are resolved now, the text is built, handed to
  * the gateway and forgotten. Only the outcome is written. It holds no transaction over the call.
  * Only the gateway call is a job step: a retry after it succeeded sends nothing and writes `SENT`,
- * without the provider's reference and with the template recorded before the call.
+ * without the provider's reference and with the template recorded before the call. An event's
+ * secret values ([OneTimeValues]) are made inside that step, so a retry that sends nothing makes
+ * none, and one that sends again makes new ones.
  */
 @Service
+@Suppress("LongParameterList") // The ports of one send; each is used directly.
 class MemberMessageSender(
     private val store: NotificationDispatchStore,
     private val recipients: RecipientDirectory,
     private val templates: NotificationTemplateResolver,
     private val sms: SmsGateway,
     private val email: EmailGateway,
+    private val secrets: List<OneTimeValues>,
     private val channels: MessageChannels,
 ) {
     /** Does nothing for a dispatch already sent or skipped. */
@@ -104,12 +114,16 @@ class MemberMessageSender(
                 dispatch.channel,
                 target.recipient.language,
             ) ?: throw UnsendableMessageException("No active template.")
-        val reference = deliver(target, template, steps)
-        store.record(
-            target.organisationId,
-            target.dispatchId,
-            DispatchOutcome(DispatchStatus.SENT, providerReference = reference),
-        )
+        val outcome =
+            try {
+                DispatchOutcome(
+                    DispatchStatus.SENT,
+                    providerReference = deliver(target, dispatch, template, steps),
+                )
+            } catch (_: NoLongerWanted) {
+                DispatchOutcome(DispatchStatus.SKIPPED, failureCode = SUPERSEDED)
+            }
+        store.record(target.organisationId, target.dispatchId, outcome)
     }
 
     /** Records a failed attempt: `FAILED` once no retry follows, else still `PENDING`. */
@@ -125,6 +139,7 @@ class MemberMessageSender(
 
     private fun deliver(
         target: Target,
+        dispatch: NotificationDispatch,
         template: NotificationTemplate,
         steps: JobStepGuard,
     ): String? {
@@ -135,18 +150,23 @@ class MemberMessageSender(
                 ?: throw UnsendableMessageException("The tenant has no name.")
         val values = recipient.values + (SOCIETY_NAME to society)
         val text = listOfNotNull(template.subject, template.body)
+        val secret = secrets.firstOrNull { it.eventCode == dispatch.eventCode }
         val missing =
             NotificationEvent
                 .of(template.eventCode)
                 ?.placeholders
                 .orEmpty()
-                .filter { name -> name !in values && text.any { TemplateText.holds(it, name) } }
+                .filter { name ->
+                    name !in values &&
+                        name !in secret?.placeholders.orEmpty() &&
+                        text.any { TemplateText.holds(it, name) }
+                }
         if (missing.isNotEmpty()) {
             throw UnsendableMessageException("No value for the placeholders $missing.")
         }
-        val message = template.render(values)
         var reference: String? = null
         steps.runOnce(SEND_STEP) {
+            val message = template.render(values + minted(secret, target, dispatch))
             store.sending(organisationId, dispatchId, template.id, template.language)
             reference =
                 when (template.channel) {
@@ -171,6 +191,22 @@ class MemberMessageSender(
                 }
         }
         return reference
+    }
+
+    private fun minted(
+        secret: OneTimeValues?,
+        target: Target,
+        dispatch: NotificationDispatch,
+    ): Map<String, String> {
+        if (secret == null) return emptyMap()
+        return secret.mint(
+            OneTimeValuesQuery(
+                target.organisationId,
+                dispatch.recipientId,
+                dispatch.subjectId,
+                dispatch.dedupeKey.removeSuffix(":${dispatch.channel.name}"),
+            ),
+        ) ?: throw NoLongerWanted()
     }
 }
 

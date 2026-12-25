@@ -678,6 +678,11 @@ finaxis:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_CAPACITY:30}
         refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_REFILL_TOKENS:30}
         refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_REFILL_PERIOD:1m}
+      # The confirmation of a member's SMS code (#548b), a guess at six digits.
+      member-acknowledgement-code:
+        capacity: ${FINAXIS_RATE_LIMIT_MEMBER_ACKNOWLEDGEMENT_CODE_CAPACITY:30}
+        refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_ACKNOWLEDGEMENT_CODE_REFILL_TOKENS:30}
+        refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_ACKNOWLEDGEMENT_CODE_REFILL_PERIOD:1m}
       # The export of one member's personal data (#542), identifiers in full.
       member-data-export:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_DATA_EXPORT_CAPACITY:5}
@@ -783,6 +788,10 @@ finaxis:
         - method: POST
           path: /api/v1/members/*/changes/*/approve
           policy: member-verification
+        # A code is six digits, so a confirmation is a guess at one.
+        - method: POST
+          path: /api/v1/members/*/acknowledgements/*/confirm
+          policy: member-acknowledgement-code
         - method: POST
           path: /api/v1/**
           policy: tenant-command

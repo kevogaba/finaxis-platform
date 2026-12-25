@@ -85,7 +85,7 @@ class AcknowledgementController(
     ): ApiPage<AcknowledgementResponse> {
         val result = reads.list(MemberCaller.tenant(), memberId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = result.items.map { it.toResponse(result.smsAvailable) },
             number = page,
             size = size,
             totalItems = result.totalItems,

@@ -29,6 +29,7 @@ class MemberAcknowledgementService(
     private val eligibility: GuarantorEligibility,
     private val store: MemberAcknowledgementStore,
     private val recorder: AcknowledgementRecorder,
+    private val codes: AcknowledgementCodes,
     private val clock: Clock,
 ) : MemberAcknowledgements {
     @Transactional
@@ -54,6 +55,7 @@ class MemberAcknowledgementService(
             member,
             opened,
         )
+        if (codes.canReach(command.organisationId, member.id)) codes.send(opened)
         return opened.viewAt(now)
     }
 

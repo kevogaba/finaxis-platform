@@ -163,7 +163,13 @@ standing restriction and no code from a product's `GuarantorCheck`) and `MemberA
 (a product's request with an expiry, no amount), and staff routes that upload a signed
 `GUARANTOR_FORM`, confirm or return it (a second person unless the tenant switched
 `require_maker_checker_for_guarantor_forms` off), decline and cancel; `GET
-/api/v1/member-acknowledgements` lists the forms waiting. The SMS code is #548b.
+/api/v1/member-acknowledgements` lists the forms waiting.
+#548b built the SMS code (no migration): `AcknowledgementCodes` mints six digits inside the send
+job through `common::messaging`'s `OneTimeValues` (only the MAC is stored; only the latest send
+mints), `POST .../acknowledgements/{acknowledgement_id}/{resend,confirm}`
+(`AcknowledgementCodeService`; 15 minutes, 5 tries taken in their own transaction, 5 codes a request,
+its own `member-acknowledgement-code` rate limit) and `sms_available` on the reads. No SMS
+provider exists (#800), so in production only signed forms work.
 #545b built changes to admitted members (`V88`, `member_revision`; `MemberChangeService`,
 `MemberChangeDocumentService`, `MemberChangeQueryService`): propose, attach `PROPOSED` files, read
 with masked old and new values, withdraw and reject, one pending change per member. A proposal can confirm a guessed
