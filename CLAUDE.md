@@ -152,8 +152,12 @@ target-aware); and `MemberBoundaryRuleTests` (outside `member` only its base pac
 #546b built KYC reviews (`V89`; `GET /api/v1/members/{member_id}/kyc-reviews`, `GET
 /api/v1/kyc-reviews` and `POST .../{review_id}/{submit,withdraw,approve,return}`;
 `KycReviewService`, a second person under `member_change.approve`): the pack's `kyc_refresh_months`
-opens a review at admission and after each approval, an overdue one makes KYC expired, and
-`KycReviewSchedule.openMissing` waits for #546c's job to call it.
+opens a review at admission and after each approval, and an overdue one makes KYC expired.
+#546c built the daily `kyc-review-daily` job (`KycReviewDaily`, `ACTIVE` tenants through
+`MemberTenantDirectory`): it opens missing reviews (`KycReviewSchedule.openMissing`, its one
+caller) and asks for `member.kyc.due` and `member.kyc.expired` 30 and 7 days before and once
+expired, for `DUE` reviews and for expiring identity numbers and documents
+(`kyc:<record id>:<stage>`); `RecipientDirectory` gets the subject id for `{due_date}`.
 #545b built changes to admitted members (`V88`, `member_revision`; `MemberChangeService`,
 `MemberChangeDocumentService`, `MemberChangeQueryService`): propose, attach `PROPOSED` files, read
 with masked old and new values, withdraw and reject, one pending change per member; approval is

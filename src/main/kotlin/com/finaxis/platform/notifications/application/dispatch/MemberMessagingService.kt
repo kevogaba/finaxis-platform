@@ -16,12 +16,12 @@ class MemberMessagingService(
     private val events: TransitionEventPublisher,
 ) : MemberMessaging {
     @Transactional(propagation = Propagation.MANDATORY)
-    override fun request(message: MemberMessage) {
+    override fun request(message: MemberMessage): Boolean {
         val event =
             requireNotNull(NotificationEvent.of(message.eventCode)) {
                 "Unknown event ${message.eventCode}."
             }
-        event.channels.forEach { channel ->
+        return event.channels.count { channel ->
             store
                 .insertIfAbsent(
                     NewDispatch(
@@ -33,7 +33,9 @@ class MemberMessagingService(
                         message.subjectId,
                         "${message.dedupeKey}:${channel.name}",
                     ),
-                )?.let { events.publish(MemberMessageRequested(message.organisationId, it)) }
-        }
+                )?.also {
+                    events.publish(MemberMessageRequested(message.organisationId, it))
+                } != null
+        } > 0
     }
 }

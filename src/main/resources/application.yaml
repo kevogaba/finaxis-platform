@@ -905,6 +905,8 @@ finaxis:
   member:
     data-subject-reminder:
       schedule: ${FINAXIS_MEMBER_DATA_SUBJECT_REMINDER_SCHEDULE:0 50 3 * * *}
+    kyc-review:
+      schedule: ${FINAXIS_MEMBER_KYC_REVIEW_SCHEDULE:0 10 4 * * *}
 
 springdoc:
   # An operation that names no media type is `*/*` otherwise; the wire is JSON (an error body is

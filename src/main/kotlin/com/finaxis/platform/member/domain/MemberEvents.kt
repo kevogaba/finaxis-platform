@@ -22,4 +22,10 @@ object MemberEvents {
 
     /** The applicant was admitted; the message gives the member number. */
     const val ADMITTED = "member.admitted"
+
+    /** A KYC review, or a record that evidences identity, falls due; the message gives the date. */
+    const val KYC_DUE = "member.kyc.due"
+
+    /** It has passed. */
+    const val KYC_EXPIRED = "member.kyc.expired"
 }

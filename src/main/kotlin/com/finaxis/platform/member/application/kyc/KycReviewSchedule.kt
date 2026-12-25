@@ -44,7 +44,7 @@ class KycReviewSchedule(
     /**
      * Opens reviews for up to [KYC_OPEN_BATCH] admitted members who have none, as happens when an
      * interval is first published, and answers how many; a full batch means there may be more.
-     * It asks no permission: the daily job (#546c) is its caller, with [actorId] the system actor.
+     * It asks no permission: [KycReviewDaily] is its one caller, with [actorId] the system actor.
      */
     @Transactional
     fun openMissing(
