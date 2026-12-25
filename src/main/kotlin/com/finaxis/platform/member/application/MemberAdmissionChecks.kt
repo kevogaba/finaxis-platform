@@ -71,7 +71,7 @@ class MemberAdmissionChecks(
     }
 
     private fun requireActiveBranch(member: MemberRecord) {
-        if (branches.isActive(member.organisationId, member.homeBranchId) != true) {
+        if (branches.lockIsActive(member.organisationId, member.homeBranchId) != true) {
             throw ApplicationProblem(ApplicationRequirement.HOME_BRANCH_ACTIVE).refusal()
         }
     }

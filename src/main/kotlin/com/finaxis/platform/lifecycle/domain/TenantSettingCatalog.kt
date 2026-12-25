@@ -98,6 +98,15 @@ object TenantSettingCatalog {
      */
     const val MEMBER_CONTACT_CHANGE_NOTICE_KEY = "member_contact_change_notice_enabled"
 
+    /**
+     * The account-role mapping set the entrance fee's posting rule resolves its roles with (#544);
+     * no default, so a rule with roles is refused until a tenant states it.
+     */
+    const val MEMBER_FEE_MAPPING_SET_KEY = "member_fee_mapping_set_id"
+
+    private const val UUID_PATTERN =
+        "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+
     private const val MEMBER_NUMBER_PADDING_MAXIMUM = 12
     private const val MEMBER_RETENTION_MINIMUM_YEARS = 7
     private const val MEMBER_RETENTION_MAXIMUM_YEARS = 100
@@ -290,6 +299,20 @@ object TenantSettingCatalog {
                 group = GROUP_MEMBERS,
                 minimum = MEMBER_RETENTION_MINIMUM_YEARS,
                 maximum = MEMBER_RETENTION_MAXIMUM_YEARS,
+            ),
+            TenantSettingDefinition(
+                key = MEMBER_FEE_MAPPING_SET_KEY,
+                valueType = TenantSettingValueType.STRING,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = null,
+                label = "Entrance fee mapping set",
+                description =
+                    "The id of the approved account mapping set the MEMBER_ENTRANCE_FEE posting " +
+                        "rule resolves its account roles with. Unset, only a rule with fixed " +
+                        "accounts can post the fee.",
+                group = GROUP_MEMBERS,
+                pattern = Regex(UUID_PATTERN),
             ),
         )
 

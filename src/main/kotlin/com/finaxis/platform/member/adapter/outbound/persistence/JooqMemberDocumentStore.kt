@@ -8,6 +8,7 @@ import com.finaxis.platform.member.application.NewMemberDocument
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import org.jooq.DSLContext
+import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -29,6 +30,27 @@ class JooqMemberDocumentStore(
             .orderBy(MEMBER_DOCUMENT.DOCUMENT_TYPE, MEMBER_DOCUMENT.ID)
             .fetch()
             .map { it.toDocument() }
+
+    override fun otherMembersWithPaymentReference(
+        organisationId: UUID,
+        memberId: UUID,
+        reference: String,
+    ): Int =
+        checkNotNull(
+            dsl
+                .select(DSL.countDistinct(MEMBER_DOCUMENT.MEMBER_ID))
+                .from(MEMBER_DOCUMENT)
+                .where(MEMBER_DOCUMENT.ORGANISATION_ID.eq(organisationId))
+                .and(MEMBER_DOCUMENT.MEMBER_ID.ne(memberId))
+                .and(MEMBER_DOCUMENT.STATUS.eq(MemberDocumentStatus.CURRENT.name))
+                .and(
+                    MEMBER_DOCUMENT.DOCUMENT_TYPE.eq(MemberDocumentType.PROOF_OF_PAYMENT.name),
+                ).and(
+                    DSL
+                        .lower(DSL.trim(MEMBER_DOCUMENT.PAYMENT_REFERENCE))
+                        .eq(DSL.lower(DSL.trim(DSL.value(reference)))),
+                ).fetchOne(0, Int::class.java),
+        )
 
     override fun insert(
         organisationId: UUID,

@@ -123,6 +123,9 @@ object MemberAuditCommands {
     /** The change's state (an enumeration name). */
     const val CHANGE_STATUS = "changeStatus"
 
+    /** How many other members' proofs of payment hold the same reference (a count). */
+    const val REUSED_PAYMENT_REFERENCE_COUNT = "reusedPaymentReferenceCount"
+
     /** The stable error code of a refusal. */
     const val REFUSAL_CODE = "refusalCode"
 
@@ -165,6 +168,7 @@ object MemberAuditCommands {
             VERSION_NUMBER,
             EFFECTIVE_FROM,
             EFFECTIVE_TO,
+            REUSED_PAYMENT_REFERENCE_COUNT,
         )
 
     private const val RESOURCE_TYPE = "MEMBER"

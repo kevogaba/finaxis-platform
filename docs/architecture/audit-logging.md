@@ -557,7 +557,7 @@ no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `st
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
 `identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount`,
 `employmentCount`, `proposal`, `signatoryCount`, `mandateRule`, `changeId`, `changeSections`,
-`changeStatus`, `documentCount` and `refusalCode` (ADR 0062 P11).
+`changeStatus`, `documentCount`, `reusedPaymentReferenceCount` and `refusalCode` (ADR 0062 P11).
 Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
@@ -567,8 +567,10 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   second-person act by the captor or a submitter are `DENIED` rows with the refusal code. The
   change log records `member.status`; the transition log records the by-law version at submission.
 - `member.admit` (#543), one row per accepted admission, without the member number; the captor's
-  or a submitter's is a `DENIED` row. The change log records `member.status`, `member.admitted_on`
-  and `member.member_number` (masked); the transition log records the by-law version.
+  or a submitter's is a `DENIED` row. When a fee was posted and other members' proofs of payment
+  hold the same reference, `reusedPaymentReferenceCount` (#544), never the reference or a member.
+  The change log records `member.status`, `member.admitted_on` and `member.member_number`
+  (masked); the transition log records the by-law version and the journal.
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`

@@ -3,6 +3,7 @@ package com.finaxis.platform.member.adapter.inbound.web
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
+import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberActRequest
@@ -291,7 +292,10 @@ class MemberApplicationController(
     /** Admits an approved applicant. */
     @PostMapping("/{member_id}/admit")
     @PreAuthorize("hasAuthority('${MemberPermissions.APPROVE}')")
-    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
     @Operation(
         summary = "Admit an approved applicant",
         description =
@@ -299,8 +303,10 @@ class MemberApplicationController(
                 "the business date; read the member for both. Neither the captor nor a " +
                 "submitter may; whoever approved may. Consent, the home branch, the by-laws and " +
                 "the signatories are checked again. The entrance fee is the one of the by-laws " +
-                "the application was submitted under, and while no fee can be posted only a fee " +
-                "of zero is admitted. Requires `member.approve` at the home branch.",
+                "the application was submitted under; above zero it is posted with the " +
+                "admission by the tenant's MEMBER_ENTRANCE_FEE posting rule, needs a payment " +
+                "reference on the proof of payment, and the caller must be working in the home " +
+                "branch. Requires `member.approve` at the home branch.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -324,8 +330,9 @@ class MemberApplicationController(
             responseCode = "409",
             description =
                 "Not approved (`member.not_approved`), `row_version` stale, no business date or " +
-                    "by-laws (`member.bylaw_*`), or an entrance fee is due " +
-                    "(`member.admission_fee_not_supported`)",
+                    "by-laws (`member.bylaw_*`), or the fee cannot be posted " +
+                    "(`member.admission_branch_not_selected`, `member.admission_fee_currency`, " +
+                    "`member.payment_reference_missing`, or an `accounting.*` code)",
         ),
         ApiResponse(
             responseCode = "422",
@@ -340,6 +347,7 @@ class MemberApplicationController(
     ): MemberMutationResponse =
         admissions
             .admit(request.toCommand(MemberCaller.tenant(), memberId))
+            .member
             .toMutationResponse()
 
     /** Gives up a draft or approved application. */

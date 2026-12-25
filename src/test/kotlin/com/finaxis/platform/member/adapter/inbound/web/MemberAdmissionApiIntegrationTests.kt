@@ -12,7 +12,6 @@ import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.CONFIGURATION_CHANGE
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
-import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.application.MemberActCommand
@@ -28,7 +27,6 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.put
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -42,8 +40,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Full-stack proof of member admission (#543, ADR 0062 W2): who may admit, what is checked again,
- * the number without gaps and the entrance fee while none can be posted.
+ * Full-stack proof of member admission (#543, ADR 0062 W2): who may admit, what is checked again
+ * and the number without gaps. The entrance fee is [MemberEntranceFeeApiIntegrationTests].
  */
 @Import(PostgresTestConfiguration::class, DocumentStorageTestConfiguration::class)
 @SpringBootTest
@@ -156,7 +154,7 @@ class MemberAdmissionApiIntegrationTests
         }
 
         @Test
-        fun `a fee nothing can post refuses, and the fee is the one submitted under`() {
+        fun `the fee is the one submitted under`() {
             val society = society(fee = "500")
             val charged = approvedWithProof(society)
             // By-laws without a fee take over the next day.
@@ -164,7 +162,7 @@ class MemberAdmissionApiIntegrationTests
 
             val refused = act(society.approver, charged, "admit").expect(409)
 
-            assertEquals("member.admission_fee_not_supported", refused.text("code"))
+            assertEquals("member.admission_branch_not_selected", refused.text("code"))
             assertEquals("APPROVED", status(charged))
             assertNull(member(charged).memberNumber)
             assertEquals(1L, nextNumber(society), "no number was spent")
@@ -277,7 +275,8 @@ class MemberAdmissionApiIntegrationTests
             )
 
             val third = approved(society, "19900131EF", "+255712000333")
-            assertEquals(listOf(200, 409), together(society, listOf(third, third)).sorted())
+            // The second is a repeat by the same approver, answered as the first.
+            assertEquals(listOf(200, 200), together(society, listOf(third, third)))
             assertEquals(4L, nextNumber(society))
         }
 
@@ -334,24 +333,6 @@ class MemberAdmissionApiIntegrationTests
             } finally {
                 pool.shutdownNow()
             }
-        }
-
-        /** Approved under by-laws that charge a fee, so with a referenced proof of payment. */
-        private fun approvedWithProof(society: Society): UUID {
-            val member = complete(society)
-            val proof = document(society, member, "PROOF_OF_PAYMENT")
-            mockMvc
-                .patch("${ApiPaths.MEMBERS}/$member/documents/$proof") {
-                    header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"row_version":${version(member)},"payment_reference":"MPESA-1"}"""
-                    with(authentication(society.maker))
-                }.expect(200)
-            submit(society, member).expect(200)
-            verifyAll(society, member)
-            act(society.verifier, member, "complete-verification").expect(200)
-            act(society.approver, member, "approve").expect(200)
-            return member
         }
 
         /** Successor by-laws from the next business date, and the tenant moved to it. */
@@ -411,18 +392,6 @@ class MemberAdmissionApiIntegrationTests
                 .where(MEMBER.ID.eq(member))
                 .execute()
         }
-
-        /** The `SACCO_MEMBER` counter: the number the next admission takes. */
-        private fun nextNumber(society: Society): Long =
-            checkNotNull(
-                dsl
-                    .select(REFERENCE_SEQUENCE.NEXT_VALUE)
-                    .from(REFERENCE_SEQUENCE)
-                    .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(society.tenant.id))
-                    .and(REFERENCE_SEQUENCE.SEQUENCE_CODE.eq("SACCO_MEMBER"))
-                    .fetchSingle()
-                    .value1(),
-            )
 
         private fun admitLog(member: UUID): String =
             checkNotNull(

@@ -34,6 +34,16 @@ interface MemberDocumentStore {
         memberId: UUID,
     ): List<MemberDocument>
 
+    /**
+     * How many members of the tenant other than [memberId] hold [reference], trimmed and whatever
+     * its case, on a current proof of payment.
+     */
+    fun otherMembersWithPaymentReference(
+        organisationId: UUID,
+        memberId: UUID,
+        reference: String,
+    ): Int
+
     /** Inserts [document] as `CURRENT` and returns it. */
     fun insert(
         organisationId: UUID,

@@ -4,10 +4,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * Posts the entrance fee of an admission (ADR 0062 P5). While no bean implements it, a member whose
- * by-laws charge a fee above zero cannot be admitted. #544 provides the accounting one.
- */
+/** Posts the entrance fee of an admission (ADR 0062 P5, #544). */
 interface MemberAdmissionFee {
     /**
      * Posts [admission]'s fee in the caller's transaction, which it requires (`MANDATORY`
@@ -18,11 +15,13 @@ interface MemberAdmissionFee {
 
 /**
  * The fee one admission charges: the amount of the by-laws the application was submitted under.
- * [mappingSetId] is the account-role mapping set to resolve with, or null when none is chosen.
+ * [memberNumber] is the number the admission gives, named in the journal. [mappingSetId] is the
+ * account-role mapping set to resolve with, or null when none is chosen.
  */
 data class AdmissionFeeDue(
     val organisationId: UUID,
     val memberId: UUID,
+    val memberNumber: String,
     val homeBranchId: UUID,
     val actorId: UUID,
     val amount: BigDecimal,

@@ -18,7 +18,8 @@ import java.util.UUID
  * and, when the caller knows it, the home branch at the time (`branchId`) come from the
  * transition's metadata; a `SUBMIT` also records the by-law version it was submitted under
  * (`bylawVersionId`, whose fee admission charges), and an `ADMIT` that version and, when a fee was
- * posted, its journal (`journalEntryId`, `journalReference`). Only those keys are accepted: any
+ * posted, its journal (`journalEntryId`, `journalReference`) and the mapping set it named, if any
+ * (`mappingSetId`). Only those keys are accepted: any
  * other is refused, so no free text or personal data reaches the append-only log. The table has no
  * reason column and the transition's `reason` is dropped here without error: a reason lives on
  * `member.status_reason` only and is never copied into the log.
@@ -79,6 +80,7 @@ class JooqMemberTransitionLogWriter(
         const val BYLAW_VERSION_ID = "bylawVersionId"
         const val JOURNAL_ENTRY_ID = "journalEntryId"
         const val JOURNAL_REFERENCE = "journalReference"
+        const val MAPPING_SET_ID = "mappingSetId"
         val ALLOWED_METADATA =
             setOf(
                 ORGANISATION_ID,
@@ -86,6 +88,7 @@ class JooqMemberTransitionLogWriter(
                 BYLAW_VERSION_ID,
                 JOURNAL_ENTRY_ID,
                 JOURNAL_REFERENCE,
+                MAPPING_SET_ID,
             )
     }
 }

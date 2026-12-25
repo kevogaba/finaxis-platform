@@ -2,6 +2,7 @@ package com.finaxis.platform.lifecycle.adapter.outbound.member
 
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.lifecycle.application.BranchLifecycleStore
+import com.finaxis.platform.lifecycle.application.BranchPostingLock
 import com.finaxis.platform.lifecycle.application.BusinessDateStore
 import com.finaxis.platform.lifecycle.application.OrganisationAccessStore
 import com.finaxis.platform.lifecycle.application.OrganisationBootstrapStore
@@ -24,6 +25,7 @@ class LifecycleMemberLookupAdapter(
     private val organisations: OrganisationBootstrapStore,
     private val access: OrganisationAccessStore,
     private val dsl: DSLContext,
+    private val branchLock: BranchPostingLock,
 ) : MemberBranchLookup,
     MemberBusinessDateLookup,
     MemberFunctionalCurrencyLookup,
@@ -48,6 +50,14 @@ class LifecycleMemberLookupAdapter(
                 checkNotNull(it.value1()) to
                     MemberBranch(checkNotNull(it.value2()), checkNotNull(it.value3()))
             }
+
+    override fun lockIsActive(
+        organisationId: UUID,
+        branchId: UUID,
+    ): Boolean? =
+        branchLock.lockBranchState(organisationId, branchId)?.let {
+            it == BranchLifecycleState.ACTIVE
+        }
 
     override fun currentBusinessDate(organisationId: UUID): LocalDate? =
         businessDates.current(organisationId)?.currentBusinessDate

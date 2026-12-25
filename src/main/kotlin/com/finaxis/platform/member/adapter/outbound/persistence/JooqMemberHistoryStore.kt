@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
+import com.finaxis.platform.member.application.MemberAdmissionRecord
 import com.finaxis.platform.member.application.MemberHistoryStore
 import com.finaxis.platform.member.application.MemberTransitionEntry
 import com.finaxis.platform.member.application.MemberTransitionPage
@@ -28,7 +29,7 @@ private val REASONED =
         MemberTransition.WITHDRAW_APPROVED,
     ).map { it.name }
 
-/** The metadata key a submission records its by-law version under. */
+/** The metadata key a submission and an admission record the by-law version under. */
 private const val BYLAW_VERSION_KEY = "bylawVersionId"
 
 /** A member's transition log, read. */
@@ -76,6 +77,36 @@ class JooqMemberHistoryStore(
             .fetchOne()
             ?.value1()
             ?.let(UUID::fromString)
+
+    override fun admission(
+        organisationId: UUID,
+        memberId: UUID,
+    ): MemberAdmissionRecord? {
+        fun key(name: String) =
+            DSL.jsonbGetAttributeAsText(MEMBER_TRANSITION_LOG.METADATA_JSONB, name).`as`(name)
+        return dsl
+            .select(
+                MEMBER_TRANSITION_LOG.CREATED_BY,
+                key(BYLAW_VERSION_KEY),
+                key("mappingSetId"),
+                key("journalEntryId"),
+                key("journalReference"),
+            ).from(MEMBER_TRANSITION_LOG)
+            .where(ofMember(organisationId, memberId))
+            .and(MEMBER_TRANSITION_LOG.TRANSITION_NAME.eq(MemberTransition.ADMIT.name))
+            .orderBy(MEMBER_TRANSITION_LOG.CREATED_AT.desc(), MEMBER_TRANSITION_LOG.ID.desc())
+            .limit(1)
+            .fetchOne()
+            ?.let { row ->
+                MemberAdmissionRecord(
+                    actorId = row.value1(),
+                    bylawVersionId = row.value2()?.let(UUID::fromString),
+                    mappingSetId = row.value3()?.let(UUID::fromString),
+                    journalEntryId = row.value4()?.let(UUID::fromString),
+                    journalReference = row.value5(),
+                )
+            }
+    }
 
     override fun latestReasonedId(
         organisationId: UUID,
