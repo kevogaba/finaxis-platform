@@ -100,7 +100,7 @@ Owner `member`. Created by #532 (`mandate_rule` added by #541). STD, TENANT.
 | `mandate_rule` | `TEXT` | yes | #541: `ANY_ONE`, `ANY_TWO`, `ALL` |
 | `submitted_by` | `UUID` | yes | Latest submitter, for the checker rule |
 | `submitted_at` | `TIMESTAMPTZ` | yes | |
-| `status_reason` | `TEXT` | yes | 1-500; return, reject, withdraw, suspend. Latest only; never copied to audit |
+| `status_reason` | `TEXT` | yes | 1-500; return, reject, withdraw, suspend. Latest only (each entry's is in `member_transition_reason`); never copied to audit |
 | `admitted_on` | `DATE` | yes | Business date |
 | `exited_on` | `DATE` | yes | Business date |
 | `erased_at` | `TIMESTAMPTZ` | yes | Added by #542; set when pseudonymised ([Erasure](#erasure)) |
@@ -186,8 +186,26 @@ charged) and, when a fee was posted (#544), `journalEntryId`, `journalReference`
 chose one, `mappingSetId`. The writer refuses any other key. The journal is found the other way by
 `posting_request` (`source_module` `member`, `source_entity_id` the member). The member number is allocated by `ADMIT` alone.
 
-There is no reason column: a reason is on `member.status_reason` only. Index
+There is no reason column: a reason is on `member.status_reason` (the latest) and in
+`member_transition_reason` (each entry's). Index
 `(organisation_id, entity_id, created_at DESC)`. Privileges: `SELECT, INSERT`.
+
+### member_transition_reason (`V90`)
+
+Why one transition-log row happened, for a return, rejection or withdrawal. Written by the
+transition-log writer in the act's transaction.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | Standard identifiers |
+| `organisation_id` | `UUID` | no | |
+| `member_id` | `UUID` | no | FK(member) |
+| `member_transition_log_id` | `UUID` | no | FK(member_transition_log); unique per tenant |
+| `reason` | `TEXT` | yes | 1-500, plain text as `status_reason` is; `NULL` once erased |
+
+Privileges: `SELECT, INSERT` and `UPDATE` of `reason`, `updated_at`, `updated_by`. It is exported
+for an access request. `V90` backfills `member.status_reason` to the member's newest return,
+rejection or withdrawal row; a tie on that instant is left out, and earlier reasons are lost.
 
 The transitions, one source each: `SUBMIT`, `WITHDRAW` (from `DRAFT`), `VERIFY`,
 `RETURN_UNVERIFIED` (from `SUBMITTED`), `RETURN`, `REJECT`, `APPROVE` (from `UNDER_REVIEW`), `ADMIT`,

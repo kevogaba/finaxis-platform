@@ -11,6 +11,7 @@ import com.finaxis.platform.member.application.privacy.HeldKycReview
 import com.finaxis.platform.member.application.privacy.HeldRelatedParty
 import com.finaxis.platform.member.application.privacy.HeldSignatoryChange
 import com.finaxis.platform.member.application.privacy.HeldSigning
+import com.finaxis.platform.member.application.privacy.HeldStatusChange
 import com.finaxis.platform.member.application.privacy.MemberConsent
 import com.finaxis.platform.member.application.query.DataSubjectRequestView
 import com.finaxis.platform.member.application.query.ExportedChange
@@ -304,7 +305,15 @@ data class ExportedStatusChangeResponse(
     val statusFrom: String,
     val statusTo: String,
     val changedAt: Instant,
-)
+    val reason: String?,
+) {
+    /** Builds the entry from what is held. */
+    companion object {
+        /** The entry of one change of status. */
+        fun of(held: HeldStatusChange) =
+            ExportedStatusChangeResponse(held.transition, held.from, held.to, held.at, held.reason)
+    }
+}
 
 /** A proposed change to the member, whatever became of it. */
 data class ExportedChangeResponse(
@@ -457,10 +466,7 @@ fun MemberDataExport.toResponse() =
         documents = held.documents.map(ExportedDocumentResponse::of),
         signatories = held.signatories.map { it.toResponse() },
         signatoryFor = held.signatoryFor.map { it.toResponse() },
-        statusHistory =
-            held.statusHistory.map {
-                ExportedStatusChangeResponse(it.transition, it.from, it.to, it.at)
-            },
+        statusHistory = held.statusHistory.map(ExportedStatusChangeResponse::of),
         consents = consents.map { it.toResponse() },
         requests = requests.map { it.toResponse() },
         changes = changes.map { it.toResponse() },

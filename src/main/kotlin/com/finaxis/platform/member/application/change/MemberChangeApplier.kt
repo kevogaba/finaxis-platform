@@ -89,6 +89,7 @@ class MemberChangeApplier(
                         section.after.signatories.map {
                             MemberSignatoryInput(it.memberId, it.role)
                         },
+                        SIGNATORY_PATH,
                     )
                 },
         )

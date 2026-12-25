@@ -15,6 +15,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_REVISION
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmployment
 import com.finaxis.platform.member.application.MemberIdentifier
@@ -346,16 +347,23 @@ class JooqMemberExportStore(
 
     private fun statusHistory(own: Subject): List<HeldStatusChange> =
         dsl
-            .selectFrom(MEMBER_TRANSITION_LOG)
-            .where(MEMBER_TRANSITION_LOG.ORGANISATION_ID.eq(own.organisationId))
+            .select(MEMBER_TRANSITION_LOG.asterisk(), MEMBER_TRANSITION_REASON.REASON)
+            .from(MEMBER_TRANSITION_LOG)
+            .leftJoin(MEMBER_TRANSITION_REASON)
+            .on(
+                MEMBER_TRANSITION_REASON.ORGANISATION_ID.eq(MEMBER_TRANSITION_LOG.ORGANISATION_ID),
+                MEMBER_TRANSITION_REASON.MEMBER_TRANSITION_LOG_ID.eq(MEMBER_TRANSITION_LOG.ID),
+            ).where(MEMBER_TRANSITION_LOG.ORGANISATION_ID.eq(own.organisationId))
             .and(MEMBER_TRANSITION_LOG.ENTITY_ID.eq(own.memberId))
             .orderBy(MEMBER_TRANSITION_LOG.ID)
-            .fetch { row ->
+            .fetch { record ->
+                val row = record.into(MEMBER_TRANSITION_LOG)
                 HeldStatusChange(
                     checkNotNull(row.transitionName),
                     checkNotNull(row.statusFrom),
                     checkNotNull(row.statusTo),
                     checkNotNull(row.createdAt).toInstant(),
+                    record[MEMBER_TRANSITION_REASON.REASON],
                 )
             }
 }

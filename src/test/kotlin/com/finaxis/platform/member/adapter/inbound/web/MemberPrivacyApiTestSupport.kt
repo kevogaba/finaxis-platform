@@ -10,6 +10,7 @@ import com.finaxis.platform.jooq.tables.references.DATA_SUBJECT_REQUEST
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
 import com.finaxis.platform.member.MemberBusinessDateLookup
@@ -199,7 +200,7 @@ open class MemberPrivacyApiTestSupport(
     }
 
     protected fun reject(
-        tenant: Tenant,
+        organisation: UUID,
         id: UUID,
         on: LocalDate,
     ) {
@@ -209,15 +210,26 @@ open class MemberPrivacyApiTestSupport(
             .where(MEMBER.ID.eq(id))
             .execute()
         val at = OffsetDateTime.parse("${on}T09:00:00Z")
+        val logged = uuidV7()
         dsl
             .insertInto(MEMBER_TRANSITION_LOG)
-            .set(MEMBER_TRANSITION_LOG.ORGANISATION_ID, tenant.id)
+            .set(MEMBER_TRANSITION_LOG.ID, logged)
+            .set(MEMBER_TRANSITION_LOG.ORGANISATION_ID, organisation)
             .set(MEMBER_TRANSITION_LOG.ENTITY_ID, id)
             .set(MEMBER_TRANSITION_LOG.TRANSITION_NAME, "REJECT")
             .set(MEMBER_TRANSITION_LOG.STATUS_FROM, "UNDER_REVIEW")
             .set(MEMBER_TRANSITION_LOG.STATUS_TO, "REJECTED")
             .set(MEMBER_TRANSITION_LOG.CREATED_AT, at)
             .set(MEMBER_TRANSITION_LOG.UPDATED_AT, at)
+            .execute()
+        dsl
+            .insertInto(MEMBER_TRANSITION_REASON)
+            .set(MEMBER_TRANSITION_REASON.ORGANISATION_ID, organisation)
+            .set(MEMBER_TRANSITION_REASON.MEMBER_ID, id)
+            .set(MEMBER_TRANSITION_REASON.MEMBER_TRANSITION_LOG_ID, logged)
+            .set(MEMBER_TRANSITION_REASON.REASON, REJECTION)
+            .set(MEMBER_TRANSITION_REASON.CREATED_AT, at)
+            .set(MEMBER_TRANSITION_REASON.UPDATED_AT, at)
             .execute()
     }
 
@@ -248,6 +260,7 @@ open class MemberPrivacyApiTestSupport(
         const val NEW_PHONE = "+255712000777"
         const val NAME = "Zawadi Neema Mollel"
         const val WAIT = 30L
+        const val REJECTION = "Zawadi gave a false payslip"
         val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy")
     }
 }

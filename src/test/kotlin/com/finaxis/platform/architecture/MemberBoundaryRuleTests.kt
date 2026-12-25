@@ -206,6 +206,7 @@ class MemberBoundaryRuleTests {
                 "DataSubjectRequest",
                 "MemberRevision",
                 "KycReview",
+                "MemberTransitionReason",
             )
     }
 }

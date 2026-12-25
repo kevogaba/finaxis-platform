@@ -511,6 +511,8 @@ object SegregationRegistry {
         mapOf(
             "member_transition_log" to
                 "written by the member lifecycle; the seeder creates members directly",
+            "member_transition_reason" to
+                "written by the member lifecycle; the seeder creates members directly",
             "notification_dispatch" to
                 "written by the message job, which the suite does not run",
             "business_date_history" to

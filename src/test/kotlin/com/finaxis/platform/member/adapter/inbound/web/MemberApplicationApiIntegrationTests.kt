@@ -227,6 +227,22 @@ class MemberApplicationApiIntegrationTests
             act(society.verifier, member, "complete-verification").expect(200)
             act(society.approver, member, "approve").expect(200)
             assertTrue(queued("member.application.returned", member))
+
+            // Every entry keeps its own reason: the later one does not replace the earlier.
+            act(society.approver, member, "withdraw", "Moved away").expect(200)
+            val reasons =
+                read(society.officer, "$member/transitions")
+                    .required("items")
+                    .values()
+                    .filter { !it.path("reason").isNull && !it.path("reason").isMissingNode }
+                    .map { it.text("transition") to it.text("reason") }
+            assertEquals(
+                listOf(
+                    "WITHDRAW_APPROVED" to "Moved away",
+                    "RETURN" to "Check the spelling",
+                ),
+                reasons,
+            )
         }
 
         @Test

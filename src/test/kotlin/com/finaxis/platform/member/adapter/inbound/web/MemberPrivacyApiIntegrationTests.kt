@@ -101,6 +101,9 @@ class MemberPrivacyApiIntegrationTests
             val tenant = registry()
             val id = captureId(tenant.maker, Form(branch(tenant.id)).capture())
             val group = registered(tenant, id)
+            // Every entry's reason is exported, not the latest alone.
+            reject(tenant.id, id, today(tenant.id).minusDays(2))
+            reject(tenant.id, id, today(tenant.id).minusDays(1))
             val officer = officer(tenant.id)
             val today = today(tenant.id)
 
@@ -191,6 +194,10 @@ class MemberPrivacyApiIntegrationTests
             assertEquals(listOf(PHONE, NEW_PHONE), numbers.map { it.text("value") })
             assertFalse(numbers[0].required("ended_at").isNull)
             assertTrue(numbers[1].required("ended_at").isNull)
+            assertEquals(
+                listOf(REJECTION, REJECTION),
+                export.required("status_history").values().map { it.text("reason") },
+            )
             val employment = export.required("employments")[0]
             assertEquals("Mlima", employment.text("employer_name"))
             assertEquals("PAY77", employment.text("payroll_number"))

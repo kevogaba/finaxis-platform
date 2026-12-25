@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.member.application.MemberAdmissionRecord
 import com.finaxis.platform.member.application.MemberHistoryStore
 import com.finaxis.platform.member.application.MemberTransitionEntry
@@ -18,15 +19,6 @@ private val DECISIONS =
         MemberTransition.REJECT,
         MemberTransition.RETURN,
         MemberTransition.RETURN_UNVERIFIED,
-    ).map { it.name }
-
-private val REASONED =
-    listOf(
-        MemberTransition.REJECT,
-        MemberTransition.RETURN,
-        MemberTransition.RETURN_UNVERIFIED,
-        MemberTransition.WITHDRAW,
-        MemberTransition.WITHDRAW_APPROVED,
     ).map { it.name }
 
 /** The metadata key a submission and an admission record the by-law version under. */
@@ -108,20 +100,6 @@ class JooqMemberHistoryStore(
             }
     }
 
-    override fun latestReasonedId(
-        organisationId: UUID,
-        memberId: UUID,
-    ): UUID? =
-        dsl
-            .select(MEMBER_TRANSITION_LOG.ID)
-            .from(MEMBER_TRANSITION_LOG)
-            .where(ofMember(organisationId, memberId))
-            .and(MEMBER_TRANSITION_LOG.TRANSITION_NAME.`in`(REASONED))
-            .orderBy(MEMBER_TRANSITION_LOG.CREATED_AT.desc(), MEMBER_TRANSITION_LOG.ID.desc())
-            .limit(1)
-            .fetchOne()
-            ?.value1()
-
     override fun page(
         organisationId: UUID,
         memberId: UUID,
@@ -131,12 +109,20 @@ class JooqMemberHistoryStore(
         val condition = ofMember(organisationId, memberId)
         val items =
             dsl
-                .selectFrom(MEMBER_TRANSITION_LOG)
-                .where(condition)
+                .select(MEMBER_TRANSITION_LOG.asterisk(), MEMBER_TRANSITION_REASON.REASON)
+                .from(MEMBER_TRANSITION_LOG)
+                .leftJoin(MEMBER_TRANSITION_REASON)
+                .on(
+                    MEMBER_TRANSITION_REASON.ORGANISATION_ID
+                        .eq(MEMBER_TRANSITION_LOG.ORGANISATION_ID),
+                    MEMBER_TRANSITION_REASON.MEMBER_TRANSITION_LOG_ID
+                        .eq(MEMBER_TRANSITION_LOG.ID),
+                ).where(condition)
                 .orderBy(MEMBER_TRANSITION_LOG.CREATED_AT.desc(), MEMBER_TRANSITION_LOG.ID.desc())
                 .limit(size)
                 .offset(page.toLong() * size)
-                .fetch { row ->
+                .fetch { record ->
+                    val row = record.into(MEMBER_TRANSITION_LOG)
                     MemberTransitionEntry(
                         id = checkNotNull(row.id),
                         transition = checkNotNull(row.transitionName),
@@ -144,6 +130,7 @@ class JooqMemberHistoryStore(
                         toStatus = checkNotNull(row.statusTo),
                         occurredAt = checkNotNull(row.createdAt).toInstant(),
                         actorId = row.createdBy,
+                        reason = record[MEMBER_TRANSITION_REASON.REASON],
                     )
                 }
         return MemberTransitionPage(

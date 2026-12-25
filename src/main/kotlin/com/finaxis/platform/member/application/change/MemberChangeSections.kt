@@ -40,6 +40,9 @@ data class ProposedChange(
     val unchanged: Boolean,
 )
 
+/** Where a change request holds its signatories: inside its `signatories` section. */
+internal const val SIGNATORY_PATH = "signatories.signatories"
+
 /** Collects the equality verdicts of the sections, which are answered only when all are built. */
 private class Comparison {
     var unchanged = false
@@ -201,6 +204,7 @@ class MemberChangeSections(
             planners.signatories.plan(
                 member,
                 stated.signatories.map { MemberSignatoryInput(it.memberId, it.role) },
+                SIGNATORY_PATH,
             )
         compared.note(
             stated.mandateRule == member.mandateRule &&

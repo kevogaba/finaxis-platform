@@ -119,13 +119,16 @@ data class HeldSignatoryChange(
     override fun toString(): String = "HeldSignatoryChange(member=$memberId, status=$status)"
 }
 
-/** One change of status. */
+/** One change of status, with the reason stated for it, when one was. */
 data class HeldStatusChange(
     val transition: String,
     val from: String,
     val to: String,
     val at: Instant,
-)
+    val reason: String? = null,
+) {
+    override fun toString(): String = "HeldStatusChange(transition=$transition)"
+}
 
 /** Every row held of a member, ended and replaced ones included. Personal data. */
 data class HeldRecords(

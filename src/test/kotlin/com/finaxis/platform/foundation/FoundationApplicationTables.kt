@@ -87,6 +87,7 @@ val APPLICATION_TABLES =
         "member_revision",
         "member_signatory",
         "member_transition_log",
+        "member_transition_reason",
         "membership_permission",
         "notification_dispatch",
         "notification_template",

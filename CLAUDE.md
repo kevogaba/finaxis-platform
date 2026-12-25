@@ -160,8 +160,8 @@ expired, for `DUE` reviews and for expiring identity numbers and documents
 (`kyc:<record id>:<stage>`); `RecipientDirectory` gets the subject id for `{due_date}`.
 #545b built changes to admitted members (`V88`, `member_revision`; `MemberChangeService`,
 `MemberChangeDocumentService`, `MemberChangeQueryService`): propose, attach `PROPOSED` files, read
-with masked old and new values, withdraw and reject, one pending change per member; approval is
-#545c's. A proposal can confirm a guessed masked value, so it has its own rate limit
+with masked old and new values, withdraw and reject, one pending change per member. A proposal can confirm a guessed
+masked value, so it has its own rate limit
 (`member-change-proposal`), answers `member.change_empty` only after every section passed its rules
 and records it `DENIED`.
 #544 posts the entrance fee at admission:
@@ -1585,6 +1585,13 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`DUE`, `PENDING_APPROVAL`, `COMPLETED`, `CANCELLED`; one open per member; the decision and
   second-person rules are CHECKs). The application role holds `SELECT, INSERT` and a column-level
   `UPDATE` on the progress columns, no `DELETE`.
+- `V90__member_transition_reason.sql` — **one table, no permission, no trigger** (owner decision):
+  `member_transition_reason`, the reason of one `member_transition_log` row, written by
+  `JooqMemberTransitionLogWriter` in the act's transaction, so every history entry keeps its own
+  reason (`member.status_reason` still holds the latest). Plain text like `status_reason`, personal
+  data: exported, and nulled by erasure. The application role holds `SELECT, INSERT` and a
+  column-level `UPDATE` (`reason`, stamps), no `DELETE`. Backfills only the latest reason, where
+  one log row can take it.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1684,6 +1691,7 @@ on a line, two settlement flags).
 `V87` is the member documents (one table, one permission).
 `V88` is the changes to admitted members (one table, a column, one permission).
 `V89` is the KYC reviews (one table).
+`V90` is the reason of each member history entry (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

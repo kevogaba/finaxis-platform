@@ -61,6 +61,28 @@ class MemberChangeApprovalSignatoryApiIntegrationTests
         }
 
         @Test
+        fun `a refused signatory is named where the change request holds it`() {
+            val group = group()
+            val twice = mapOf("member_id" to group.newcomer, "role" to "Holder")
+            val refused =
+                send(
+                    group.case.maker,
+                    "${path(group.case)}/changes",
+                    json(
+                        "row_version" to version(group.case.member),
+                        "signatories" to
+                            mapOf("mandate_rule" to "ALL", "signatories" to listOf(twice, twice)),
+                        "documents" to true,
+                    ),
+                ).expect(422)
+
+            assertEquals(
+                "signatories.signatories[1]",
+                refused.required("violations").get(0).text("field"),
+            )
+        }
+
+        @Test
         fun `a signatory's row is taken before the change, as an erasure takes them`() {
             val group = group()
             val change = proposeSignatories(group, "ANY_TWO", group.holders[0], group.newcomer)
