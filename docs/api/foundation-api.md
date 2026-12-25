@@ -1847,6 +1847,10 @@ approve, return, reject, withdraw, admit; #543).
 | `POST /api/v1/members/{member_id}/documents/{document_id}/remove` | `member.capture`; the author only | `200`, the same |
 | `GET /api/v1/members/{member_id}/documents` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, documents}` |
 | `GET /api/v1/members/{member_id}/documents/{document_id}/content` | `member.view`; also `member_document.view` unless photo or signature | `200`, the file |
+| `GET /api/v1/members/{member_id}/kyc-reviews?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
+| `GET /api/v1/kyc-reviews?status&due_before&overdue&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, earliest due first |
+| `POST .../kyc-reviews/{review_id}/submit`, `/withdraw` | `member.capture` at the home branch | `200` `{id, member_id, status, row_version}` |
+| `POST .../kyc-reviews/{review_id}/approve`, `/return` | `member_change.approve` at the home branch | `200`, the same |
 | `POST /api/v1/members/{member_id}/changes` | `member.capture` at the home branch, and the new one | `201` `{id, member_id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/changes?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/members/{member_id}/changes/{change_id}` | `member.view`, tenant-wide or at the home branch | `200`, old and new values |
@@ -2023,9 +2027,18 @@ signatory of a branch the caller cannot view has no `member_number` or `display_
 `EXITED`. `restrictions` holds `NOT_ACTIVE` (every status but `ACTIVE`), `DORMANT`, `SUSPENDED`,
 `EXITING`, `KYC_EXPIRED` and `SIGNATORIES_INSUFFICIENT`. `kyc_current` is false, with
 `KYC_EXPIRED`, from the day after (on the business date) a current identity number or identity,
-registration or mandate document expires, and while there is no business date. `kyc_due_on`
-(`dd-MM-yyyy`) is null while no review is scheduled. `mandate` is null for an individual, else
+registration or mandate document expires, from the day after an open KYC review is due, and while
+there is no business date. `kyc_due_on` (`dd-MM-yyyy`) is the open review's date, null while no
+review is scheduled. `mandate` is null for an individual, else
 `mandate_rule`, `required_signatories`, `counted_signatories` and `mandate_satisfied`.
+
+**KYC reviews** (#546). The pack's `kyc_refresh_months` sets the dates; with none there is no
+review. `row_version` in a review act is the review's; `/return` also takes a `reason` (1-500).
+Submit and approve need an active, dormant or suspended member with no pending change and the
+identifiers and documents the pack requires, none expired (`409` or `422`). The submitter may
+withdraw and never approves or returns. The work list holds open reviews only (`status` is `DUE` or
+`PENDING_APPROVAL`), with `member_number`, `display_name` and `overdue`; `due_before`
+(`dd-MM-yyyy`) is exclusive and `overdue` needs a business date.
 
 **Documents** (#543). The upload's body is the file itself, a JPEG, PNG or PDF of at most 5 MiB
 named by `Content-Type`; `document_type` is `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`,

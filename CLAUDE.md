@@ -148,7 +148,12 @@ signatory rows `FOR SHARE` and the business date held): status, KYC currency com
 business date from identifier and identity, registration and mandate document expiry, the
 restriction codes and the mandate; `GET /api/v1/members/{member_id}/standing` (`member.view`,
 target-aware); and `MemberBoundaryRuleTests` (outside `member` only its base package, `policy` and
-`check-off`, and no member table's generated type). `kyc_due_on` is null until the review slice.
+`check-off`, and no member table's generated type).
+#546b built KYC reviews (`V89`; `GET /api/v1/members/{member_id}/kyc-reviews`, `GET
+/api/v1/kyc-reviews` and `POST .../{review_id}/{submit,withdraw,approve,return}`;
+`KycReviewService`, a second person under `member_change.approve`): the pack's `kyc_refresh_months`
+opens a review at admission and after each approval, an overdue one makes KYC expired, and
+`KycReviewSchedule.openMissing` waits for #546c's job to call it.
 #545b built changes to admitted members (`V88`, `member_revision`; `MemberChangeService`,
 `MemberChangeDocumentService`, `MemberChangeQueryService`): propose, attach `PROPOSED` files, read
 with masked old and new values, withdraw and reject, one pending change per member; approval is
@@ -1572,6 +1577,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   scope, held by the administrators only. The catalogue is now 146 codes, 145 `ACTIVE`.
   `MemberChangePermissionMigrationTests` re-runs the permission section.
 
+- `V89__member_kyc_review.sql` — **one table, no permission, no trigger** (#546): `kyc_review`
+  (`DUE`, `PENDING_APPROVAL`, `COMPLETED`, `CANCELLED`; one open per member; the decision and
+  second-person rules are CHECKs). The application role holds `SELECT, INSERT` and a column-level
+  `UPDATE` on the progress columns, no `DELETE`.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1669,6 +1679,7 @@ on a line, two settlement flags).
 `V86` is the consent register and data-subject requests (two tables, a column, four permissions).
 `V87` is the member documents (one table, one permission).
 `V88` is the changes to admitted members (one table, a column, one permission).
+`V89` is the KYC reviews (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

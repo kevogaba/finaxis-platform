@@ -454,6 +454,16 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
 - A mistaken admission's journal is reversed by an accountant (`journal.reverse`); the member
   module never reverses or refunds.
 
+### As built (#546b): KYC reviews
+
+- `kyc_review` (`V89`) and the rules of W4 are built; the daily job and its reminders are #546c's.
+  Details and the choices made are in the [member ERD](../database/member-erd.md), "As built
+  (#546b)".
+- A review reuses `member.capture` and `member_change.approve`; there is no new permission.
+- A member's first date, when an interval first appears, is never within 90 days, and those moved
+  to the 90th day are spread over up to 12 months (decisions 15 and 36).
+- A review has no ad hoc form: it is done on the open row, early if wanted.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

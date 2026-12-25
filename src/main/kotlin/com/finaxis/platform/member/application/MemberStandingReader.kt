@@ -6,6 +6,7 @@ import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberStandings
 import com.finaxis.platform.member.StandingReason
+import com.finaxis.platform.member.application.kyc.KycReviewStore
 import com.finaxis.platform.member.domain.MemberStatus
 import com.finaxis.platform.member.domain.evidencesIdentity
 import org.springframework.stereotype.Component
@@ -25,6 +26,7 @@ class MemberStandingReader(
     private val signatories: MemberSignatoryStore,
     private val identifiers: MemberIdentifierStore,
     private val documents: MemberDocumentStore,
+    private val reviews: KycReviewStore,
     private val businessDates: MemberBusinessDateLookup,
 ) : MemberStandings {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -69,7 +71,12 @@ class MemberStandingReader(
         today: LocalDate?,
     ): MemberStanding {
         val status = member.status.standing
-        val kycCurrent = today != null && !anyExpired(organisationId, member.id, today)
+        // Null while no review is open; a date is overdue the day after it.
+        val reviewDueOn = reviews.openDueOn(organisationId, member.id)
+        val kycCurrent =
+            today != null &&
+                reviewDueOn?.isBefore(today) != true &&
+                !anyExpired(organisationId, member.id, today)
         val restrictions =
             buildSet {
                 if (status != MemberStandingStatus.ACTIVE) add(StandingReason.NOT_ACTIVE)
@@ -81,7 +88,7 @@ class MemberStandingReader(
             memberId = member.id,
             status = status,
             kycCurrent = kycCurrent,
-            kycDueOn = null,
+            kycDueOn = reviewDueOn,
             restrictions = restrictions,
             mandate = mandate,
         )

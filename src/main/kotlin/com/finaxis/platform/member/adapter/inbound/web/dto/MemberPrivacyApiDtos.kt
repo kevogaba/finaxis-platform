@@ -7,6 +7,7 @@ import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.ExpiredRecord
 import com.finaxis.platform.member.application.privacy.HeldDocument
+import com.finaxis.platform.member.application.privacy.HeldKycReview
 import com.finaxis.platform.member.application.privacy.HeldRelatedParty
 import com.finaxis.platform.member.application.privacy.HeldSignatoryChange
 import com.finaxis.platform.member.application.privacy.HeldSigning
@@ -21,11 +22,14 @@ import com.finaxis.platform.member.domain.DataSubjectRequestKind
 import com.finaxis.platform.member.domain.DataSubjectRequestStatus
 import com.finaxis.platform.member.domain.IdentificationType
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.KycReviewOutcome
+import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberRevisionStatus
 import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationStatus
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
@@ -312,6 +316,34 @@ data class ExportedChangeResponse(
     val values: MemberChangeSectionsResponse?,
 )
 
+/** A KYC review of the member, whatever became of it. */
+data class ExportedKycReviewResponse(
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(type = "string", description = "dd-MM-yyyy")
+    val dueOn: LocalDate,
+    val status: KycReviewStatus,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(type = "string", description = "dd-MM-yyyy")
+    val completedOn: LocalDate?,
+    val outcome: KycReviewOutcome?,
+    val returnReason: String?,
+    val openedAt: Instant,
+) {
+    /** Builds the entry. */
+    companion object {
+        /** This review as served. */
+        fun of(held: HeldKycReview) =
+            ExportedKycReviewResponse(
+                held.dueOn,
+                held.status,
+                held.completedOn,
+                held.outcome,
+                held.returnReason,
+                held.openedAt,
+            )
+    }
+}
+
 /** Everything held of the member, answering one access request. */
 data class MemberDataExportResponse(
     val member: ExportedMemberResponse,
@@ -328,6 +360,7 @@ data class MemberDataExportResponse(
     val requests: List<DataSubjectRequestResponse>,
     val changes: List<ExportedChangeResponse>,
     val signatoryChanges: List<ExportedSignatoryChangeResponse>,
+    val kycReviews: List<ExportedKycReviewResponse>,
 )
 
 /** This entry as served. */
@@ -432,6 +465,7 @@ fun MemberDataExport.toResponse() =
         requests = requests.map { it.toResponse() },
         changes = changes.map { it.toResponse() },
         signatoryChanges = held.signatoryChanges.map(ExportedSignatoryChangeResponse::of),
+        kycReviews = held.kycReviews.map(ExportedKycReviewResponse::of),
     )
 
 private fun MemberDataExport.exportedMember(): ExportedMemberResponse =

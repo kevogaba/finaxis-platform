@@ -20,13 +20,18 @@ data class MemberReasonCommand(
     val reason: String,
 ) {
     init {
-        if (!FreeText.shows(reason) || '\u0000' in reason) {
-            throw InvalidOperationException(
-                code = MemberErrors.REASON_REQUIRED,
-                safeDetail = "State a reason.",
-            )
-        }
+        requireStatedReason(reason)
     }
 
     override fun toString(): String = "MemberReasonCommand(memberId=$memberId, [redacted])"
+}
+
+/** Refuses a free-text reason that shows nothing, or holds NUL, which no column stores. */
+internal fun requireStatedReason(reason: String) {
+    if (!FreeText.shows(reason) || '\u0000' in reason) {
+        throw InvalidOperationException(
+            code = MemberErrors.REASON_REQUIRED,
+            safeDetail = "State a reason.",
+        )
+    }
 }

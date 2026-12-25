@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.AdmissionFeeReceipt
 import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.kyc.KycReviewSchedule
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberEvents
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 import java.util.UUID
 
 /** An admitted member, and the fee's receipt when one was posted. */
@@ -24,7 +26,8 @@ data class AdmissionResult(
 /**
  * Admits an `APPROVED` applicant (ADR 0062 W2): a second person's act under `member.approve` at
  * the home branch, which neither the captor nor a submitter may do. It gives the member their
- * number, which starts the membership, and posts the entrance fee when one is due (#544).
+ * number, which starts the membership, posts the entrance fee when one is due (#544) and, where
+ * the pack states an interval, opens the first KYC review (#546).
  */
 @Service
 class MemberAdmissionService(
@@ -33,7 +36,7 @@ class MemberAdmissionService(
     private val checks: MemberAdmissionChecks,
     private val numbering: MemberAdmissionNumbering,
     private val stateChange: MemberStateChange,
-    private val auditService: AuditService,
+    private val followUp: MemberAdmissionFollowUp,
 ) {
     /**
      * The admitted member. One transaction, which the caller may own: a rollback hands the number
@@ -89,15 +92,29 @@ class MemberAdmissionService(
                             number.feeMetadata,
                 ),
             )
-        auditService.record(
-            MemberAuditCommands.success(
-                MemberAuditActions.ADMIT,
-                actor.actorId,
-                admitted,
-                number.auditFacts,
-            ),
-        )
+        followUp.admitted(actor.actorId, admitted, basis.admittedOn, number.auditFacts)
         return AdmissionResult(admitted, number.receipt)
+    }
+}
+
+/** What follows an admission, in its transaction: the first KYC review and the audit row. */
+@Component
+class MemberAdmissionFollowUp(
+    private val kycReviews: KycReviewSchedule,
+    private val auditService: AuditService,
+) {
+    /** Records that [member] was admitted on [admittedOn] by [actorId]. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun admitted(
+        actorId: UUID,
+        member: MemberRecord,
+        admittedOn: LocalDate,
+        auditFacts: Map<String, Any>,
+    ) {
+        kycReviews.openNext(member.organisationId, member.id, admittedOn, actorId)
+        auditService.record(
+            MemberAuditCommands.success(MemberAuditActions.ADMIT, actorId, member, auditFacts),
+        )
     }
 }
 

@@ -1,13 +1,11 @@
 package com.finaxis.platform.member.application.change
 
-import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmploymentInput
-import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.query.MemberActor
-import com.finaxis.platform.member.domain.FreeText
+import com.finaxis.platform.member.application.requireStatedReason
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.RelatedParty
@@ -68,12 +66,7 @@ data class RejectMemberChangeCommand(
     val reason: String,
 ) {
     init {
-        if (!FreeText.shows(reason) || '\u0000' in reason) {
-            throw InvalidOperationException(
-                code = MemberErrors.REASON_REQUIRED,
-                safeDetail = "State a reason.",
-            )
-        }
+        requireStatedReason(reason)
     }
 
     override fun toString(): String = "RejectMemberChangeCommand(changeId=${act.changeId})"

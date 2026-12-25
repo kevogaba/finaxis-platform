@@ -19,6 +19,7 @@ import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
 import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
+import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
@@ -82,6 +83,7 @@ import com.finaxis.platform.member.domain.DataSubjectRequestKind
 import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.EmployerStatus
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberStatus
 import com.finaxis.platform.member.domain.RelatedParty
@@ -353,11 +355,40 @@ class SegregationSeeder(
                 ResourceKind.ADMITTED_MEMBER to admitted.id,
                 ResourceKind.MEMBER_CHANGE to attached.revision.id,
                 ResourceKind.MEMBER_CHANGE_DOCUMENT to attached.documentId,
-            ),
+            ) + seedKycReview(organisation, admin, seeded, marker),
             mapOf(
                 "admitted_member_row_version" to admitted.rowVersion.toString(),
                 "member_change_row_version" to attached.revision.rowVersion.toString(),
+                "kyc_review_row_version" to "0",
             ),
+        )
+    }
+
+    /** An admitted member with one due review; no pack of the seeder states an interval. */
+    private fun seedKycReview(
+        organisation: UUID,
+        admin: UUID,
+        seeded: LifecycleResourceSeeder.Seeded,
+        marker: String,
+    ): Map<ResourceKind, UUID> {
+        val member = admit(seedMember(organisation, admin, seeded, marker), "$marker-K")
+        val reviewId =
+            checkNotNull(
+                dsl
+                    .insertInto(KYC_REVIEW)
+                    .set(KYC_REVIEW.ORGANISATION_ID, organisation)
+                    .set(KYC_REVIEW.MEMBER_ID, member.id)
+                    .set(KYC_REVIEW.DUE_ON, LocalDate.of(2026, 1, 2))
+                    .set(KYC_REVIEW.STATUS, KycReviewStatus.DUE.name)
+                    .set(KYC_REVIEW.CREATED_AT, OffsetDateTime.now())
+                    .set(KYC_REVIEW.UPDATED_AT, OffsetDateTime.now())
+                    .returning(KYC_REVIEW.ID)
+                    .fetchOne()
+                    ?.id,
+            )
+        return mapOf(
+            ResourceKind.REVIEWED_MEMBER to member.id,
+            ResourceKind.MEMBER_KYC_REVIEW to reviewId,
         )
     }
 

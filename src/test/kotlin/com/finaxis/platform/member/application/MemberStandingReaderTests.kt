@@ -6,6 +6,7 @@ import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.StandingReason
+import com.finaxis.platform.member.application.kyc.KycReviewStore
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberStatus
@@ -79,6 +80,9 @@ class MemberStandingReaderTests {
             homeBranchId = UUID.randomUUID(),
         )
 
+    /** The date of the open review the next [standing] reads. */
+    private var reviewDueOn: LocalDate? = null
+
     private fun standing(
         member: MemberSummary = summary(),
         identifiers: List<StoredIdentifierIndex> = emptyList(),
@@ -100,8 +104,17 @@ class MemberStandingReaderTests {
             }
         val documentStore =
             mock<MemberDocumentStore> { on { current(any(), any()) } doReturn documents }
+        val reviews =
+            mock<KycReviewStore> { on { openDueOn(any(), any()) } doReturn reviewDueOn }
         val reader =
-            MemberStandingReader(members, signatoryStore, identifierStore, documentStore, dates)
+            MemberStandingReader(
+                members,
+                signatoryStore,
+                identifierStore,
+                documentStore,
+                reviews,
+                dates,
+            )
         return assertNotNull(reader.of(organisation, memberId))
     }
 
@@ -167,6 +180,20 @@ class MemberStandingReaderTests {
     }
 
     @Test
+    fun `a review is overdue the day after its date`() {
+        val due = { on: LocalDate ->
+            reviewDueOn = on
+            standing()
+        }
+
+        assertEquals(false, due(today.minusDays(1)).kycCurrent)
+        assertEquals(setOf(StandingReason.KYC_EXPIRED), due(today.minusDays(1)).restrictions)
+        assertEquals(true, due(today).kycCurrent)
+        assertEquals(true, due(today.plusDays(1)).kycCurrent)
+        assertEquals(today.plusDays(1), due(today.plusDays(1)).kycDueOn)
+    }
+
+    @Test
     fun `only an identity, registration or mandate document counts towards KYC`() {
         val expired =
             MemberDocumentType.entries.filterNot {
@@ -220,7 +247,7 @@ class MemberStandingReaderTests {
     fun `an unknown member has no standing`() {
         val members = mock<MemberStore>()
         val signatories = mock<MemberSignatoryStore>()
-        val reader = MemberStandingReader(members, signatories, mock(), mock(), mock())
+        val reader = MemberStandingReader(members, signatories, mock(), mock(), mock(), mock())
 
         assertNull(reader.of(organisation, memberId))
         verify(signatories, never()).current(any(), any())

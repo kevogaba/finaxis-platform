@@ -743,12 +743,40 @@ Owner `member`. #546. STD, TENANT.
 | `status` | `TEXT` | no | `DUE`, `PENDING_APPROVAL`, `COMPLETED`, `CANCELLED` |
 | `completed_on` | `DATE` | yes | Set exactly when `COMPLETED` |
 | `outcome` | `TEXT` | yes | `CONFIRMED`, `UPDATED` |
-| `submitted_by` | `UUID` | yes | Maker |
+| `submitted_by`, `submitted_at` | `UUID`, `TIMESTAMPTZ` | yes | Maker; neither while `DUE` |
 | `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Checker, differs from maker |
+| `return_reason` | `TEXT` | yes | 1-500; the latest return; erasable |
+| `last_reminder` | `TEXT` | yes | `DUE_30`, `DUE_7`, `EXPIRED`; written by #546c |
 
-One open (`DUE`, `PENDING_APPROVAL`) review per member; index `(organisation_id, due_on)` where
-open. A rejected submission returns to `DUE`. Privileges: `SELECT, INSERT`, `UPDATE` on `status,
-completed_on, outcome, submitted_by, decided_by, decided_at, updated_at, updated_by, row_version`.
+One open (`DUE`, `PENDING_APPROVAL`) review per member; index `(organisation_id, due_on, id)` where
+open. A returned submission goes back to `DUE`. Privileges: `SELECT, INSERT`, `UPDATE` on `status,
+completed_on, outcome, submitted_by, submitted_at, decided_by, decided_at, return_reason,
+last_reminder, updated_at, updated_by, row_version`.
+
+### As built (#546b)
+
+`V89__member_kyc_review.sql` creates the table. No permission is added.
+
+- Dates come from the tenant's pack (`kyc_refresh_months`). Admission opens a review due
+  `admitted_on` plus the interval, in its transaction; an approved review opens the next, counted
+  from `completed_on`. A pack without the key, or a tenant with no pack, opens none; an open review
+  stays when the key goes. A changed interval applies from the next review.
+- A member with no open review when the key appears is opened by
+  `KycReviewSchedule.openMissing` (500 a call; #546c's daily job is its caller, and until then
+  nothing calls it): the later of the last completion or admission plus the interval and today plus
+  90 days; a date moved to the 90th day is then spread over up to 12 months (never more than the
+  interval) by a fixed offset of the member.
+- Routes: `GET /members/{member_id}/kyc-reviews`, `GET /kyc-reviews` (open ones) and
+  `POST .../kyc-reviews/{review_id}/{submit,withdraw,approve,return}`. `member.capture` submits and
+  `member_change.approve` decides, never the submitter. Lock order: member, review, business date.
+- Submission and approval require an active, dormant or suspended member, no pending change and the
+  identifiers and documents submission of an application requires, none expired. Verification of
+  numbers, next of kin, nominees, consents and signatories are not rechecked.
+- `outcome` is `UPDATED` when a change was approved since the last completed review, else
+  `CONFIRMED`. A change approved between submission and approval counts too.
+- Standing: `kyc_due_on` is the open review's date and `KYC_EXPIRED` applies from the day after it.
+- `return_reason` is in the access export and nulled by erasure.
+- `CANCELLED` is written by no code yet: the exit (#547) cancels an open review.
 
 `MemberStandings` (#546a) needs no table: it reads the member's status, signatories and the
 `expires_on` of current identifiers and documents (ADR 0062, "Member standing").

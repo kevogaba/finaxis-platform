@@ -191,6 +191,7 @@ class MemberErasureApiIntegrationTests
                     "member_document",
                     "member_revision",
                     "data_subject_request",
+                    "kyc_review",
                 )
             val nothingPersonal = setOf("member_consent", "member_transition_log")
 

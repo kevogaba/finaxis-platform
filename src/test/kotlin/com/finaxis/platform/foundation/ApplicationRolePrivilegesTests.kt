@@ -163,6 +163,7 @@ class ApplicationRolePrivilegesTests(
                 "data_subject_request",
                 "member_document",
                 "member_revision",
+                "kyc_review",
             ),
             withColumnAcl,
         )

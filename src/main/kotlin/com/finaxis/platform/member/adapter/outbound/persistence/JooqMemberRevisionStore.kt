@@ -28,7 +28,9 @@ import org.jooq.impl.DSL
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Component
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -79,17 +81,6 @@ class JooqMemberRevisionStore(
 
     override fun requireFits(payload: MemberChangePayload) {
         encodedWithinBound(payload)
-    }
-
-    private fun encodedWithinBound(payload: MemberChangePayload): String {
-        val text = MemberChangePayloadCodec.encode(payload)
-        if (text.toByteArray(Charsets.UTF_8).size > MAX_PAYLOAD_BYTES) {
-            throw InvalidOperationException(
-                code = MemberErrors.CHANGE_TOO_LARGE,
-                safeDetail = "The change holds more than one record takes.",
-            )
-        }
-        return text
     }
 
     override fun find(
@@ -156,6 +147,21 @@ class JooqMemberRevisionStore(
             .where(ofMemberCondition(organisationId, memberId))
             .and(MEMBER_REVISION.STATUS.eq(MemberRevisionStatus.PENDING.name))
             .fetchOne(MEMBER_REVISION.ID)
+
+    override fun approvedSince(
+        organisationId: UUID,
+        memberId: UUID,
+        since: Instant?,
+    ): Boolean {
+        var condition =
+            ofMemberCondition(organisationId, memberId)
+                .and(MEMBER_REVISION.STATUS.eq(MemberRevisionStatus.APPROVED.name))
+        since?.let {
+            condition =
+                condition.and(MEMBER_REVISION.DECIDED_AT.gt(it.atOffset(ZoneOffset.UTC)))
+        }
+        return dsl.fetchExists(MEMBER_REVISION, condition)
+    }
 
     override fun ofMember(
         organisationId: UUID,
@@ -354,8 +360,17 @@ class JooqMemberRevisionStore(
             decidedAt = decidedAt?.toInstant(),
             decisionReason = decisionReason,
         )
+}
 
-    private companion object {
-        const val MAX_PAYLOAD_BYTES = 65_536
+private const val MAX_PAYLOAD_BYTES = 65_536
+
+private fun encodedWithinBound(payload: MemberChangePayload): String {
+    val text = MemberChangePayloadCodec.encode(payload)
+    if (text.toByteArray(Charsets.UTF_8).size > MAX_PAYLOAD_BYTES) {
+        throw InvalidOperationException(
+            code = MemberErrors.CHANGE_TOO_LARGE,
+            safeDetail = "The change holds more than one record takes.",
+        )
     }
+    return text
 }

@@ -429,6 +429,26 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V89 (#546): whose review it is and when it was due are never rewritten, and no row
+            // is deleted.
+            "kyc_review" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "completed_on",
+                            "outcome",
+                            "submitted_by",
+                            "submitted_at",
+                            "decided_by",
+                            "decided_at",
+                            "return_reason",
+                            "last_reminder",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V78 (#535): a document's sealed key and state only; what it is and where it lives is
             // never rewritten, and no row is deleted: a purged one is evidence.
             "stored_object" to

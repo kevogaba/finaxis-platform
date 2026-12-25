@@ -14,6 +14,7 @@ import com.finaxis.platform.member.domain.HeldIdentifier
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.PersonFacts
+import com.finaxis.platform.member.domain.evidencesIdentity
 import com.finaxis.platform.member.domain.expiredDocumentProblems
 import com.finaxis.platform.member.domain.expiredIdentifierProblems
 import com.finaxis.platform.member.domain.identityProblems
@@ -74,21 +75,42 @@ class MemberApplicationRequirements(
                 { consentProblems(context.member) },
             )
 
+    /**
+     * What a KYC review asks of an admitted [member] on [businessDate] under [pack] (#546): the
+     * identifiers and documents submission asks, and nothing else of the application.
+     */
+    fun refreshChecks(
+        member: MemberRecord,
+        businessDate: LocalDate,
+        pack: PolicySnapshot,
+    ): List<ApplicationCheck> {
+        val context =
+            ApplicationContext(member, businessDate, pack, bylaws = null, lockSignatories = false)
+        // Only an expired identity document stops a review, as in standing: a receipt or photo has
+        // no route to be replaced after admission.
+        return entityChecks(context) + identifierChecks(context) +
+            documentChecks(context) { it.evidencesIdentity }
+    }
+
     private fun membershipChecks(context: ApplicationContext): List<ApplicationCheck> {
         val member = context.member
         return listOfNotNull(
             { branchProblems(member) },
             context.bylaws?.let { bylaws -> { signatories.typeProblems(member, bylaws) } },
             { signatories.signatoryProblems(member, context.lockSignatories) },
+        ) + entityChecks(context)
+    }
+
+    private fun entityChecks(context: ApplicationContext): List<ApplicationCheck> =
+        listOfNotNull(
             context.pack?.let { pack ->
                 {
-                    signatories.entityIdentifierProblems(member) {
+                    signatories.entityIdentifierProblems(context.member) {
                         pack.identity.entityRequiredIdentifiers()
                     }
                 }
             },
         )
-    }
 
     private fun personChecks(context: ApplicationContext): List<ApplicationCheck> {
         val member = context.member
@@ -129,7 +151,10 @@ class MemberApplicationRequirements(
         )
     }
 
-    private fun documentChecks(context: ApplicationContext): List<ApplicationCheck> {
+    private fun documentChecks(
+        context: ApplicationContext,
+        expiryCounts: (MemberDocumentType) -> Boolean = { true },
+    ): List<ApplicationCheck> {
         val member = context.member
         val heldDocuments: () -> List<HeldDocument> = {
             held.documents.current(member.organisationId, member.id).map {
@@ -139,7 +164,10 @@ class MemberApplicationRequirements(
         val required = requiredDocumentsCheck(context, heldDocuments)
         return listOfNotNull(
             required,
-            { expiredDocumentProblems(heldDocuments(), context.businessDate) },
+            {
+                val expirable = heldDocuments().filter { expiryCounts(it.type) }
+                expiredDocumentProblems(expirable, context.businessDate)
+            },
             context.bylaws?.let { bylaws ->
                 { paymentProblems(heldDocuments(), bylaws.entranceFee.amount.signum() > 0) }
             },

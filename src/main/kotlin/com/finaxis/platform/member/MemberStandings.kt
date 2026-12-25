@@ -38,7 +38,10 @@ enum class StandingReason {
     /** The member is leaving. */
     EXITING,
 
-    /** An identity document has expired, or the business date is unknown. */
+    /**
+     * An identity document has expired, the KYC review is overdue, or the business date is
+     * unknown.
+     */
     KYC_EXPIRED,
 
     /** Too few signatories can still sign for a joint, group or company member. */
@@ -47,7 +50,8 @@ enum class StandingReason {
 
 /**
  * A member's standing on the current business date. [kycCurrent] means only that nothing recorded
- * has expired, not that the member's details are complete or verified. [mandate] is null for an
+ * has expired and no review is overdue, not that the member's details are complete or verified.
+ * [mandate] is null for an
  * individual.
  * [kycDueOn] is the next review date, null while no review is scheduled.
  */

@@ -70,6 +70,7 @@ val APPLICATION_TABLES =
         "journal_entry",
         "journal_line",
         "keycloak_identity_link",
+        "kyc_review",
         "manual_journal",
         "manual_journal_line",
         "manual_journal_revision",

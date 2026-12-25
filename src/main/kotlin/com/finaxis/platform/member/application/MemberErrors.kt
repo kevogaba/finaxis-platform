@@ -262,4 +262,22 @@ object MemberErrors {
 
     /** A payment reference that is blank, too long or holds a control character. */
     const val PAYMENT_REFERENCE_INVALID = "member.payment_reference_invalid"
+
+    /** A KYC review is submitted or approved only for an active, dormant or suspended member. */
+    const val KYC_REVIEW_NOT_ALLOWED = "member.kyc_review_not_allowed"
+
+    /** Only a review that is due is submitted. */
+    const val KYC_REVIEW_NOT_DUE = "member.kyc_review_not_due"
+
+    /** Only a submitted review is withdrawn, approved or returned. */
+    const val KYC_REVIEW_NOT_PENDING = "member.kyc_review_not_pending"
+
+    /** The review was written since the caller read it. */
+    const val KYC_REVIEW_STALE = "member.kyc_review_stale"
+
+    /** Only the submitter withdraws a review. */
+    const val KYC_REVIEW_NOT_SUBMITTER = "member.kyc_review_not_submitter"
+
+    /** The submitter decides their own review. */
+    const val KYC_REVIEW_CHECKER_IS_SUBMITTER = "member.kyc_review_checker_is_submitter"
 }

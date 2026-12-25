@@ -99,7 +99,7 @@ object MemberAuditCommands {
     /** What a data-subject request asks (an enumeration name). */
     const val REQUEST_KIND = "requestKind"
 
-    /** How a request was answered (an enumeration name). */
+    /** How a request was answered or a review ended (an enumeration name). */
     const val OUTCOME_CODE = "outcomeCode"
 
     /** A request's deadline (an ISO date). */
@@ -125,6 +125,12 @@ object MemberAuditCommands {
 
     /** How many other members' proofs of payment hold the same reference (a count). */
     const val REUSED_PAYMENT_REFERENCE_COUNT = "reusedPaymentReferenceCount"
+
+    /** The KYC review acted on (a UUID). */
+    const val REVIEW_ID = "reviewId"
+
+    /** The review's state (an enumeration name). */
+    const val REVIEW_STATUS = "reviewStatus"
 
     /** The stable error code of a refusal. */
     const val REFUSAL_CODE = "refusalCode"
@@ -169,6 +175,8 @@ object MemberAuditCommands {
             EFFECTIVE_FROM,
             EFFECTIVE_TO,
             REUSED_PAYMENT_REFERENCE_COUNT,
+            REVIEW_ID,
+            REVIEW_STATUS,
         )
 
     private const val RESOURCE_TYPE = "MEMBER"
