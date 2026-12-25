@@ -135,6 +135,7 @@ internal class ShareAccountFixture(
         code: String,
         shareClass: ShareClass = ShareClass.COMPULSORY,
         transferable: Boolean = true,
+        seizable: Boolean = false,
     ): UUID =
         withRequestContext {
             val maker = ShareActor(tenant.maker, tenant.id)
@@ -142,7 +143,7 @@ internal class ShareAccountFixture(
                 bean<ShareProductService>().create(
                     CreateShareProductCommand(maker, code, "Shares $code", shareClass),
                 )
-            approveTerms(tenant, created.id, tenant.mappingSetId, transferable)
+            approveTerms(tenant, created.id, tenant.mappingSetId, transferable, seizable)
             created.id
         }
 
@@ -152,6 +153,7 @@ internal class ShareAccountFixture(
         product: UUID,
         mappingSet: UUID,
         transferable: Boolean = true,
+        seizable: Boolean = false,
     ) = withRequestContext {
         val versions = bean<ShareProductVersionService>()
         val terms =
@@ -161,7 +163,7 @@ internal class ShareAccountFixture(
                 minimumPaid = BigDecimal("1000"),
                 transferable = transferable,
                 refundRule = ShareRefundRule.NEVER,
-                seizableOnDefault = false,
+                seizableOnDefault = seizable,
                 mappingSetId = mappingSet,
                 regulatorApprovalReference = null,
             )
@@ -240,6 +242,18 @@ internal class ShareAccountFixture(
         }
     }
 
+    /** Puts [member] in [status], which has no exit date of its own. */
+    fun setMemberStatus(
+        member: UUID,
+        status: String,
+    ) {
+        dsl
+            .update(MEMBER)
+            .set(MEMBER.STATUS, status)
+            .where(MEMBER.ID.eq(member))
+            .execute()
+    }
+
     /** Makes every payment of [member] so far one of [date], as if it had been taken then. */
     fun paidSince(
         member: UUID,
@@ -310,6 +324,16 @@ internal class ShareAccountFixture(
         society.tenant,
         on,
         "require_maker_checker_for_share_transfers",
+    )
+
+    /** Stores the society's switch for the second person on a share offset (ADR 0064 S19). */
+    fun switchOffsets(
+        society: Society,
+        on: Boolean,
+    ) = products.switchSecondPerson(
+        society.tenant,
+        on,
+        "require_maker_checker_for_share_offsets",
     )
 
     private inline fun <reified T : Any> bean(): T = context.getBean(T::class.java)

@@ -4,20 +4,22 @@ import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_BALANCE
 import com.finaxis.platform.jooq.tables.references.SHARE_CAPITAL_TOTAL
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.SHARE_OFFSET
 import com.finaxis.platform.jooq.tables.references.SHARE_OPENING_LINE
 import com.finaxis.platform.jooq.tables.references.SHARE_REVERSAL
 import com.finaxis.platform.jooq.tables.references.SHARE_TRANSFER
 import org.jooq.DSLContext
+import org.jooq.JSONB
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * Plants a tenant's share account with one contribution, a PENDING reversal of it (#554) and
- * a PENDING transfer (#556) as rows, for the reason [ShareResourceSeeder] gives, and what the
- * account opens with in the tenant's draft opening batch (#557). The contribution borrows the
- * tenant's seeded journal, which is all its foreign key asks.
+ * Plants a tenant's share account with one contribution, a PENDING reversal of it (#554), a
+ * PENDING transfer (#556) and a PENDING offset (#558) as rows, for the reason
+ * [ShareResourceSeeder] gives, and what the account opens with in the tenant's draft opening batch
+ * (#557). The contribution borrows the tenant's seeded journal, which is all its foreign key asks.
  */
 internal class ShareAccountSeeder(
     private val dsl: DSLContext,
@@ -52,6 +54,7 @@ internal class ShareAccountSeeder(
             ResourceKind.SHARE_MOVEMENT to movement,
             ResourceKind.SHARE_REVERSAL to reversal(holder, movement),
             ResourceKind.SHARE_TRANSFER to transfer(holder, account),
+            ResourceKind.SHARE_OFFSET to offset(holder, account),
         )
     }
 
@@ -155,6 +158,31 @@ internal class ShareAccountSeeder(
             .set(SHARE_REVERSAL.UPDATED_AT, now)
             .set(SHARE_REVERSAL.UPDATED_BY, holder.admin)
             .returning(SHARE_REVERSAL.ID)
+            .fetchSingle()
+            .id!!
+
+    private fun offset(
+        holder: Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(SHARE_OFFSET)
+            .set(SHARE_OFFSET.ORGANISATION_ID, holder.organisation)
+            .set(SHARE_OFFSET.SHARE_ACCOUNT_ID, account)
+            .set(SHARE_OFFSET.OFFSET_KIND, "DEFAULT_SEIZURE")
+            .set(SHARE_OFFSET.LOAN_REFERENCE, "SEG-1")
+            .set(SHARE_OFFSET.AMOUNT, AMOUNT)
+            .set(SHARE_OFFSET.NOTICE_GIVEN_ON, now.toLocalDate())
+            .set(SHARE_OFFSET.APPROVING_OFFICERS, JSONB.jsonb("[\"${holder.admin}\"]"))
+            .set(SHARE_OFFSET.STATUS, "PENDING")
+            .set(SHARE_OFFSET.REQUEST_REASON, "Segregation ${holder.marker}")
+            .set(SHARE_OFFSET.REQUESTED_BY, holder.admin)
+            .set(SHARE_OFFSET.REQUESTED_AT, now)
+            .set(SHARE_OFFSET.CREATED_AT, now)
+            .set(SHARE_OFFSET.CREATED_BY, holder.admin)
+            .set(SHARE_OFFSET.UPDATED_AT, now)
+            .set(SHARE_OFFSET.UPDATED_BY, holder.admin)
+            .returning(SHARE_OFFSET.ID)
             .fetchSingle()
             .id!!
 

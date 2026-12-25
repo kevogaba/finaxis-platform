@@ -2,6 +2,7 @@ package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.shares.ShareOffsetDivision
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.ShareAuditCommands
 import com.finaxis.platform.shares.application.conflict
@@ -65,6 +66,20 @@ data class ReadyTransfer(
     val from: ShareAccount,
     /** The transferee's account of the product, or null until the transfer opens it. */
     val to: ShareAccount?,
+    val terms: ShareTerms,
+)
+
+/** An offset to make or to check, and the member it holds locked. */
+data class OffsetSharesCommand(
+    val actorId: UUID,
+    val account: ShareAccount,
+    val amount: BigDecimal,
+    val member: LockedMember,
+)
+
+/** An account that holds the shares to set off, locked, and the terms it is under. */
+data class ReadyOffset(
+    val account: ShareAccount,
     val terms: ShareTerms,
 )
 
@@ -335,6 +350,71 @@ class ShareMovementService(
         return to
     }
 
+    /**
+     * Locks the account of an offset and requires that it holds the shares (ADR 0064 D9). The
+     * caller has locked the member and authorised the act.
+     */
+    fun lockForOffset(command: OffsetSharesCommand): ReadyOffset {
+        val organisation = command.account.organisationId
+        val product = checkNotNull(products.find(organisation, command.account.shareProductId))
+        requireAmount(command.amount, product)
+        positions.lockTotal(organisation, product.currencyCode, command.actorId)
+        val account = checkNotNull(positions.lockAccount(organisation, command.account.id))
+        requireOpen(account)
+        if (account.paidAmount < command.amount) {
+            conflict(
+                ShareAccountErrors.OFFSET_EXCEEDS_BALANCE,
+                "The account does not hold that much.",
+            )
+        }
+        return ReadyOffset(account, termsOn(product, command.member.businessDate).terms)
+    }
+
+    /**
+     * Takes the shares of [offset] from the account [lockForOffset] found [ready]: one posting and
+     * one movement for each part of the loan that [division] pays, whose receipts it returns.
+     */
+    fun offset(
+        offset: ShareOffset,
+        division: ShareOffsetDivision,
+        ready: ReadyOffset,
+        actorId: UUID,
+    ): List<PostingReceipt> {
+        val parts = ShareLoanPart.entries.associateWith { it.of(division) }
+        if (parts.values.any {
+                it.signum() < 0 || !ShareAmounts.fits(it, offset.currencyCode)
+            } ||
+            parts.values.sumOf { it }.compareTo(offset.amount) != 0
+        ) {
+            invalid(
+                ShareAccountErrors.OFFSET_DIVISION_INVALID,
+                "The parts of the loan do not make up the amount of the offset.",
+            )
+        }
+        return parts.filterValues { it.signum() > 0 }.map { (part, amount) ->
+            val posting = OffsetPosting(offset, part, amount, division.loanBranchId)
+            val receipt = ledger.offset(posting, ready, actorId)
+            check(!receipt.replayed) { "The ledger holds an offset that has no movement." }
+            // Each part moves the balance the part before it left.
+            val account =
+                checkNotNull(positions.lockAccount(offset.organisationId, ready.account.id))
+            record(
+                ShareAuditActions.MOVEMENT_OFFSET,
+                account,
+                NewShareMovement(
+                    type = offset.grounds.kind.movement,
+                    amount = amount.negate(),
+                    valueDate = receipt.businessDate,
+                    sourceReference = posting.reference,
+                    journalEntryId =
+                        receipt.journals.single { it.branchId == account.branchId }.journalEntryId,
+                    actorId = actorId,
+                ),
+            )
+            receipt
+        }
+    }
+
     private fun record(
         action: String,
         account: ShareAccount,
@@ -439,8 +519,12 @@ class ShareMovementService(
         /** What names the movement of an opening batch. */
         const val OPENING_REFERENCE = "opening:"
 
+        /** What names the movement of an offset. */
+        const val OFFSET_REFERENCE = "offset:"
+
         /** The references of the module's own movements, which no payment may take. */
-        val RESERVED_REFERENCES = setOf(REVERSAL_REFERENCE, TRANSFER_REFERENCE, OPENING_REFERENCE)
+        val RESERVED_REFERENCES =
+            setOf(REVERSAL_REFERENCE, TRANSFER_REFERENCE, OPENING_REFERENCE, OFFSET_REFERENCE)
 
         /** Leaves room for the account id in the ledger's own 200-character key. */
         private const val MAX_SOURCE_REFERENCE = 150

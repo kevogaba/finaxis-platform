@@ -10,6 +10,8 @@ import com.finaxis.platform.shares.application.account.ShareAccount
 import com.finaxis.platform.shares.application.account.ShareAccountFilter
 import com.finaxis.platform.shares.application.account.ShareAccountReader
 import com.finaxis.platform.shares.application.account.ShareMovement
+import com.finaxis.platform.shares.application.account.ShareOffset
+import com.finaxis.platform.shares.application.account.ShareOffsetStore
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.account.ShareReversalStore
 import com.finaxis.platform.shares.application.account.ShareTransfer
@@ -37,7 +39,7 @@ data class ShareMovementPage(
     val movements: SharePage<ShareMovement>,
 )
 
-/** A page of requests to read, reversals or transfers. */
+/** A page of requests to read, reversals, transfers or offsets. */
 data class ShareRequestQuery(
     val status: ShareRequestStatus?,
     val page: Int,
@@ -51,11 +53,13 @@ data class ShareRequestQuery(
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Suppress("LongParameterList") // One store for each kind of record it reads.
 class ShareAccountQueryService(
     private val guard: SharePermissionGuard,
     private val reader: ShareAccountReader,
     private val reversals: ShareReversalStore,
     private val transfers: ShareTransferStore,
+    private val offsets: ShareOffsetStore,
     private val versions: ShareProductVersionStore,
     private val tenants: ShareTenantLookup,
 ) {
@@ -156,6 +160,36 @@ class ShareAccountQueryService(
         val visibility = requireView(actor)
         requireValidPage(query.page, query.size)
         return transfers.page(
+            actor.organisationId,
+            query.status,
+            visibility.restriction,
+            query.page,
+            query.size,
+        )
+    }
+
+    /** One offset, by the branch of its account. */
+    @GatedRead
+    fun offset(
+        actor: ShareActor,
+        offsetId: UUID,
+    ): ShareOffset {
+        val visibility = requireView(actor)
+        return offsets
+            .find(actor.organisationId, offsetId)
+            ?.takeIf { visibility.covers(it.branchId) }
+            ?: throw unseen(visibility)
+    }
+
+    /** A page of offsets, newest first. */
+    @GatedRead
+    fun offsets(
+        actor: ShareActor,
+        query: ShareRequestQuery,
+    ): SharePage<ShareOffset> {
+        val visibility = requireView(actor)
+        requireValidPage(query.page, query.size)
+        return offsets.page(
             actor.organisationId,
             query.status,
             visibility.restriction,

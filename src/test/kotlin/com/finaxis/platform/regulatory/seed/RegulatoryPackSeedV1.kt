@@ -337,6 +337,11 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "Not published yet",
             ),
+            OmittedKey(
+                key = "share_offset_notice_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

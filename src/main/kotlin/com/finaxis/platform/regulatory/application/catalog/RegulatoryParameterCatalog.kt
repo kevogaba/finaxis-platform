@@ -160,6 +160,9 @@ object RegulatoryParameterCatalog {
     /** The months shares are held before they are transferred (ADR 0064 S20). */
     const val SHARE_TRANSFER_MIN_HOLDING_MONTHS = "share_transfer_min_holding_months"
 
+    /** The days of notice before shares pay a loan (ADR 0064 S5). */
+    const val SHARE_OFFSET_NOTICE_DAYS = "share_offset_notice_days"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

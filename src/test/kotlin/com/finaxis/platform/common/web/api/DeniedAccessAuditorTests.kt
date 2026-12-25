@@ -175,6 +175,8 @@ class DeniedAccessAuditorTests {
                 "shares.reversal_not_proposer",
                 "shares.transfer_self_decision",
                 "shares.transfer_not_requester",
+                "shares.offset_self_decision",
+                "shares.offset_not_requester",
             ).forEach {
                 auditor().applicationDenial(request, ForbiddenOperationException(it, "no"))
             }

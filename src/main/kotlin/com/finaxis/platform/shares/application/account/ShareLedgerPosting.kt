@@ -9,10 +9,38 @@ import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.shares.ShareOffsetDivision
 import com.finaxis.platform.shares.domain.SharePostingEvent
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.util.UUID
+
+/** The parts of a loan an offset can pay, each with the event that posts it (ADR 0064 S10). */
+enum class ShareLoanPart(
+    internal val event: SharePostingEvent,
+    internal val of: (ShareOffsetDivision) -> BigDecimal,
+) {
+    /** Fees due on the loan. */
+    FEES(SharePostingEvent.SHARE_OFFSET_FEES, ShareOffsetDivision::fees),
+
+    /** Interest due on the loan. */
+    INTEREST(SharePostingEvent.SHARE_OFFSET_INTEREST, ShareOffsetDivision::interest),
+
+    /** What was lent. */
+    PRINCIPAL(SharePostingEvent.SHARE_OFFSET_PRINCIPAL, ShareOffsetDivision::principal),
+}
+
+/** The [amount] of one [part] of the loan that [offset] pays. */
+data class OffsetPosting(
+    val offset: ShareOffset,
+    val part: ShareLoanPart,
+    val amount: BigDecimal,
+    val loanBranchId: UUID,
+) {
+    /** Names the movement and the posting for good. */
+    val reference: String =
+        "${ShareMovementService.OFFSET_REFERENCE}${offset.id}:${part.name.lowercase()}"
+}
 
 /**
  * Posts share movements to the ledger: facts of a [SharePostingEvent], whose rule the tenant owns,
@@ -107,6 +135,53 @@ class ShareLedgerPosting(
             ),
         )
 
+    /**
+     * Posts one part of an offset in the branch of the account of [ready], as one posting of two
+     * facts: the shares taken, and the debt paid, which belongs to the loan and to its branch.
+     */
+    fun offset(
+        posted: OffsetPosting,
+        ready: ReadyOffset,
+        actorId: UUID,
+    ): PostingReceipt {
+        val account = ready.account
+        val amount = MonetaryAmount(posted.amount, account.currencyCode)
+        return posting.post(
+            PostFinancialFactsCommand(
+                context = AccountingContext(account.organisationId, account.branchId, actorId),
+                source =
+                    AccountingSourceReference(
+                        sourceModule = SOURCE_MODULE,
+                        sourceType = "SHARE_OFFSET",
+                        sourceId = posted.offset.id,
+                        idempotencyKey = posted.reference,
+                    ),
+                intent =
+                    PostingIntent.Facts(
+                        eventCode = posted.part.event.name,
+                        facts =
+                            listOf(
+                                FinancialFact(
+                                    SHARES_FACT,
+                                    amount,
+                                    positionReference = account.accountNumber,
+                                    branchId = account.branchId,
+                                ),
+                                FinancialFact(
+                                    DEBT_FACT,
+                                    amount,
+                                    positionReference = posted.offset.grounds.loanReference,
+                                    branchId = posted.loanBranchId,
+                                ),
+                            ),
+                        productClass = account.shareClass.name,
+                        mappingSetId = ready.terms.mappingSetId,
+                    ),
+                narrative = "Share offset ${account.accountNumber}",
+            ),
+        )
+    }
+
     /** Reverses the journal of [movement] in the account's branch. */
     fun reversal(
         account: ShareAccount,
@@ -129,5 +204,6 @@ class ShareLedgerPosting(
         private const val SHARES_FACT = "SHARE_CAPITAL"
         private const val SHARES_OUT_FACT = "SHARE_CAPITAL_OUT"
         private const val SHARES_IN_FACT = "SHARE_CAPITAL_IN"
+        private const val DEBT_FACT = "LOAN_PAID"
     }
 }

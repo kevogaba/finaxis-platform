@@ -6,6 +6,7 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.shares.application.account.ShareAccount
 import com.finaxis.platform.shares.application.account.ShareMovement
+import com.finaxis.platform.shares.application.account.ShareOffset
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.account.ShareTransfer
 import com.finaxis.platform.shares.application.product.ShareProduct
@@ -157,7 +158,37 @@ object ShareAuditCommands {
                 },
         )
 
-    /** An opening batch that gave [accounts] accounts their shares, or took them back. */
+    /**
+     * An act on [offset]. It succeeded unless [refusalCode] says why not; it is marked when the
+     * person who asked also approved (S19). The loan it pays and the officers are on the offset.
+     */
+    fun offset(
+        action: String,
+        actorId: UUID,
+        offset: ShareOffset,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = offset.organisationId.toString(),
+            action = action,
+            resourceType = "SHARE_OFFSET",
+            resourceId = offset.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            branchId = offset.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("shareAccountId", offset.shareAccountId.toString())
+                    put("offsetKind", offset.grounds.kind.name)
+                    put("status", offset.status.name)
+                    if (offset.selfApproved) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
+        )
+
+    /** An opening batch that moved the shares of [accounts] accounts, or took them back. */
     fun opening(
         action: String,
         posting: OpeningDetailPosting,

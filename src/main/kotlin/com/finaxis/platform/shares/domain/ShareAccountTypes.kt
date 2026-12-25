@@ -42,9 +42,21 @@ enum class ShareAccountStatus {
     CLOSED,
 }
 
+/** Why shares are set off (ADR 0064 S5, D9); `V105`'s `chk_share_offset_kind`. */
+enum class ShareOffsetKind(
+    /** The movement that takes the shares. */
+    val movement: ShareMovementType,
+) {
+    /** The member defaulted on a loan. */
+    DEFAULT_SEIZURE(ShareMovementType.SEIZURE),
+
+    /** The member is leaving and still owes. */
+    EXIT_NETTING(ShareMovementType.OFFSET),
+}
+
 /**
- * The states of a request that a second person decides (ADR 0064 S19): a reversal (`V102`) and a
- * transfer (`V103`).
+ * The states of a request that a second person decides (ADR 0064 S19): a reversal (`V102`), a
+ * transfer (`V103`) and an offset (`V105`).
  */
 enum class ShareRequestStatus {
     /** Asked for, awaiting a second person. */

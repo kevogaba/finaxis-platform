@@ -696,6 +696,10 @@ another module took it (#555).
   `OPENING_BALANCE_BATCH` and no branch: what members had paid was stated for a draft batch, with
   `lineCount`; its approval opened the shares, or its reversal took them back, with `accounts` and
   `valueDate`.
+- `share_movement.offset` (#558), one row for each part of a loan an offset pays, as above.
+- `share_offset.request`, `share_offset.approve`, `share_offset.reject` and
+  `share_offset.withdraw`, resource type `SHARE_OFFSET`, in the same shape with the offset's kind.
+  The loan's reference and the officers are on the offset, never in an audit row.
 
 ## Regulatory pack versions (#509)
 

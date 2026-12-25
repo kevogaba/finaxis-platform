@@ -310,6 +310,30 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`.
 Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns, `status`, `request_reason` (erasure
 alone, S18), `updated_at`, `updated_by` and `row_version`.
 
+### As built (#558)
+
+`V105__share_offsets.sql` transcribes the table, with 1 to 20 approving officers, and seeds
+`share_offset.request` and `share_offset.approve` (`MUTATION`, `HIGH`, `44000000-…-009`, `…010`),
+both requiring `share_account.view` and held by the administrators only (`V23`'s rule).
+
+- The base-package port `ShareOffsets` is how a lending module asks for an offset and approves it,
+  in the posting transaction that also moves the loan (S5). A person rejects or withdraws one at
+  `/api/v1/share-offsets`, where nothing of the loan moves.
+- The lender divides an approved amount into principal, interest and fees, which sum to it. The
+  ledger has no line of zero and a rule posts all of its lines, so each part above zero is one
+  posting of its own event (S10) and one movement, `SEIZURE` on default and `OFFSET` at exit, whose
+  `source_reference` is `offset:<id>:<part>`.
+- Each posting takes two facts: `SHARE_CAPITAL` (what the rule debits), in the account's branch, and
+  `LOAN_PAID` (what it credits), under the loan's reference and in the loan's branch. Two branches
+  get a journal each, linked by the `INTER_BRANCH` account (S17).
+- An offset at exit asks for a member who is `EXITING` or `EXITED`. One on default asks for terms
+  that let the product be seized and, for compulsory shares, a pack that still allows it.
+- The grounds are judged at the request and the rules again at the approval, which also waits until
+  the pack's `share_offset_notice_days` have passed since `notice_given_on`.
+- The locks are the member, the request, the organisation, the tenant's total, then the account.
+- An offset has no reversal: its journal belongs to the loan as much as to the shares, so a
+  correction is the lender's.
+
 ## Opening detail (#557)
 
 ### `share_opening_line`

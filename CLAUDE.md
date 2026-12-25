@@ -298,7 +298,12 @@ member lines, 500 at a time, each member replaced on their own
 (`docs/operations/opening-member-shares.md`, the go-live order; `publish-share-keys.md`).
 #439 states an account: `GET /api/v1/share-accounts/{share_account_id}/statement` through
 `JooqShareStatements` and accounting's `SubledgerStatementReader` (`accounting::statements`, the
-interface a module lists to serve a statement). No offsets or dividends yet.
+interface a module lists to serve a statement).
+#558 built the offsets (`V105`): the port `ShareOffsets` (`MANDATORY`) is how a lending module asks
+to pay a member's loan with their shares and approves it, in the transaction that moves the loan;
+each part of the loan above zero is its own event (`SHARE_OFFSET_PRINCIPAL`, `_INTEREST`, `_FEES`).
+`/api/v1/share-offsets` lists, reads, rejects and withdraws only. An approval waits for the pack's
+`share_offset_notice_days`, in no pack version yet. No dividends yet.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
@@ -320,7 +325,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 34 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 35 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -1804,6 +1809,13 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V104__share_opening_lines.sql` — **one table, no permission, no trigger** (#557, ADR 0064 S7):
   `share_opening_line`, what each member had paid for shares as one opening batch states it. The
   application role holds `SELECT, INSERT, DELETE` and a column-level `UPDATE` of the stamps.
+- `V105__share_offsets.sql` — **one table, two permissions, no trigger** (#558, ADR 0064 S5, S10):
+  `share_offset` (a request to pay a member's loan with their shares and its decision; the three
+  parts exactly when `APPROVED`; the decision rules are CHECKs). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` on the decision and on `request_reason`.
+  `share_offset.request` and `share_offset.approve` (`HIGH`, `44000000-…-009`, `…010`), requiring
+  `share_account.view`, `TENANT` scope, held by the administrators only. The catalogue is now 163
+  codes, 162 `ACTIVE`. `ShareOffsetPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1918,6 +1930,7 @@ on a line, two settlement flags).
 `V102` is the share accounts, movements and reversals (five tables, three permissions).
 `V103` is the share transfers (one table, two permissions).
 `V104` is the opening detail of the members' shares (one table).
+`V105` is the share offsets (one table, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

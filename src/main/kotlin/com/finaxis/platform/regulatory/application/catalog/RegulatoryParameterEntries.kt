@@ -14,7 +14,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The thirty-four definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The thirty-five definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -31,6 +31,7 @@ internal object RegulatoryParameterEntries {
     // Sanity bounds that keep date arithmetic sane, not regulatory figures.
     private val MAXIMUM_REFRESH_MONTHS = BigDecimal("1200")
     private val MAXIMUM_HOLDING_MONTHS = BigDecimal("1200")
+    private val MAXIMUM_OFFSET_NOTICE_DAYS = BigDecimal("3650")
     private val MAXIMUM_RESPONSE_DAYS = BigDecimal("3650")
 
     /** The widest values a by-law itself may state. */
@@ -358,6 +359,14 @@ internal object RegulatoryParameterEntries {
             maximum = MAXIMUM_HOLDING_MONTHS,
         ).copy(owningEpic = "E3", minimum = BigDecimal.ZERO)
 
+    private val shareOffsetNoticeDays =
+        period(
+            key = RegulatoryParameterCatalog.SHARE_OFFSET_NOTICE_DAYS,
+            unit = "days",
+            description = "The days of notice before a member's shares pay their loan.",
+            maximum = MAXIMUM_OFFSET_NOTICE_DAYS,
+        ).copy(owningEpic = "E3", minimum = BigDecimal.ZERO)
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -395,6 +404,7 @@ internal object RegulatoryParameterEntries {
             maxShareOwnershipPercent,
             shareTransferAllowed,
             shareTransferMinHoldingMonths,
+            shareOffsetNoticeDays,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */

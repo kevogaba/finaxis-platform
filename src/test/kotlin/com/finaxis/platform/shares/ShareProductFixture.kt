@@ -85,6 +85,8 @@ internal class ShareProductFixture(
         /** Whether shares may be transferred, and after how many months (#556). */
         val transferAllowed: Boolean? = null,
         val minHoldingMonths: Int? = null,
+        /** The days of notice before an offset (#558). */
+        val offsetNoticeDays: Int? = null,
     )
 
     /** A tenant with the by-law [minimum] (null: not stated), bound to a pack of [flags]. */
@@ -179,6 +181,7 @@ internal class ShareProductFixture(
                 "share_terms_increase_requires_approval" to flags.increaseNeedsApproval,
                 "share_transfer_allowed" to flags.transferAllowed,
                 "share_transfer_min_holding_months" to flags.minHoldingMonths,
+                "share_offset_notice_days" to flags.offsetNoticeDays,
             )
         packs.approved(
             tenants.createPlatformOperator("share-pack-maker"),
@@ -233,6 +236,9 @@ internal class ShareProductFixture(
         mapOf(
             AccountRole.CLEARING to schema.insertAccount(organisation, "1010", "ASSET"),
             AccountRole.PRINCIPAL to schema.insertAccount(organisation, "1020", "ASSET"),
+            AccountRole.INTEREST_RECEIVABLE to
+                schema.insertAccount(organisation, "1030", "ASSET"),
+            AccountRole.FEES_RECEIVABLE to schema.insertAccount(organisation, "1040", "ASSET"),
             AccountRole.MEMBER_PAYABLE to schema.insertAccount(organisation, "2010", "LIABILITY"),
             AccountRole.SHARE_CAPITAL to
                 schema.insertControlAccount(
@@ -277,18 +283,22 @@ internal class ShareProductFixture(
                     ),
                 )
             }
-        // A transfer states what leaves and what arrives; every other event states one amount.
+        // What two accounts or two branches share is stated once for each; the rest is one amount.
         val (debit, credit) =
-            if (event == SharePostingEvent.SHARE_TRANSFER) {
-                "${SHARES_FACT}_OUT" to "${SHARES_FACT}_IN"
-            } else {
-                SHARES_FACT to SHARES_FACT
+            when (event) {
+                SharePostingEvent.SHARE_TRANSFER -> "${SHARES_FACT}_OUT" to "${SHARES_FACT}_IN"
+
+                SharePostingEvent.SHARE_OFFSET_PRINCIPAL,
+                SharePostingEvent.SHARE_OFFSET_INTEREST,
+                SharePostingEvent.SHARE_OFFSET_FEES,
+                -> SHARES_FACT to "LOAN_PAID"
+
+                else -> SHARES_FACT to SHARES_FACT
             }
         val legs =
             listOf(
                 roleLeg(1, PostingSide.DEBIT, event.debits.single()).copy(amountSource = debit),
-                // One credit is enough here: an offset's rule may also split interest and fees.
-                roleLeg(2, PostingSide.CREDIT, event.credits.first()).copy(amountSource = credit),
+                roleLeg(2, PostingSide.CREDIT, event.credits.single()).copy(amountSource = credit),
             )
         val version = rules.draftVersion(tenant, BUSINESS_DATE, rule = rule.id, versionLegs = legs)
         val samples =

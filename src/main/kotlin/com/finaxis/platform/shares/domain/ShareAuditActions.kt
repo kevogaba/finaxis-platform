@@ -53,6 +53,21 @@ object ShareAuditActions {
     /** What members had paid was stated for a draft opening batch; one row for each call. */
     const val OPENING_STATE = "share_opening.state"
 
+    /** Shares were set off against a part of a loan. */
+    const val MOVEMENT_OFFSET = "share_movement.offset"
+
+    /** An offset was asked for. */
+    const val OFFSET_REQUEST = "share_offset.request"
+
+    /** An offset was approved, or an approval was refused. */
+    const val OFFSET_APPROVE = "share_offset.approve"
+
+    /** An offset was rejected, or a rejection was refused. */
+    const val OFFSET_REJECT = "share_offset.reject"
+
+    /** An offset request was withdrawn, or a withdrawal was refused. */
+    const val OFFSET_WITHDRAW = "share_offset.withdraw"
+
     /** An approved opening batch opened the members' shares; one row for all of them. */
     const val OPENING_POST = "share_opening.post"
 

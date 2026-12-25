@@ -192,7 +192,8 @@ class ShareContributionApiIntegrationTests
                 }
             }
             assertEquals(before, counts(society))
-            listOf("officer", "opening", "reversal", "transfer", "Receipts", "").forEach { module ->
+            val reserved = listOf("officer", "offset", "opening", "reversal", "transfer")
+            (reserved + listOf("Receipts", "")).forEach { module ->
                 assertThrows<IllegalArgumentException> {
                     society.asModule {
                         contributions.contribute(request.copy(sourceModule = module))

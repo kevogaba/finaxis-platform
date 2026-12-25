@@ -12,6 +12,9 @@ enum class ShareApprovalAct {
 
     /** The transfer of shares to another member. */
     TRANSFER,
+
+    /** The offset of shares against a loan. */
+    OFFSET,
 }
 
 /**
