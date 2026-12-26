@@ -586,7 +586,8 @@ Details in the [member ERD](../database/member-erd.md), "`member_exit`". `V95` a
 
 - A product module clears an exit through the port `MemberExitClearance` (base package): `blockers`
   answers reason codes, `settle` runs in the completion's transaction. Products are asked and
-  settled in the order of their codes. No product implements it yet, so every member is clear.
+  settled in the order of their codes. Share capital implements it (#561); with no other product, no
+  other balance is checked.
 - `POST .../exits/{exit_id}/complete` takes `member_exit.approve` at the home branch and is
   `SERIALIZABLE`; one failure rolls everything back. It refuses before the effective date, while a
   cancellation, a status request or a member change waits, without the evidence, and while a

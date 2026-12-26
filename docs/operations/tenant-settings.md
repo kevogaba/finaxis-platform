@@ -142,7 +142,8 @@ Blank values are rejected before type validation. Currency values are stored upp
 Two keys are internal and deliberately outside the catalogue. `settings.operational` is the marker
 the platform writes when a tenant is approved, and it is not a tenant setting: `ListTenantSettings`
 leaves it out, and `GetTenantSetting` refuses it as an unknown key, exactly as a `PUT` does. After
-approval a list therefore totals the catalogue's twelve keys and no more.
+approval a list therefore totals the catalogue's keys and the declared maker-checker switches, and
+no more.
 
 ## Maker-checker switches (ADR 0066)
 
@@ -153,6 +154,8 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | Key | Second person for |
 |---|---|
 | `require_maker_checker_for_guarantor_forms` | Confirming a signed guarantor form (#548a) |
+| `require_maker_checker_for_member_status` | Approving or rejecting a suspension, its lifting or a reactivation (#547a); off, whoever asked may, if they hold `member_status.approve` |
+| `require_maker_checker_for_member_import` | Approving or rejecting a legacy member import (#549b); off, the uploader may, if they hold `member.import_approve` |
 | `require_maker_checker_for_member_exit_cancellation` | Cancelling an exit on or after its effective date (#547b) |
 | `require_maker_checker_for_member_exit_completion` | Completing a member's exit (#547c) |
 | `require_maker_checker_for_member_import_verification` | Verifying the identity numbers of members one's own import brought in, by a check or a member change (#549c, #550); off, the uploader or approver may, if they hold `member_identity.verify` |
