@@ -1,7 +1,7 @@
 package com.finaxis.platform.common.makerchecker
 
 /**
- * One flow's own maker-checker switch (ADR 0065): the tenant setting [key], on unless the tenant
+ * One flow's own maker-checker switch (ADR 0066): the tenant setting [key], on unless the tenant
  * stores the literal `false`, and turned off only by a request a second person approves.
  *
  * A flow declares its switch as a bean, `@Component class XSwitch : MakerCheckerSwitch(...)`,

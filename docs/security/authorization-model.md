@@ -127,7 +127,7 @@ codes, 146 `ACTIVE`.
 
 `V92__maker_checker_switch_requests.sql` adds `maker_checker_switch.disable`
 (`40000000-…-072`, `MUTATION`, `TENANT`, `HIGH`, requiring `settings.view`), held by the
-administrator roles only (ADR 0065). It gates requesting, approving, rejecting and withdrawing the
+administrator roles only (ADR 0066). It gates requesting, approving, rejecting and withdrawing the
 turn-off of a maker-checker switch; the requester never approves or rejects, and must still hold it
 at approval. The catalogue is now 148 codes, 147 `ACTIVE`.
 

@@ -12,7 +12,7 @@ import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** The `maker_checker_switch_request` adapter (`V92`, ADR 0065). */
+/** The `maker_checker_switch_request` adapter (`V92`, ADR 0066). */
 @Component
 class JooqMakerCheckerSwitchRequestStore(
     private val dsl: DSLContext,

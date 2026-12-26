@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
 /**
- * Requests to turn a maker-checker switch off (ADR 0065): one person asks, a second approves or
+ * Requests to turn a maker-checker switch off (ADR 0066): one person asks, a second approves or
  * rejects, the requester withdraws. A switch is turned back on through the tenant settings routes.
  */
 @RestController

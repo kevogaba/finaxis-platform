@@ -21,7 +21,7 @@ enum class ShareApprovalAct {
 }
 
 /**
- * Whether a tenant keeps the second person on a shares approval (ADR 0064 S19, ADR 0065).
+ * Whether a tenant keeps the second person on a shares approval (ADR 0064 S19, ADR 0066).
  */
 interface ShareApprovalControls {
     /**

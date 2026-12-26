@@ -192,7 +192,7 @@ decides on but not the member row calls `MemberChangeMarker.markChanged` under t
 `MemberStatusService`, `MemberStatusRequestQueryService`;
 `/api/v1/members/{member_id}/status-requests` and the queue `/api/v1/member-status-requests`):
 `member_status.change` asks and withdraws (the requester only), `member_status.approve` decides,
-the requester only with the switch `require_maker_checker_for_member_status` off (ADR 0065);
+the requester only with the switch `require_maker_checker_for_member_status` off (ADR 0066);
 nothing moves until approval; a suspension sends `member.suspended`.
 #547b built the exit request, its evidence and cancellation (`member_exit`; `V95`,
 `member_exit_dropped_cancellation` keeps both reasons of a rejected or taken-back cancellation;
@@ -261,7 +261,7 @@ against the pack (`PolicySnapshot.shares`), the by-law `minimum_share_capital` a
 row by `ShareAuditCommands` only. The pack keys `share_refund_allowed`,
 `compulsory_shares_seizable` and `share_terms_increase_requires_approval` are in no pack version
 yet, so a term that needs one is refused `regulatory.parameter_missing`. An act reads its switch
-through `ShareApprovalControls`; the declared switches (ADR 0065) are in `shares.application`, never
+through `ShareApprovalControls`; the declared switches (ADR 0066) are in `shares.application`, never
 the base package, where Modulith proxies a bean and its key reads null. The reversal's, off
 by default, is an ordinary setting read through the port `ShareReversalControls` (`lifecycle`).
 #554 built the share accounts, movements and reversals (`V102`): `ShareMovementService` is the one
@@ -349,7 +349,7 @@ open exit and the nominees, ids and percentages only.
 the draft opening batch, all or nothing, through `ShareOpeningService`; it has no approval of its
 own.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
-rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
+rule, ADR 0066's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
 outside this epic yet.
 
@@ -1763,7 +1763,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`V80`). The catalogue is now 147 codes, 146 `ACTIVE`.
   `NotificationTemplatePermissionMigrationTests` re-runs it.
 - `V92__maker_checker_switch_requests.sql` — **one table, one permission, no trigger** (#550,
-  ADR 0065): `maker_checker_switch_request`, a request to turn a switch off, decided by a second
+  ADR 0066): `maker_checker_switch_request`, a request to turn a switch off, decided by a second
   person or withdrawn by its requester; one `PENDING` per switch. The application role holds
   `SELECT, INSERT` and a column-level `UPDATE` on the decision columns.
   `maker_checker_switch.disable` (`MUTATION`, `TENANT`, `HIGH`, `40000000-…-072`, requires
@@ -1878,6 +1878,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   column-level `UPDATE` of the three. `dividend.approve` (`HIGH`, `44000000-…-013`, requires
   `dividend.view`), `TENANT` scope, held by the administrators only. The catalogue is now 166
   codes, 165 `ACTIVE`. `DividendApprovalPermissionMigrationTests` re-runs the permission section.
+- `V109__retire_unapproved_maker_checker_switch_offs.sql` — **data only** (#550, ADR 0066): closes
+  every current `false` of `require_maker_checker_for_user_invites` and
+  `..._branch_creation` (no second person approved it), so the control is on again until two people
+  turn it off. Period close is off by default and left alone. Idempotent.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1996,6 +2000,7 @@ on a line, two settlement flags).
 `V106` is the draft dividends (three tables, two permissions).
 `V107` is the message to members behind with their shares (data only).
 `V108` is the dividend approval (four columns, one permission).
+`V109` retires the unapproved `false` of the two older maker-checker switches (data only).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -2165,7 +2170,7 @@ Do not invent accounting tables or columns outside those documents.
   `..._reason_too_long` code); a title or narrative is `requireText`, uncapped. A new reason check
   uses `requireReason` too. See `docs/security/accounting-authorization.md` ("Separation of
   duties").
-- **Every maker-checker decision has its own tenant setting** (ADR 0065, a standing rule for all
+- **Every maker-checker decision has its own tenant setting** (ADR 0066, a standing rule for all
   new work): on unless the tenant stores the literal `false`. A flow declares a `MakerCheckerSwitch`
   bean (`common::maker-checker`) and, when the actor is the proposer, asks
   `MakerCheckerSwitches.requiresSecondPerson` inside its write transaction. Off keeps the same steps
@@ -2173,7 +2178,9 @@ Do not invent accounting tables or columns outside those documents.
   `HIGH` as a self-approval, so the flow's table has no proposer-is-not-approver `CHECK`. Turning a
   switch off takes two `maker_checker_switch.disable` holders
   (`/api/v1/tenant/maker-checker-switch-requests`); turning it on is an ordinary settings write,
-  and no ordinary write stores `false`. The three older switches are unchanged until #550.
+  and no ordinary write takes it from on to off. The older user-invite, branch-creation and
+  period-close switches follow the same rule (period close stays off by default). The share
+  reversal's switch (ADR 0064 S19, off by default) is still an ordinary setting.
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

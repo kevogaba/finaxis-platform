@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.makerchecker.MakerCheckerSwitch
 import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
@@ -15,11 +16,13 @@ import com.finaxis.platform.jooq.tables.references.CONFIGURATION_CHANGE
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.LifecycleErrorCodes
+import com.finaxis.platform.lifecycle.application.MakerCheckerPolicy
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.StoredSetting
 import com.finaxis.platform.lifecycle.application.makerchecker.MakerCheckerSwitchRequestStore
 import com.finaxis.platform.lifecycle.domain.MakerCheckerSwitchAuditActions
 import com.finaxis.platform.lifecycle.domain.MakerCheckerSwitchPermissions
+import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
@@ -52,7 +55,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Turning a maker-checker switch off over HTTP (ADR 0065), with a switch declared as a flow would
+ * Turning a maker-checker switch off over HTTP (ADR 0066), with a switch declared as a flow would
  * declare one: a second holder approves, ordinary writes cannot store `false`, and a reader of the
  * switch is serialised with a change of it.
  */
@@ -70,6 +73,8 @@ class MakerCheckerSwitchIntegrationTests
         private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 
         @Autowired private lateinit var switches: MakerCheckerSwitches
+
+        @Autowired private lateinit var policy: MakerCheckerPolicy
 
         @Autowired private lateinit var switch: ProbeSwitch
 
@@ -184,7 +189,7 @@ class MakerCheckerSwitchIntegrationTests
             val id = propose(scene.maker).expect(201).text("id")
             act(editor, id, "approve").expect(403)
 
-            listOf("require_maker_checker_for_user_invites", "default_timezone", "nothing")
+            listOf("business_date_auto_advance_enabled", "default_timezone", "nothing")
                 .forEach { key ->
                     assertEquals(
                         LifecycleErrorCodes.MAKER_CHECKER_SWITCH_UNKNOWN,
@@ -220,6 +225,76 @@ class MakerCheckerSwitchIntegrationTests
         @Test
         fun `a tenant draft cannot carry a switch`() {
             assertFailsWith<RuntimeException> { StoredSetting.fromCatalog(switch.key, "false") }
+        }
+
+        @Test
+        fun `each older switch is turned off by two people and on by one`() {
+            val scene = scene("older")
+            val older =
+                mapOf<String, (UUID) -> Boolean>(
+                    TenantSettingCatalog.MAKER_CHECKER_USER_INVITES_KEY to
+                        policy::requiredForUserInvites,
+                    TenantSettingCatalog.MAKER_CHECKER_BRANCH_CREATION_KEY to
+                        policy::requiredForBranchCreation,
+                    TenantSettingCatalog.MAKER_CHECKER_PERIOD_CLOSE_KEY to
+                        policy::requiredForPeriodClose,
+                )
+
+            older.forEach { (key, isRequired) ->
+                putSetting(scene.maker, "true", key).expect(200)
+                assertTrue(isRequired(scene.tenant), key)
+                assertEquals(
+                    LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL,
+                    putSetting(scene.maker, "false", key).expect(409).text("code"),
+                    key,
+                )
+
+                val id = propose(scene.maker, key).expect(201).text("id")
+                act(scene.maker, id, "approve").expect(403)
+                act(scene.checker, id, "approve").expect(200)
+                assertFalse(isRequired(scene.tenant), key)
+
+                putSetting(scene.maker, "true", key).expect(200)
+                assertTrue(isRequired(scene.tenant), key)
+            }
+        }
+
+        @Test
+        fun `period close cannot be deleted off, and cannot be asked off while off`() {
+            val scene = scene("period")
+            val key = TenantSettingCatalog.MAKER_CHECKER_PERIOD_CLOSE_KEY
+
+            assertEquals(
+                LifecycleErrorCodes.MAKER_CHECKER_SWITCH_ALREADY_OFF,
+                propose(scene.maker, key).expect(409).text("code"),
+            )
+            putSetting(scene.maker, "false", key).expect(200)
+            putSetting(scene.maker, "true", key).expect(200)
+            val refused =
+                mockMvc
+                    .delete("${ApiPaths.TENANT_SETTINGS}/$key") {
+                        header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                        with(authentication(scene.maker.token))
+                    }.expect(409)
+
+            assertEquals(
+                LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL,
+                refused.text("code"),
+            )
+            assertTrue(policy.requiredForPeriodClose(scene.tenant))
+        }
+
+        @Test
+        fun `a draft cannot turn an older switch off`() {
+            val refusal =
+                assertFailsWith<ConflictException> {
+                    StoredSetting.fromCatalog(
+                        TenantSettingCatalog.MAKER_CHECKER_USER_INVITES_KEY,
+                        "false",
+                    )
+                }
+
+            assertEquals(LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL, refusal.code)
         }
 
         @Test
@@ -333,8 +408,9 @@ class MakerCheckerSwitchIntegrationTests
         private fun putSetting(
             person: Person,
             value: String,
+            key: String = switch.key,
         ): ResultActionsDsl =
-            mockMvc.put("${ApiPaths.TENANT_SETTINGS}/${switch.key}") {
+            mockMvc.put("${ApiPaths.TENANT_SETTINGS}/$key") {
                 header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"value":"$value"}"""

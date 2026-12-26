@@ -44,7 +44,9 @@ unknown keys instead of accepting arbitrary key/value pairs.
 `require_maker_checker_for_user_invites` and `require_maker_checker_for_branch_creation` are the
 tenant's **maker-checker switches** ([ADR 0032](../adr/0032-per-tenant-maker-checker-switches.md)).
 Maker-checker is required unless the tenant stores the literal `false`: unset, `true` and any other
-value keep it on, so the default is `true` and no existing tenant changes behaviour.
+value keep it on, so the default is `true` and no existing tenant changes behaviour. They are
+turned off like every switch of [ADR 0066](../adr/0066-a-tenant-switch-for-every-maker-checker-decision.md)
+(see "Maker-checker switches" below): a second person, never a plain `PUT`.
 
 - **Off lifts segregation, not the approval.** With `require_maker_checker_for_user_invites` off,
   the inviter and the invited user may approve a membership; with
@@ -69,6 +71,10 @@ value leave it off.
 - **Off, both paths exist.** A request still needs a second person to approve or reject it, and
   while one is pending the direct close is refused with 409
   `accounting.fiscal_period_close_request_pending`.
+- **Turned off by two people.** While it is on, `PUT` `false` and `DELETE` are refused
+  (`409 lifecycle.maker_checker_switch_needs_approval`): only an approved switch request turns it
+  off, and asking while it is not on is `409 lifecycle.maker_checker_switch_already_off`.
+  Turning it on is immediate.
 - **Serialised with closes.** A close reads the switch under the organisation row's shared lock,
   which a change to any maker-checker switch conflicts with, so a change waits for a close in
   flight, and a close never acts on a value a committed change replaced. Changing it is a `HIGH`
@@ -76,8 +82,9 @@ value leave it off.
 - A tenant with one administrator that switches it on cannot close a month alone until it is
   switched off again.
 
-`require_maker_checker_for_share_reversals` works as the period close's does: it
-is on only for a stored `true`. Off, a person holding `share_movement.reverse` reverses a share
+`require_maker_checker_for_share_reversals` has the period close's polarity: it is on only for a
+stored `true`. Unlike that switch it is an ordinary setting, which `settings.update` changes either
+way (ADR 0064 S19). Off, a person holding `share_movement.reverse` reverses a share
 payment in one step, recorded as approved by the person who asked (`selfApproved`, `HIGH`). On, the
 request waits for another holder. Switching it off lets the asker approve what is pending. Whatever
 it says, the person who posted the payment cannot be the one whose approval reverses it: the ledger
@@ -131,9 +138,9 @@ the platform writes when a tenant is approved, and it is not a tenant setting: `
 leaves it out, and `GetTenantSetting` refuses it as an unknown key, exactly as a `PUT` does. After
 approval a list therefore totals the catalogue's twelve keys and no more.
 
-## Maker-checker switches (ADR 0065)
+## Maker-checker switches (ADR 0066)
 
-Every maker-checker decision built from [ADR 0065](../adr/0065-a-tenant-switch-for-every-maker-checker-decision.md)
+Every maker-checker decision built from [ADR 0066](../adr/0066-a-tenant-switch-for-every-maker-checker-decision.md)
 on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default `true`, group
 `Approvals`, declared by its flow. Declared today:
 
@@ -148,10 +155,14 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_share_offsets` | Approving an offset of shares against a loan (#558) |
 | `require_maker_checker_for_dividends` | Approving a dividend, and reversing it (#562) |
 
-They differ from the three switches above:
+The user-invite, branch-creation and period-close switches above work the same way (#550):
 
-- `PUT` refuses `false` (`409 lifecycle.maker_checker_switch_needs_approval`), and a tenant draft
-  cannot name them. `PUT` `true` and `DELETE` need `settings.update` and apply at once.
+- A plain write never turns a switch from on to off: `PUT` `false` and, for period close, `DELETE`
+  of a stored `true` are `409 lifecycle.maker_checker_switch_needs_approval`. A tenant draft
+  cannot name a declared switch, nor store `false` for user invitations or branch creation; it may
+  store either value of the period-close switch, which is off by default.
+- Turning one on, by `PUT` `true` (or `DELETE` for a switch on by default), needs `settings.update`
+  and applies at once.
 - They go off only through `/api/v1/tenant/maker-checker-switch-requests`: one holder of
   `maker_checker_switch.disable` asks, a second approves.
 - Off, the proposer may approve their own request if they hold the approve permission, audited
@@ -193,6 +204,25 @@ not become one. A tenant that wants the opt-out sets it again after the upgrade,
 HIGH. `true` rows and unset switches are left alone. `V31` is idempotent and writes only
 `effective_to` and `updated_at`. A hand-written row under any of those keys is retired the same
 way if it is current when `V31` runs.
+
+`V109` (ADR 0066, owner decision) closes every current `false` of
+`require_maker_checker_for_user_invites` and `require_maker_checker_for_branch_creation`: none was
+approved by a second person, so those tenants have the control again from the upgrade and ask to
+turn it off if they still want it off. Period close is off by default and is left alone. To see
+which tenants were affected, run after the upgrade:
+
+```sql
+SELECT organisation_id, setting_key, effective_to
+FROM public.organisation_setting
+WHERE setting_key IN ('require_maker_checker_for_user_invites',
+                      'require_maker_checker_for_branch_creation')
+  AND setting_value #>> '{}' = 'false' AND effective_to IS NOT NULL
+ORDER BY effective_to DESC;
+```
+
+A tenant with only one person who can approve cannot turn a switch off, since both people must
+hold `maker_checker_switch.disable`; it invites a second person first, approved by a platform
+checker who is neither the inviter nor the invited user (ADR 0028).
 
 Changing a maker-checker switch locks the organisation row, the lock a membership or branch
 approval takes before it reads the switch, so an approval never acts on a value a committed change

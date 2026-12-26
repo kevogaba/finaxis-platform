@@ -143,7 +143,7 @@ object MemberAuditCommands {
     /** What the member is asked to agree to, by the product's id (a UUID). */
     const val SUBJECT_ID = "subjectId"
 
-    /** Set when whoever asked also decided, the tenant's switch being off (ADR 0065). */
+    /** Set when whoever asked also decided, the tenant's switch being off (ADR 0066). */
     const val SELF_APPROVED = "selfApproved"
 
     /** The lines of an import file that state something (a count). */

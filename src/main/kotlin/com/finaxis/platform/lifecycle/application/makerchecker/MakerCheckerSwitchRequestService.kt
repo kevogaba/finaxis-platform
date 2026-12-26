@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 /**
- * Turns a maker-checker switch off (ADR 0065): one holder of `maker_checker_switch.disable` asks,
+ * Turns a maker-checker switch off (ADR 0066): one holder of `maker_checker_switch.disable` asks,
  * a second approves or rejects, and only the requester withdraws. This control has no switch of
  * its own and is always on. Turning a switch back on is an ordinary, immediate settings write.
  *
@@ -240,7 +240,8 @@ class MakerCheckerSwitchRequestService(
         organisationId: UUID,
         settingKey: String,
     ) {
-        if (settings.lockedCurrentSetting(organisationId, settingKey)?.value == "false") {
+        val stored = settings.lockedCurrentSetting(organisationId, settingKey)?.value
+        if (!definitions.require(settingKey).isOn(stored)) {
             throw ConflictException(
                 code = LifecycleErrorCodes.MAKER_CHECKER_SWITCH_ALREADY_OFF,
                 safeDetail = "The switch is already off.",

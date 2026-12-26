@@ -19,6 +19,9 @@ Builds on:
 Closes the deferral recorded under "Separation of duties (#364)" in
 `docs/security/accounting-authorization.md`.
 
+Amended by [ADR 0066](0066-a-tenant-switch-for-every-maker-checker-decision.md) (#550): the
+switch is still off by default, and turning it off now needs a second person.
+
 ## Context
 
 A period close needs `fiscal_period.close`, a reason and a person. It has no second actor.

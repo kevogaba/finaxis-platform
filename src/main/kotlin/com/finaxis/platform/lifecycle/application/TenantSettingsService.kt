@@ -55,7 +55,7 @@ class TenantSettingsService(
                     command.value,
                     definition,
                 )
-            refuseSwitchingOff(definition, canonical)
+            refuseSwitchingOff(definition, command.organisationId, canonical)
             requireAuthorityToAutoAdvance(command, canonical)
 
             val before =
@@ -107,6 +107,13 @@ class TenantSettingsService(
             // Read under the setting's write lock, so the value recorded below is the one this
             // deactivation actually closes, not one a concurrent write replaced in between.
             val before = settingsStore.lockedCurrentSetting(command.organisationId, command.key)
+            // Removing the row of a switch that is off by default turns it off.
+            if (definition.guardedSwitch &&
+                definition.isOn(before?.value) &&
+                !definition.isOn(null)
+            ) {
+                refuseWithoutApproval()
+            }
             val deactivated =
                 settingsStore.deactivateSetting(
                     command.organisationId,
@@ -288,20 +295,21 @@ class TenantSettingsService(
     }
 
     /**
-     * A switch of ADR 0065 is turned off only by a request a second person approves, so no
-     * ordinary write stores its `false`. Turning it on, or deleting the row, stays immediate.
+     * A switch of ADR 0066 is turned off only by a request a second person approves, so no
+     * ordinary write takes it from on to off. Turning it on stays immediate.
      */
     private fun refuseSwitchingOff(
         definition: TenantSettingDefinition,
+        organisationId: UUID,
         canonical: String,
     ) {
-        if (definition.guardedSwitch && canonical == "false") {
-            throw ConflictException(
-                code = LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL,
-                safeDetail =
-                    "This maker-checker switch is turned off only by a switch request that a " +
-                        "second person approves.",
+        if (definition.guardedSwitch &&
+            !definition.isOn(canonical) &&
+            definition.isOn(
+                settingsStore.lockedCurrentSetting(organisationId, definition.key)?.value,
             )
+        ) {
+            refuseWithoutApproval()
         }
     }
 
@@ -497,6 +505,14 @@ private fun <T> inDataScope(
     platformScope: Boolean,
     block: () -> T,
 ): T = if (platformScope) TenantDataScope.within(organisationId, block) else block()
+
+private fun refuseWithoutApproval(): Nothing =
+    throw ConflictException(
+        code = LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL,
+        safeDetail =
+            "This maker-checker switch is turned off only by a switch request that a " +
+                "second person approves.",
+    )
 
 /** A setting's value before and after a change, and the reason given for it. */
 private data class SettingChange(
