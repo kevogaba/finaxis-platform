@@ -38,6 +38,8 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_member_import_verification` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_bylaws` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_employers` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_identity_verification` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_member_applications` | `BOOLEAN` | no | no | `true` |
 | `member_exited_retention_years` | `INT` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
 | `member_fee_mapping_set_id` | `STRING` | no | no | none |
@@ -145,6 +147,8 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_member_import_verification` | Verifying the identity numbers of members one's own import brought in, by a check or a member change (#549c, #550); off, the uploader or approver may, if they hold `member_identity.verify` |
 | `require_maker_checker_for_bylaws` | Approving or rejecting a by-law version (#550); off, the proposer may, if they hold `bylaw.approve` |
 | `require_maker_checker_for_employers` | Approving or rejecting an employer registration, change, deactivation or reactivation (#550); off, the proposer may, if they hold `employer.approve` |
+| `require_maker_checker_for_identity_verification` | Verifying an applicant's identity numbers and completing those checks (#550); off, whoever captured or submitted may, if they hold `member_identity.verify`. It does not govern imported members, whose checks the import-verification switch alone governs |
+| `require_maker_checker_for_member_applications` | Returning, rejecting, approving and admitting an application (#550); off, whoever captured or submitted may, if they hold `member.approve` |
 
 The three switches above work the same way (#550):
 

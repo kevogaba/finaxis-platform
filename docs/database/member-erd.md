@@ -348,7 +348,8 @@ member row lock. Three owner decisions:
    with the stored one; `VERIFIED` is refused on a mismatch (audited `DENIED`, never the number) and
    `NOT_VERIFIED` stays possible. No stored value is opened and reads stay masked.
 2. Whoever captured the member or submitted the application (any `SUBMIT` row of
-   `member_transition_log`) may not verify it.
+   `member_transition_log`) may not verify it, unless the tenant's
+   `require_maker_checker_for_identity_verification` switch is off (#550).
 3. Only the matching document records a check, of either outcome: `NATIONAL_ID` a
    `NATIONAL_ID_CARD`, `PASSPORT` a `PASSPORT`, `TAX_ID` a `TAX_CERTIFICATE`,
    `REGISTRATION_NUMBER` a `REGISTRATION_CERTIFICATE`; any other pair is 422

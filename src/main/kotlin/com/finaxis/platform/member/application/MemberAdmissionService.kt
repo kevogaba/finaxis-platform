@@ -25,7 +25,8 @@ data class AdmissionResult(
 
 /**
  * Admits an `APPROVED` applicant (ADR 0062 W2): a second person's act under `member.approve` at
- * the home branch, which neither the captor nor a submitter may do. It gives the member their
+ * the home branch, which neither the captor nor a submitter may do unless the applications switch
+ * is off (audited `HIGH` as a self-approval). It gives the member their
  * number, which starts the membership, posts the entrance fee when one is due (#544) and, where
  * the pack states an interval, opens the first KYC review (#546).
  */
@@ -57,13 +58,16 @@ class MemberAdmissionService(
                 MemberPermissions.APPROVE,
             )
         val member = applications.lock(actor, visibility, command.memberId)
-        applications.requireSecondPerson(
-            actor,
-            member,
-            MemberAuditActions.ADMIT,
-            MemberErrors.CHECKER_IS_MAKER,
-        )
+        // Before the second-person check: a repeat answers as the first did, whatever the
+        // switch says now.
         numbering.replay(command, member)?.let { return it }
+        val selfApproved =
+            applications.requireSecondPerson(
+                actor,
+                member,
+                MemberAuditActions.ADMIT,
+                ApplicationDecision.APPLICATION,
+            )
         applications.requireState(
             member,
             ExpectedState(
@@ -92,7 +96,12 @@ class MemberAdmissionService(
                             number.feeMetadata,
                 ),
             )
-        followUp.admitted(actor.actorId, admitted, basis.admittedOn, number.auditFacts)
+        followUp.admitted(
+            actor.actorId,
+            admitted,
+            basis.admittedOn,
+            number.auditFacts + selfApprovalFacts(selfApproved),
+        )
         return AdmissionResult(admitted, number.receipt)
     }
 }

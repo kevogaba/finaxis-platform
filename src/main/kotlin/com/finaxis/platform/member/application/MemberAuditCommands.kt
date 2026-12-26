@@ -449,6 +449,10 @@ object MemberAuditCommands {
     }
 }
 
+/** The fact of a self-approval, or none. */
+fun selfApprovalFacts(selfApproved: Boolean): Map<String, Any> =
+    if (selfApproved) mapOf(MemberAuditCommands.SELF_APPROVED to true) else emptyMap()
+
 /**
  * The [proposal] an act on an employer ended, and whether its own maker decided it, allowed by a
  * switched-off tenant setting.
