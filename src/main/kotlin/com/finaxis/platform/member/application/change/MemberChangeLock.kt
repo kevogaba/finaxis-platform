@@ -150,7 +150,8 @@ class MemberChangeLock(
         )
     }
 
-    private fun deny(
+    /** Records a refused [action] on the change; the row survives the caller's rollback. */
+    fun deny(
         actorId: UUID,
         hand: ChangeInHand,
         action: String,

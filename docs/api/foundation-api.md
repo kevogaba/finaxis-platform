@@ -2241,7 +2241,8 @@ identifier, for either outcome: a `NATIONAL_ID` takes a `NATIONAL_ID_CARD`, a `P
 submitted the application cannot verify it, and whoever uploaded or approved a legacy file cannot
 verify the members it brought in (unless the tenant's switch
 `require_maker_checker_for_member_import_verification` is off; then the check is audited `HIGH` as
-a self-approval). The `POST` has its own rate-limit policy,
+a self-approval). Approving a member change that adds such a number to an imported member is
+refused to them in the same way (`403` `member.verifier_is_maker`). The `POST` has its own rate-limit policy,
 `member-verification` (30 a minute per user). The identifier's `verification_status` becomes `VERIFIED` or
 `FAILED` and the member's `row_version` moves. The server chooses the source: the one the tenant's
 pack names, or `MANUAL` with `fallback_reason` `SOURCE_NOT_CONFIGURED` while no adapter for it
@@ -2291,7 +2292,7 @@ ones included) is a `403` too.
 | `400` | `invalid_parameter` | An unknown `status` filter, a page or size out of bounds, a search without exactly one criterion, or a name under 3 characters |
 | `403` | `forbidden` | The permission is missing (named), or the member is not visible |
 | `403` | `member.not_author` | Another person amends a draft; audited `DENIED` |
-| `403` | `member.verifier_is_maker` | The captor, a submitter or an importer verifies; audited `DENIED` |
+| `403` | `member.verifier_is_maker` | The captor, a submitter or an importer verifies, or an importer approves a change that adds a number; audited `DENIED` |
 | `409` | `member.not_submitted` | A verification of a member that is not `SUBMITTED` (not imported) |
 | `409` | `member.verification_not_open` | An imported member who is leaving or has left |
 | `409` | `member.identifier_already_verified` | An imported member's number is already `VERIFIED` |

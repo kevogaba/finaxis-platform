@@ -640,6 +640,12 @@ No migration.
   (`member.verifier_is_maker`, audited `DENIED`), under
   `require_maker_checker_for_member_import_verification` (ADR 0065, on by default): off, they may,
   with `member_identity.verify`, audited `HIGH` as a self-approval.
+- Approving a member change verifies the numbers it adds (#545), so the same rule holds there
+  (#550): on an imported member, neither the uploader nor the approver of the file approves a
+  change that adds a number a document proves (`member.verifier_is_maker`, `DENIED` on
+  `member.change_approve`, nothing written). They may still propose it, and approve a change that
+  adds none. With the switch off they may, and both the change's and the verification's audit
+  rows are `HIGH` self-approvals.
 - A KYC review of an imported member is **approved** only when every current number a document
   proves is `VERIFIED` (`member.identifier_not_verified`), the rule an application meets. The
   pack's required identifiers and documents are checked as for any review; missing ones are added

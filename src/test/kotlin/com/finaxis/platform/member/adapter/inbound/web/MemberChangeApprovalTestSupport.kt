@@ -60,9 +60,9 @@ open class MemberChangeApprovalTestSupport(
     protected inner class Case(
         val society: Society,
         val member: UUID,
+        val maker: AppPrincipalAuthenticationToken = society.maker,
     ) {
         val tenant get() = society.tenant.id
-        val maker get() = society.maker
         val checker = society.holder(MemberPermissions.CHANGE_APPROVE)
     }
 

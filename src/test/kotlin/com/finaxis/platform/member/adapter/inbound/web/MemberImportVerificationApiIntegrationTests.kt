@@ -1,7 +1,5 @@
 package com.finaxis.platform.member.adapter.inbound.web
 
-import com.finaxis.platform.DocumentStorageTestConfiguration
-import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.api.ApiJsonCodec
@@ -23,9 +21,6 @@ import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
@@ -36,9 +31,6 @@ import java.util.UUID
 import kotlin.test.assertEquals
 
 /** Full-stack proof of checking what a legacy import brought in (#549c). */
-@Import(PostgresTestConfiguration::class, DocumentStorageTestConfiguration::class)
-@SpringBootTest
-@AutoConfigureMockMvc
 class MemberImportVerificationApiIntegrationTests
     @Autowired
     constructor(
@@ -46,7 +38,7 @@ class MemberImportVerificationApiIntegrationTests
         dsl: DSLContext,
         apiJsonCodec: ApiJsonCodec,
         organisationProvisioningService: OrganisationProvisioningService,
-    ) : MemberApplicationApiTestSupport(
+    ) : MemberChangeApprovalTestSupport(
             mvc,
             dsl,
             apiJsonCodec,
@@ -113,6 +105,153 @@ class MemberImportVerificationApiIntegrationTests
         fun `with the switch off an importer verifies, recorded as a self-approval`() {
             val imported = imported()
             val organisation = imported.society.tenant.id
+            switchOff(organisation)
+
+            verify(imported.approver, imported.active, "NATIONAL_ID").expect(201)
+            assertSelfApproved(organisation, "member.identifier_verify")
+        }
+
+        @Test
+        fun `an importer cannot verify a number by approving a change that adds it`() {
+            val imported = imported()
+            val society = imported.society
+            val member = imported.active
+
+            listOf(
+                imported.uploader to imported.approver,
+                imported.approver to imported.uploader,
+            ).forEach { (proposer, checker) ->
+                val case = Case(society, member, proposer)
+                val (change, version) = newNumber(case)
+
+                val refusal =
+                    approveChange(checker, case, change, version, "NATIONAL_ID" to NEW_ID)
+                        .expect(403)
+                assertEquals("member.verifier_is_maker", refusal.text("code"))
+                assertEquals("PENDING", revisionStatus(change))
+                send(proposer, "${path(case)}/changes/$change/withdraw", withdrawal(version))
+                    .expect(200)
+            }
+
+            val case = Case(society, member)
+            assertEquals(2, denied(case, "member.change_approve"))
+            assertEquals(
+                listOf("UNVERIFIED", "UNVERIFIED"),
+                dsl
+                    .fetch(MEMBER_IDENTIFIER, MEMBER_IDENTIFIER.MEMBER_ID.eq(member))
+                    .map { it.verificationStatus },
+            )
+            val review = review(member)
+            act(society.maker, member, "kyc-reviews/$review/submit", attempt = Attempt(0))
+                .expect(200)
+            assertEquals(
+                "member.identifier_not_verified",
+                approve(society.holder(MemberPermissions.CHANGE_APPROVE), member, review),
+            )
+        }
+
+        @Test
+        fun `someone outside the import approves a change that adds a number`() {
+            val imported = imported()
+            val case = Case(imported.society, imported.active, imported.uploader)
+            val (change, version) = newNumber(case)
+
+            approveChange(case.checker, case, change, version, "NATIONAL_ID" to NEW_ID)
+                .expect(200)
+
+            assertEquals("VERIFIED", nationalIdStatus(case.member))
+        }
+
+        @Test
+        fun `an importer approves a change that adds no verifiable number`() {
+            val imported = imported()
+            val case = Case(imported.society, imported.active)
+            val change =
+                propose(
+                    case,
+                    "identifiers" to
+                        listOf(
+                            identifier("NATIONAL_ID", NATIONAL_ID),
+                            identifier("TAX_ID", TAX_ID),
+                            identifier("PHONE", NEW_PHONE),
+                        ),
+                    "documents" to true,
+                )
+            val signed = upload(case, change, "SIGNED_FORM", 0)
+
+            approveChange(
+                imported.uploader,
+                case,
+                change,
+                signed.second,
+                "PHONE" to NEW_PHONE,
+            ).expect(200)
+
+            assertEquals("UNVERIFIED", nationalIdStatus(case.member))
+        }
+
+        @Test
+        fun `with the switch off an importer's approval is recorded as a self-approval`() {
+            val imported = imported()
+            val case = Case(imported.society, imported.active, imported.uploader)
+            switchOff(case.tenant)
+            val (change, version) = newNumber(case)
+
+            approveChange(imported.approver, case, change, version, "NATIONAL_ID" to NEW_ID)
+                .expect(200)
+
+            assertEquals("VERIFIED", nationalIdStatus(case.member))
+            listOf("member.change_approve", "member.identifier_verify").forEach {
+                assertSelfApproved(case.tenant, it)
+            }
+        }
+
+        private fun newNumber(case: Case): Pair<String, Long> {
+            val change =
+                propose(
+                    case,
+                    "identifiers" to
+                        listOf(
+                            identifier("NATIONAL_ID", NEW_ID),
+                            identifier("TAX_ID", TAX_ID),
+                        ),
+                    "documents" to true,
+                )
+            return change to upload(case, change, "ID_SCAN", 0).second
+        }
+
+        private fun identifier(
+            type: String,
+            value: String,
+        ) = mapOf("identifier_type" to type, "value" to value)
+
+        private fun withdrawal(version: Long) = json("row_version" to version)
+
+        private fun nationalIdStatus(member: UUID): String? =
+            dsl
+                .selectFrom(MEMBER_IDENTIFIER)
+                .where(MEMBER_IDENTIFIER.MEMBER_ID.eq(member))
+                .and(MEMBER_IDENTIFIER.IDENTIFIER_TYPE.eq("NATIONAL_ID"))
+                .and(MEMBER_IDENTIFIER.SUPERSEDED_AT.isNull)
+                .fetchSingle()
+                .verificationStatus
+
+        private fun assertSelfApproved(
+            organisation: UUID,
+            action: String,
+        ) {
+            val row =
+                dsl.fetchSingle(
+                    AUDIT_EVENT,
+                    AUDIT_EVENT.ORGANISATION_ID
+                        .eq(organisation)
+                        .and(AUDIT_EVENT.ACTION.eq(action)),
+                )
+            assertEquals("HIGH", row.severity)
+            assertEquals(true, "selfApproved" in row.metadataJsonb.toString())
+        }
+
+        private fun switchOff(organisation: UUID) {
             dsl
                 .insertInto(ORGANISATION_SETTING)
                 .set(ORGANISATION_SETTING.ORGANISATION_ID, organisation)
@@ -125,18 +264,6 @@ class MemberImportVerificationApiIntegrationTests
                 .set(ORGANISATION_SETTING.CREATED_AT, OffsetDateTime.now())
                 .set(ORGANISATION_SETTING.UPDATED_AT, OffsetDateTime.now())
                 .execute()
-
-            verify(imported.approver, imported.active, "NATIONAL_ID").expect(201)
-
-            val row =
-                dsl.fetchSingle(
-                    AUDIT_EVENT,
-                    AUDIT_EVENT.ORGANISATION_ID
-                        .eq(organisation)
-                        .and(AUDIT_EVENT.ACTION.eq("member.identifier_verify")),
-                )
-            assertEquals("HIGH", row.severity)
-            assertEquals(true, "selfApproved" in row.metadataJsonb.toString())
         }
 
         private fun imported(): Imported {
@@ -146,10 +273,8 @@ class MemberImportVerificationApiIntegrationTests
                     rules = tanzania.copy(documents = listOf("PROOF_OF_PAYMENT")),
                     refreshMonths = 12,
                 )
-            val uploader =
-                society.holder(MemberPermissions.IMPORT, MemberPermissions.IDENTITY_VERIFY)
-            val approver =
-                society.holder(MemberPermissions.IMPORT_APPROVE, MemberPermissions.IDENTITY_VERIFY)
+            val uploader = importer(society, MemberPermissions.IMPORT)
+            val approver = importer(society, MemberPermissions.IMPORT_APPROVE)
             val branch = dsl.fetchValue(BRANCH.BRANCH_CODE, BRANCH.ID.eq(society.branch))
             val file =
                 """
@@ -191,6 +316,16 @@ class MemberImportVerificationApiIntegrationTests
                 numbered(society, "L-2"),
             )
         }
+
+        private fun importer(
+            society: Society,
+            code: String,
+        ) = society.holder(
+            code,
+            MemberPermissions.IDENTITY_VERIFY,
+            MemberPermissions.CAPTURE,
+            MemberPermissions.CHANGE_APPROVE,
+        )
 
         private fun numbered(
             society: Society,
