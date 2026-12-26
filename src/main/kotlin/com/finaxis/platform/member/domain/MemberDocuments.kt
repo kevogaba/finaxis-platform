@@ -20,6 +20,12 @@ enum class MemberDocumentType(
     PROOF_OF_PAYMENT,
     REGISTRATION_CERTIFICATE,
     MANDATE,
+
+    /**
+     * The permission that lets a group or company join: the Registrar's in one market, the general
+     * meeting's in another. The pack says whether it is required.
+     */
+    ADMISSION_PERMISSION,
     DEATH_RECORD(uploadedWithApplication = false),
     SIGNED_FORM(uploadedWithApplication = false),
 
@@ -37,7 +43,7 @@ enum class MemberDocumentType(
 
 /**
  * Whether this document proves who the member is, so that its expiry ends KYC currency. A photo,
- * a signature and a proof of payment do not (#546).
+ * a signature, a proof of payment and a permission to join do not (#546).
  */
 val MemberDocumentType.evidencesIdentity: Boolean
     get() =

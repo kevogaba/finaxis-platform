@@ -70,6 +70,9 @@ enum class EntityDocument {
 
     /** The mandate naming who may sign. */
     MANDATE,
+
+    /** The permission to join that the market's law asks of a group or company. */
+    ADMISSION_PERMISSION,
 }
 
 /** An identifier a group or company member gives: `entity_required_identifiers`. */

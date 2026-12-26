@@ -2722,7 +2722,7 @@ instrument or a decision citation.
 - `member_identity_document` is a list: any one of its documents (`NATIONAL_ID`, `PASSPORT`).
 - `member_tax_identifier_required`: whether an individual gives a tax number.
 - `individual_required_documents`: of `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`.
-- `entity_required_documents` (of `REGISTRATION_CERTIFICATE`, `MANDATE`) and
+- `entity_required_documents` (of `REGISTRATION_CERTIFICATE`, `MANDATE`, `ADMISSION_PERMISSION`) and
   `entity_required_identifiers` (of `REGISTRATION_NUMBER`, `TAX_ID`) bind a group or company. A
   joint member needs no registration number or tax number (owner decision).
 - `kyc_refresh_months` (1 to 1200) and `data_subject_response_days` (1 to 3650): no value is

@@ -122,7 +122,7 @@ keys = {
     "member_identity_document": ["NATIONAL_ID", "PASSPORT"],
     "member_tax_identifier_required": True,
     "individual_required_documents": ["PHOTO", "SIGNATURE", "ID_SCAN"],
-    "entity_required_documents": ["REGISTRATION_CERTIFICATE", "MANDATE"],
+    "entity_required_documents": ["REGISTRATION_CERTIFICATE", "MANDATE", "ADMISSION_PERMISSION"],
     "entity_required_identifiers": ["REGISTRATION_NUMBER", "TAX_ID"],
 }
 kept = [

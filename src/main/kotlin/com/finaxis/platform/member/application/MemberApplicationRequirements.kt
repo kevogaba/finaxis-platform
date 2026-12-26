@@ -77,7 +77,8 @@ class MemberApplicationRequirements(
 
     /**
      * What a KYC review asks of an admitted [member] on [businessDate] under [pack] (#546): the
-     * identifiers and documents submission asks, and nothing else of the application.
+     * identifiers and documents submission asks, and nothing else of the application. The
+     * permission to join is left out: it was a condition of admission.
      */
     fun refreshChecks(
         member: MemberRecord,
@@ -86,10 +87,8 @@ class MemberApplicationRequirements(
     ): List<ApplicationCheck> {
         val context =
             ApplicationContext(member, businessDate, pack, bylaws = null, lockSignatories = false)
-        // Only an expired identity document stops a review, as in standing: a receipt, photo or
-        // signature proves nothing about who the member is.
         return entityChecks(context) + identifierChecks(context) +
-            documentChecks(context) { it.evidencesIdentity }
+            documentChecks(context, refreshing = true)
     }
 
     private fun membershipChecks(context: ApplicationContext): List<ApplicationCheck> {
@@ -153,7 +152,7 @@ class MemberApplicationRequirements(
 
     private fun documentChecks(
         context: ApplicationContext,
-        expiryCounts: (MemberDocumentType) -> Boolean = { true },
+        refreshing: Boolean = false,
     ): List<ApplicationCheck> {
         val member = context.member
         val heldDocuments: () -> List<HeldDocument> = {
@@ -161,11 +160,13 @@ class MemberApplicationRequirements(
                 HeldDocument(it.type, it.expiresOn, it.paymentReference != null)
             }
         }
-        val required = requiredDocumentsCheck(context, heldDocuments)
+        val required = requiredDocumentsCheck(context, refreshing, heldDocuments)
         return listOfNotNull(
             required,
             {
-                val expirable = heldDocuments().filter { expiryCounts(it.type) }
+                // Only an expired identity document stops a review, as in standing: a receipt,
+                // photo or signature proves nothing about who the member is.
+                val expirable = heldDocuments().filter { !refreshing || it.type.evidencesIdentity }
                 expiredDocumentProblems(expirable, context.businessDate)
             },
             context.bylaws?.let { bylaws ->
@@ -176,6 +177,7 @@ class MemberApplicationRequirements(
 
     private fun requiredDocumentsCheck(
         context: ApplicationContext,
+        refreshing: Boolean,
         heldDocuments: () -> List<HeldDocument>,
     ): ApplicationCheck? {
         val type = context.member.memberType
@@ -200,7 +202,9 @@ class MemberApplicationRequirements(
                             .toSet()
                     },
                 )
-            missingDocumentProblems(heldDocuments(), required)
+            val admissionOnly =
+                if (refreshing) setOf(MemberDocumentType.ADMISSION_PERMISSION) else emptySet()
+            missingDocumentProblems(heldDocuments(), required - admissionOnly)
         }
     }
 

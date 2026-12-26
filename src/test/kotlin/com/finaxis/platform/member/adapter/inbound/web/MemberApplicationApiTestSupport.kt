@@ -71,6 +71,7 @@ open class MemberApplicationApiTestSupport(
         val documents: List<String>,
         val phone: String,
         val currency: String,
+        val entityDocuments: List<String> = listOf("REGISTRATION_CERTIFICATE", "MANDATE"),
     )
 
     /** The approved values of ADR 0062 P3, as `publish-member-kyc-keys.md` states them. */
@@ -203,7 +204,7 @@ open class MemberApplicationApiTestSupport(
             RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED to "true",
             RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS to json(rules.documents),
             RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS to
-                """["REGISTRATION_CERTIFICATE","MANDATE"]""",
+                json(rules.entityDocuments),
             RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to
                 """["REGISTRATION_NUMBER","TAX_ID"]""",
             refreshMonths?.let {
