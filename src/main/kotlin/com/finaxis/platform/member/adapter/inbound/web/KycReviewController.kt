@@ -163,8 +163,10 @@ class KycReviewController(
         summary = "Approve a KYC review",
         description =
             "A second person, on the same conditions as submission. Completes the review and, " +
-                "where the pack states an interval, opens the next one. `row_version` is the " +
-                "review's. Requires `member_change.approve` at the home branch.",
+                "where the pack states an interval, opens the next one. An imported member is " +
+                "approved only once every identity number a document proves is verified. " +
+                "`row_version` is the review's. Requires `member_change.approve` at the home " +
+                "branch.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Review completed"),
@@ -177,7 +179,9 @@ class KycReviewController(
         ),
         ApiResponse(
             responseCode = "422",
-            description = "A required identifier or document is missing or expired",
+            description =
+                "A required identifier or document is missing or expired, or an imported " +
+                    "member's number is not verified (`member.identifier_not_verified`)",
         ),
     )
     fun approve(

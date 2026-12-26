@@ -1044,7 +1044,9 @@ Owner `member`. #549. STD, TENANT. As built in #549a (`V96`).
 | `applied_at`, `failure_code` | `TIMESTAMPTZ`, `TEXT` | yes | When applied; why it `FAILED` |
 
 One open batch (`VALIDATING`, `PENDING`, `APPROVED`) per tenant, by a partial unique index.
-`member.import_batch_id` names the batch that brought a member in (written when it is applied). Who decides is
+`member.import_batch_id` names the batch that brought a member in (written when it is applied). It
+opens the identity check to the admitted member, keeps the batch's uploader and approver from
+making it, and makes a KYC review wait for it (#549c). Who decides is
 the service's rule under the tenant switch, not a `CHECK` (ADR 0065).
 
 Privileges: `SELECT, INSERT`, `UPDATE` of the status, count, report, decision, outcome and stamp

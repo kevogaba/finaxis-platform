@@ -80,6 +80,8 @@ data class MemberRecord(
     val decidedBy: UUID? = null,
     /** The change waiting for a second person; only a read fills it. */
     val pendingChangeId: UUID? = null,
+    /** The legacy import that brought the member in (#549); null for one captured here. */
+    val importBatchId: UUID? = null,
     /** The code of the home branch; only a read fills it. */
     val homeBranchCode: String? = null,
     /** The name of the home branch; only a read fills it. */
