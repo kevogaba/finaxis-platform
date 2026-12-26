@@ -4,10 +4,29 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
+import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicyErrors
 import com.finaxis.platform.shares.ShareBranchVisibility
 import com.finaxis.platform.shares.application.product.ShareProductErrors
 
 private const val MAX_REASON_LENGTH = 500
+
+private val NOT_STATED =
+    setOf(
+        SocietyPolicyErrors.VERSION_MISSING,
+        SocietyPolicyErrors.PARAMETER_MISSING,
+        RegulatoryPolicyErrors.BINDING_MISSING,
+        RegulatoryPolicyErrors.PARAMETER_MISSING,
+    )
+
+/** What [read] answers, or null when the by-laws or the pack do not state it. */
+internal fun <T> statedOrNull(read: () -> T?): T? =
+    try {
+        read()
+    } catch (refusal: ConflictException) {
+        if (refusal.code !in NOT_STATED) throw refusal
+        null
+    }
 
 /**
  * The refusal of a record the caller cannot see: only a tenant-wide holder learns that it does not

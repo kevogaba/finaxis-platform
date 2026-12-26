@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.common.persistence.UuidLockOrder
+import com.finaxis.platform.member.AdmittedMembers
 import com.finaxis.platform.member.MemberRegisterLookup
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberStandings
@@ -42,6 +43,7 @@ data class TransferParties(
 class ShareMembers(
     private val standings: MemberStandings,
     private val register: MemberRegisterLookup,
+    private val admitted: AdmittedMembers,
     private val tenants: ShareTenantLookup,
 ) {
     /**
@@ -85,6 +87,22 @@ class ShareMembers(
                     id to LockedMember(registered, standing.status, businessDate)
                 }
             }.toMap()
+    }
+
+    /**
+     * Locks those of [memberIds] who were admitted and are not leaving, in a statement or two
+     * however many they are, and the business date with them. The caller has authorised the act for
+     * the whole tenant.
+     */
+    fun lockStaying(
+        organisationId: UUID,
+        memberIds: Set<UUID>,
+    ): Map<UUID, RegisteredMember> {
+        val staying = admitted.lock(organisationId, memberIds)
+        businessDate(organisationId)
+        return staying.associate {
+            it.memberId to RegisteredMember(it.memberNumber, it.homeBranchId)
+        }
     }
 
     /**

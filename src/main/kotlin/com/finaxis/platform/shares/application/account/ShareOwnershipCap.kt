@@ -3,6 +3,7 @@ package com.finaxis.platform.shares.application.account
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import com.finaxis.platform.shares.application.invalid
+import com.finaxis.platform.shares.application.statedOrNull
 import com.finaxis.platform.shares.domain.ShareAmounts
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -39,6 +40,26 @@ class ShareOwnershipCap(
                 ShareAccountErrors.OWNERSHIP_CAP_EXCEEDED,
                 "The member would hold more of the share capital than the law allows.",
             )
+        }
+    }
+
+    /**
+     * Answers, for a holding and the total, whether it is above the cap: for a report, which
+     * refuses nothing. Null when the pack states no cap.
+     */
+    fun judge(
+        organisationId: UUID,
+        date: LocalDate,
+    ): ((holding: BigDecimal, total: BigDecimal) -> Boolean)? {
+        val percent =
+            statedOrNull {
+                regulations.forTenant(organisationId, date).shares.maxShareOwnershipPercent()
+            } ?: return null
+        val minimum =
+            statedOrNull { bylaws.forTenant(organisationId, date).minimumShareCapital.amount }
+                ?: BigDecimal.ZERO
+        return { holding, total ->
+            holding > minimum && !ShareAmounts.withinCap(holding, total, percent)
         }
     }
 }

@@ -7,6 +7,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_CAPITAL_TOTAL
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_OPENING_LINE
 import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
+import com.finaxis.platform.shares.application.account.OpenableAccount
 import com.finaxis.platform.shares.application.account.ShareOpeningLine
 import com.finaxis.platform.shares.application.account.ShareOpeningStore
 import com.finaxis.platform.shares.application.account.ShareOpeningTotal
@@ -94,6 +95,33 @@ class JooqShareOpeningStore(
             totalItems = dsl.fetchCount(SHARE_OPENING_LINE, stated).toLong(),
         )
     }
+
+    override fun accountsOf(
+        organisationId: UUID,
+        batchId: UUID,
+        memberIds: Set<UUID>,
+    ): List<OpenableAccount> =
+        dsl
+            .select(
+                SHARE_ACCOUNT.MEMBER_ID,
+                SHARE_ACCOUNT.SHARE_PRODUCT_ID,
+                SHARE_ACCOUNT.BRANCH_ID,
+                SHARE_OPENING_LINE.AMOUNT,
+            ).from(SHARE_ACCOUNT)
+            .leftJoin(SHARE_OPENING_LINE)
+            .on(SHARE_OPENING_LINE.ORGANISATION_ID.eq(SHARE_ACCOUNT.ORGANISATION_ID))
+            .and(SHARE_OPENING_LINE.SHARE_ACCOUNT_ID.eq(SHARE_ACCOUNT.ID))
+            .and(SHARE_OPENING_LINE.OPENING_BALANCE_BATCH_ID.eq(batchId))
+            .where(SHARE_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(SHARE_ACCOUNT.MEMBER_ID.`in`(memberIds))
+            .fetch {
+                OpenableAccount(
+                    memberId = checkNotNull(it[SHARE_ACCOUNT.MEMBER_ID]),
+                    shareProductId = checkNotNull(it[SHARE_ACCOUNT.SHARE_PRODUCT_ID]),
+                    branchId = checkNotNull(it[SHARE_ACCOUNT.BRANCH_ID]),
+                    amount = it[SHARE_OPENING_LINE.AMOUNT] ?: BigDecimal.ZERO,
+                )
+            }
 
     override fun totals(
         organisationId: UUID,

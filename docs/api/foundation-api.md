@@ -2712,6 +2712,7 @@ submitted only when these totals equal its `SHARE_CAPITAL` line in each branch.
 | --- | --- | --- |
 | `GET /api/v1/share-openings/{opening_balance_batch_id}/lines?page&size` | `opening_balance.view` | `200` page, by account number |
 | `PUT /api/v1/share-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, share_product_id, amount, first_paid_on}]}` | `opening_balance.prepare`; the batch's maker only | `200` `{opening_balance_batch_id, totals: [{branch_id, currency_code, amount, accounts}]}` |
+| `POST /api/v1/share-openings/{opening_balance_batch_id}/import` `{csv, check_only}` | `opening_balance.prepare`; the batch's maker only | `200` `{loaded, row_count, problem_count, problems: [{row, code}], over_cap_count, over_cap_rows, cap_checked, totals}` (#563) |
 
 A `PUT` states 1 to 500 members. A member stated before is replaced, `amount` `"0"` takes them out,
 and everyone else stays, so a large society sends several. One bad line refuses them all. The totals
@@ -2732,6 +2733,13 @@ audit row with a count.
 | `422` | `shares.opening_first_payment_invalid` | The first payment is after the opening date. Judged again when the batch is submitted and approved, because its date can change |
 
 A `422` names the line, such as `lines[1]`.
+
+**The import (#563)** takes a CSV as text, `member_number,product_code,amount,first_paid_on`, of at
+most 2,000 rows. A file at fault is still a `200`: `loaded` is `false`, nothing is kept and
+`problems` names each row (the header is row 1) and its code, never a cell. The codes are in
+[`opening-member-shares.md`](../operations/opening-member-shares.md). `check_only` never loads. The
+`problems` and `over_cap_rows` lists stop at 500; the counts do not. The batch errors above are the
+same. A load writes the `share_opening.state` audit row of a `PUT`.
 
 ### Share offsets (#558)
 

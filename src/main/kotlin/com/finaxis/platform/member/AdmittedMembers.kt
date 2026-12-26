@@ -24,6 +24,22 @@ interface AdmittedMembers {
     ): List<AdmittedMember>
 
     /**
+     * [find], with each row held `FOR SHARE` in ascending id until the caller's transaction ends,
+     * for an act on many members at once that needs no more of their standing than that. For one
+     * member use [MemberStandings.lockForAct].
+     */
+    fun lock(
+        organisationId: UUID,
+        memberIds: Set<UUID>,
+    ): List<AdmittedMember>
+
+    /** Those of them who hold one of [memberNumbers], exactly as written, by member number. */
+    fun findByNumber(
+        organisationId: UUID,
+        memberNumbers: Set<String>,
+    ): Map<String, AdmittedMember>
+
+    /**
      * Up to [limit] of them after [after], by member id, in the home branches [branchIds] or, when
      * null, in every branch.
      */
