@@ -33,6 +33,23 @@ class TenantSettingCatalogTests {
     }
 
     @Test
+    fun `the three older switches are guarded, each with its own polarity`() {
+        val invites = TenantSettingCatalog.require("require_maker_checker_for_user_invites")
+        val branches = TenantSettingCatalog.require("require_maker_checker_for_branch_creation")
+        val periodClose = TenantSettingCatalog.require("require_maker_checker_for_period_close")
+
+        listOf(invites, branches, periodClose).forEach { assertTrue(it.guardedSwitch, it.key) }
+        listOf(invites, branches).forEach {
+            assertTrue(it.isOn(null))
+            assertTrue(it.isOn("true"))
+            assertFalse(it.isOn("false"))
+        }
+        assertFalse(periodClose.isOn(null))
+        assertFalse(periodClose.isOn("false"))
+        assertTrue(periodClose.isOn("true"))
+    }
+
+    @Test
     fun `the entrance fee mapping set is a uuid`() {
         val key = "member_fee_mapping_set_id"
         val id = "01935b4e-9c1a-7c3e-8f00-0123456789ab"

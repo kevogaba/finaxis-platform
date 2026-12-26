@@ -26,11 +26,19 @@ data class TenantSettingDefinition(
     /** For a `STRING` setting, the text a write must match in full; null for any. */
     val pattern: Regex? = null,
     /**
-     * A maker-checker switch under ADR 0065: the ordinary write paths refuse to store `false`,
-     * which only an approved switch request writes.
+     * A maker-checker switch under ADR 0066: no ordinary write turns it off, only an approved
+     * switch request does.
      */
     val guardedSwitch: Boolean = false,
 ) {
+    /**
+     * Whether a switch holding [stored] (null when unset) is on. A switch that is on by default is
+     * turned off only by the literal `false`; one that is off by default (period close) is on only
+     * for the literal `true`.
+     */
+    fun isOn(stored: String?): Boolean =
+        if (defaultValue == "false") stored == "true" else stored != "false"
+
     /** [value] if it matches [pattern] in full; refused otherwise. */
     fun requirePattern(value: String): String {
         if (pattern?.matches(value) == false) {
@@ -187,8 +195,10 @@ object TenantSettingCatalog {
                 description =
                     "When on, the person who invited a member and the invited user cannot " +
                         "approve the membership. Turning it off lets them; each such approval is " +
-                        "audited as high severity. The platform checker is never relaxed.",
+                        "audited as high severity. The platform checker is never relaxed. " +
+                        "Turning it off needs a second person.",
                 group = GROUP_APPROVALS,
+                guardedSwitch = true,
             ),
             TenantSettingDefinition(
                 key = MAKER_CHECKER_BRANCH_CREATION_KEY,
@@ -200,8 +210,10 @@ object TenantSettingCatalog {
                 description =
                     "When on, the person who created a branch and anyone who amended it cannot " +
                         "approve it. Turning it off lets them; each such approval is audited as " +
-                        "high severity. The platform checker is never relaxed.",
+                        "high severity. The platform checker is never relaxed. Turning it off " +
+                        "needs a second person.",
                 group = GROUP_APPROVALS,
+                guardedSwitch = true,
             ),
             TenantSettingDefinition(
                 key = MAKER_CHECKER_PERIOD_CLOSE_KEY,
@@ -213,8 +225,10 @@ object TenantSettingCatalog {
                 description =
                     "When on, a fiscal period is closed only by approving a close request, and " +
                         "the person who asked cannot approve it. Off, a period may still be " +
-                        "closed directly, unless a close request for it is waiting.",
+                        "closed directly, unless a close request for it is waiting. Turning it " +
+                        "off needs a second person.",
                 group = GROUP_APPROVALS,
+                guardedSwitch = true,
             ),
             TenantSettingDefinition(
                 key = BUSINESS_DATE_AUTO_ADVANCE_KEY,
@@ -338,14 +352,6 @@ object TenantSettingCatalog {
                 group = GROUP_MEMBERS,
                 pattern = Regex(UUID_PATTERN),
             ),
-        )
-
-    /** The settings that switch a maker-checker control; changing one is audited HIGH. */
-    val makerCheckerKeys: Set<String> =
-        setOf(
-            MAKER_CHECKER_USER_INVITES_KEY,
-            MAKER_CHECKER_BRANCH_CREATION_KEY,
-            MAKER_CHECKER_PERIOD_CLOSE_KEY,
         )
 
     /** All setting definitions in declaration order. */

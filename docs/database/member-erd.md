@@ -914,7 +914,7 @@ one person and decided by another.
 | `decision_reason` | `TEXT` | yes | Set exactly when `REJECTED` |
 
 One `PENDING` request per member. The member is unchanged until approval. No `CHECK` compares the
-decider with the requester: the second person is the tenant's switch (ADR 0065).
+decider with the requester: the second person is the tenant's switch (ADR 0066).
 Privileges: `SELECT, INSERT`, `UPDATE (reason, status, decided_by, decided_at, decision_reason,
 updated_at, updated_by, row_version)`; `reason` and `decision_reason` for erasure.
 
@@ -948,7 +948,7 @@ product asked, sets `decided_by` and `member.exited_on` (the business date), and
 | `requested_by` | `UUID` | no | |
 | `resolution_recorded_by` | `UUID` | yes | Who stated the resolution reference after the request (`V97`) |
 | `withdrawal_requested_by`, `withdrawal_requested_at`, `withdrawal_reason` | | yes | A withdrawal waiting for a second person, needed after the effective date (decision 46) |
-| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null exactly while `REQUESTED`; a second person under the tenant's switch (ADR 0065) |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null exactly while `REQUESTED`; a second person under the tenant's switch (ADR 0066) |
 
 One `REQUESTED` exit per member. `V93` seeds no exit permission: `V97` seeds
 `member_exit.approve`, with its audit call site.
@@ -1010,7 +1010,7 @@ As built (#548a):
   a request is made, when a form is uploaded and when it is confirmed.
 - **Signed form**: `member.capture` uploads it (a `GUARANTOR_FORM` document; `V94` widens
   `chk_member_document_type`); `member.approve` confirms or returns it. With
-  `require_maker_checker_for_guarantor_forms` (ADR 0065) on (the default) the confirmer is not the uploader;
+  `require_maker_checker_for_guarantor_forms` (ADR 0066) on (the default) the confirmer is not the uploader;
   off, the uploader may confirm their own, audited `HIGH` with `selfApproved`. A returned, declined
   or cancelled request's form is removed and its file destroyed.
 - **SMS code** (#548b, no migration). A request texts a code when it is made, if the deployment
@@ -1047,7 +1047,7 @@ One open batch (`VALIDATING`, `PENDING`, `APPROVED`) per tenant, by a partial un
 `member.import_batch_id` names the batch that brought a member in (written when it is applied). It
 opens the identity check to the admitted member, keeps the batch's uploader and approver from
 making it, and makes a KYC review wait for it (#549c). Who decides is
-the service's rule under the tenant switch, not a `CHECK` (ADR 0065).
+the service's rule under the tenant switch, not a `CHECK` (ADR 0066).
 
 Privileges: `SELECT, INSERT`, `UPDATE` of the status, count, report, decision, outcome and stamp
 columns; no `DELETE`.

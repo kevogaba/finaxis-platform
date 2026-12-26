@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component
 
 /**
  * Every tenant setting: the [TenantSettingCatalog] and one `BOOLEAN` setting, default `true`, for
- * each [MakerCheckerSwitch] bean a flow declares (ADR 0065). Two settings of one key stop the
+ * each [MakerCheckerSwitch] bean a flow declares (ADR 0066). Two settings of one key stop the
  * start-up.
  */
 @Component
@@ -38,11 +38,10 @@ class TenantSettingDefinitions(
             ?: throw InvalidOperationException(safeDetail = "Unknown tenant setting key: $key")
 
     /**
-     * Whether [key] switches a maker-checker control, the older three included: a change is
-     * audited `HIGH` and serialised with the approvals that read it.
+     * Whether [key] switches a maker-checker control, the three catalogue ones included: a change
+     * is audited `HIGH` and serialised with the approvals that read it.
      */
-    fun isMakerCheckerSwitch(key: String): Boolean =
-        key in TenantSettingCatalog.makerCheckerKeys || byKey[key]?.guardedSwitch == true
+    fun isMakerCheckerSwitch(key: String): Boolean = byKey[key]?.guardedSwitch == true
 
     private fun definitionOf(switch: MakerCheckerSwitch) =
         TenantSettingDefinition(

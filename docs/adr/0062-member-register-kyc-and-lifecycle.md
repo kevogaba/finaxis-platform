@@ -522,7 +522,7 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   person approves (D9). The member does not change until then; one request waits per member.
   `member_status.change` proposes and withdraws (the requester only), `member_status.approve`
   decides, both at the home branch. The second person is the tenant's switch
-  `require_maker_checker_for_member_status` (ADR 0065, on by default): off, the requester may
+  `require_maker_checker_for_member_status` (ADR 0066, on by default): off, the requester may
   decide their own request if they also hold `member_status.approve`, audited `HIGH` with
   `selfApproved`. Late cancellation of an exit has its own switch (#547b); #547c gives completion
   one.
@@ -628,7 +628,7 @@ Columns in the [member ERD](../database/member-erd.md), "`member_import_batch`".
   carry neither an identifier nor a spreadsheet formula.
 - Missing non-core fields warn and flag the member; errors block (owner decision 49). A duplicate
   live identifier, a taken member number and an individual under 18 are errors.
-- `require_maker_checker_for_member_import` (ADR 0065, on by default) arrives here, because
+- `require_maker_checker_for_member_import` (ADR 0066, on by default) arrives here, because
   rejection is already a checker's act; #549b uses it for approval.
 - Approval and applying are #549b.
 
@@ -665,7 +665,7 @@ No migration.
   (`SUBMITTED` only).
 - Neither the file's uploader nor its approver verifies what it brought in
   (`member.verifier_is_maker`, audited `DENIED`), under
-  `require_maker_checker_for_member_import_verification` (ADR 0065, on by default): off, they may,
+  `require_maker_checker_for_member_import_verification` (ADR 0066, on by default): off, they may,
   with `member_identity.verify`, audited `HIGH` as a self-approval.
 - Approving a member change verifies the numbers it adds (#545), so the same rule holds there
   (#550): on an imported member, neither the uploader nor the approver of the file approves a

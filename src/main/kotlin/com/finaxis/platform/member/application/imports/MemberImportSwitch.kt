@@ -5,7 +5,7 @@ import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** The switch of the decision on a legacy member import (ADR 0065). */
+/** The switch of the decision on a legacy member import (ADR 0066). */
 @Component
 class MemberImportSwitch :
     MakerCheckerSwitch(

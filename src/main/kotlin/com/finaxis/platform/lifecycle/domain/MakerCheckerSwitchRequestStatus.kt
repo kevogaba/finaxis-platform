@@ -1,6 +1,6 @@
 package com.finaxis.platform.lifecycle.domain
 
-/** The state of a request to turn a maker-checker switch off (ADR 0065). */
+/** The state of a request to turn a maker-checker switch off (ADR 0066). */
 enum class MakerCheckerSwitchRequestStatus {
     /** Waiting for a second person. */
     PENDING,

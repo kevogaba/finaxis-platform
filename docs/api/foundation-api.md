@@ -1738,12 +1738,16 @@ that starts later applies when the business date reaches it. `nextBusinessDay` a
 asks `isBusinessDay` first. A search reads at most 370 days either way, so a run of non-business
 days longer than that is the `409` `lifecycle.business_calendar_no_business_day` above.
 
-### Maker-checker switch requests (ADR 0065)
+### Maker-checker switch requests (ADR 0066)
 
 Base path: `/api/v1/tenant/maker-checker-switch-requests`. A maker-checker switch declared under
-ADR 0065 is a tenant setting that is turned off only here. It is turned on with
+ADR 0066 is a tenant setting that is turned off only here. It is turned on with
 `PUT /api/v1/tenant/settings/{key}` `{"value":"true"}` or `DELETE`, at once; `PUT` with `false`
-is `409 lifecycle.maker_checker_switch_needs_approval`.
+is `409 lifecycle.maker_checker_switch_needs_approval`. The three older switches
+(`..._user_invites`, `..._branch_creation`, `..._period_close`) are included (#550). Period close
+is off by default, so for it the refusals are `PUT` `false` and `DELETE` while it is on, and a
+tenant draft may store either value; a draft storing `false` for the other two is refused with the
+same code.
 
 | Method and path | Permission | Body | Answer |
 | --- | --- | --- | --- |
@@ -4092,7 +4096,7 @@ Base path: `/api/v1/tenant/settings`. List filters: `page`, `size`.
 Every setting carries `label`, `description` and `group` (all `null` for a stored key outside the
 catalogue) and `is_default`: `true` when `value` is the catalogue default because nothing is
 stored, so an unset and an explicitly stored value are told apart. A description says what the
-setting does. Every catalogue setting is now applied: the maker-checker switches (ADR 0032),
+setting does. Every catalogue setting is now applied: the maker-checker switches (ADR 0032, ADR 0066),
 `default_timezone` (#276), `business_date_auto_advance_enabled` (#277, ADR 0041) and
 `audit_retention_days` (#278, ADR 0042); the last two act only once the operator turns their job on.
 The member-number settings `member_number_prefix`, `member_number_padding` and

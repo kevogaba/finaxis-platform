@@ -6,6 +6,9 @@ Accepted, **implemented** in the release containing this change (issue #272).
 
 Date: 2026-10-18
 
+Amended by [ADR 0066](0066-a-tenant-switch-for-every-maker-checker-decision.md) (#550): turning
+either switch off now needs a second person, and `V101` retired the `false` values stored before.
+
 Supersedes decision 4 of [ADR 0029](0029-approval-model-per-resource-extensions.md) (the two
 `require_maker_checker_*` settings are removed, not wired). That decision said keeping either key
 for a tenant opt-out "requires its own ADR"; this is that ADR. Builds on

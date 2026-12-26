@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.TestRegulatoryPacks
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.ConfigurationChangeKind
 import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
@@ -9,6 +10,8 @@ import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.time.Clock
 import java.time.Instant
@@ -16,6 +19,7 @@ import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /**
  * A draft's initial settings are recorded in the configuration log, one change per key, by the
@@ -91,6 +95,32 @@ class OrganisationProvisioningInitialSettingsTests {
         assertEquals(emptyList(), changes.changes)
     }
 
+    @Test
+    fun `a draft cannot turn off a switch that is on by default`() {
+        listOf(
+            "require_maker_checker_for_user_invites",
+            "require_maker_checker_for_branch_creation",
+        ).forEach { key ->
+            val refusal =
+                assertFailsWith<ConflictException> {
+                    organisations.createDraft(draft(initialSettings = mapOf(key to "false")))
+                }
+            assertEquals(LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL, refusal.code)
+        }
+        verify(lifecycleStore, never()).createDraft(any())
+    }
+
+    @Test
+    fun `a draft may store the period-close switch off, which it already is`() {
+        whenever(lifecycleStore.createDraft(any())).thenReturn(organisationId)
+
+        organisations.createDraft(
+            draft(mapOf("require_maker_checker_for_period_close" to "false")),
+        )
+
+        assertEquals(1, changes.changes.size)
+    }
+
     private fun draft(initialSettings: Map<String, String>) =
         CreateOrganisationDraftCommand(
             tenantCode = "settings-${uuidV7()}",
@@ -109,7 +139,7 @@ class OrganisationProvisioningInitialSettingsTests {
         val INITIAL_SETTINGS =
             mapOf(
                 "default_timezone" to "Africa/Nairobi",
-                "require_maker_checker_for_branch_creation" to "false",
+                "require_maker_checker_for_branch_creation" to "true",
             )
     }
 }

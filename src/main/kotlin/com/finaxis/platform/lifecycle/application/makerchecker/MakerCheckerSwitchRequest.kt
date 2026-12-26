@@ -4,7 +4,7 @@ import com.finaxis.platform.lifecycle.domain.MakerCheckerSwitchRequestStatus
 import java.time.OffsetDateTime
 import java.util.UUID
 
-/** A request to turn one maker-checker switch off (ADR 0065). */
+/** A request to turn one maker-checker switch off (ADR 0066). */
 data class MakerCheckerSwitchRequest(
     val id: UUID,
     val organisationId: UUID,

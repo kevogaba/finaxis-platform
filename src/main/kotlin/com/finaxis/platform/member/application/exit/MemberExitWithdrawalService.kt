@@ -51,7 +51,7 @@ data class RejectExitCancellationCommand(
  * Cancels an exit, which stays open until it completes (decision 46). Before its effective date
  * any holder of `member_status.change` cancels it at once: the exit is the member's, not the
  * officer's who recorded it. On or after that date the cancellation waits for a holder of
- * `member_exit.approve`, who must be another person while the tenant's switch is on (ADR 0065).
+ * `member_exit.approve`, who must be another person while the tenant's switch is on (ADR 0066).
  * The member returns to the state the exit's row holds.
  */
 @Service

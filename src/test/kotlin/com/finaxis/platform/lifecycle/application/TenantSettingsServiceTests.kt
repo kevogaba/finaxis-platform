@@ -389,13 +389,72 @@ class TenantSettingsServiceTests {
     }
 
     @Test
+    fun `no plain write turns off a switch that is on by default`() {
+        activate()
+        listOf(
+            TenantSettingCatalog.MAKER_CHECKER_USER_INVITES_KEY,
+            TenantSettingCatalog.MAKER_CHECKER_BRANCH_CREATION_KEY,
+        ).forEach { key ->
+            assertEquals(LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL, put(key, "false"))
+            assertEquals(null, settingsStore.stored(organisationId, key), key)
+
+            assertEquals(null, put(key, "true"))
+            assertEquals(LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL, put(key, "false"))
+            // Deleting a switch that is on by default leaves it on.
+            service.deactivate(DeactivateTenantSettingCommand(organisationId, key, actorId))
+        }
+    }
+
+    @Test
+    fun `period close is refused only the writes that take it from on to off`() {
+        activate()
+        val key = TenantSettingCatalog.MAKER_CHECKER_PERIOD_CLOSE_KEY
+
+        // Off already, so storing false or deleting changes nothing.
+        assertEquals(null, put(key, "false"))
+        service.deactivate(DeactivateTenantSettingCommand(organisationId, key, actorId))
+        assertEquals(null, put(key, "true"))
+
+        assertEquals(LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL, put(key, "false"))
+        val refusal =
+            assertFailsWith<ConflictException> {
+                service.deactivate(DeactivateTenantSettingCommand(organisationId, key, actorId))
+            }
+        assertEquals(LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL, refusal.code)
+        assertEquals("true", settingsStore.stored(organisationId, key)?.value)
+    }
+
+    @Test
+    fun `storing false again over an approved off changes nothing and is allowed`() {
+        activate()
+        val key = TenantSettingCatalog.MAKER_CHECKER_USER_INVITES_KEY
+        settingsStore.put(organisationId, StoredSetting(key, "false", "BOOLEAN", false))
+
+        assertEquals(null, put(key, "false"))
+    }
+
+    /** Writes [key], returning the refusal's code, or null when the write was accepted. */
+    private fun put(
+        key: String,
+        value: String,
+    ): String? =
+        try {
+            service.createOrUpdate(
+                CreateOrUpdateTenantSettingCommand(organisationId, key, value, actorId),
+            )
+            null
+        } catch (ex: ConflictException) {
+            ex.code
+        }
+
+    @Test
     fun `changing a maker-checker switch is audited HIGH and another setting is not`() {
         activate()
         service.createOrUpdate(
             CreateOrUpdateTenantSettingCommand(
                 organisationId,
                 "require_maker_checker_for_branch_creation",
-                "false",
+                "true",
                 actorId,
             ),
         )
@@ -426,7 +485,7 @@ class TenantSettingsServiceTests {
             CreateOrUpdateTenantSettingCommand(
                 organisationId,
                 "require_maker_checker_for_user_invites",
-                "false",
+                "true",
                 actorId,
             ),
         )

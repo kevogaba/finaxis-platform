@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** `V92`'s permission section (ADR 0065), run again as the owner as `V76`'s is. */
+/** `V92`'s permission section (ADR 0066), run again as the owner as `V76`'s is. */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)

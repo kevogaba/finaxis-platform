@@ -279,7 +279,7 @@ class MemberStatusRequestApiIntegrationTests
             return member
         }
 
-        /** As the approved request of ADR 0065 leaves it. */
+        /** As the approved request of ADR 0066 leaves it. */
         private fun switchOff(organisation: UUID) {
             dsl
                 .insertInto(ORGANISATION_SETTING)

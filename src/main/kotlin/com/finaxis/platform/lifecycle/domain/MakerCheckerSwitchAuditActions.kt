@@ -1,6 +1,6 @@
 package com.finaxis.platform.lifecycle.domain
 
-/** The audit actions of the maker-checker switch requests (ADR 0065). */
+/** The audit actions of the maker-checker switch requests (ADR 0066). */
 object MakerCheckerSwitchAuditActions {
     /** The `resource_type` of the rows. */
     const val RESOURCE = "MAKER_CHECKER_SWITCH_REQUEST"
