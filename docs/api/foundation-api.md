@@ -2570,12 +2570,44 @@ platform organisation's audit log (no text) and change log.
 | `422` | `accounting.mapping_role_missing` | The set maps no account to a role the terms post through |
 | `422` | `shares.reason_required`, `shares.reason_too_long` | A rejection's reason (1 to 500 characters) |
 
+### Share contributions (#555)
+
+**A member's payment for shares**, recorded by an officer (ADR 0064 W1, D6, S2).
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/share-contributions` `{member_id, share_product_id, amount, receipt_number}` | `share_movement.post` | `201` the movement |
+
+`amount` is a decimal string in the product's currency. `receipt_number` is the number of the receipt
+or bank slip, 1 to 60 letters, digits and `.`, `_`, `/` or `-`: the ledger keeps it for good, so it
+holds no sentence and no name. The first payment opens the member's account of the product in their
+home branch. The session is on the account's branch. One person posts it: no second person is asked.
+
+A receipt number pays into an account once. Sent again with the same amount, it answers the first
+movement, whatever the `Idempotency-Key`. The movement's `source_reference` is `officer:` and the
+number; a payment another module passed in carries that module's own prefix. The route is
+`SERIALIZABLE`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A field is missing, or the amount or receipt number is malformed |
+| `403` | `forbidden` | The permission is missing (named), or the member is unknown or not visible to a branch holder (unnamed) |
+| `404` | `resource_not_found` | No such member or product in the tenant, to a tenant-wide holder |
+| `409` | `shares.member_not_eligible` | The member was never admitted, is leaving or has left |
+| `409` | `shares.product_not_in_force` | The product has no approved terms today |
+| `409` | `shares.account_closed` | The account is closed |
+| `409` | `shares.contribution_reversed` | The receipt number names a payment since reversed; use another |
+| `409` | `accounting.posting_request_conflict` | The receipt number was used for another amount |
+| `409` | `regulatory.parameter_missing` | The pack states no ownership cap and the payment goes past the by-law minimum |
+| `422` | `shares.amount_invalid` | The amount is zero or finer than the currency |
+| `422` | `shares.ownership_cap_exceeded` | The member would hold more of the capital than the pack allows |
+
 ### Share accounts, movements and reversals (#554)
 
 **A member's paid-up shares** (ADR 0064 D1, S2, S12, S17, S19). An account is one member's holding of
 one product, in the branch it opened in for good. Its number is `<member number>-<product code>`. The
 balance is an amount; `full_shares` is that amount in whole shares at the par value in force today,
-`null` when no terms are in force. Taking a payment has no route yet (#555).
+`null` when no terms are in force.
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |

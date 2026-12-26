@@ -677,7 +677,8 @@ rejection's reason stays on the version.
 ## Share movements (#554)
 
 Every row is `HIGH`, names the account's branch and holds identifiers, dates and enumerations only:
-never an amount, a source reference or a reason.
+never an amount, a source reference or a reason. A payment writes the same row whether an officer or
+another module took it (#555).
 
 - `share_movement.contribute` and `share_movement.reverse`, resource type `SHARE_MOVEMENT`, with
   `shareAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`. The journal has

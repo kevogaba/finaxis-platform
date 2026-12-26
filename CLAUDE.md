@@ -265,8 +265,11 @@ by default, is an ordinary setting read through the port `ShareReversalControls`
 #554 built the share accounts, movements and reversals (`V102`): `ShareMovementService` is the one
 writer of `share_movement`, `share_balance` and `share_capital_total` (`ShareLedgerRuleTests`;
 `MANDATORY`, inside `PostingTransactions`; locks: the member, the tenant's total, the account), and
-every movement is a posted journal in the account's own branch, which never changes. `contribute`
-has **no route yet** (#555); a repeat of its source reference replays. A member may hold at most the
+every movement is a posted journal in the account's own branch, which never changes. A payment
+arrives by `POST /api/v1/share-contributions` (an officer, under a receipt number) or through the
+base-package port `ShareContributions` (another module, joining its posting transaction), #555;
+each source has its own reference prefix. A repeat of a reference replays,
+unless its payment was reversed (`shares.contribution_reversed`). A member may hold at most the
 pack's `max_share_ownership_percent` of the capital (in no pack version yet), except that the by-law
 minimum is always allowed. Reads are target-aware (`GET /api/v1/share-accounts`, `/{id}`,
 `/{id}/movements`, `share_account.view`); `POST /api/v1/share-movements/{id}/reversals` asks for a

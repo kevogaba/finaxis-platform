@@ -10,11 +10,39 @@ import com.finaxis.platform.shares.domain.ShareMovementType
 import com.finaxis.platform.shares.domain.ShareReversalStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+
+/** The ledger keeps the number for good, so it admits no words apart. */
+private const val RECEIPT_NUMBER_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,59}$"
+
+/** A payment for shares an officer has received. */
+data class RecordShareContributionRequest(
+    @field:NotNull
+    val memberId: UUID?,
+    @field:NotNull
+    val shareProductId: UUID?,
+    @field:NotNull
+    @field:Pattern(regexp = AMOUNT_PATTERN)
+    @field:Schema(example = "1000.00", description = "In the product's currency, positive.")
+    val amount: String?,
+    @field:NotNull
+    @field:Pattern(regexp = RECEIPT_NUMBER_PATTERN)
+    @field:Schema(
+        example = "RCT-000123",
+        description =
+            "The number of the receipt or bank slip, never a name: up to 60 letters, digits and " +
+                "`.`, `_`, `/` or `-`. It pays into an account once.",
+    )
+    val receiptNumber: String?,
+) {
+    override fun toString(): String = "RecordShareContributionRequest"
+}
 
 /** Why a movement is reversed, or a request to reverse one is refused. */
 data class ShareReversalReasonRequest(

@@ -309,7 +309,8 @@ class ShareMovementServiceIntegrationTests(
         member: UUID,
         amount: String,
     ) = ContributeSharesCommand(
-        ShareActor(society.poster, society.id),
+        society.id,
+        society.poster,
         member,
         society.product,
         BigDecimal(amount),

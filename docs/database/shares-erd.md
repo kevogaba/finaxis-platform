@@ -230,8 +230,10 @@ updated_at, updated_by, row_version)`, so neither changes whose it is.
 - A contribution posts the event `SHARE_CONTRIBUTION` with one fact, `SHARE_CAPITAL`, through the
   mapping set of the terms in force on its date. The tenant's posting rule names the accounts.
 - `source_reference` is 1 to 150 characters for a contribution: the ledger's own key also holds the
-  account's id in its 200. The same reference and amount replay; another amount is refused
-  `accounting.posting_request_conflict`.
+  account's id in its 200. It is `<source>:<reference>` (#555): `officer` for the route, the module's
+  name for the port `ShareContributions`. The same reference and amount replay; another amount is
+  refused `accounting.posting_request_conflict`, and the reference of a reversed payment
+  `shares.contribution_reversed`.
 - The ownership cap (`max_share_ownership_percent`) counts every product of the currency. The by-law
   minimum is always allowed. A pack that states no cap refuses more than the minimum
   `regulatory.parameter_missing`, so a payment is never let through for want of a value.

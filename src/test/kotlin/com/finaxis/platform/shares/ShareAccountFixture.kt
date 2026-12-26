@@ -38,8 +38,8 @@ import java.util.UUID
 
 /**
  * A society that can take share payments (#554): what [ShareProductFixture] gives, with a branch,
- * open books and a product whose terms are in force. Contributions have no route of their own yet,
- * so they are made through the service, in the transaction a route will open.
+ * open books and a product whose terms are in force. Contributions are made through the service, in
+ * the transaction the route opens.
  */
 internal class ShareAccountFixture(
     private val context: ApplicationContext,
@@ -212,7 +212,8 @@ internal class ShareAccountFixture(
     ): PostingReceipt {
         val command =
             ContributeSharesCommand(
-                ShareActor(by, society.id),
+                society.id,
+                by,
                 member,
                 product,
                 BigDecimal(amount),
@@ -220,7 +221,7 @@ internal class ShareAccountFixture(
             )
         return asOfficer(society, by, sessionBranch(member)) {
             bean<PostingTransactions>().execute("share contribution test") {
-                bean<ShareMovementService>().contribute(command)
+                bean<ShareMovementService>().contribute(command).receipt
             }
         }
     }
