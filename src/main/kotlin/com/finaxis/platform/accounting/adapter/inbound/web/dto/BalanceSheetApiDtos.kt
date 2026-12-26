@@ -91,6 +91,8 @@ data class BalanceSheetResponse(
     val totalLiabilitiesAndEquity: String,
     @field:Schema(description = "Always true: an unbalanced sheet is refused, never reported.")
     val balanced: Boolean,
+    @field:Schema(description = BOOKS_OPENED_NOTE)
+    val booksOpenedOn: LocalDate?,
     @field:Schema(description = "The same sheet a year earlier; null unless asked for.")
     val comparative: BalanceSheetComparativeResponse?,
 )
@@ -150,6 +152,7 @@ fun BalanceSheet.toResponse() =
         totalAssets = totalAssets.toPlainString(),
         totalLiabilitiesAndEquity = totalLiabilitiesAndEquity.toPlainString(),
         balanced = balanced,
+        booksOpenedOn = booksOpenedOn,
         comparative = comparative?.toComparativeResponse(),
     )
 

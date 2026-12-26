@@ -444,7 +444,13 @@ class ReportExportApiIntegrationTests(
                 .has("text/csv"),
         )
         assertEquals(
-            setOf("fiscal_period_id", "from", "to", "branch_id"),
+            setOf(
+                "fiscal_period_id",
+                "from",
+                "to",
+                "branch_id",
+                "exclude_closing_journals",
+            ),
             operation
                 .get("parameters")
                 .values()

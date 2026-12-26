@@ -148,6 +148,8 @@ data class BalanceSheet(
     val currentEarnings: BigDecimal,
     val totalAssets: BigDecimal,
     val totalLiabilitiesAndEquity: BigDecimal,
+    /** When the tenant's books opened: an earlier sheet is empty because there were none. */
+    val booksOpenedOn: LocalDate?,
     /** The same sheet a year earlier, when the caller asked for it; it holds no comparative. */
     val comparative: BalanceSheet? = null,
 ) {
@@ -169,6 +171,7 @@ data class BalanceSheet(
  */
 data class IncomeStatement(
     val organisationId: UUID,
+    val functionalCurrencyCode: String,
     val branchId: UUID?,
     val fiscalPeriodId: UUID?,
     val fromDate: LocalDate,
@@ -176,6 +179,10 @@ data class IncomeStatement(
     val income: FinancialStatementSectionView,
     val expenses: FinancialStatementSectionView,
     val netIncome: BigDecimal,
+    /** When the tenant's books opened, or null when it has no posted opening batch. */
+    val booksOpenedOn: LocalDate?,
+    /** The first day of the window the books cover, or null when they cover none of it. */
+    val coversFrom: LocalDate?,
     /** The same statement a year earlier, when asked for; it holds no comparative. */
     val comparative: IncomeStatement? = null,
 )

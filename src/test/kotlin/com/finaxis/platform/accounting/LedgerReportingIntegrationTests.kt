@@ -290,7 +290,7 @@ class LedgerReportingIntegrationTests(
         postJournal(tenant, REPORT_DAY, "100.000000")
         postJournal(tenant, REPORT_DAY, "25.000000", debitAccountId = sibling)
 
-        val nodes =
+        val rollup =
             reports.rollup(
                 AccountRollupQuery(
                     organisationId = tenant.organisationId,
@@ -301,6 +301,7 @@ class LedgerReportingIntegrationTests(
                 ),
             )
 
+        val nodes = rollup.nodes
         val root = nodes.single { it.accountId == header }
         assertEquals(BigDecimal.ZERO, root.ownSigned, "a HEADER takes no lines of its own")
         assertEquals(BigDecimal("125.000000"), root.subtreeSigned)

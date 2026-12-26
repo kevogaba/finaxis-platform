@@ -6,7 +6,6 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.BalanceSheetRespo
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.IncomeStatementResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.TrialBalanceResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
-import com.finaxis.platform.accounting.adapter.inbound.web.dto.toRollupResponse
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.reporting.AccountLedgerQuery
 import com.finaxis.platform.accounting.application.reporting.AccountRollupQuery
@@ -311,7 +310,7 @@ class ReportController(
                     fromDate = from?.let { parseQueryDate(it, "from") },
                     toDate = to?.let { parseQueryDate(it, "to") },
                 ),
-            ).toRollupResponse()
+            ).toResponse()
     }
 
     /** The balance sheet at one date, optionally of one branch. */

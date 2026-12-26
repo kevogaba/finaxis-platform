@@ -6127,7 +6127,9 @@ the sheet names its `functional_currency_code`. A line is shown when **either** 
 its own-currency balance is non-zero, so a foreign account whose functional balance has revalued
 to nil still appears; the section totals, `current_earnings` and the balanced proof stay
 functional. An **income-statement** line has none of these fields: a statement of performance
-stays functional.
+stays functional, in the `functional_currency_code` it names. The roll-up is
+`{functional_currency_code, branch_id, fiscal_period_id, from_date, to_date, items}`: the window it
+was read over, which a named period's caller may not otherwise know.
 
 ##### Account balance
 
@@ -6181,9 +6183,9 @@ line's sign is not used); the response names `pack_version_id` and `language_cod
 statements above adds `comparative`, the same figures a year earlier: a balance sheet at the same
 date a year earlier (a month-end stays a month-end), a window from the day after the date a year
 before its eve to the date a year before its end, which may be empty (nil figures). It names no
-fiscal period. Before go-live it is nil: the cash flow and the changes in equity then say why
-(`books_opened_on`, and `covers_from` null), while the balance sheet and the income statement
-return zeros with no such field.
+fiscal period. Before go-live it is nil, and `books_opened_on` (the date of the posted opening
+balances, null when there are none) says why on all four; those over a window also carry
+`covers_from`, its first day the books cover, null when they cover none of it.
 
 **Windows and dates.** Dates are strict `dd-MM-yyyy` (an ISO or impossible date is 400
 `invalid_parameter`, a missing required one 400 `missing_parameter`). The trial balance, roll-up
@@ -6222,7 +6224,8 @@ account). `total_debit` and `total_credit` stay functional: no total adds two cu
 left out only when **both** openings are zero and it did not move, so a foreign account holding its
 currency at a zero functional balance is still listed.
 
-**Ledger walk.** The page is `{account_id, branch_id, from_date, to_date,
+**Ledger walk.** The page is `{account_id, account_code, account_name, account_class, branch_id,
+from_date, to_date,
 functional_currency_code, account_currency_code, opening_signed, account_currency_opening_signed,
 movements, closing_signed, account_currency_closing_signed, next_cursor}` with `size` 1 to the
 platform maximum (anything else is 400 `invalid_parameter`, from the platform's pagination check).
@@ -6249,8 +6252,8 @@ minute per user and tenant by default (`FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_*`)
 
 `GET /api/v1/accounting/reports/trial-balance/export` (ADR 0051, owner decision Q4; the only
 accounting export) takes exactly the trial balance's parameters (`fiscal_period_id`, or `from` and
-`to`, and an optional `branch_id`) and returns the same report as `text/csv; charset=UTF-8` (RFC
-4180, CRLF records, a header row, `Content-Disposition: attachment;
+`to`, and an optional `branch_id` and `exclude_closing_journals`) and returns the same report as
+`text/csv; charset=UTF-8` (RFC 4180, CRLF records, a header row, `Content-Disposition: attachment;
 filename="trial-balance-<from>-<to>.csv"` with `dd-MM-yyyy` dates, `Cache-Control: no-store`).
 Columns, in order: `account_id`, `account_code`, `account_name`, `account_class`,
 `opening_signed`, `debit_movement`, `credit_movement`, `closing_signed`, `closing_debit`,

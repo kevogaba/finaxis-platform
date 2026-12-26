@@ -110,6 +110,7 @@ class CashFlowStatementIntegrationTests(
                         .filter { it.accountId in setOf(books.id("bank"), books.id("usdBank")) }
                         .fold(BigDecimal.ZERO) { sum, line -> sum.add(line.amount) }
                 assertEquals(0, cash.compareTo(figures.closingCash), end)
+                assertEquals(first.dates.booksOpenedOn, sheet.booksOpenedOn)
                 val income =
                     financial.incomeStatement(
                         IncomeStatementQuery(
@@ -167,6 +168,10 @@ class CashFlowStatementIntegrationTests(
             ),
         )
         assertEquals(income(2027), income(2028, true).comparative)
+        assertEquals(LocalDate.parse("2027-02-01"), income(2027).coversFrom)
+        val before = income(2026)
+        assertEquals(LocalDate.parse("2027-01-31"), before.booksOpenedOn)
+        assertNull(before.coversFrom, "the books opened after that year")
     }
 
     @Test

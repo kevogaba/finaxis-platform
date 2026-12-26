@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.application.port.outbound.AccountingConte
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.AccountLedgerPage
 import com.finaxis.platform.accounting.application.reporting.AccountLedgerQuery
+import com.finaxis.platform.accounting.application.reporting.AccountRollup
 import com.finaxis.platform.accounting.application.reporting.AccountRollupNode
 import com.finaxis.platform.accounting.application.reporting.AccountRollupQuery
 import com.finaxis.platform.accounting.application.reporting.BalanceSheet
@@ -15,11 +16,13 @@ import com.finaxis.platform.accounting.application.reporting.IncomeStatement
 import com.finaxis.platform.accounting.application.reporting.IncomeStatementQuery
 import com.finaxis.platform.accounting.application.reporting.LedgerMovement
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingService
+import com.finaxis.platform.accounting.application.reporting.ReportingAccount
 import com.finaxis.platform.accounting.application.reporting.StatementSection
 import com.finaxis.platform.accounting.application.reporting.TrialBalance
 import com.finaxis.platform.accounting.application.reporting.TrialBalanceLine
 import com.finaxis.platform.accounting.application.reporting.TrialBalanceQuery
 import com.finaxis.platform.accounting.domain.AccountClass
+import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.MissingPermissionException
@@ -168,6 +171,9 @@ class ReportControllerTests
                 }.andExpect {
                     status { isOk() }
                     jsonPath("$.account_id") { value(account.toString()) }
+                    jsonPath("$.account_code") { value("1010") }
+                    jsonPath("$.account_name") { value("Cash") }
+                    jsonPath("$.account_class") { value("ASSET") }
                     jsonPath("$.opening_signed") { value("5.000000") }
                     jsonPath("$.functional_currency_code") { value("KES") }
                     jsonPath("$.account_currency_code") { value("USD") }
@@ -247,7 +253,17 @@ class ReportControllerTests
                     ownSigned = BigDecimal("0"),
                     subtreeSigned = BigDecimal("-12.500000"),
                 )
-            doReturn(listOf(node)).whenever(ledgerReports).rollup(any())
+            val period = uuidV7()
+            doReturn(
+                AccountRollup(
+                    functionalCurrencyCode = "KES",
+                    branchId = null,
+                    fiscalPeriodId = period,
+                    fromDate = LocalDate.of(2027, 1, 1),
+                    toDate = LocalDate.of(2027, 1, 31),
+                    nodes = listOf(node),
+                ),
+            ).whenever(ledgerReports).rollup(any())
 
             mockMvc
                 .get("${ApiPaths.ACCOUNTING_REPORTS}/account-rollup") {
@@ -257,6 +273,11 @@ class ReportControllerTests
                     with(authentication(token()))
                 }.andExpect {
                     status { isOk() }
+                    jsonPath("$.functional_currency_code") { value("KES") }
+                    jsonPath("$.branch_id") { value(null) }
+                    jsonPath("$.fiscal_period_id") { value(period.toString()) }
+                    jsonPath("$.from_date") { value("01-01-2027") }
+                    jsonPath("$.to_date") { value("31-01-2027") }
                     jsonPath("$.items[0].subtree_signed") { value("-12.500000") }
                     jsonPath("$.items[0].own_signed") { value("0") }
                     jsonPath("$.items[0].depth") { value(0) }
@@ -299,6 +320,7 @@ class ReportControllerTests
                     jsonPath("$.assets.lines[0].account_currency_amount") { value("12.500000") }
                     jsonPath("$.current_earnings") { value("40.250000") }
                     jsonPath("$.total_assets") { value("40.250000") }
+                    jsonPath("$.books_opened_on") { value("14-01-2027") }
                     jsonPath("$.balanced") { value(true) }
                 }
 
@@ -322,7 +344,10 @@ class ReportControllerTests
                 }.andExpect {
                     status { isOk() }
                     jsonPath("$.fiscal_period_id") { value(period.toString()) }
+                    jsonPath("$.functional_currency_code") { value("KES") }
                     jsonPath("$.net_income") { value("-3.000000") }
+                    jsonPath("$.books_opened_on") { value("14-01-2027") }
+                    jsonPath("$.covers_from") { value("15-01-2027") }
                     jsonPath("$.expenses.section") { value("EXPENSES") }
                     jsonPath("$.expenses.lines[0].account_currency_code") { doesNotExist() }
                 }
@@ -465,12 +490,20 @@ class ReportControllerTests
             account: UUID,
             next: String?,
         ) = AccountLedgerPage(
-            accountId = account,
+            account =
+                ReportingAccount(
+                    accountId = account,
+                    accountCode = "1010",
+                    accountName = "Cash",
+                    accountClass = AccountClass.ASSET,
+                    accountUsage = AccountUsage.POSTABLE,
+                    isContraAccount = false,
+                    currencyCode = "USD",
+                ),
             branchId = null,
             fromDate = LocalDate.of(2027, 1, 1),
             toDate = LocalDate.of(2027, 1, 31),
             functionalCurrencyCode = "KES",
-            accountCurrencyCode = "USD",
             openingSigned = BigDecimal("5.000000"),
             accountCurrencyOpeningSigned = BigDecimal("0.040000"),
             movements =
@@ -541,11 +574,13 @@ class ReportControllerTests
                 currentEarnings = BigDecimal("40.250000"),
                 totalAssets = BigDecimal("40.250000"),
                 totalLiabilitiesAndEquity = BigDecimal("40.250000"),
+                booksOpenedOn = LocalDate.of(2027, 1, 14),
             )
 
         private fun incomeStatement(period: UUID) =
             IncomeStatement(
                 organisationId = organisationId,
+                functionalCurrencyCode = "KES",
                 branchId = null,
                 fiscalPeriodId = period,
                 fromDate = LocalDate.of(2027, 1, 1),
@@ -554,5 +589,7 @@ class ReportControllerTests
                 expenses =
                     section(StatementSection.EXPENSES, AccountClass.EXPENSE, "3.000000", false),
                 netIncome = BigDecimal("-3.000000"),
+                booksOpenedOn = LocalDate.of(2027, 1, 14),
+                coversFrom = LocalDate.of(2027, 1, 15),
             )
     }
