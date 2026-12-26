@@ -116,6 +116,26 @@ class RecordActorsIntegrationTests(
     }
 
     @Test
+    fun `the people a record names by id are named, unless they are outside the tenant`() {
+        val tenant = tenant("actors-named")
+        val outsider = fx.newUser("actors-named-platform")
+        val ids = listOf(tenant.maker, null, outsider, tenant.checker, tenant.maker)
+
+        val named =
+            service.named(
+                tenant.organisationId,
+                tenant.checker,
+                AccountingPermissions.JOURNAL_VIEW,
+                ids,
+            )
+
+        assertEquals(
+            mapOf(tenant.maker to "Maker", tenant.checker to "Checker"),
+            named.mapValues { it.value.displayName },
+        )
+    }
+
+    @Test
     fun `a journal that came from no manual journal has nobody who prepared it`() {
         val tenant = schema.createTenant("actors-direct")
         val journal = schema.insertBalancedJournal(tenant)
@@ -179,6 +199,14 @@ class RecordActorsIntegrationTests(
         )
         assertFailsWith<MissingPermissionException> {
             service.ofGlAccounts(tenant.organisationId, reader, listOf(tenant.cashAccountId))
+        }
+        assertFailsWith<MissingPermissionException> {
+            service.named(
+                tenant.organisationId,
+                reader,
+                AccountingPermissions.OPENING_BALANCE_VIEW,
+                listOf(tenant.maker),
+            )
         }
     }
 

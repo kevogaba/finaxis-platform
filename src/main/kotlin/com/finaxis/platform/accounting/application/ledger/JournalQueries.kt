@@ -105,7 +105,9 @@ data class JournalSearchPage(
 /**
  * A posted journal as the REST surface reads it: the header, its lines in line order and the
  * reversal that cancelled it, when there is one, with the code and present name of every account
- * its lines are on and the people behind it. Carries no posting-request fingerprint and no facts:
+ * its lines are on and the people behind it. A read of it by [JournalQueryService] also carries
+ * [posting], the journals of the same posting the caller may see, and [reversedOnlyBy], the
+ * product module that alone may reverse it. Carries no posting-request fingerprint and no facts:
  * those stay in the ledger.
  */
 data class PostedJournal(
@@ -114,6 +116,8 @@ data class PostedJournal(
     val reversedByJournalEntryId: UUID?,
     val accountNames: Map<UUID, GlAccountName>,
     val actors: JournalActors?,
+    val posting: List<JournalEntryView>? = null,
+    val reversedOnlyBy: String? = null,
 )
 
 /**
@@ -136,7 +140,20 @@ data class PostedJournal(
 class JournalAccess(
     private val permissions: AccountingPermissionGuard,
     private val search: JournalSearchStore,
+    private val journals: JournalReadStore,
 ) {
+    /** The journals [header]'s posting wrote that [actorId] may see, the primary first. */
+    @GatedRead
+    fun visiblePosting(
+        header: JournalEntryView,
+        actorId: UUID,
+    ): List<JournalEntryView> {
+        val visible = visibleBranches(header.organisationId, actorId)
+        return journals
+            .findJournalEntriesForRequest(header.organisationId, header.postingRequestId)
+            .filter { visible == null || it.branchId in visible }
+    }
+
     /** The journal [journalEntryId] when [actorId] may see it, null when it does not exist. */
     @GatedRead
     fun visibleById(
@@ -195,15 +212,16 @@ class JournalAccess(
 }
 
 /**
- * Completes a journal the caller may already see: its lines, what reversed it, what its accounts
- * are called and who is behind it. It checks no permission, so only a service that found the
- * header through [JournalAccess] may call it.
+ * Completes a journal the caller may already see: its lines, what reversed it and what alone may,
+ * what its accounts are called and who is behind it. It checks no permission, so only a service
+ * that found the header through [JournalAccess] may call it.
  */
 @Component
 class PostedJournalAssembler(
     private val journals: JournalReadStore,
     private val accountNames: GlAccountNameLookup,
     private val actors: RecordActorLookup,
+    private val ownership: JournalReversalOwnership,
 ) {
     /** Who is behind each of [headers], all of one tenant, in one read. */
     fun actorsOf(headers: List<JournalEntryView>): Map<UUID, JournalActors> {
@@ -221,6 +239,7 @@ class PostedJournalAssembler(
                 journals.findReversalIds(header.organisationId, listOf(header.id))[header.id],
             accountNames = accountNames.find(header.organisationId, lines.map { it.accountId }),
             actors = actorsOf(listOf(header))[header.id],
+            reversedOnlyBy = ownership.ownerOf(lines),
         )
     }
 }
@@ -298,7 +317,7 @@ class JournalQueryService(
         val header =
             access.visibleById(organisationId, actorId, journalEntryId)
                 ?: throw notFound("No such journal exists for this organisation.")
-        return posted.of(header)
+        return whole(header, actorId)
     }
 
     /** One journal with its lines, by the gapless entry number an accountant quotes. */
@@ -312,8 +331,13 @@ class JournalQueryService(
         val header =
             access.visibleByNumber(organisationId, actorId, entryNumber)
                 ?: throw notFound("No journal with that entry number exists for this organisation.")
-        return posted.of(header)
+        return whole(header, actorId)
     }
+
+    private fun whole(
+        header: JournalEntryView,
+        actorId: UUID,
+    ): PostedJournal = posted.of(header).copy(posting = access.visiblePosting(header, actorId))
 
     private fun authorise(query: JournalSearchQuery) {
         val branchId = query.branchId

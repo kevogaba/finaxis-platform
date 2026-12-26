@@ -126,6 +126,20 @@ data class JournalResponse(
     @field:Schema(description = MANUAL_SUBMITTED_BY)
     val submittedBy: ActorRefResponse?,
     val lines: List<JournalLineResponse>,
+    @field:Schema(
+        description =
+            "Every journal its posting wrote, this one included, the primary first: more than " +
+                "one for a posting across branches, which is reversed whole. Only those the " +
+                "caller may see. Null on the answer of a reversal.",
+    )
+    val postingJournals: List<PostedJournalResponse>? = null,
+    @field:Schema(
+        description =
+            "The product module that alone reverses this journal, with its own balance; null " +
+                "when `journal.reverse` corrects it. Null on the answer of a reversal.",
+        example = "shares",
+    )
+    val reversedOnlyBy: String? = null,
 )
 
 /**
@@ -150,6 +164,14 @@ data class PostedJournalResponse(
     val entryNumber: String,
     val branchId: UUID?,
 )
+
+/** The journal as a reference to it. */
+fun JournalEntryView.toPostedResponse() =
+    PostedJournalResponse(
+        journalEntryId = id,
+        entryNumber = entryNumber.toString(),
+        branchId = branchId,
+    )
 
 /**
  * The posting request a journal came from, allow-listed field by field: its source identity and
@@ -206,11 +228,15 @@ fun JournalEntryView.toSummaryResponse(actors: JournalActors?): JournalSummaryRe
 
 /** Projects a posted journal onto its public representation. */
 fun PostedJournal.toResponse(): JournalResponse =
-    header.toResponse(
-        lines = lines.map { it.toResponse(header.functionalCurrencyCode, accountNames) },
-        reversedBy = reversedByJournalEntryId,
-        actors = actors,
-    )
+    header
+        .toResponse(
+            lines = lines.map { it.toResponse(header.functionalCurrencyCode, accountNames) },
+            reversedBy = reversedByJournalEntryId,
+            actors = actors,
+        ).copy(
+            postingJournals = posting?.map { it.toPostedResponse() },
+            reversedOnlyBy = reversedOnlyBy,
+        )
 
 private fun JournalLineView.toResponse(
     functionalCurrencyCode: String,

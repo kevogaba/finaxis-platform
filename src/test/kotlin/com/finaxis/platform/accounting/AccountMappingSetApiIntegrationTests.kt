@@ -32,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The account-mapping-set REST surface over HTTP (#518, ADR 0061 D2): the real security chain,
@@ -80,6 +81,20 @@ class AccountMappingSetApiIntegrationTests(
         assertEquals(1, mappings.get("items").size())
         assertEquals("CASH", mappings.get("items").get(0).text("account_role"))
         assertEquals(cash.toString(), mappings.get("items").get(0).text("account_id"))
+        assertTrue(
+            mappings
+                .get("items")
+                .get(0)
+                .text("account_code")
+                .isNotBlank(),
+        )
+        assertTrue(
+            mappings
+                .get("items")
+                .get(0)
+                .text("account_name")
+                .isNotBlank(),
+        )
         assertEquals(1, mappings.get("page").get("total_items").asInt())
 
         val approved = get(tenant, tenant.approver, "$SETS?status=APPROVED&size=5")

@@ -2,10 +2,13 @@ package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.domain.AccountMapping
 import com.finaxis.platform.accounting.domain.AccountMappingSet
 import com.finaxis.platform.accounting.domain.AccountMappingSetStatus
 import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
@@ -112,16 +115,21 @@ data class AccountMappingSetResponse(
     val retiredBy: UUID?,
     val retiredAt: OffsetDateTime?,
     val rowVersion: Long,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Public representation of one role of a set and the account it resolves to. */
 data class AccountMappingResponse(
     val accountRole: AccountRole,
     val accountId: UUID,
+    val accountCode: String,
+    @field:Schema(description = "The account's present name.")
+    val accountName: String,
 )
 
 /** Projects a set onto its public representation. */
-fun AccountMappingSet.toResponse(): AccountMappingSetResponse =
+fun AccountMappingSet.toResponse(people: Map<UUID, ActorRef>? = null): AccountMappingSetResponse =
     AccountMappingSetResponse(
         id = id,
         code = code,
@@ -137,11 +145,20 @@ fun AccountMappingSet.toResponse(): AccountMappingSetResponse =
         retiredBy = retiredBy,
         retiredAt = retiredAt,
         rowVersion = rowVersion,
+        people = people?.namesOf(personIds()),
     )
 
+/** Whom this record names by id. */
+internal fun AccountMappingSet.personIds() = listOf(createdBy, submittedBy, decidedBy, retiredBy)
+
 /** Projects a mapping onto its public representation. */
-fun AccountMapping.toResponse(): AccountMappingResponse =
-    AccountMappingResponse(accountRole = role, accountId = glAccountId)
+fun AccountMapping.toResponse(accounts: Map<UUID, GlAccountName>): AccountMappingResponse =
+    AccountMappingResponse(
+        accountRole = role,
+        accountId = glAccountId,
+        accountCode = accounts.getValue(glAccountId).code,
+        accountName = accounts.getValue(glAccountId).name,
+    )
 
 /** Projects the request's mappings onto the domain's; a missing field fails the bean check. */
 fun List<AccountMappingRequest>.toMappings(): List<AccountMapping> =

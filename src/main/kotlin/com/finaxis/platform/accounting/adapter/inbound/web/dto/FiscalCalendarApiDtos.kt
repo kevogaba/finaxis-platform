@@ -9,7 +9,10 @@ import com.finaxis.platform.accounting.application.YearEndClosePreview
 import com.finaxis.platform.accounting.domain.FiscalCalendarPlanner
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.WeekPatternKind
+import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.application.InvalidRequestException
+import com.finaxis.platform.common.web.api.ActorRefResponse
+import com.finaxis.platform.common.web.api.toResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -200,6 +203,12 @@ data class FiscalPeriodResponse(
     val startDate: LocalDate,
     val endDate: LocalDate,
     val status: FiscalPeriodStatus,
+    @field:Schema(
+        description =
+            "Who last closed it, who may neither reopen nor lock it. Null when nobody has, or " +
+                "they are not a member of the tenant.",
+    )
+    val closedBy: ActorRefResponse?,
 )
 
 /** What a period's latest close recorded. Totals are decimal strings, never rescaled. */
@@ -227,6 +236,8 @@ data class FiscalPeriodCloseRequestResponse(
     val decidedAt: OffsetDateTime?,
     val decisionReason: String?,
     val rowVersion: Long,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Projects a fiscal-year summary onto its public representation. */
@@ -250,8 +261,17 @@ fun FiscalYearSummary.toResponse() =
     )
 
 /** Projects a period view onto its public representation. */
-fun FiscalPeriodView.toResponse() =
-    FiscalPeriodResponse(id, fiscalYearId, number, name, startDate, endDate, status)
+fun FiscalPeriodView.toResponse(closedBy: ActorRef? = null) =
+    FiscalPeriodResponse(
+        id = id,
+        fiscalYearId = fiscalYearId,
+        number = number,
+        name = name,
+        startDate = startDate,
+        endDate = endDate,
+        status = status,
+        closedBy = closedBy.toResponse(),
+    )
 
 /** Projects the close evidence onto its public representation. */
 fun FiscalPeriodCloseEvidence.toResponse() =
@@ -267,7 +287,7 @@ fun FiscalPeriodCloseEvidence.toResponse() =
     )
 
 /** Projects a close request onto its public representation. */
-fun FiscalPeriodCloseRequestSnapshot.toResponse() =
+fun FiscalPeriodCloseRequestSnapshot.toResponse(people: Map<UUID, ActorRef>? = null) =
     FiscalPeriodCloseRequestResponse(
         id = id,
         fiscalPeriodId = period.fiscalPeriodId,
@@ -280,7 +300,11 @@ fun FiscalPeriodCloseRequestSnapshot.toResponse() =
         decidedAt = decidedAt,
         decisionReason = decisionReason,
         rowVersion = rowVersion,
+        people = people?.namesOf(personIds()),
     )
+
+/** Whom this record names by id. */
+internal fun FiscalPeriodCloseRequestSnapshot.personIds() = listOf(requestedBy, decidedBy)
 
 /** What the year-end close would post for one branch scope, as the ledger stands. */
 data class YearEndCloseScopeResponse(

@@ -1,9 +1,12 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.revaluation.FxRevaluationLineRecord
 import com.finaxis.platform.accounting.application.revaluation.FxRevaluationPreview
 import com.finaxis.platform.accounting.application.revaluation.FxRevaluationRunRecord
 import com.finaxis.platform.accounting.application.revaluation.RevaluationLine
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotNull
 import java.time.LocalDate
@@ -20,7 +23,9 @@ data class RunFxRevaluationRequest(
 /** One monetary foreign position as the revaluation sees it, amounts as plain decimal strings. */
 data class FxRevaluationLineResponse(
     val accountId: UUID,
-    val accountCode: String?,
+    val accountCode: String,
+    @field:Schema(description = "The account's present name.")
+    val accountName: String,
     val branchId: UUID?,
     val currencyCode: String,
     val foreignBalance: String,
@@ -57,6 +62,8 @@ data class FxRevaluationRunResponse(
     val journalsPosted: Int,
     val createdAt: OffsetDateTime,
     val createdBy: UUID,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** A run with its lines (a page of them on the detail route). */
@@ -69,7 +76,7 @@ data class FxRevaluationRunDetailResponse(
 )
 
 /** Projects a run onto its public representation. */
-fun FxRevaluationRunRecord.toResponse() =
+fun FxRevaluationRunRecord.toResponse(people: Map<UUID, ActorRef>? = null) =
     FxRevaluationRunResponse(
         id = id,
         fiscalPeriodId = fiscalPeriodId,
@@ -81,13 +88,18 @@ fun FxRevaluationRunRecord.toResponse() =
         journalsPosted = journalsPosted,
         createdAt = createdAt,
         createdBy = createdBy,
+        people = people?.namesOf(personIds()),
     )
 
+/** Whom this record names by id. */
+internal fun FxRevaluationRunRecord.personIds() = listOf(createdBy)
+
 /** Projects a stored line onto its public representation. */
-fun FxRevaluationLineRecord.toResponse() =
+fun FxRevaluationLineRecord.toResponse(accounts: Map<UUID, GlAccountName>) =
     FxRevaluationLineResponse(
         accountId = accountId,
-        accountCode = null,
+        accountCode = accounts.getValue(accountId).code,
+        accountName = accounts.getValue(accountId).name,
         branchId = branchId,
         currencyCode = currencyCode,
         foreignBalance = foreignBalance.toPlainString(),
@@ -99,10 +111,11 @@ fun FxRevaluationLineRecord.toResponse() =
     )
 
 /** Projects a computed line onto its public representation. */
-fun RevaluationLine.toResponse() =
+fun RevaluationLine.toResponse(accounts: Map<UUID, GlAccountName>) =
     FxRevaluationLineResponse(
         accountId = position.accountId,
         accountCode = position.accountCode,
+        accountName = accounts.getValue(position.accountId).name,
         branchId = position.branchId,
         currencyCode = position.currencyCode,
         foreignBalance = position.foreignBalance.toPlainString(),
@@ -114,7 +127,7 @@ fun RevaluationLine.toResponse() =
     )
 
 /** Projects a preview onto its public representation. */
-fun FxRevaluationPreview.toResponse() =
+fun FxRevaluationPreview.toResponse(accounts: Map<UUID, GlAccountName>) =
     FxRevaluationPreviewResponse(
         fiscalPeriodId = fiscalPeriodId,
         revaluationDate = asOf,
@@ -123,5 +136,5 @@ fun FxRevaluationPreview.toResponse() =
         missingRateCurrencies = plan.missingRateCurrencies,
         linesConsidered = plan.lines.size,
         linesAdjusted = plan.adjustments.size,
-        lines = plan.lines.map { it.toResponse() },
+        lines = plan.lines.map { it.toResponse(accounts) },
     )

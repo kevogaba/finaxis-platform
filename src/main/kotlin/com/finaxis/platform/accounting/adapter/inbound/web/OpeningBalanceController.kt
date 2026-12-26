@@ -8,13 +8,20 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningBatchRespo
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningLineResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.PostedJournalResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ReplaceOpeningLinesRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.accounts
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.journals
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toInput
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
+import com.finaxis.platform.accounting.application.RecordReferenceQueryService
 import com.finaxis.platform.accounting.application.opening.OpeningBatchPostingService
 import com.finaxis.platform.accounting.application.opening.OpeningBatchPreparationService
 import com.finaxis.platform.accounting.application.opening.OpeningBatchQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.ReceiptJournal
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.OpeningBatchStatus
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
@@ -70,6 +77,8 @@ class OpeningBalanceController(
     private val queries: OpeningBatchQueryService,
     private val preparation: OpeningBatchPreparationService,
     private val posting: OpeningBatchPostingService,
+    private val actors: RecordActorQueryService,
+    private val references: RecordReferenceQueryService,
 ) {
     /** Lists the tenant's opening-balance batches, newest first, optionally of one status. */
     @GetMapping
@@ -91,8 +100,14 @@ class OpeningBalanceController(
     ): ApiPage<OpeningBatchResponse> {
         val context = contexts.requireTenantContext()
         val result = queries.list(context.organisationId, context.actorId, status, page, size)
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.OPENING_BALANCE_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people = people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -104,7 +119,9 @@ class OpeningBalanceController(
     @PreAuthorize("hasAuthority('opening_balance.view')")
     @Operation(
         summary = "Get opening-balance batch",
-        description = "Reads one batch with its line count and its functional debit and credit.",
+        description =
+            "Reads one batch with its line count, its functional debit and credit and the " +
+                "journals its approval posted.",
     )
     @ApiResponses(
         ApiResponse(
@@ -118,11 +135,14 @@ class OpeningBalanceController(
         @PathVariable id: UUID,
     ): OpeningBatchResponse {
         val context = contexts.requireTenantContext()
+        val view = AccountingPermissions.OPENING_BALANCE_VIEW
         val detail = queries.get(context.organisationId, context.actorId, id)
         return detail.batch.toResponse(
             lineCount = detail.lineCount,
             totalDebit = detail.totalDebit,
             totalCredit = detail.totalCredit,
+            journals = references.journals(context, view, detail.batch.postingRequestId),
+            people = actors.people(context, view, detail.batch.personIds()),
         )
     }
 
@@ -141,8 +161,14 @@ class OpeningBalanceController(
     ): ApiPage<OpeningLineResponse> {
         val context = contexts.requireTenantContext()
         val result = queries.lines(context.organisationId, context.actorId, id, page, size)
+        val accounts =
+            references.accounts(
+                context,
+                AccountingPermissions.OPENING_BALANCE_VIEW,
+                result.items.map { it.accountId },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(accounts) },
             result.page,
             result.pageSize,
             result.totalItems,

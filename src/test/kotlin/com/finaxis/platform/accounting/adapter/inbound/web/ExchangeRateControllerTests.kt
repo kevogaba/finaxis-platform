@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
 import com.finaxis.platform.accounting.application.HistoryPage
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.rates.ExchangeRateDecisionCommand
 import com.finaxis.platform.accounting.application.rates.ExchangeRateService
@@ -74,6 +75,7 @@ import kotlin.test.assertNull
     ExchangeRateController::class,
     ExchangeRateToleranceController::class,
 )
+@MockitoBean(types = [RecordActorQueryService::class])
 @Suppress("TooManyFunctions", "LargeClass")
 class ExchangeRateControllerTests
     @Autowired

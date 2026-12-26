@@ -30,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The surplus-appropriation REST surface over HTTP (#524): the real security chain, the
@@ -93,8 +94,13 @@ class SurplusAppropriationApiIntegrationTests(
         }
         assertEquals(1, journals(s, "APPROPRIATION"))
 
+        val posted = get(s, s.maker, path)
+        assertTrue(posted.get("journal").text("journal_entry_id").isNotBlank())
+        assertTrue(posted.get("lines").toList().all { it.text("account_code").isNotBlank() })
+
         reverseTwice(s, path)
         val detail = get(s, s.maker, path)
+        assertEquals(posted.get("journal"), detail.get("journal"), "still what it posted")
         assertEquals(2, detail.get("lines").size())
         assertEquals(
             1,

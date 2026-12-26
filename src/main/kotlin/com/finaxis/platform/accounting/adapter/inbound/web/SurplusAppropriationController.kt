@@ -6,13 +6,20 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.CreateSurplusAppr
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.PostedJournalResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ReverseSurplusAppropriationRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.SurplusAppropriationResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.accounts
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.journals
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toInput
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
+import com.finaxis.platform.accounting.application.RecordReferenceQueryService
 import com.finaxis.platform.accounting.application.appropriation.AppropriationPostingService
 import com.finaxis.platform.accounting.application.appropriation.AppropriationPreparationService
 import com.finaxis.platform.accounting.application.appropriation.AppropriationQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.AppropriationStatus
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
@@ -66,6 +73,8 @@ class SurplusAppropriationController(
     private val queries: AppropriationQueryService,
     private val preparation: AppropriationPreparationService,
     private val posting: AppropriationPostingService,
+    private val actors: RecordActorQueryService,
+    private val references: RecordReferenceQueryService,
 ) {
     /** Lists the tenant's appropriations, newest first, optionally of one status. */
     @GetMapping
@@ -85,8 +94,14 @@ class SurplusAppropriationController(
     ): ApiPage<SurplusAppropriationResponse> {
         val context = contexts.requireTenantContext()
         val result = queries.list(context.organisationId, context.actorId, status, page, size)
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.APPROPRIATION_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse(withLines = false) },
+            result.items.map { it.toResponse(withLines = false, people = people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -111,7 +126,13 @@ class SurplusAppropriationController(
         @PathVariable id: UUID,
     ): SurplusAppropriationResponse {
         val context = contexts.requireTenantContext()
-        return queries.get(context.organisationId, context.actorId, id).toResponse()
+        val record = queries.get(context.organisationId, context.actorId, id)
+        val view = AccountingPermissions.APPROPRIATION_VIEW
+        return record.toResponse(
+            journal = references.journals(context, view, record.postingRequestId).firstOrNull(),
+            people = actors.people(context, view, record.personIds()),
+            accounts = references.accounts(context, view, record.lines.map { it.accountId }),
+        )
     }
 
     /** Prepares a draft. */

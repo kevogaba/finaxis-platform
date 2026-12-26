@@ -4,12 +4,18 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.FxRevaluationPrev
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FxRevaluationRunDetailResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FxRevaluationRunResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.RunFxRevaluationRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.accounts
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
+import com.finaxis.platform.accounting.application.RecordReferenceQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.revaluation.FxRevaluationCommand
 import com.finaxis.platform.accounting.application.revaluation.FxRevaluationService
 import com.finaxis.platform.accounting.application.revaluation.GetFxRevaluationRunQuery
 import com.finaxis.platform.accounting.application.revaluation.ListFxRevaluationRunsQuery
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
@@ -57,6 +63,8 @@ import java.util.UUID
 class FxRevaluationController(
     private val contexts: AccountingContextLookup,
     private val revaluations: FxRevaluationService,
+    private val actors: RecordActorQueryService,
+    private val references: RecordReferenceQueryService,
 ) {
     /** Computes what the run of a period would do, writing nothing. */
     @GetMapping("/preview")
@@ -84,9 +92,14 @@ class FxRevaluationController(
         @RequestParam("fiscal_period_id") fiscalPeriodId: UUID,
     ): FxRevaluationPreviewResponse {
         val context = contexts.requireTenantContext()
-        return revaluations
-            .preview(FxRevaluationCommand(context.organisationId, context.actorId, fiscalPeriodId))
-            .toResponse()
+        val preview =
+            revaluations.preview(
+                FxRevaluationCommand(context.organisationId, context.actorId, fiscalPeriodId),
+            )
+        val accounts = preview.plan.lines.map { it.position.accountId }
+        return preview.toResponse(
+            references.accounts(context, AccountingPermissions.FX_REVALUATION_VIEW, accounts),
+        )
     }
 
     /** Runs the revaluation of a fiscal period. */
@@ -149,12 +162,14 @@ class FxRevaluationController(
                     requireNotNull(request.fiscalPeriodId),
                 ),
             )
+        val view = AccountingPermissions.FX_REVALUATION_VIEW
+        val accounts = references.accounts(context, view, result.lines.map { it.accountId })
         return ResponseEntity
             .status(HttpStatus.CREATED)
             .body(
                 FxRevaluationRunDetailResponse(
                     run = result.run.toResponse(),
-                    lines = result.lines.map { it.toResponse() },
+                    lines = result.lines.map { it.toResponse(accounts) },
                     page = 0,
                     pageSize = result.lines.size,
                     totalLines = result.lines.size.toLong(),
@@ -191,8 +206,14 @@ class FxRevaluationController(
                     size,
                 ),
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.FX_REVALUATION_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -228,9 +249,11 @@ class FxRevaluationController(
             revaluations.getRun(
                 GetFxRevaluationRunQuery(context.organisationId, context.actorId, id, page, size),
             )
+        val view = AccountingPermissions.FX_REVALUATION_VIEW
+        val accounts = references.accounts(context, view, detail.lines.items.map { it.accountId })
         return FxRevaluationRunDetailResponse(
-            run = detail.run.toResponse(),
-            lines = detail.lines.items.map { it.toResponse() },
+            run = detail.run.toResponse(actors.people(context, view, detail.run.personIds())),
+            lines = detail.lines.items.map { it.toResponse(accounts) },
             page = detail.lines.page,
             pageSize = detail.lines.pageSize,
             totalLines = detail.lines.totalItems,

@@ -11,6 +11,9 @@ import com.finaxis.platform.accounting.domain.ChartTemplateAdoptionStatus
 import com.finaxis.platform.accounting.domain.ChartTemplateStatus
 import com.finaxis.platform.accounting.domain.ClassificationScheme
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
@@ -74,6 +77,8 @@ data class ChartTemplateAdoptionResponse(
     val createdAt: Instant,
     val decidedBy: UUID?,
     val decidedAt: Instant?,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Projects a template. */
@@ -99,7 +104,7 @@ fun ChartTemplateAccount.toResponse() =
     )
 
 /** Projects an adoption. */
-fun ChartTemplateAdoption.toResponse() =
+fun ChartTemplateAdoption.toResponse(people: Map<UUID, ActorRef>? = null) =
     ChartTemplateAdoptionResponse(
         id = id,
         chartTemplateId = chartTemplateId,
@@ -111,4 +116,8 @@ fun ChartTemplateAdoption.toResponse() =
         createdAt = createdAt,
         decidedBy = decidedBy,
         decidedAt = decidedAt,
+        people = people?.namesOf(personIds()),
     )
+
+/** Whom this record names by id. */
+internal fun ChartTemplateAdoption.personIds() = listOf(createdBy, decidedBy)

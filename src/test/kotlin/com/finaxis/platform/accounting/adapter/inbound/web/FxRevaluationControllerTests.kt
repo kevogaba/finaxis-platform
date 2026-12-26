@@ -1,6 +1,9 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.HistoryPage
+import com.finaxis.platform.accounting.application.RecordActorQueryService
+import com.finaxis.platform.accounting.application.RecordReferenceQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.revaluation.ClosingRate
 import com.finaxis.platform.accounting.application.revaluation.FxRevaluationCommand
@@ -67,11 +70,15 @@ import kotlin.test.assertEquals
     AccountingWebTestConfiguration::class,
     FxRevaluationController::class,
 )
+@MockitoBean(types = [RecordActorQueryService::class])
 class FxRevaluationControllerTests
     @Autowired
     constructor(
         private val mockMvc: MockMvc,
     ) {
+        @MockitoBean
+        private lateinit var references: RecordReferenceQueryService
+
         @MockitoBean
         private lateinit var contexts: AccountingContextLookup
 
@@ -87,6 +94,9 @@ class FxRevaluationControllerTests
 
         @BeforeEach
         fun installContext() {
+            doReturn(mapOf(accountId to GlAccountName("1020", "USD bank")))
+                .whenever(references)
+                .accounts(organisationId, actorId, "fx_revaluation.view", listOf(accountId))
             doReturn(AccountingContext(organisationId, null, actorId)).whenever(contexts).require()
         }
 
@@ -103,6 +113,8 @@ class FxRevaluationControllerTests
                 jsonPath("$.run.journals_posted") { value(1) }
                 jsonPath("$.lines[0].adjustment_functional") { value("200.00") }
                 jsonPath("$.lines[0].closing_rate") { value("132.0000000000") }
+                jsonPath("$.lines[0].account_code") { value("1020") }
+                jsonPath("$.lines[0].account_name") { value("USD bank") }
                 jsonPath("$.total_lines") { value(1) }
             }
 
@@ -139,6 +151,7 @@ class FxRevaluationControllerTests
                     jsonPath("$.lines_adjusted") { value(1) }
                     jsonPath("$.lines[0].target_functional") { value("13200.00") }
                     jsonPath("$.lines[0].account_code") { value("1020") }
+                    jsonPath("$.lines[0].account_name") { value("USD bank") }
                 }
             mockMvc
                 .get("${ApiPaths.ACCOUNTING_FX_REVALUATIONS}/preview") {

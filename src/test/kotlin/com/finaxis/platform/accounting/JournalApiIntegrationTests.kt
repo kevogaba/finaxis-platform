@@ -200,6 +200,12 @@ class JournalApiIntegrationTests(
             assertEquals(listOf("Checker", "Maker", "Maker"), people(it))
         }
         assertEquals(tenant.maker.toString(), detail.get("prepared_by").text("id"))
+        assertEquals(
+            listOf(id.toString()),
+            detail.get("posting_journals").values().map { it.text("journal_entry_id") },
+            "the only journal of its posting",
+        )
+        assertTrue(detail.get("reversed_only_by").isNull, "no module owns a manual journal")
 
         val reverser = fx.newAdministrator(tenant, "jrn-people-admin")
         val reversal =

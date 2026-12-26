@@ -3,11 +3,15 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ChartTemplateAdoptionReasonRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ChartTemplateAdoptionResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.RequestChartTemplateAdoptionRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.template.ChartTemplateAdoptionService
 import com.finaxis.platform.accounting.application.template.ChartTemplatePageQuery
 import com.finaxis.platform.accounting.application.template.ChartTemplateQueryService
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ChartTemplateAdoptionStatus
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
@@ -57,6 +61,7 @@ class ChartTemplateAdoptionController(
     private val contexts: AccountingContextLookup,
     private val adoptions: ChartTemplateAdoptionService,
     private val queries: ChartTemplateQueryService,
+    private val actors: RecordActorQueryService,
 ) {
     /** Lists the tenant's adoptions. */
     @GetMapping
@@ -82,8 +87,14 @@ class ChartTemplateAdoptionController(
                 ChartTemplatePageQuery(context.organisationId, context.actorId, page, size),
                 status,
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.GL_ACCOUNT_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -108,7 +119,10 @@ class ChartTemplateAdoptionController(
         @PathVariable id: UUID,
     ): ChartTemplateAdoptionResponse {
         val context = contexts.requireTenantContext()
-        return queries.adoption(context.organisationId, id, context.actorId).toResponse()
+        val record = queries.adoption(context.organisationId, id, context.actorId)
+        return record.toResponse(
+            actors.people(context, AccountingPermissions.GL_ACCOUNT_VIEW, record.personIds()),
+        )
     }
 
     /** Requests the adoption of a template. */

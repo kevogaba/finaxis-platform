@@ -5,10 +5,12 @@ import com.finaxis.platform.accounting.application.RecordActorLookup
 import com.finaxis.platform.accounting.application.RecordActors
 import com.finaxis.platform.accounting.application.manual.MANUAL_JOURNAL_SOURCE_TYPE
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
+import com.finaxis.platform.accounting.domain.FiscalPeriodTransition
 import com.finaxis.platform.accounting.domain.GlAccountTransition
 import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.application.shownTo
 import com.finaxis.platform.common.persistence.ActorRefLookup
+import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
@@ -31,6 +33,23 @@ class JooqRecordActorLookup(
     private val dsl: DSLContext,
 ) : RecordActorLookup {
     private val people = ActorRefLookup(dsl)
+
+    override fun named(
+        organisationId: UUID,
+        userIds: Collection<UUID>,
+    ): Map<UUID, ActorRef> = people.find(organisationId, userIds).filterValues { it.member }
+
+    override fun closersOf(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, ActorRef> {
+        if (ids.isEmpty()) return emptyMap()
+        val closes = latestActs(FISCAL_PERIOD_TRANSITION_LOG, organisationId, ids, listOf(CLOSE))
+        val names = named(organisationId, closes.values.filterNotNull())
+        return closes
+            .mapNotNull { (act, userId) -> names[userId]?.let { act.recordId to it } }
+            .toMap()
+    }
 
     override fun ofGlAccounts(
         organisationId: UUID,
@@ -99,7 +118,7 @@ class JooqRecordActorLookup(
                 .and(recordId.`in`(ids))
                 .fetch()
                 .associate { it.value1() to it.value2() }
-        val acts = latestActs(log, organisationId, ids)
+        val acts = latestActs(log, organisationId, ids, listOf(SUBMIT, APPROVE))
         val names = people.find(organisationId, creators.values + acts.values)
         return creators.mapValues { (id, createdBy) ->
             RecordActors(
@@ -110,11 +129,12 @@ class JooqRecordActorLookup(
         }
     }
 
-    /** Who last submitted and who last approved each record of [ids], from its transition log. */
+    /** Who last made each of [transitions] on each record of [ids], from its transition log. */
     private fun latestActs(
         log: Table<*>,
         organisationId: UUID,
         ids: Collection<UUID>,
+        transitions: List<String>,
     ): Map<Act, UUID?> {
         val entity = log.column("entity_id", UUID::class.java)
         val transition = log.column("transition_name", String::class.java)
@@ -124,7 +144,7 @@ class JooqRecordActorLookup(
             .from(log)
             .where(log.column("organisation_id", UUID::class.java).eq(organisationId))
             .and(entity.`in`(ids))
-            .and(transition.`in`(SUBMIT, APPROVE))
+            .and(transition.`in`(transitions))
             .orderBy(
                 entity,
                 transition,
@@ -147,5 +167,6 @@ class JooqRecordActorLookup(
         // Every maker-checker log spells these two transitions alike.
         val SUBMIT = GlAccountTransition.SUBMIT.name
         val APPROVE = GlAccountTransition.APPROVE.name
+        val CLOSE = FiscalPeriodTransition.CLOSE.name
     }
 }

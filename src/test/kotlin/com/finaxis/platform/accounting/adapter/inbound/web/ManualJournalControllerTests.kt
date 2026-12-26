@@ -757,7 +757,7 @@ class ManualJournalControllerTests
         ) = ManualJournalLine(number, uuidV7(), side, BigDecimal(amount), "KES", narrative)
 
         private fun detail(journal: ManualJournal) =
-            lines().let { ManualJournalDetail(journal, it, names(it)) }
+            lines().let { ManualJournalDetail(journal, it, names(it), "KES") }
 
         private fun names(lines: List<ManualJournalLine>) =
             lines.associate { it.accountId to GlAccountName("1000", "Cash") }

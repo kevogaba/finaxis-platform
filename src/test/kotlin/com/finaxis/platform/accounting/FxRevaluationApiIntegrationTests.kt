@@ -119,6 +119,12 @@ class FxRevaluationApiIntegrationTests(
         assertEquals(1, list.get("page").get("total_items").asInt())
         val detail = get(s, s.admin, "$PATH/$runId")
         assertEquals(journalId, detail.get("lines").get(0).text("journal_entry_id"))
+        listOf("account_code", "account_name").forEach { field ->
+            assertEquals(
+                preview.get("lines").get(0).text(field),
+                detail.get("lines").get(0).text(field),
+            )
+        }
         assertEquals(1, detail.get("total_lines").asInt())
     }
 

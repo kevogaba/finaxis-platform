@@ -5,11 +5,16 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.AccountMappingRes
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.AccountMappingSetResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.AmendAccountMappingSetRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.CreateAccountMappingSetRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.accounts
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.blankToNull
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toMappings
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toPatch
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.application.Patch
+import com.finaxis.platform.accounting.application.RecordActorQueryService
+import com.finaxis.platform.accounting.application.RecordReferenceQueryService
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetDecisionCommand
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetQueryService
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
@@ -19,6 +24,7 @@ import com.finaxis.platform.accounting.application.mapping.CreateAccountMappingS
 import com.finaxis.platform.accounting.application.mapping.ListAccountMappingSetsQuery
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.domain.AccountMappingSetStatus
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
@@ -71,6 +77,8 @@ class AccountMappingSetController(
     private val contexts: AccountingContextLookup,
     private val sets: AccountMappingSetService,
     private val queries: AccountMappingSetQueryService,
+    private val actors: RecordActorQueryService,
+    private val references: RecordReferenceQueryService,
 ) {
     /** Lists the tenant's account mapping sets. */
     @GetMapping
@@ -101,8 +109,14 @@ class AccountMappingSetController(
                     pageSize = size,
                 ),
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.ACCOUNT_MAPPING_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -125,7 +139,10 @@ class AccountMappingSetController(
         @PathVariable id: UUID,
     ): AccountMappingSetResponse {
         val context = contexts.requireTenantContext()
-        return queries.get(context.organisationId, id, context.actorId).toResponse()
+        val record = queries.get(context.organisationId, id, context.actorId)
+        return record.toResponse(
+            actors.people(context, AccountingPermissions.ACCOUNT_MAPPING_VIEW, record.personIds()),
+        )
     }
 
     /** Lists the mappings of one account mapping set, in role order. */
@@ -156,8 +173,14 @@ class AccountMappingSetController(
                     pageSize = size,
                 ),
             )
+        val accounts =
+            references.accounts(
+                context,
+                AccountingPermissions.ACCOUNT_MAPPING_VIEW,
+                result.items.map { it.glAccountId },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(accounts) },
             result.page,
             result.pageSize,
             result.totalItems,

@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.common.web.api.toResponse
 import io.swagger.v3.oas.annotations.media.Schema
@@ -293,6 +294,8 @@ data class ManualJournalResponse(
     val submittedBy: ActorRefResponse?,
     @field:Schema(description = APPROVED_BY)
     val approvedBy: ActorRefResponse?,
+    @field:Schema(description = "The tenant's functional currency.", example = "KES")
+    val functionalCurrencyCode: String,
     val lines: List<ManualJournalLineResponse>,
 )
 
@@ -325,6 +328,8 @@ data class ManualJournalRevisionResponse(
     val amendedBy: UUID,
     @field:Schema(description = "ISO-8601 offset date-time.")
     val amendedAt: OffsetDateTime,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Projects a line onto its public representation; the amount is the stored plain decimal. */
@@ -383,11 +388,14 @@ fun ManualJournalDetail.toResponse(actors: RecordActors?): ManualJournalResponse
         createdBy = actors?.createdBy.toResponse(),
         submittedBy = actors?.submittedBy.toResponse(),
         approvedBy = actors?.approvedBy.toResponse(),
+        functionalCurrencyCode = functionalCurrencyCode,
         lines = lines.map { it.toResponse(accountNames) },
     )
 
 /** Projects a replaced draft version onto its public representation. */
-fun ManualJournalRevision.toResponse(): ManualJournalRevisionResponse =
+fun ManualJournalRevision.toResponse(
+    people: Map<UUID, ActorRef>? = null,
+): ManualJournalRevisionResponse =
     ManualJournalRevisionResponse(
         revisionNumber = revisionNumber,
         replacedRowVersion = replacedRowVersion,
@@ -401,4 +409,8 @@ fun ManualJournalRevision.toResponse(): ManualJournalRevisionResponse =
         lines = lines.map { it.toResponse(accountNames) },
         amendedBy = amendedBy,
         amendedAt = amendedAt.atOffset(ZoneOffset.UTC),
+        people = people?.namesOf(personIds()),
     )
+
+/** Whom this record names by id. */
+internal fun ManualJournalRevision.personIds() = listOf(amendedBy)

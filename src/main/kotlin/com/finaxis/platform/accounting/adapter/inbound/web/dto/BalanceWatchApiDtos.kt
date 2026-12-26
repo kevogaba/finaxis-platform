@@ -3,6 +3,8 @@ package com.finaxis.platform.accounting.adapter.inbound.web.dto
 import com.finaxis.platform.accounting.application.watch.BalanceWatchThresholdSnapshot
 import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.BalanceWatchThresholdStatus
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
@@ -50,10 +52,12 @@ data class BalanceWatchThresholdResponse(
     val decidedAt: OffsetDateTime?,
     val decisionReason: String?,
     val rowVersion: Long,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Projects a snapshot onto its public representation. */
-fun BalanceWatchThresholdSnapshot.toResponse() =
+fun BalanceWatchThresholdSnapshot.toResponse(people: Map<UUID, ActorRef>? = null) =
     BalanceWatchThresholdResponse(
         id = id,
         watchKind = watchKind,
@@ -65,4 +69,8 @@ fun BalanceWatchThresholdSnapshot.toResponse() =
         decidedAt = decidedAt,
         decisionReason = decisionReason,
         rowVersion = rowVersion,
+        people = people?.namesOf(personIds()),
     )
+
+/** Whom this record names by id. */
+internal fun BalanceWatchThresholdSnapshot.personIds() = listOf(proposedBy, decidedBy)
