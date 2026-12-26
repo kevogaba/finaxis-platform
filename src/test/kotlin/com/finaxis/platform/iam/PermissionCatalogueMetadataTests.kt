@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 147 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 148 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds 36 views, 3 context codes and 108 mutations`() {
+    fun `the catalogue holds 36 views, 3 context codes and 109 mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty five codes are platform scope and one hundred and twenty one are tenant scope`() {
+    fun `twenty five codes are platform scope and one hundred and twenty two are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -284,12 +284,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 147
+        const val CATALOGUE_SIZE = 148
         const val VIEW_COUNT = 36
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 108
+        const val MUTATION_COUNT = 109
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 121
+        const val TENANT_SCOPE_COUNT = 122
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -376,6 +376,7 @@ class PermissionCatalogueMetadataTests(
                 "regulatory_pack.approve" to setOf("regulatory_pack.view"),
                 "tenant_data_key.rotate" to setOf("tenant_data_key.view"),
                 "background_job.rerun" to setOf("background_job.view"),
+                "maker_checker_switch.disable" to setOf("settings.view"),
                 "market_holiday.manage" to setOf("business_calendar.view"),
                 "notification_default_template.manage" to setOf("notification_template.view"),
                 "business_calendar.propose" to setOf("business_calendar.view"),

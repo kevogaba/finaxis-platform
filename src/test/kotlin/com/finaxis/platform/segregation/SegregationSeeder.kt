@@ -28,6 +28,7 @@ import com.finaxis.platform.lifecycle.TenantMarket
 import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosureService
+import com.finaxis.platform.lifecycle.application.makerchecker.MakerCheckerSwitchRequestStore
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.MandateRule
@@ -114,6 +115,7 @@ data class SeedingServices(
     val organisations: OrganisationProvisioningService,
     val branches: BranchProvisioningService,
     val closures: BusinessCalendarClosureService,
+    val switchRequests: MakerCheckerSwitchRequestStore,
     val authorityLimits: AuthorityLimitService,
     val manualJournals: ManualJournalService,
     val engine: PostingEngine,
@@ -149,6 +151,8 @@ data class SeedingServices(
                 organisations = context.getBean(OrganisationProvisioningService::class.java),
                 branches = context.getBean(BranchProvisioningService::class.java),
                 closures = context.getBean(BusinessCalendarClosureService::class.java),
+                switchRequests =
+                    context.getBean(MakerCheckerSwitchRequestStore::class.java),
                 authorityLimits = context.getBean(AuthorityLimitService::class.java),
                 manualJournals = context.getBean(ManualJournalService::class.java),
                 engine = context.getBean(PostingEngine::class.java),
@@ -203,7 +207,13 @@ class SegregationSeeder(
     private val dsl: DSLContext = database.ownerDsl
     private val fixture = TenantAdminOrganisationFixture(services.organisations, dsl)
     private val lifecycle =
-        LifecycleResourceSeeder(services.branches, services.closures, services.authorityLimits, dsl)
+        LifecycleResourceSeeder(
+            services.branches,
+            services.closures,
+            services.switchRequests,
+            services.authorityLimits,
+            dsl,
+        )
     private val accounting = AccountingResourceSeeder(dsl, services)
     private val members = services.members
     private val identifiers = services.identifiers

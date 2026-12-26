@@ -373,6 +373,19 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            "ProposeSwitchOffRequest" to
+                """
+                {
+                  "setting": "require_maker_checker_for_segregation_probe",
+                  "reason": "Segregation probe reason."
+                }
+                """.trimIndent(),
+            "RejectSwitchOffRequest" to
+                """
+                {
+                  "reason": "Segregation probe reason."
+                }
+                """.trimIndent(),
             "ClosureReasonRequest" to
                 """
                 {

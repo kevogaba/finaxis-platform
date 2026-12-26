@@ -14,6 +14,32 @@ import com.finaxis.platform.lifecycle.domain.FoundationLifecycleDefinitions
  * same method raises when someone else got there first.
  */
 object LifecycleErrorCodes {
+    /** A maker-checker switch of ADR 0065 was to be turned off without a switch request. */
+    const val MAKER_CHECKER_SWITCH_NEEDS_APPROVAL = "lifecycle.maker_checker_switch_needs_approval"
+
+    /** The setting named is not a maker-checker switch a request may turn off. */
+    const val MAKER_CHECKER_SWITCH_UNKNOWN = "lifecycle.not_a_maker_checker_switch"
+
+    /** The switch is already off, so there is nothing to request. */
+    const val MAKER_CHECKER_SWITCH_ALREADY_OFF = "lifecycle.maker_checker_switch_already_off"
+
+    /** A request to turn this switch off already waits for a decision. */
+    const val MAKER_CHECKER_SWITCH_REQUEST_PENDING =
+        "lifecycle.maker_checker_switch_request_pending"
+
+    /** The request has been decided or withdrawn. */
+    const val MAKER_CHECKER_SWITCH_REQUEST_NOT_PENDING =
+        "lifecycle.maker_checker_switch_request_not_pending"
+
+    /** The requester may not approve or reject their own request. */
+    const val MAKER_CHECKER_SWITCH_SELF_DECISION = "lifecycle.maker_checker_switch_self_decision"
+
+    /** Only the requester withdraws a request. */
+    const val MAKER_CHECKER_SWITCH_NOT_REQUESTER = "lifecycle.maker_checker_switch_not_requester"
+
+    /** The requester no longer holds the permission, so their request cannot be approved. */
+    const val MAKER_CHECKER_SWITCH_REQUEST_STALE = "lifecycle.maker_checker_switch_request_stale"
+
     /**
      * A business-date mutation could not take its lock within the configured bound.
      *

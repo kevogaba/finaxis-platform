@@ -125,6 +125,12 @@ template; the change is audited and recorded in the configuration change log. Th
 needs `notification_template.view` in the platform organisation. The catalogue is now 147
 codes, 146 `ACTIVE`.
 
+`V92__maker_checker_switch_requests.sql` adds `maker_checker_switch.disable`
+(`40000000-…-072`, `MUTATION`, `TENANT`, `HIGH`, requiring `settings.view`), held by the
+administrator roles only (ADR 0065). It gates requesting, approving, rejecting and withdrawing the
+turn-off of a maker-checker switch; the requester never approves or rejects, and must still hold it
+at approval. The catalogue is now 148 codes, 147 `ACTIVE`.
+
 `V82__member_identity_verification.sql` (#538) adds `member_identity.verify` (`…009`, `MUTATION`,
 `TENANT`, `MEDIUM`, requiring `member.view`), held by the same administrators only. The verification
 `POST` checks it at the home branch and refuses the member's captor and submitters.

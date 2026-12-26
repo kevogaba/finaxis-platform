@@ -214,6 +214,15 @@ interface OrganisationSettingsStore {
         key: String,
     ): StoredSetting?
 
+    /**
+     * The value currently stored for [key], or null when unset, read `FOR SHARE` in the caller's
+     * transaction: the row cannot change until it ends (ADR 0065). For non-sensitive keys.
+     */
+    fun sharedSettingValue(
+        organisationId: UUID,
+        key: String,
+    ): String?
+
     /** Returns every currently effective stored setting for the organisation. */
     fun currentSettingsList(organisationId: UUID): List<StoredSetting>
 

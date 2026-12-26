@@ -115,6 +115,19 @@ the platform writes when a tenant is approved, and it is not a tenant setting: `
 leaves it out, and `GetTenantSetting` refuses it as an unknown key, exactly as a `PUT` does. After
 approval a list therefore totals the catalogue's twelve keys and no more.
 
+## Maker-checker switches (ADR 0065)
+
+Every maker-checker decision built from [ADR 0065](../adr/0065-a-tenant-switch-for-every-maker-checker-decision.md)
+on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default `true`, group
+`Approvals`, declared by its flow. None is declared yet. They differ from the three switches above:
+
+- `PUT` refuses `false` (`409 lifecycle.maker_checker_switch_needs_approval`), and a tenant draft
+  cannot name them. `PUT` `true` and `DELETE` need `settings.update` and apply at once.
+- They go off only through `/api/v1/tenant/maker-checker-switch-requests`: one holder of
+  `maker_checker_switch.disable` asks, a second approves.
+- Off, the proposer may approve their own request if they hold the approve permission, audited
+  `HIGH` as a self-approval.
+
 ## Platform route and retired rows
 
 `/api/v1/platform/tenants/{tenant_id}/settings` is how a platform administrator, who is no member

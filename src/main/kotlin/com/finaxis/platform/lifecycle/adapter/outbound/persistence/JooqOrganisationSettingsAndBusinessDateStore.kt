@@ -115,6 +115,20 @@ class JooqOrganisationSettingsStore(
         return findCurrentSetting(organisationId, key)
     }
 
+    override fun sharedSettingValue(
+        organisationId: UUID,
+        key: String,
+    ): String? =
+        dsl
+            .select(settingText())
+            .from(ORGANISATION_SETTING)
+            .where(ORGANISATION_SETTING.ORGANISATION_ID.eq(organisationId))
+            .and(ORGANISATION_SETTING.SETTING_KEY.eq(key))
+            .and(ORGANISATION_SETTING.EFFECTIVE_TO.isNull)
+            .forShare()
+            .fetchOne()
+            ?.value1()
+
     override fun currentSettingsList(organisationId: UUID): List<StoredSetting> =
         dsl
             .select(

@@ -1738,6 +1738,30 @@ that starts later applies when the business date reaches it. `nextBusinessDay` a
 asks `isBusinessDay` first. A search reads at most 370 days either way, so a run of non-business
 days longer than that is the `409` `lifecycle.business_calendar_no_business_day` above.
 
+### Maker-checker switch requests (ADR 0065)
+
+Base path: `/api/v1/tenant/maker-checker-switch-requests`. A maker-checker switch declared under
+ADR 0065 is a tenant setting that is turned off only here. It is turned on with
+`PUT /api/v1/tenant/settings/{key}` `{"value":"true"}` or `DELETE`, at once; `PUT` with `false`
+is `409 lifecycle.maker_checker_switch_needs_approval`.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET ?status&page&size` | `settings.view` | none | `200` page, newest first |
+| `GET /{switch_request_id}` | `settings.view` | none | `200` |
+| `POST` | `maker_checker_switch.disable` | `{setting, reason}` | `201`, `PENDING` |
+| `POST /{switch_request_id}/approve` | `maker_checker_switch.disable` | none | `200`, `APPROVED`; the switch is off |
+| `POST /{switch_request_id}/reject` | `maker_checker_switch.disable` | `{reason}` | `200`, `REJECTED` |
+| `POST /{switch_request_id}/withdraw` | `maker_checker_switch.disable`, the requester only | none | `200`, `WITHDRAWN` |
+
+A request answers `id`, `setting` (the setting's key), `status`, `request_reason`, `requested_by`, `requested_at`,
+`decided_by`, `decided_at` and `decision_reason`. Errors, all prefixed `lifecycle.`:
+`not_a_maker_checker_switch` (422); `maker_checker_switch_already_off`,
+`maker_checker_switch_request_pending`, `maker_checker_switch_request_not_pending` and
+`maker_checker_switch_request_stale` (409: the requester no longer holds the permission);
+`maker_checker_switch_self_decision` and `maker_checker_switch_not_requester` (403). Another
+tenant's id is `404`.
+
 ### Authority Limits (#508)
 
 **Tenant authority limits.** Base path: `/api/v1/tenant/authority-limits`. A limit caps the amount

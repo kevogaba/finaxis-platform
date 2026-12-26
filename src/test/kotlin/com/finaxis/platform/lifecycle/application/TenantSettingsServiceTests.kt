@@ -12,6 +12,7 @@ import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.ConfigurationValues
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.makerchecker.MakerCheckerSwitch
 import com.finaxis.platform.lifecycle.BranchVisibility
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
@@ -49,6 +50,7 @@ class TenantSettingsServiceTests {
             guard,
             auditService,
             configurationChanges,
+            TenantSettingDefinitions(listOf(ProbeSwitch())),
         )
 
     private val organisationId = uuidV7()
@@ -149,7 +151,8 @@ class TenantSettingsServiceTests {
         )
 
         val page = service.list(ListTenantSettingsQuery(organisationId, actorId))
-        assertEquals(TenantSettingCatalog.keys().size.toLong(), page.totalItems)
+        // The catalogue's keys and the one switch this test declares.
+        assertEquals(TenantSettingCatalog.keys().size + 1L, page.totalItems)
         assertFalse(page.items.any { it.key == "settings.operational" })
 
         assertFailsWith<InvalidOperationException> {
@@ -360,6 +363,29 @@ class TenantSettingsServiceTests {
         }
 
         assertEquals(emptyList(), configurationChanges.recorded)
+    }
+
+    @Test
+    fun `an ordinary write cannot turn a declared switch off, but can turn it on`() {
+        activate()
+        val key = ProbeSwitch().key
+
+        val refusal =
+            assertFailsWith<ConflictException> {
+                service.createOrUpdate(
+                    CreateOrUpdateTenantSettingCommand(organisationId, key, " FALSE ", actorId),
+                )
+            }
+
+        assertEquals(LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL, refusal.code)
+        assertEquals(null, settingsStore.currentSetting(organisationId, key))
+        assertEquals(emptyList(), configurationChanges.recorded)
+        service.createOrUpdate(
+            CreateOrUpdateTenantSettingCommand(organisationId, key, "true", actorId),
+        )
+        assertEquals("true", settingsStore.currentSetting(organisationId, key)?.value)
+        assertEquals(listOf(organisationId), lifecycleStore.locked.distinct())
+        assertEquals(AuditSeverity.HIGH, auditEvents.saved.last().severity)
     }
 
     @Test
@@ -798,6 +824,11 @@ private class FakeLifecycleStoreForSettings : OrganisationLifecycleProvisioningS
 }
 
 private class FakeSettingsStore : OrganisationSettingsStore {
+    override fun sharedSettingValue(
+        organisationId: UUID,
+        key: String,
+    ): String? = currentSetting(organisationId, key)?.value
+
     private val data = mutableMapOf<Pair<UUID, String>, StoredSetting>()
 
     /** The explicit tenant data scope the thread held at each write (#505, decision B). */
@@ -978,3 +1009,6 @@ private class RecordingAuditRepository : AuditEventRepository {
 }
 
 private const val PLAINTEXT = "plaintext-secret"
+
+/** A switch a flow would declare, for tests. */
+private class ProbeSwitch : MakerCheckerSwitch("require_maker_checker_for_probe", "Probe", "Probe")

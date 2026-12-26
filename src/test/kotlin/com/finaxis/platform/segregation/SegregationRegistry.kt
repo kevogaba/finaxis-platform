@@ -17,6 +17,7 @@ enum class ResourceKind {
     ROLE_ASSIGNMENT,
     BRANCH_ASSIGNMENT,
     CLOSURE,
+    SWITCH_REQUEST,
     AUTHORITY_LIMIT,
     AUDIT_EVENT,
 
@@ -198,6 +199,7 @@ object SegregationRegistry {
             "{channel}" to notAnId(TEMPLATE_REASON, "template_channel"),
             "{language}" to notAnId(TEMPLATE_REASON, "template_language"),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
+            "{switch_request_id}" to resource(ResourceKind.SWITCH_REQUEST),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
             "{event_id}" to resource(ResourceKind.AUDIT_EVENT),
             "{key}" to notAnId(KEY_REASON, "setting_key"),
@@ -626,6 +628,8 @@ object SegregationRegistry {
             "GET /api/{version}/tenant/role-assignments" to ResourceKind.ROLE_ASSIGNMENT,
             "GET /api/{version}/tenant/branch-assignments" to ResourceKind.BRANCH_ASSIGNMENT,
             "GET /api/{version}/tenant/business-calendar/closures" to ResourceKind.CLOSURE,
+            "GET /api/{version}/tenant/maker-checker-switch-requests" to
+                ResourceKind.SWITCH_REQUEST,
             // The change log's entities are the seeded pending authority limit (see
             // QUERY_PARAMETER_KIND_OVERRIDES).
             "GET /api/{version}/tenant/configuration-changes" to ResourceKind.AUTHORITY_LIMIT,
