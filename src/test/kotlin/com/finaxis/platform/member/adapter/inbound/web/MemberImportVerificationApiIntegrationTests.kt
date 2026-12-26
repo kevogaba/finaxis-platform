@@ -206,6 +206,21 @@ class MemberImportVerificationApiIntegrationTests
             }
         }
 
+        @Test
+        fun `the application switches off do not let an importer verify`() {
+            val imported = imported()
+            val organisation = imported.society.tenant.id
+            switchOff(organisation, "require_maker_checker_for_identity_verification")
+            switchOff(organisation, "require_maker_checker_for_member_applications")
+
+            listOf(imported.uploader, imported.approver).forEach {
+                assertEquals(
+                    "member.verifier_is_maker",
+                    verify(it, imported.active, "NATIONAL_ID").expect(403).text("code"),
+                )
+            }
+        }
+
         private fun newNumber(case: Case): Pair<String, Long> {
             val change =
                 propose(
@@ -251,14 +266,15 @@ class MemberImportVerificationApiIntegrationTests
             assertEquals(true, "selfApproved" in row.metadataJsonb.toString())
         }
 
-        private fun switchOff(organisation: UUID) {
+        private fun switchOff(
+            organisation: UUID,
+            key: String = "require_maker_checker_for_member_import_verification",
+        ) {
             dsl
                 .insertInto(ORGANISATION_SETTING)
                 .set(ORGANISATION_SETTING.ORGANISATION_ID, organisation)
-                .set(
-                    ORGANISATION_SETTING.SETTING_KEY,
-                    "require_maker_checker_for_member_import_verification",
-                ).set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.valueOf("\"false\""))
+                .set(ORGANISATION_SETTING.SETTING_KEY, key)
+                .set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.valueOf("\"false\""))
                 .set(ORGANISATION_SETTING.VALUE_TYPE, "BOOLEAN")
                 .set(ORGANISATION_SETTING.EFFECTIVE_FROM, OffsetDateTime.now())
                 .set(ORGANISATION_SETTING.CREATED_AT, OffsetDateTime.now())

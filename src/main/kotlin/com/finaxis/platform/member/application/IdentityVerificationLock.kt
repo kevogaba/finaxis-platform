@@ -14,7 +14,7 @@ data class MemberToVerify(
     val rowVersion: Long,
 )
 
-/** The member a check holds, and whether an importer is checking their own import. */
+/** The member a check holds, and whether its own maker is checking, a switch being off. */
 data class LockedForVerification(
     val member: MemberRecord,
     val selfApproved: Boolean,
@@ -23,9 +23,10 @@ data class LockedForVerification(
 /**
  * What a check holds first: the member's row, and the right to check it (ADR 0062 D8).
  *
- * An application is checked while `SUBMITTED`, never by whoever captured or submitted it. A member
- * a legacy import brought in (#549) has no application: they are checked once admitted, and never
- * by whoever uploaded or approved the file, unless the tenant's switch is off.
+ * An application is checked while `SUBMITTED`, not by whoever captured or submitted it unless the
+ * identity-verification switch is off. A member a legacy import brought in (#549) has no
+ * application: they are checked once admitted, and not by whoever uploaded or approved the file
+ * unless the import-verification switch, which alone governs that, is off.
  */
 @Component
 class IdentityVerificationLock(
@@ -43,12 +44,13 @@ class IdentityVerificationLock(
     ): LockedForVerification {
         val member = applications.lock(actor, visibility, target.memberId)
         if (member.importBatchId == null) {
-            applications.requireSecondPerson(
-                actor,
-                member,
-                MemberAuditActions.IDENTIFIER_VERIFY,
-                MemberErrors.VERIFIER_IS_MAKER,
-            )
+            val selfApproved =
+                applications.requireSecondPerson(
+                    actor,
+                    member,
+                    MemberAuditActions.IDENTIFIER_VERIFY,
+                    ApplicationDecision.IDENTITY,
+                )
             applications.requireState(
                 member,
                 ExpectedState(
@@ -58,7 +60,7 @@ class IdentityVerificationLock(
                     "Only a submitted member's identity is checked.",
                 ),
             )
-            return LockedForVerification(member, selfApproved = false)
+            return LockedForVerification(member, selfApproved)
         }
         val selfApproved =
             importers.requireNotImporter(actor.actorId, member) {
