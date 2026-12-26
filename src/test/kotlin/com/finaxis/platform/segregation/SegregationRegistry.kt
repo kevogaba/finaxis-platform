@@ -543,6 +543,9 @@ object SegregationRegistry {
                 "/acknowledgements/{acknowledgement_id}/signed-form" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
             "POST /api/{version}/member-imports" to RawBodySample("text/csv", "#probe\n"),
+            "POST /api/{version}/dividend-declarations/{dividend_declaration_id}" +
+                "/capital-evidence" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
         )
 
     /**

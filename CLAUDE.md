@@ -309,8 +309,17 @@ tenant-wide `dividend.view` and `dividend.prepare`): an appropriation's one `DIV
 one, `shares` reads it through accounting's port `AppropriatedDividends` and answers
 `AppropriationDependants`; the job `ComputeDividendJob` works out each account's gross
 (`DividendComputationService`, no permission check, one caller). By-law keys `dividend_basis` and
-`dividend_eligibility` are optional; `dividend_allowed_bases` is in no pack version. No submission,
-approval, tax or payout yet (#562, #564).
+`dividend_eligibility` are optional; `dividend_allowed_bases` is in no pack version.
+#562 built the decision and the posting of a dividend (`V108`; `DividendApprovalController`,
+`DividendApprovalService`, `DividendReversalService`): capital evidence in the document store,
+submit, withdraw, return, approve and reverse. `DividendGates` is the one judge, at submission and
+again at approval. The approval queues `PostDividendJob` (`DividendPostingService`, no permission
+check, one caller), which posts batches at institution level in the approver's name, the tax as its
+own event `DIVIDEND_TAX`; the pack keys `dividend_requires_regulator_approval` and
+`dividend_withholding_tax_percent` are in no pack version. The by-law
+`dividend_deducts_share_arrears` (optional) sets part aside for unpaid shares, in `MEMBER_PAYABLE`
+until #564 turns it into shares. `dues_deducted` is always 0: no module charges dues. No payout yet
+(#564).
 #560 built the build-up monitoring (`V107`): `ShareBuildupRules` is the one place that works out who
 is behind with their compulsory shares, from the by-laws (`share_buildup_months`, optional), the
 pack (`share_buildup_initial_percent`, `share_buildup_months`, in no pack version) and the terms in
@@ -340,7 +349,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 38 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 40 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -1841,6 +1850,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   permission section.
 - `V107__share_buildup_message.sql` — **data only, no permission, no trigger** (#560): the default
   templates of `member.shares.overdue`, SMS and email, in `en` and `sw`. They name no amount.
+- `V108__dividend_approval.sql` — **four columns, CHECKs, grants and one permission, no table, no
+  trigger** (#562, ADR 0064 S6, S9, S19, S21): `dividend_declaration.return_reason`,
+  `.deducts_share_arrears` and the evidence's foreign key to `stored_object`;
+  `chk_dividend_declaration_gates` (an approved dividend holds its evidence, tax, pack version and
+  arrears rule); `dividend_allocation.tax_journal_entry_id`. The application role gets a
+  column-level `UPDATE` of the three. `dividend.approve` (`HIGH`, `44000000-…-013`, requires
+  `dividend.view`), `TENANT` scope, held by the administrators only. The catalogue is now 166
+  codes, 165 `ACTIVE`. `DividendApprovalPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1958,6 +1975,7 @@ on a line, two settlement flags).
 `V105` is the share offsets (one table, two permissions).
 `V106` is the draft dividends (three tables, two permissions).
 `V107` is the message to members behind with their shares (data only).
+`V108` is the dividend approval (four columns, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

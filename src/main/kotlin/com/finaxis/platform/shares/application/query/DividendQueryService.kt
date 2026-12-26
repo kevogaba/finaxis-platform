@@ -4,6 +4,8 @@ import com.finaxis.platform.accounting.AppropriatedDividend
 import com.finaxis.platform.accounting.AppropriatedDividends
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.documents.DocumentStore
+import com.finaxis.platform.common.documents.StoredDocument
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.dividend.DividendAllocation
@@ -34,6 +36,7 @@ class DividendQueryService(
     private val declarations: DividendDeclarationStore,
     private val allocations: DividendAllocationStore,
     private val appropriated: AppropriatedDividends,
+    private val documents: DocumentStore,
 ) {
     /** One declaration; another tenant's is not found. */
     @GatedRead
@@ -70,6 +73,19 @@ class DividendQueryService(
         requireView(actor)
         requireValidPage(page, size)
         return allocations.page(seen(actor, declarationId), page, size)
+    }
+
+    /** The statement of the society's capital attached to a declaration. */
+    @GatedRead
+    fun capitalEvidence(
+        actor: ShareActor,
+        declarationId: UUID,
+    ): StoredDocument {
+        requireView(actor)
+        val attached =
+            seen(actor, declarationId).decision.capitalEvidenceDocumentId
+                ?: throw ResourceNotFoundException()
+        return documents.read(actor.organisationId, attached)
     }
 
     private fun seen(

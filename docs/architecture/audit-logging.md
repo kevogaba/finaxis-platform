@@ -703,6 +703,11 @@ another module took it (#555).
 - `dividend.declare`, `dividend.set_rates`, `dividend.recompute` and `dividend.cancel` (#559),
   resource type `DIVIDEND_DECLARATION`: the appropriation's id, the status and the run asked for,
   never a rate or an amount. The background computation writes no audit row.
+- `dividend.attach_evidence`, `dividend.submit`, `dividend.withdraw`, `dividend.return`,
+  `dividend.approve` and `dividend.reverse` (#562), in the same shape. A refused decision is a
+  `DENIED` row with the refusal's code. An approval of one's own dividend, possible only while the
+  tenant's switch is off, is `HIGH` with `selfApproved`. The reasons and the regulator's reference
+  stay on the declaration. The posting job writes no audit row; its journals name the approver.
 
 ## Regulatory pack versions (#509)
 

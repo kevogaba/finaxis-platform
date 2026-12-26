@@ -54,3 +54,16 @@ class ShareOffsetSwitch :
                 "approve it. When off, they may if they hold the approval permission, " +
                 "and the approval is audited as high severity.",
     )
+
+/** The switch of the approval of a dividend, and of its reversal. */
+@Component
+class DividendSwitch :
+    ShareApprovalSwitch(
+        act = ShareApprovalAct.DIVIDEND,
+        key = "require_maker_checker_for_dividends",
+        label = "Require a second person to approve a dividend",
+        description =
+            "When on, a person who declared or submitted a dividend cannot approve or " +
+                "reverse it. When off, they may approve it if they hold the approval " +
+                "permission, and the approval is audited as high severity.",
+    )

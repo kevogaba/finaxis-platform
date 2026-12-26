@@ -46,4 +46,12 @@ class ShareTermsPolicy internal constructor(
     /** The part of the minimum share capital due at admission, a percentage from 0 to 100 (S8). */
     fun shareBuildupInitialPercent(): BigDecimal =
         values.required(RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT)
+
+    /** Whether the regulator approves a dividend first (S6). */
+    fun dividendRequiresRegulatorApproval(): Boolean =
+        values.required(RegulatoryParameterCatalog.DIVIDEND_REQUIRES_REGULATOR_APPROVAL)
+
+    /** The tax withheld from a dividend, a percentage from 0 to 100 (S21). */
+    fun dividendWithholdingTaxPercent(): BigDecimal =
+        values.required(RegulatoryParameterCatalog.DIVIDEND_WITHHOLDING_TAX_PERCENT)
 }

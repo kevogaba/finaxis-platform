@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.posting
 
+import com.finaxis.platform.accounting.domain.AccountRole
 import java.time.LocalDate
 import java.util.UUID
 
@@ -24,4 +25,14 @@ interface AccountMappingSets {
         productClass: String?,
         date: LocalDate,
     )
+
+    /**
+     * The account the `APPROVED` set [mappingSetId] maps [role] to, or null when it maps none. A
+     * product asks it where a posting has to draw on one account that something else decided.
+     */
+    fun accountOf(
+        organisationId: UUID,
+        mappingSetId: UUID,
+        role: AccountRole,
+    ): UUID?
 }

@@ -11,11 +11,14 @@ import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.dividend.HeldShares
 import com.finaxis.platform.shares.application.dividend.NewDividendAllocation
 import com.finaxis.platform.shares.application.product.SharePage
+import com.finaxis.platform.shares.domain.DividendAllocationStatus
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
+import com.finaxis.platform.shares.domain.DividendSplit
 import com.finaxis.platform.shares.domain.ShareMovementType
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
+import org.jooq.Record
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -191,6 +194,13 @@ class JooqDividendAllocationStore(
                             currencyCode = checkNotNull(it[SHARE_PRODUCT.CURRENCY_CODE]),
                             basisAmount = checkNotNull(it[DIVIDEND_ALLOCATION.BASIS_AMOUNT]),
                             gross = checkNotNull(it[DIVIDEND_ALLOCATION.GROSS]),
+                            status =
+                                DividendAllocationStatus.valueOf(
+                                    checkNotNull(it[DIVIDEND_ALLOCATION.STATUS]),
+                                ),
+                            split = it.split(),
+                            journalEntryId = it[DIVIDEND_ALLOCATION.JOURNAL_ENTRY_ID],
+                            taxJournalEntryId = it[DIVIDEND_ALLOCATION.TAX_JOURNAL_ENTRY_ID],
                         )
                     },
         )
@@ -207,6 +217,15 @@ class JooqDividendAllocationStore(
                 .and(reversal.REVERSES_MOVEMENT_ID.eq(SHARE_MOVEMENT.ID)),
         )
     }
+
+    private fun Record.split(): DividendSplit? =
+        this[DIVIDEND_ALLOCATION.NET]?.let { net ->
+            DividendSplit(
+                checkNotNull(this[DIVIDEND_ALLOCATION.WITHHOLDING_TAX]),
+                checkNotNull(this[DIVIDEND_ALLOCATION.ARREARS_TO_SHARES]),
+                net,
+            )
+        }
 
     private companion object {
         const val COMPUTED = "COMPUTED"

@@ -172,6 +172,12 @@ object RegulatoryParameterCatalog {
     /** The most months the by-laws may give a member to pay the minimum in full (ADR 0064 S8). */
     const val SHARE_BUILDUP_MONTHS = "share_buildup_months"
 
+    /** Whether a dividend needs the regulator's approval (ADR 0064 S6). */
+    const val DIVIDEND_REQUIRES_REGULATOR_APPROVAL = "dividend_requires_regulator_approval"
+
+    /** The tax withheld from a dividend (ADR 0064 S21). */
+    const val DIVIDEND_WITHHOLDING_TAX_PERCENT = "dividend_withholding_tax_percent"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

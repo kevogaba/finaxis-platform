@@ -2766,13 +2766,13 @@ The codes marked "port" reach a caller through the lender's own route.
 **A draft dividend and what each account earns** (ADR 0064 S6, S21). It is paid out of a posted
 surplus appropriation with a `dividend` line, at one rate for each share product. The by-laws say how
 the year is measured (`dividend_basis`) and who earns (`dividend_eligibility`), within the pack's
-`dividend_allowed_bases`. Submission, approval and tax follow in #562.
+`dividend_allowed_bases`. The acts that decide it are under "Deciding a dividend".
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
 | `GET /api/v1/dividend-declarations?status&page&size` | `dividend.view` | `200` page, newest first |
 | `GET /api/v1/dividend-declarations/{dividend_declaration_id}` | `dividend.view` | `200` |
-| `GET /api/v1/dividend-declarations/{dividend_declaration_id}/allocations?page&size` | `dividend.view` | `200` page by account number, before tax |
+| `GET /api/v1/dividend-declarations/{dividend_declaration_id}/allocations?page&size` | `dividend.view` | `200` page by account number; tax, `arrears_to_shares` and `net` are null until it is posted |
 | `POST /api/v1/dividend-declarations` `{appropriation_id, rates: [{share_product_id, rate_percent}]}` | `dividend.prepare` | `201` id, status, `computing`, `row_version` |
 | `PUT /api/v1/dividend-declarations/{dividend_declaration_id}/rates` `{rates}` | `dividend.prepare` | `200`, the same |
 | `POST /api/v1/dividend-declarations/{dividend_declaration_id}/compute` | `dividend.prepare` | `200`, the same |
@@ -2792,6 +2792,36 @@ Every route is checked tenant-wide. The figures are worked out in the background
 | `409` | `member.bylaw_parameter_missing`, `regulatory.parameter_missing` | The by-laws or the pack do not state what the dividend needs |
 | `422` | `shares.dividend_rates_invalid` | A repeated product, or a rate above 100 or of more than 4 decimals |
 | `422` | `shares.dividend_product_unknown` | A rate names an unknown share product |
+
+### Deciding a dividend (#562)
+
+**From a computed draft to the ledger and back** (ADR 0064 S6, S19, S21). An approval answers
+`APPROVED` at once; a background job posts the dividend and makes it `POSTED`.
+
+| Route | Permission | Success |
+| --- | --- | --- |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/capital-evidence` (the file itself, JPEG, PNG or PDF, at most 5 MiB) | `dividend.prepare` | `200` id, status, `computing`, `row_version` |
+| `GET /api/v1/dividend-declarations/{dividend_declaration_id}/capital-evidence` | `dividend.view` | `200` the file, as an attachment |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/submit` `{regulator_approval_reference?}` | `dividend.prepare` | `200`, the state |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/withdraw` | `dividend.prepare`, the submitter | `200`, a draft again |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/return` `{reason}` | `dividend.approve`, not a maker | `200`, a draft again |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/approve` | `dividend.approve` | `200`, `APPROVED` |
+| `POST /api/v1/dividend-declarations/{dividend_declaration_id}/reverse` `{reason}` | `dividend.approve` and `journal.reverse` | `200`, `REVERSED` |
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `shares.dividend_self_decision` | A maker returns it, or approves or reverses it while `require_maker_checker_for_dividends` is on |
+| `403` | `shares.dividend_not_submitter` | Someone else withdraws it |
+| `403` | `accounting.journal_self_reversal` | The approver reverses it |
+| `409` | `shares.dividend_not_computed` | It is still being worked out, or comes to nothing |
+| `409` | `shares.dividend_terms_changed` | The by-laws share a dividend out differently now: compute it again |
+| `409` | `shares.dividend_exceeds_appropriation` | It comes to more than was set aside |
+| `409` | `shares.dividend_capital_evidence_missing` | No evidence is attached |
+| `409` | `shares.dividend_reserve_not_mapped` | A product's mapping set names another reserve than the appropriation filled |
+| `409` | `shares.dividend_product_not_in_force` | A product that earns it has no approved terms in force |
+| `409` | `shares.dividend_not_pending` | It is not waiting for a decision |
+| `409` | `shares.dividend_not_reversible` | It is not posted, or a member was paid out |
+| `422` | `shares.dividend_regulator_approval_required`, `shares.dividend_regulator_reference_invalid` | The regulator's approval is missing or malformed |
 
 ### Members behind with their shares (#560)
 

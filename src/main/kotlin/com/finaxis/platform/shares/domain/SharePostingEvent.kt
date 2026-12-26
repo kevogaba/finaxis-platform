@@ -31,11 +31,11 @@ enum class SharePostingEvent(
     /** Shares are set off against the fees due on the member's loan. */
     SHARE_OFFSET_FEES(setOf(AccountRole.SHARE_CAPITAL), setOf(AccountRole.FEES_RECEIVABLE)),
 
-    /** A declared dividend becomes payable, net of the tax withheld. */
-    DIVIDEND_DECLARATION(
-        setOf(AccountRole.DIVIDEND_RESERVE),
-        setOf(AccountRole.MEMBER_PAYABLE, AccountRole.TAX_PAYABLE),
-    ),
+    /** An approved dividend becomes payable to the members, before tax. */
+    DIVIDEND_DECLARATION(setOf(AccountRole.DIVIDEND_RESERVE), setOf(AccountRole.MEMBER_PAYABLE)),
+
+    /** The tax withheld from a dividend is owed to the revenue authority instead. */
+    DIVIDEND_TAX(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.TAX_PAYABLE)),
     ;
 
     /** Says which events a product posts. */
@@ -46,6 +46,13 @@ enum class SharePostingEvent(
          */
         private val OFFSETS =
             setOf(SHARE_OFFSET_PRINCIPAL, SHARE_OFFSET_INTEREST, SHARE_OFFSET_FEES)
+
+        /**
+         * The events a dividend posts: the tax is one of its own, because a rule posts all of its
+         * lines and the ledger has no line of zero.
+         */
+        fun ofDividend(taxed: Boolean): Set<SharePostingEvent> =
+            if (taxed) setOf(DIVIDEND_DECLARATION, DIVIDEND_TAX) else setOf(DIVIDEND_DECLARATION)
 
         /**
          * The events a product with these terms can post. Any share may be set off when its member

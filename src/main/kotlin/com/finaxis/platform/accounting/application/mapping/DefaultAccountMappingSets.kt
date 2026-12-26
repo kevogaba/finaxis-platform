@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.rules.PostingRuleStore
 import com.finaxis.platform.accounting.domain.AccountMappingPolicy
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.PostingRule
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRulePolicy
@@ -54,6 +55,19 @@ class DefaultAccountMappingSets(
                         "[${missing.distinct().sortedBy { it.name }.joinToString { it.name }}].",
             )
         }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun accountOf(
+        organisationId: UUID,
+        mappingSetId: UUID,
+        role: AccountRole,
+    ): UUID? {
+        requireApprovedSet(sets, organisationId, mappingSetId)
+        return sets
+            .findMappings(organisationId, mappingSetId)
+            .firstOrNull { it.role == role }
+            ?.glAccountId
     }
 
     /** The legs of the version each currency's selection picks for [eventCode] on [date]. */

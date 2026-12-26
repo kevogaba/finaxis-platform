@@ -54,8 +54,8 @@ class RegulatoryParameterCatalogConsistencyTests {
         Regex("(?<!UN)VERIFIED").containsMatchIn(cell) || cell.contains("(owner, W7)")
 
     @Test
-    fun `the catalogue has the thirty-eight keys of the ERD's table`() {
-        assertEquals(38, erdRows().size)
+    fun `the catalogue has the forty keys of the ERD's table`() {
+        assertEquals(40, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -134,6 +134,7 @@ class RegulatoryParameterCatalogConsistencyTests {
             RegulatoryParameterCatalog.SHARE_OFFSET_NOTICE_DAYS,
             RegulatoryParameterCatalog.DIVIDEND_ALLOWED_BASES,
             RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS,
+            RegulatoryParameterCatalog.DIVIDEND_REQUIRES_REGULATOR_APPROVAL,
         ).forEach {
             assertEquals(
                 setOf(CitationForm.INSTRUMENT, CitationForm.DECISION),
@@ -175,6 +176,8 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.DIVIDEND_ALLOWED_BASES to "E3",
                 RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT to "E3",
                 RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS to "E3",
+                RegulatoryParameterCatalog.DIVIDEND_REQUIRES_REGULATOR_APPROVAL to "E3",
+                RegulatoryParameterCatalog.DIVIDEND_WITHHOLDING_TAX_PERCENT to "E3",
             ),
             later,
         )

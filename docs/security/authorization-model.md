@@ -203,6 +203,12 @@ only and checked tenant-wide: a dividend belongs to the society, not to a branch
 declaring, setting the rates, computing and cancelling a draft. The catalogue is now 165 codes, 164
 `ACTIVE`.
 
+`V108__dividend_approval.sql` (#562) adds `dividend.approve` (`…013`, `MUTATION`, `HIGH`, requires
+`dividend.view`), held by the same administrators only and checked tenant-wide. It returns, approves
+and reverses a dividend; the reversal also needs `journal.reverse`. Submitting and withdrawing stay
+with `dividend.prepare`. A person who declared or submitted a dividend approves it only while the
+tenant's switch is off. The catalogue is now 166 codes, 165 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

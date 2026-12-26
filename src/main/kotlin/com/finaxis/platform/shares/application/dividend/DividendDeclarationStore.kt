@@ -21,6 +21,32 @@ data class DividendRate(
     val ratePercent: BigDecimal,
 )
 
+/** What the approval of a dividend fixes for its posting. */
+data class DividendApprovalTerms(
+    val taxPercent: BigDecimal,
+    val packVersionId: UUID,
+    val deductsShareArrears: Boolean,
+)
+
+/** Who decided a dividend, on what grounds, and how it ended; null is not yet. */
+data class DividendDecision(
+    val regulatorApprovalReference: String? = null,
+    /** The stored statement of the society's capital. */
+    val capitalEvidenceDocumentId: UUID? = null,
+    val submittedBy: UUID? = null,
+    val submittedAt: Instant? = null,
+    /** Why a checker sent it back, while it is a draft again. */
+    val returnReason: String? = null,
+    val approvedBy: UUID? = null,
+    val approvedAt: Instant? = null,
+    val selfApproved: Boolean = false,
+    /** Set by the approval. */
+    val terms: DividendApprovalTerms? = null,
+    val reversedBy: UUID? = null,
+    val reversedAt: Instant? = null,
+    val reversalReason: String? = null,
+)
+
 /** A dividend paid out of one surplus appropriation. */
 data class DividendDeclaration(
     val id: UUID,
@@ -37,7 +63,11 @@ data class DividendDeclaration(
     val createdBy: UUID,
     val createdAt: Instant,
     val rowVersion: Long,
+    val decision: DividendDecision = DividendDecision(),
 ) {
+    /** Whether [actorId] declared or submitted it, whom a tenant may refuse as its checker. */
+    fun madeBy(actorId: UUID): Boolean = actorId == createdBy || actorId == decision.submittedBy
+
     /** Whether the figures wait for a run that is not done. */
     val computing: Boolean
         get() = status == DividendDeclarationStatus.DRAFT && computationRun < requestedRun

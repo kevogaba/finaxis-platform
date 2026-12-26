@@ -379,7 +379,9 @@ STD, TENANT. #559. `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `POSTED`, `CANCELLED
 | `pack_version_id` | `UUID` | yes | The pack version the gates and rate came from |
 | `bylaw_version_id` | `UUID` | no | The by-laws the basis came from |
 | `regulator_approval_reference` | `TEXT` | yes | 1-200; required where the pack says so |
-| `capital_evidence_document_id` | `UUID` | yes | The attested document; required at approval |
+| `capital_evidence_document_id` | `UUID` | yes | FK(stored_object); the attested document, required from `APPROVED` on (#562) |
+| `deducts_share_arrears` | `BOOLEAN` | yes | The by-law on the day of the approval; required from `APPROVED` on, as the tax and the pack version are (#562) |
+| `return_reason` | `TEXT` | yes | 1-500; why a checker returned it, only while `DRAFT` or `CANCELLED` (#562) |
 | `submitted_by`, `submitted_at` | `UUID`, `TIMESTAMPTZ` | yes | Both or neither |
 | `approved_by`, `approved_at` | `UUID`, `TIMESTAMPTZ` | yes | The creator or submitter only while the switch is off (S19) |
 | `self_approved` | `BOOLEAN` | no | True exactly when they are |
@@ -417,9 +419,10 @@ STD, TENANT. #559. A recomputation inserts a new run; earlier runs stay.
 | `payout_route` | `TEXT` | yes | The route taken |
 | `status` | `TEXT` | no | `COMPUTED`, `POSTED`, `ROUTED`, `REVERSED` |
 | `journal_entry_id` | `UUID` | yes | FK(journal_entry); set from `POSTED` on |
+| `tax_journal_entry_id` | `UUID` | yes | FK(journal_entry); the journal of the batch's tax, null when it owes none (#562) |
 
 Privileges: `SELECT, INSERT`, `UPDATE (withholding_tax, dues_deducted, arrears_to_shares, net,
-payout_route, status, journal_entry_id, updated_at, updated_by, row_version)`. The basis and gross
+payout_route, status, journal_entry_id, tax_journal_entry_id, updated_at, updated_by, row_version)`. The basis and gross
 cannot be rewritten (S9).
 
 ### As built (#559)
@@ -446,6 +449,22 @@ cannot be rewritten (S9).
   declaration is refused.
 - The total may pass what was appropriated while the dividend is a draft: the read shows what is
   left, negative included. It is refused at submission (#562).
+
+### As built (#562)
+
+`V108__dividend_approval.sql` adds the four columns marked above, the CHECKs
+`chk_dividend_declaration_gates`, `chk_dividend_declaration_return` and
+`chk_dividend_allocation_tax_posted`, their column grants, and `dividend.approve` (`HIGH`,
+`44000000-…-013`, requires `dividend.view`).
+
+- `DividendGates` is the one place that judges a dividend, at submission and at approval, under the
+  locks of the appropriation and then the declaration.
+- The approval publishes `DividendApproved`; its handler queues one job per declaration.
+  `DividendBatchPosting` posts one batch in one `SERIALIZABLE` transaction: the journals and the
+  allocations' amounts commit together. The batch is found by the allocations still `COMPUTED`, so
+  a job that runs again posts only what is left.
+- Journals carry no member and no branch: a dividend is the institution's.
+- A reversal reverses every journal in one transaction and frees the appropriation.
 
 ### Members behind with their shares (#560)
 

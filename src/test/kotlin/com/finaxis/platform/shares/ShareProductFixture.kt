@@ -92,6 +92,9 @@ internal class ShareProductFixture(
         /** The part of the minimum due from admission, and the months for the rest (#560). */
         val buildupInitial: String? = null,
         val buildupMonths: Int? = null,
+        /** Whether the regulator approves a dividend, and the tax on it, a percentage (#562). */
+        val dividendNeedsRegulator: Boolean? = null,
+        val dividendTax: String? = null,
     )
 
     /**
@@ -116,12 +119,11 @@ internal class ShareProductFixture(
             maker,
             checker,
             listOfNotNull(minimum?.let { "minimum_share_capital" to money(it) }).toMap() + bylaws,
+            BUSINESS_DATE,
         )
         val accounts = accounts(id)
         val ledger = ledgerTenant(id, maker, checker, accounts)
-        SharePostingEvent.entries
-            .filterNot { it == SharePostingEvent.DIVIDEND_DECLARATION }
-            .forEach { approveRule(ledger, it) }
+        SharePostingEvent.entries.forEach { approveRule(ledger, it) }
         return Tenant(
             id = id,
             maker = maker,
@@ -180,6 +182,18 @@ internal class ShareProductFixture(
         }
     }
 
+    /** Replaces the by-laws of [tenant] with the standing ones and [more], from tomorrow. */
+    fun approveBylaws(
+        tenant: Tenant,
+        more: Map<String, Any>,
+    ) = approveBylaws(
+        tenant.id,
+        tenant.maker,
+        tenant.checker,
+        mapOf("minimum_share_capital" to money("1000")) + more,
+        BUSINESS_DATE.plusDays(1),
+    )
+
     /** A user of the tenant's context with no grant of any kind. */
     fun outsider(): UUID = packs.bareUser("share-outsider")
 
@@ -198,6 +212,7 @@ internal class ShareProductFixture(
                 "share_offset_notice_days" to flags.offsetNoticeDays,
                 "dividend_allowed_bases" to flags.dividendBases,
                 "share_buildup_months" to flags.buildupMonths,
+                "dividend_requires_regulator_approval" to flags.dividendNeedsRegulator,
             )
         packs.approved(
             tenants.createPlatformOperator("share-pack-maker"),
@@ -217,6 +232,9 @@ internal class ShareProductFixture(
                     flags.buildupInitial?.let {
                         ProposedParameter(BUILDUP_INITIAL, null, "\"$it\"", INSTRUMENT)
                     },
+                    flags.dividendTax?.let {
+                        ProposedParameter(DIVIDEND_TAX, null, "\"$it\"", INSTRUMENT)
+                    },
                 ),
         )
     }
@@ -226,13 +244,14 @@ internal class ShareProductFixture(
         maker: UUID,
         checker: UUID,
         more: Map<String, Any>,
+        from: LocalDate,
     ) {
         val version =
             withRequestContext {
                 bylaws.propose(
                     ProposeBylawCommand(
                         MemberActor(maker, organisation),
-                        BUSINESS_DATE,
+                        from,
                         listOf(
                             BylawParameterInput("entrance_fee", money("500")),
                             BylawParameterInput("exit_notice_days", 60),
@@ -255,6 +274,8 @@ internal class ShareProductFixture(
                 schema.insertAccount(organisation, "1030", "ASSET"),
             AccountRole.FEES_RECEIVABLE to schema.insertAccount(organisation, "1040", "ASSET"),
             AccountRole.MEMBER_PAYABLE to schema.insertAccount(organisation, "2010", "LIABILITY"),
+            AccountRole.TAX_PAYABLE to schema.insertAccount(organisation, "2020", "LIABILITY"),
+            AccountRole.DIVIDEND_RESERVE to schema.insertAccount(organisation, "3020", "EQUITY"),
             AccountRole.SHARE_CAPITAL to
                 schema.insertControlAccount(
                     organisation,
@@ -308,6 +329,10 @@ internal class ShareProductFixture(
                 SharePostingEvent.SHARE_OFFSET_FEES,
                 -> SHARES_FACT to "LOAN_PAID"
 
+                SharePostingEvent.DIVIDEND_DECLARATION,
+                SharePostingEvent.DIVIDEND_TAX,
+                -> "DIVIDEND" to "DIVIDEND"
+
                 else -> SHARES_FACT to SHARES_FACT
             }
         val legs =
@@ -340,7 +365,8 @@ internal class ShareProductFixture(
         private const val INSTRUMENT = "LN 82 of 2020, reg 14(3)"
         private const val MAX_OWNERSHIP = "max_share_ownership_percent"
         private const val BUILDUP_INITIAL = "share_buildup_initial_percent"
-        private val PERCENTAGES = setOf(MAX_OWNERSHIP, BUILDUP_INITIAL)
+        private const val DIVIDEND_TAX = "dividend_withholding_tax_percent"
+        private val PERCENTAGES = setOf(MAX_OWNERSHIP, BUILDUP_INITIAL, DIVIDEND_TAX)
 
         /** The fact a share event states, as `ShareLedgerPosting` names it. */
         private const val SHARES_FACT = "SHARE_CAPITAL"

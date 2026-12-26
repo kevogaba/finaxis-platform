@@ -1,4 +1,4 @@
-# Publishing the share settings of a market (#553 to #560)
+# Publishing the share settings of a market (#553 to #562)
 
 A share product's terms are approved, and shares are held or transferred, only where the tenant's
 bound pack states the share keys of [ADR 0064](../adr/0064-member-share-capital-and-dividends.md)
@@ -19,6 +19,13 @@ answer `409 regulatory.parameter_missing`. Publishing is a platform act by two p
    | `max_share_ownership_percent` | `20` | `20` | `20` | KE Act s.15; TZ Act s.45(1) |
    | `share_transfer_allowed` | `true` | `true` | `true` | KE Rules r.10; TZ Act s.45(2) |
    | `share_transfer_min_holding_months` | `0` | `0` | `24` | KE no rule found, so `0`: the owner confirms it before it is published; TZ Act s.45(2)(a) |
+   | `dividend_allowed_bases` | both | both | both | owner decision 25-12-2026 |
+   | `dividend_requires_regulator_approval` | `false` | `false` | `true` | KE no rule found, owner decision 25-12-2026; TZ GN 675 reg 22(2)(d) |
+   | `dividend_withholding_tax_percent` | `5` | `5` | `10` | KE Cap. 470, Third Schedule; TZ Cap. 332 s.54(1)(a), First Schedule |
+
+   "Both" is `["YEAR_END_BALANCE", "WEIGHTED_AVERAGE"]`. A dividend also needs posting rules for
+   `DIVIDEND_DECLARATION` and, where there is a tax, `DIVIDEND_TAX`, and a mapping set whose
+   `DIVIDEND_RESERVE` is the account the appropriation sets the dividend aside in.
 
    Two more are Tanzania's only: `share_buildup_initial_percent` `50` (Act s.41(1)) and
    `share_buildup_months` `24` (Act s.41(2)). Leave them out for Kenya, where the by-laws alone may

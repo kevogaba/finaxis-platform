@@ -23,10 +23,9 @@ class SharePostingEventTests {
                 "SHARE_OFFSET_FEES" to
                     (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.FEES_RECEIVABLE)),
                 "DIVIDEND_DECLARATION" to
-                    (
-                        setOf(AccountRole.DIVIDEND_RESERVE) to
-                            setOf(AccountRole.MEMBER_PAYABLE, AccountRole.TAX_PAYABLE)
-                    ),
+                    (setOf(AccountRole.DIVIDEND_RESERVE) to setOf(AccountRole.MEMBER_PAYABLE)),
+                "DIVIDEND_TAX" to
+                    (setOf(AccountRole.MEMBER_PAYABLE) to setOf(AccountRole.TAX_PAYABLE)),
             )
 
         assertEquals(
@@ -53,6 +52,18 @@ class SharePostingEventTests {
         assertEquals(
             always + "SHARE_REFUND",
             needed(transferable = false, ShareRefundRule.AT_EXIT),
+        )
+    }
+
+    @Test
+    fun `an untaxed dividend needs no rule for the tax`() {
+        assertEquals(
+            setOf(SharePostingEvent.DIVIDEND_DECLARATION),
+            SharePostingEvent.ofDividend(taxed = false),
+        )
+        assertEquals(
+            setOf(SharePostingEvent.DIVIDEND_DECLARATION, SharePostingEvent.DIVIDEND_TAX),
+            SharePostingEvent.ofDividend(taxed = true),
         )
     }
 

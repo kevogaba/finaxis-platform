@@ -61,6 +61,7 @@ data class SocietyPolicyValues(
     val dividendBasis: String? = null,
     val dividendEligibility: String? = null,
     val shareBuildupMonths: Int? = null,
+    val dividendDeductsShareArrears: Boolean = false,
 )
 
 /**
@@ -104,6 +105,10 @@ class SocietyPolicySnapshot(
     /** The months from their first payment in which a member pays the minimum in full. */
     val shareBuildupMonths: Int
         get() = values.shareBuildupMonths ?: missing("share_buildup_months")
+
+    /** Whether a dividend first pays the shares a member is behind with; false when not stated. */
+    val dividendDeductsShareArrears: Boolean
+        get() = values.dividendDeductsShareArrears
 
     private fun missing(key: String): Nothing =
         throw ConflictException(

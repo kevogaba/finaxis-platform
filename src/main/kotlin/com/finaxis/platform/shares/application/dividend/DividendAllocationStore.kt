@@ -1,6 +1,8 @@
 package com.finaxis.platform.shares.application.dividend
 
 import com.finaxis.platform.shares.application.product.SharePage
+import com.finaxis.platform.shares.domain.DividendAllocationStatus
+import com.finaxis.platform.shares.domain.DividendSplit
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -31,6 +33,11 @@ data class DividendAllocation(
     val currencyCode: String,
     val basisAmount: BigDecimal,
     val gross: BigDecimal,
+    val status: DividendAllocationStatus,
+    /** How the gross divides; null until it is posted. */
+    val split: DividendSplit?,
+    val journalEntryId: UUID?,
+    val taxJournalEntryId: UUID?,
 )
 
 /** Persistence port of `dividend_allocation` (`V106`) and of what it is worked out from. */

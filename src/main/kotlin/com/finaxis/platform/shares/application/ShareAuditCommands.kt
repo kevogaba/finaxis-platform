@@ -189,11 +189,15 @@ object ShareAuditCommands {
                 },
         )
 
-    /** An act on a dividend: ids, its state and its run; never a rate or an amount. */
+    /**
+     * An act on a dividend: ids, its state and its run; never a rate or an amount. It succeeded
+     * unless [refusalCode] says why not, and is marked when a maker approved it (S19).
+     */
     fun dividend(
         action: String,
         actorId: UUID,
         declaration: DividendDeclaration,
+        refusalCode: String? = null,
     ): AuditCommand =
         AuditCommand(
             actorType = ACTOR_TYPE_USER,
@@ -202,14 +206,16 @@ object ShareAuditCommands {
             action = action,
             resourceType = "DIVIDEND_DECLARATION",
             resourceId = declaration.id.toString(),
-            outcome = AuditOutcome.SUCCESS,
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
             severity = AuditSeverity.HIGH,
             metadata =
-                mapOf(
-                    "appropriationId" to declaration.appropriationId.toString(),
-                    "status" to declaration.status.name,
-                    "requestedRun" to declaration.requestedRun,
-                ),
+                buildMap {
+                    put("appropriationId", declaration.appropriationId.toString())
+                    put("status", declaration.status.name)
+                    put("requestedRun", declaration.requestedRun)
+                    if (declaration.decision.selfApproved) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
         )
 
     /** An opening batch that moved the shares of [accounts] accounts, or took them back. */

@@ -343,5 +343,15 @@ internal class ShareAccountFixture(
         "require_maker_checker_for_share_offsets",
     )
 
+    /** Stores the society's switch for the second person on a dividend (ADR 0064 S19). */
+    fun switchDividends(
+        society: Society,
+        on: Boolean,
+    ) = products.switchSecondPerson(
+        society.tenant,
+        on,
+        "require_maker_checker_for_dividends",
+    )
+
     private inline fun <reified T : Any> bean(): T = context.getBean(T::class.java)
 }
