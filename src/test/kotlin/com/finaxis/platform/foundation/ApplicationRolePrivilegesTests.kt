@@ -171,6 +171,8 @@ class ApplicationRolePrivilegesTests(
                 "member_exit_dropped_cancellation",
                 "member_acknowledgement",
                 "member_import_batch",
+                "share_product",
+                "share_product_version",
             ),
             withColumnAcl,
         )

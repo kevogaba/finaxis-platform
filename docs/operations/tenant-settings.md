@@ -135,6 +135,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_member_exit_cancellation` | Cancelling an exit on or after its effective date (#547b) |
 | `require_maker_checker_for_member_exit_completion` | Completing a member's exit (#547c) |
 | `require_maker_checker_for_member_import_verification` | Verifying the identity numbers of members one's own import brought in, by a check or a member change (#549c, #550); off, the uploader or approver may, if they hold `member_identity.verify` |
+| `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
 
 They differ from the three switches above:
 
@@ -144,6 +145,12 @@ They differ from the three switches above:
   `maker_checker_switch.disable` asks, a second approves.
 - Off, the proposer may approve their own request if they hold the approve permission, audited
   `HIGH` as a self-approval.
+
+`require_maker_checker_for_share_products` is the first of the shares switches ([ADR
+0064](../adr/0064-member-share-capital-and-dividends.md) S19). Off, the person who proposed a
+product's terms may approve them if they hold `share_product.approve`; the `share_product.approve`
+row (`HIGH`) then carries `selfApproved = true` and the version is stored as self-approved. A
+proposer never rejects their own terms, whatever the switch says: they withdraw them.
 
 ## Platform route and retired rows
 

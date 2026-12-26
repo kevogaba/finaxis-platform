@@ -246,12 +246,24 @@ being the one adapter.
 switched off there; `row_version` required); the send path (`MemberMessaging`,
 `notification_dispatch`, one job per message, `MemberMessageSender`) is built.
 
-**Designed, not built:** `shares` (epic #551, E3): share products, accounts, movements, transfers,
-offsets and dividends. The design is `docs/adr/0064-member-share-capital-and-dividends.md`
-(Accepted; its refresh of 2026-12-25 is proposed until merged) and `docs/database/shares-erd.md`,
-which every E3 migration transcribes. Kenyan law forbids refunding shares (its S1).
+**Partly built:** the `shares` module (epic #551, E3). The design is
+`docs/adr/0064-member-share-capital-and-dividends.md` (Accepted; its refresh of 2026-12-25 is
+proposed until merged) and `docs/database/shares-erd.md`, which every E3 migration transcribes.
+Kenyan law forbids refunding shares (its S1). #553 built the descriptor, `V101` and the share
+products with their versioned terms (`/api/v1/tenant/share-products`,
+`/api/v1/tenant/share-product-versions`; `ShareProductService`, `ShareProductVersionService`): a
+proposer and a second approver, checked at proposal and at approval by `ShareTermsPolicyChecks`
+against the pack (`PolicySnapshot.shares`), the by-law `minimum_share_capital` and the mapping set
+(`SharePostingEvent.neededBy`). The ports `SharePermissionGuard` (`iam`) and `ShareTenantLookup`
+(`lifecycle`) are in its base package; a `ShareActor` is built by `ShareCaller` only, and an audit
+row by `ShareAuditCommands` only. The pack keys `share_refund_allowed`,
+`compulsory_shares_seizable` and `share_terms_increase_requires_approval` are in no pack version
+yet, so a term that needs one is refused `regulatory.parameter_missing`. No accounts, movements,
+offsets or dividends yet: nothing posts. An act reads its switch
+through `ShareApprovalControls`; the declared switches (ADR 0065) are in `shares.application`, never
+the base package, where Modulith proxies a bean and its key reads null.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
-rule, ADR 0032's shape): off, the asker may approve if they hold the approval permission, and the
+rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
 outside this epic yet.
 
@@ -271,7 +283,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 28 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 31 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -1722,6 +1734,18 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   computes the content digest in SQL. A pack whose stored digest it cannot reproduce is left alone
   with a `WARNING`. Re-running writes nothing. **A later pack migration follows this pattern, not
   `V66`'s fixed date.**
+- `V101__share_products.sql` — **two tables, three permissions, no trigger** (#553, ADR 0064 D3, S3,
+  S11): `share_product` (code, name, class and currency, none of which changes; no status) and
+  `share_product_version` (par value, minimum, transferability, refund rule, seizability, mapping
+  set and the regulator's approval reference; `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`,
+  `SUPERSEDED`; one `PENDING` per product; an exclusion keeps `APPROVED` and `SUPERSEDED` windows
+  apart; the decision rules are CHECKs, `V77`'s shape). The application role holds
+  `SELECT, INSERT` on both, a column-level `UPDATE` on the product's bookkeeping columns (its row
+  lock) and on the version's decision and supersession columns: approved terms are never rewritten.
+  `share_product.view` (`LOW`, `44000000-…-001`), `share_product.propose` (`MEDIUM`, `…002`) and
+  `share_product.approve` (`HIGH`, `…003`), `TENANT` scope, held by the administrators only. The
+  catalogue is now 156 codes, 155 `ACTIVE`. `ShareProductPermissionMigrationTests` re-runs the
+  permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1832,6 +1856,7 @@ on a line, two settlement flags).
 `V98` is a legacy consent's stated date (one column).
 `V99` is the admission permission document type (one CHECK).
 `V100` is the Kenyan packs' member values (data only).
+`V101` is the share products and their versioned terms (two tables, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

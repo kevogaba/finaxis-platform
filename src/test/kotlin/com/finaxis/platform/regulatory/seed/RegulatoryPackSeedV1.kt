@@ -307,6 +307,21 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "A later version adds it for Kenya",
             ),
+            OmittedKey(
+                key = "share_refund_allowed",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "compulsory_shares_seizable",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "share_terms_increase_requires_approval",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

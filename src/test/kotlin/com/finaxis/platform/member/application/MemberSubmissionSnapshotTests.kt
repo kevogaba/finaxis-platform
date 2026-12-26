@@ -11,6 +11,7 @@ import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.policy.SocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicySnapshot
+import com.finaxis.platform.member.application.policy.SocietyPolicyValues
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberStatus
@@ -111,9 +112,12 @@ class MemberSubmissionSnapshotTests {
     ) = SocietyPolicySnapshot(
         uuidV7(),
         1,
-        SocietyMoney(BigDecimal(fee), "TZS"),
-        null,
-        null,
-        types,
+        SocietyPolicyValues(
+            entranceFee = SocietyMoney(BigDecimal(fee), "TZS"),
+            exitNoticeDays = null,
+            dormancyMonths = null,
+            allowedMemberTypes = types,
+            minimumShareCapital = null,
+        ),
     )
 }

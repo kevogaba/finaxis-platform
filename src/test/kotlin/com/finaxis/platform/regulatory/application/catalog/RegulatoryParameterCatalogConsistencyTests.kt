@@ -54,8 +54,8 @@ class RegulatoryParameterCatalogConsistencyTests {
         Regex("(?<!UN)VERIFIED").containsMatchIn(cell) || cell.contains("(owner, W7)")
 
     @Test
-    fun `the catalogue has the twenty-eight keys of the ERD's table`() {
-        assertEquals(28, erdRows().size)
+    fun `the catalogue has the thirty-one keys of the ERD's table`() {
+        assertEquals(31, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -123,7 +123,13 @@ class RegulatoryParameterCatalogConsistencyTests {
             BUSINESS_DAY_CONVENTION,
             RegulatoryParameterCatalog.WEEKEND_DAYS,
         ).forEach { assertEquals(setOf(CitationForm.DECISION), definition(it).citationForms, it) }
-        listOf(MEMBER_IDENTITY_DOCUMENT, AUTHORITY_LIMITS_REQUIRED).forEach {
+        listOf(
+            MEMBER_IDENTITY_DOCUMENT,
+            AUTHORITY_LIMITS_REQUIRED,
+            RegulatoryParameterCatalog.SHARE_REFUND_ALLOWED,
+            RegulatoryParameterCatalog.COMPULSORY_SHARES_SEIZABLE,
+            RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL,
+        ).forEach {
             assertEquals(
                 setOf(CitationForm.INSTRUMENT, CitationForm.DECISION),
                 definition(it).citationForms,
@@ -154,6 +160,9 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS to "E2",
                 RegulatoryParameterCatalog.MAX_EXIT_NOTICE_DAYS to "E2",
                 RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS to "E2",
+                RegulatoryParameterCatalog.SHARE_REFUND_ALLOWED to "E3",
+                RegulatoryParameterCatalog.COMPULSORY_SHARES_SEIZABLE to "E3",
+                RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL to "E3",
             ),
             later,
         )

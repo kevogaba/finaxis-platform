@@ -30,6 +30,7 @@
       "member",
       "notifications",
       "regulatory",
+      "shares",
       "jooq"
     })
 package com.finaxis.platform.iam;

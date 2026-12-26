@@ -31,6 +31,7 @@
       "notifications::email",
       "regulatory",
       "regulatory::policy",
+      "shares",
       "jooq"
     })
 package com.finaxis.platform.lifecycle;

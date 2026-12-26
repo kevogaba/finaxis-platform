@@ -452,9 +452,11 @@ adviser confirms them (O6).
 
 **By-law keys:** `minimum_share_capital` (money, #553), `dividend_basis` (`YEAR_END_BALANCE` or
 `WEIGHTED_AVERAGE`, #559), `dividend_eligibility` (#559), `share_buildup_months` (integer, #560),
-`dividend_deducts_share_arrears` (boolean, #562) and `dividend_default_payout_route` (#564). Every
-by-law version states every key, so each addition makes the next by-law version state it. Versions
-approved earlier refuse with `member.bylaw_parameter_missing` when it is asked for.
+`dividend_deducts_share_arrears` (boolean, #562) and `dividend_default_payout_route` (#564). A
+version may leave any of these out, unlike E2's four: tenants are in use, and a new required key
+would refuse their pending by-laws and every proposal from a client that does not know it. What
+needs a value that is not stated refuses with `member.bylaw_parameter_missing`, so a tenant states
+the key before its first compulsory share product.
 
 ## Permissions
 

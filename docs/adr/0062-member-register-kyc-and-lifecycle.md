@@ -781,7 +781,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 | Notification event | `member.application.submitted`, `.returned`, `.rejected`, `.approved`, `member.admitted`, `member.kyc.due`, `member.kyc.expired`, `member.suspended`, `member.dormant`, `member.exit.requested`, `member.exited`, `member.acknowledgement.requested` |
 
 **By-law keys (E2):** `entrance_fee` (money), `exit_notice_days` (integer), `dormancy_months`
-(integer), `allowed_member_types` (list).
+(integer), `allowed_member_types` (list). E3 adds `minimum_share_capital` (money, ADR 0064).
 
 ## Permissions
 
