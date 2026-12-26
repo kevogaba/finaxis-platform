@@ -14,6 +14,7 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.application.refusal
 import com.finaxis.platform.member.application.requireNotErased
 import com.finaxis.platform.member.application.requireStatedReason
+import com.finaxis.platform.member.application.selfApprovalFacts
 import com.finaxis.platform.member.domain.KycReviewOutcome
 import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberAuditActions
@@ -218,13 +219,14 @@ class KycReviewService(
         return due
     }
 
-    /** Completes a submitted review, by a second person. */
+    /** Completes a submitted review, by a second person unless the switch is off. */
     @Transactional
     fun approve(command: KycReviewActCommand): KycReview {
         val hand = hold(command, MemberPermissions.CHANGE_APPROVE)
         locks.requirePending(hand.review, command.rowVersion)
         val actorId = command.actor.actorId
-        locks.requireSecondPerson(actorId, hand, MemberAuditActions.KYC_REVIEW_APPROVE)
+        val own =
+            locks.requireSecondPerson(actorId, hand, MemberAuditActions.KYC_REVIEW_APPROVE)
         val today = checks.require(hand.member)
         // Nobody saw an imported member's documents; an application's numbers were checked.
         if (hand.member.importBatchId != null) gate.requireVerified(hand.member)
@@ -234,26 +236,32 @@ class KycReviewService(
             actorId,
             hand.member,
             completed,
-            mapOf(MemberAuditCommands.OUTCOME_CODE to checkNotNull(completed.outcome).name),
+            mapOf(MemberAuditCommands.OUTCOME_CODE to checkNotNull(completed.outcome).name) +
+                selfApprovalFacts(own),
         )
         return completed
     }
 
-    /** Sends a submission back to be done again, by a second person, with a reason. */
+    /**
+     * Sends a submission back to be done again, by a second person unless the switch is off,
+     * with a reason.
+     */
     @Transactional
     fun sendBack(command: ReturnKycReviewCommand): KycReview {
         val act = command.act
         val hand = hold(act, MemberPermissions.CHANGE_APPROVE)
         locks.requirePending(hand.review, act.rowVersion)
         val actorId = act.actor.actorId
-        locks.requireSecondPerson(actorId, hand, MemberAuditActions.KYC_REVIEW_RETURN)
+        val own =
+            locks.requireSecondPerson(actorId, hand, MemberAuditActions.KYC_REVIEW_RETURN)
         val due = progress.back(hand.review, command.reason, actorId)
         record(
             MemberAuditActions.KYC_REVIEW_RETURN,
             actorId,
             hand.member,
             due,
-            mapOf(MemberAuditCommands.REASON_LENGTH to command.reason.length),
+            mapOf(MemberAuditCommands.REASON_LENGTH to command.reason.length) +
+                selfApprovalFacts(own),
         )
         return due
     }

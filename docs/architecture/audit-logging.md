@@ -577,7 +577,8 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
 - `member.kyc_review_submit`, `_withdraw`, `_approve` and `_return` (#546), one row per accepted
   act with `reviewId`, `reviewStatus` and `dueOn`; approval adds `outcomeCode`, a return adds
   `reasonLength`, never the reason. A refused second-person act, or a withdrawal by anyone but the
-  submitter, is a `DENIED` row. The review that admission or an approval opens has no row of its own.
+  submitter, is a `DENIED` row. With the KYC-reviews switch off (#550), the submitter's own
+  approval or return carries `selfApproved` and is `HIGH`. The review that admission or an approval opens has no row of its own.
 - `member.status_request`, `_withdraw`, `_reject` and `_approve` (#547), one row per accepted act
   with `requestId`, `requestKind` and `outcomeCode`; a request and a rejection add `reasonLength`.
   A decision by the requester, allowed with the tenant's switch off, carries `selfApproved` and is
@@ -615,7 +616,9 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   was written (`identifierCount`, `relatedPartyCount`, `employmentCount`, `signatoryCount`,
   `documentCount`). A refused second person, a mistyped number (with `identifierType`), a number
   another member holds and a payroll number already registered are `DENIED` rows. A verification
-  the approval records also writes its `member.identifier_verify` row.
+  the approval records also writes its `member.identifier_verify` row. With the member-changes
+  switch off (#550), a proposer's own approval or rejection carries `selfApproved` and is `HIGH`,
+  as do the verifications it records.
 - `member.change_propose`, `member.change_withdraw` and `member.change_reject` (#545), one row per
   accepted act with `changeId`, `changeSections` and `changeStatus`, never a value or reason;
   `member.change_document_upload` and `member.change_document_remove` add `documentId` and

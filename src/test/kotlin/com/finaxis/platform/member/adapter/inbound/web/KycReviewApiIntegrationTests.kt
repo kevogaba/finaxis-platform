@@ -182,6 +182,43 @@ class KycReviewApiIntegrationTests
         }
 
         @Test
+        fun `with the switch off the submitter approves and returns, audited as their own`() {
+            val society = society(refreshMonths = 12)
+            val member = admitted(society)
+            val review = review(member)
+            dsl.switchSecondPersonOff(society.tenant.id, SWITCH)
+            val both =
+                society.holder(MemberPermissions.CAPTURE, MemberPermissions.CHANGE_APPROVE)
+
+            step(both, member, review, "submit").expect(200)
+            sendBack(both, member, review, "Check the address").expect(200)
+            step(both, member, review, "submit").expect(200)
+            step(both, member, review, "approve").expect(200)
+
+            listOf("member.kyc_review_return", "member.kyc_review_approve").forEach {
+                assertEquals(listOf("HIGH" to true), dsl.selfApprovals(society.tenant.id, it))
+            }
+        }
+
+        @Test
+        fun `with the switch off the permission and the conditions still apply`() {
+            val society = society(refreshMonths = 12)
+            val member = admitted(society)
+            val review = review(member)
+            dsl.switchSecondPersonOff(society.tenant.id, SWITCH)
+
+            step(society.maker, member, review, "submit").expect(200)
+            step(society.maker, member, review, "approve").expect(403)
+            sendBack(society.maker, member, review, "No").expect(403)
+            step(society.maker, member, review, "withdraw").expect(200)
+            val both =
+                society.holder(MemberPermissions.CAPTURE, MemberPermissions.CHANGE_APPROVE)
+            step(both, member, review, "submit").expect(200)
+            propose(society, member)
+            assertCode("member.change_pending", step(both, member, review, "approve"), 409)
+        }
+
+        @Test
         fun `a pending change or an expired document stops a review`() {
             val society = society(refreshMonths = 12)
             val member = admitted(society)
@@ -423,6 +460,7 @@ class KycReviewApiIntegrationTests
         }
 
         private companion object {
+            const val SWITCH = "require_maker_checker_for_kyc_reviews"
             val DUE: LocalDate = LocalDate.of(2046, 1, 16)
         }
     }
