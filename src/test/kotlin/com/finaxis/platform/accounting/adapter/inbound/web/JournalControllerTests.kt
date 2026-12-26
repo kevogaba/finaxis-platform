@@ -114,6 +114,7 @@ class JournalControllerTests
                     param("to", "31-01-2027")
                     param("branch_id", branch.toString())
                     param("fiscal_period_id", period.toString())
+                    param("entry_type", "CLOSING")
                     param("cursor", "${after.postingDate}.${after.id}")
                     param("size", "2")
                     with(authentication(token("journal.view")))
@@ -141,6 +142,7 @@ class JournalControllerTests
                     LocalDate.of(2027, 1, 31),
                     branch,
                     period,
+                    JournalEntryType.CLOSING,
                     after,
                     2,
                 ),
@@ -162,6 +164,7 @@ class JournalControllerTests
                 ok + ("cursor" to "2027-01-01.not-a-uuid"),
                 ok + ("cursor" to "2027-01-01.1-1-1-1-1"),
                 ok + ("branch_id" to "nope"),
+                ok + ("entry_type" to "nope"),
             ).forEach { params ->
                 mockMvc
                     .get(ApiPaths.ACCOUNTING_JOURNALS) {

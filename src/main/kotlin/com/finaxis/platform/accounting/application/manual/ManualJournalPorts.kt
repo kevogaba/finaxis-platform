@@ -137,26 +137,33 @@ interface ManualJournalStore {
 
 /** The paged listing of a tenant's manual journals, for the operator's read (#52). */
 interface ManualJournalListing {
-    // Port signature shared with the persistence adapter; a parameter object is a separate change.
-
     /**
      * One keyset page of the tenant's manual journals, newest first: those whose id sorts below
-     * [beforeId] (the first page when null), optionally only those in [status]. The id is the
-     * time-ordered `uuidv7` primary key, unique within the tenant
-     * (`uq_manual_journal_organisation_id`). When [fromDate] and/or [toDate] is given, only
-     * journals whose `posting_date` lies within it (inclusive) are returned, so a draft with no
-     * posting date is excluded. Bounded by [limit].
+     * [beforeId] (the first page when null) that match [filter]. The id is the time-ordered
+     * `uuidv7` primary key, unique within the tenant (`uq_manual_journal_organisation_id`).
+     * Bounded by [limit].
      */
-    @Suppress("LongParameterList")
     fun list(
         organisationId: UUID,
-        status: ManualJournalStatus?,
+        filter: ManualJournalFilter,
         beforeId: UUID?,
         limit: Int,
-        fromDate: LocalDate? = null,
-        toDate: LocalDate? = null,
     ): List<ManualJournal>
 }
+
+/**
+ * Which manual journals a page keeps; a null filter keeps every one, and the ones given combine.
+ * [fromDate] and [toDate] bound `posting_date`, inclusive, so either excludes a draft that has
+ * none. [search] keeps the journals whose title contains it or whose external reference starts
+ * with it, ignoring case; `%` and `_` in it are ordinary characters.
+ */
+data class ManualJournalFilter(
+    val status: ManualJournalStatus? = null,
+    val fromDate: LocalDate? = null,
+    val toDate: LocalDate? = null,
+    val branchId: UUID? = null,
+    val search: String? = null,
+)
 
 /**
  * Persistence port over `manual_journal_revision` (#387), append-only (`V43` grants the application

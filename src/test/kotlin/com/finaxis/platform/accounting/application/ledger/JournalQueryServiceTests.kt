@@ -361,6 +361,7 @@ class JournalQueryServiceTests {
             toDate: LocalDate,
             branchId: UUID?,
             fiscalPeriodId: UUID?,
+            entryType: JournalEntryType?,
             after: JournalSearchCursor?,
             limit: Int,
         ): List<JournalEntryView> {

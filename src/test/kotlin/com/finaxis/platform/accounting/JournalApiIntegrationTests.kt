@@ -395,6 +395,20 @@ class JournalApiIntegrationTests(
     }
 
     @Test
+    fun `the search keeps the journals of one entry type`() {
+        val tenant = tenant("jrn-entry-type")
+        val ids = listOf("1.00", "2.00").map { post(tenant, it).toString() }
+
+        fun found(entryType: String) =
+            get(tenant, tenant.checker, search(tenant, "entry_type=$entryType"))
+                .node("items")
+                .values()
+                .map { it.text("id") }
+        assertEquals(ids.toSet(), found("MANUAL").toSet())
+        assertEquals(emptyList(), found("CLOSING"))
+    }
+
+    @Test
     fun `a malformed or unbounded search is a named 4xx and never a 500`() {
         val tenant = tenant("jrn-bounds")
         val ok = "from=01-01-2027&to=31-01-2027"

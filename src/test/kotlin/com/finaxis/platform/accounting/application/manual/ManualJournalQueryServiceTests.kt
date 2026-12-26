@@ -48,11 +48,11 @@ class ManualJournalQueryServiceTests {
         val journal = journal()
         doReturn(listOf(journal))
             .whenever(listing)
-            .list(organisationId, ManualJournalStatus.DRAFT, null, 25)
+            .list(organisationId, DRAFTS, null, 25)
 
         val page =
             service.list(
-                ListManualJournalsQuery(organisationId, actorId, ManualJournalStatus.DRAFT),
+                ListManualJournalsQuery(organisationId, actorId, DRAFTS),
             )
 
         assertEquals(25, page.pageSize)
@@ -64,35 +64,52 @@ class ManualJournalQueryServiceTests {
     fun `a full page carries the last id as its cursor and resumes before a given one`() {
         val items = listOf(journal(), journal())
         val before = uuidV7()
-        doReturn(items).whenever(listing).list(organisationId, null, before, 2)
+        doReturn(items).whenever(listing).list(organisationId, ManualJournalFilter(), before, 2)
 
         val page =
-            service.list(ListManualJournalsQuery(organisationId, actorId, null, before, 2))
+            service.list(
+                ListManualJournalsQuery(
+                    organisationId,
+                    actorId,
+                    beforeId = before,
+                    pageSize = 2,
+                ),
+            )
 
         assertEquals(items.last().id, page.nextId)
     }
 
     @Test
-    fun `a posting date range is passed to the listing, either bound alone`() {
+    fun `the filter is passed to the listing with its search text trimmed`() {
         val journal = journal()
-        val from = LocalDate.of(2027, 1, 1)
-        val to = LocalDate.of(2027, 1, 31)
-        doReturn(listOf(journal)).whenever(listing).list(organisationId, null, null, 25, from, to)
-        doReturn(emptyList<ManualJournal>())
-            .whenever(listing)
-            .list(organisationId, null, null, 25, from, null)
-
-        val both =
-            service.list(
-                ListManualJournalsQuery(organisationId, actorId, null, null, null, from, to),
+        val filter =
+            ManualJournalFilter(
+                fromDate = LocalDate.of(2027, 1, 1),
+                toDate = LocalDate.of(2027, 1, 31),
+                branchId = uuidV7(),
+                search = "rent",
             )
-        val fromOnly =
+        doReturn(listOf(journal)).whenever(listing).list(organisationId, filter, null, 25)
+
+        val page =
             service.list(
-                ListManualJournalsQuery(organisationId, actorId, fromDate = from),
+                ListManualJournalsQuery(organisationId, actorId, filter.copy(search = " rent ")),
             )
 
-        assertEquals(listOf(journal), both.items)
-        assertEquals(emptyList(), fromOnly.items)
+        assertEquals(listOf(journal), page.items)
+        listOf(" ", "x".repeat(101)).forEach { text ->
+            val refused =
+                assertFailsWith<InvalidRequestException> {
+                    service.list(
+                        ListManualJournalsQuery(
+                            organisationId,
+                            actorId,
+                            ManualJournalFilter(search = text),
+                        ),
+                    )
+                }
+            assertEquals("invalid_parameter", refused.code)
+        }
     }
 
     @Test
@@ -103,8 +120,10 @@ class ManualJournalQueryServiceTests {
                     ListManualJournalsQuery(
                         organisationId,
                         actorId,
-                        fromDate = LocalDate.of(2027, 2, 1),
-                        toDate = LocalDate.of(2027, 1, 31),
+                        ManualJournalFilter(
+                            fromDate = LocalDate.of(2027, 2, 1),
+                            toDate = LocalDate.of(2027, 1, 31),
+                        ),
                     ),
                 )
             }
@@ -142,4 +161,8 @@ class ManualJournalQueryServiceTests {
             journalEntryId = null,
             createdBy = actorId,
         )
+
+    private companion object {
+        val DRAFTS = ManualJournalFilter(status = ManualJournalStatus.DRAFT)
+    }
 }

@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.application.RecordActorLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.ReportWindowPolicy
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
@@ -43,6 +44,7 @@ interface JournalSearchStore {
         toDate: LocalDate,
         branchId: UUID?,
         fiscalPeriodId: UUID?,
+        entryType: JournalEntryType?,
         after: JournalSearchCursor?,
         limit: Int,
     ): List<JournalEntryView>
@@ -87,6 +89,7 @@ data class JournalSearchQuery(
     val toDate: LocalDate,
     val branchId: UUID? = null,
     val fiscalPeriodId: UUID? = null,
+    val entryType: JournalEntryType? = null,
     val after: JournalSearchCursor? = null,
     val pageSize: Int? = null,
 )
@@ -271,6 +274,7 @@ class JournalQueryService(
                 toDate = query.toDate,
                 branchId = query.branchId,
                 fiscalPeriodId = query.fiscalPeriodId,
+                entryType = query.entryType,
                 after = query.after,
                 limit = size + 1,
             )

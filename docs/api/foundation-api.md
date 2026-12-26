@@ -4568,7 +4568,7 @@ always the active context; no body carries an actor, an organisation or an id.
 
 | Method | Path               | Summary                          | Permission                      | Shape    |
 |--------|--------------------|----------------------------------|---------------------------------|----------|
-| GET    | `/`                | Chart in code order; `q` and `control` filter | `gl_account.view` | keyset page |
+| GET    | `/`                | Chart in code order, filtered | `gl_account.view` | keyset page |
 | GET    | `/{id}`            | Get one account                  | `gl_account.view`               | item     |
 | GET    | `/{id}/ancestry`   | Ancestors, root first            | `gl_account.view`               | `{"items": [...]}` |
 | GET    | `/{id}/balance`    | Balance as of the business date (see Reports) | `accounting_report.view`, branch-aware | item |
@@ -4594,7 +4594,10 @@ and is capped by `finaxis.pagination.default-page-size` and `max-page-size`; a s
 boolean is `400 invalid_parameter`, and the keyset stays the account code. **Search** with
 `q=cash`: it keeps the accounts whose code starts with the text or whose name contains it, ignoring
 case (`%` and `_` are ordinary characters). It is trimmed and is then 1 to 100 characters, or
-`400 invalid_parameter`. It combines with `control`, `cursor` and `size`; send the same `q` with
+`400 invalid_parameter`. **Filters:** `status`
+(`CANCELLED` matches none), `account_class`, `account_usage`, `currency_code` and `balance_watch`
+(`SUSPENSE` or `CLEARING`) each keep the accounts that have the value; an unknown value of an
+enumeration is `400 invalid_parameter`. Every filter given must match; send the same ones with
 every page.
 
 **Account.** snake_case: `id`, `code`, `name`, `account_class`, `usage`, `status`,
@@ -4907,7 +4910,7 @@ submitted journal to `DRAFT` and approval posts exactly one journal through the 
 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
-| GET | `/` | Newest first (`status`, `from`, `to`, `cursor`, `size`) | `journal.view` |
+| GET | `/` | Newest first (`status`, `from`, `to`, `branch_id`, `q`, `cursor`, `size`) | `journal.view` |
 | GET | `/{id}` | One journal with its lines | `journal.view` |
 | GET | `/{id}/revisions` | Versions an amendment replaced (`page`, `size`) | `journal.view` |
 | POST | `/` | Create a `DRAFT` (201, `Location`) | `journal.create_manual` |
@@ -4925,8 +4928,10 @@ and a malformed `cursor`, an unknown `status`, a `from` or `to` that is not `dd-
 `size` outside `1..100` is `400 invalid_parameter`. `from` and `to` (#438) bound the draft's
 `posting_date`, both ends inclusive and either alone; **a draft with no `posting_date` is
 excluded whenever either is given** and included when neither is; `to` before `from` is
-`422 accounting.report_range_invalid`. `revisions` is an offset page (`page`, `size`), a size
-outside `1..100` or a negative page is `400 invalid_parameter` too (the platform's page
+`422 accounting.report_range_invalid`. `branch_id` keeps the journals that name that branch, and
+`q` those whose title contains the text or whose external reference starts with it, ignoring case,
+under the rules of the chart's `q`. Every filter given must match.
+`revisions` is an offset page (`page`, `size`), a size outside `1..100` or a negative page is `400 invalid_parameter` too (the platform's page
 interceptor answers before the service's own `422` can). Reads are tenant-wide `journal.view`.
 
 Create takes `title` (at most 200 characters), `narrative` (at most 500), optional
@@ -5020,8 +5025,8 @@ other journal, a reversal of a manual one included.
 **Search.** `from` and `to` are required, strict `dd-MM-yyyy` (`31-02-2026` and ISO dates are 400
 `invalid_parameter`, a missing one 400 `missing_parameter`), both included, at most 366 days
 (422 `accounting.report_range_too_wide`; `to` before `from` is 422 `accounting.report_range_invalid`).
-Optional `branch_id` (422 `accounting.branch_not_in_organisation` when it is not the tenant's) and
-`fiscal_period_id`. The page is `{items, next_cursor, page_size}` with `size` 1 to the platform
+Optional `branch_id` (422 `accounting.branch_not_in_organisation` when it is not the tenant's),
+`fiscal_period_id` and `entry_type` (such as `CLOSING`, the journals of a year-end close). The page is `{items, next_cursor, page_size}` with `size` 1 to the platform
 maximum; `cursor` is the `next_cursor` of the previous page, a keyset position
 (`<posting date>.<id>`) on `idx_journal_entry_posting_date`, never an offset. A malformed cursor is
 400 `invalid_parameter`. Items are summaries without lines. A branch-scoped caller must pass

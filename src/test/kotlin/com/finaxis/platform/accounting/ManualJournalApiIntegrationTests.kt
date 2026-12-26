@@ -390,6 +390,41 @@ class ManualJournalApiIntegrationTests(
     }
 
     @Test
+    fun `the list filters by branch and by the text of a title or a reference`() {
+        val tenant = tenant("api-textfilter")
+        val base = ApiPaths.ACCOUNTING_MANUAL_JOURNALS
+        val lines = lines(tenant, "10.00")
+
+        fun created(
+            title: String,
+            reference: String?,
+        ) = create(tenant, tenant.maker, lines, title, reference).body().id()
+        val rent = created("Rent accrual 100%", "INV-7")
+        val stock = created("Stock write-off", "RENT-1")
+        val fees = created("Fees_due", null)
+        dsl
+            .update(MANUAL_JOURNAL)
+            .setNull(MANUAL_JOURNAL.BRANCH_ID)
+            .where(MANUAL_JOURNAL.ID.eq(UUID.fromString(fees)))
+            .execute()
+
+        fun ids(query: String) =
+            get(tenant, "$base?$query")
+                .node("items")
+                .values()
+                .map { it.text("id") }
+
+        assertEquals(listOf(stock, rent), ids("q=rent"), "newest first, any case")
+        assertEquals(listOf(rent), ids("q=accr"), "any part of a title")
+        assertEquals(emptyList(), ids("q=NV-7"), "only the start of a reference")
+        assertEquals(listOf(rent), ids("q=0%"), "a wildcard is an ordinary character")
+        assertEquals(listOf(fees), ids("q=s_d"))
+        assertEquals(listOf(stock, rent), ids("branch_id=${tenant.branchId}"))
+        assertEquals(emptyList(), ids("branch_id=${UUID.randomUUID()}"))
+        assertEquals(emptyList(), ids("q=rent&status=POSTED"), "the filters combine")
+    }
+
+    @Test
     fun `the list filters by posting date, inclusively, excluding undated drafts, in its tenant`() {
         val tenant = tenant("api-datefilter")
         val other = tenant("api-datefilter-other")

@@ -2,16 +2,15 @@ package com.finaxis.platform.accounting.application.manual
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.requireSearchText
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ManualJournal
-import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -57,16 +56,16 @@ class ManualJournalQueryService(
                 safeDetail = "The page size must be between 1 and ${pagination.maxPageSize}.",
             )
         }
-        val from = query.fromDate
-        val to = query.toDate
+        val filter = query.filter.copy(search = query.filter.search?.let(::requireSearchText))
+        val from = filter.fromDate
+        val to = filter.toDate
         if (from != null && to != null && to.isBefore(from)) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.REPORT_RANGE_INVALID,
                 safeDetail = "The posting date range must end on or after it starts.",
             )
         }
-        val items =
-            journals.list(query.organisationId, query.status, query.beforeId, size, from, to)
+        val items = journals.list(query.organisationId, filter, query.beforeId, size)
         return ManualJournalPage(
             items = items,
             nextId = if (items.size < size) null else items.last().id,
@@ -77,18 +76,15 @@ class ManualJournalQueryService(
 
 /**
  * A request for one keyset page of manual journals, newest first: those created before
- * [beforeId] (the first page when null), optionally only those in [status] and/or
- * whose `posting_date` lies within [fromDate]..[toDate] (inclusive, either bound alone; a draft
- * with no posting date is excluded once either is given). [pageSize] null takes the default.
+ * [beforeId] (the first page when null) that match [filter], whose search text is trimmed and is
+ * then 1 to 100 characters. [pageSize] null takes the default.
  */
 data class ListManualJournalsQuery(
     val organisationId: UUID,
     val actorId: UUID,
-    val status: ManualJournalStatus? = null,
+    val filter: ManualJournalFilter = ManualJournalFilter(),
     val beforeId: UUID? = null,
     val pageSize: Int? = null,
-    val fromDate: LocalDate? = null,
-    val toDate: LocalDate? = null,
 )
 
 /** One bounded keyset page; [nextId] is null on the last page. */

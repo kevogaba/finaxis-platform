@@ -269,10 +269,7 @@ interface GlAccountStore {
     /**
      * Lists a tenant's chart in code order, from [afterCode] exclusive, at most [pageSize] rows.
      * A `CANCELLED` draft is not part of the chart and is not listed (#390); it stays readable by
-     * id. [isControlAccount] narrows the page to the accounts whose control flag equals it (the
-     * control accounts a reconciliation run names), keeping the keyset by code; null lists every
-     * account. [search] keeps the accounts whose code starts with it or whose name contains it,
-     * ignoring case; `%` and `_` in it are ordinary characters.
+     * id. [filter] narrows the page, keeping the keyset by code.
      *
      * There is no unpaginated variant on purpose: `INV-15` requires every accounting query to be
      * bounded, and an "all accounts" method is how that gets quietly broken.
@@ -281,10 +278,25 @@ interface GlAccountStore {
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
-        isControlAccount: Boolean? = null,
-        search: String? = null,
+        filter: GlAccountFilter = GlAccountFilter(),
     ): GlAccountPage
 }
+
+/**
+ * Which accounts of the chart a page keeps; a null filter keeps every account, and the ones given
+ * combine. [isControlAccount] `true` keeps the control accounts a reconciliation can run against
+ * (ADR 0051, Q6). [search] keeps the accounts whose code starts with it or whose name contains it,
+ * ignoring case; `%` and `_` in it are ordinary characters.
+ */
+data class GlAccountFilter(
+    val isControlAccount: Boolean? = null,
+    val search: String? = null,
+    val status: GlAccountStatus? = null,
+    val accountClass: AccountClass? = null,
+    val usage: AccountUsage? = null,
+    val currencyCode: String? = null,
+    val balanceWatch: BalanceWatchKind? = null,
+)
 
 /**
  * Write port for the chart of accounts.

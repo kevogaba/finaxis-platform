@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.SubledgerAggregate
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.SubledgerProofQuery
 import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.GlAccountFilter
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.balances.AccountBalanceQuery
@@ -1030,8 +1031,7 @@ internal class FakeControlAccountStore : GlAccountStore {
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
-        isControlAccount: Boolean?,
-        search: String?,
+        filter: GlAccountFilter,
     ): GlAccountPage = unused()
 
     private fun unused(): Nothing = error("reconciliation does not read the chart this way")

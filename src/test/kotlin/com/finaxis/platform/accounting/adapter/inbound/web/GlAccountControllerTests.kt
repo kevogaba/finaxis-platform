@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 
 import com.finaxis.platform.accounting.application.ChartOfAccountsService
 import com.finaxis.platform.accounting.application.CreateGlAccountCommand
+import com.finaxis.platform.accounting.application.GlAccountFilter
 import com.finaxis.platform.accounting.application.GlAccountLifecycleService
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
@@ -15,6 +16,7 @@ import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
@@ -207,7 +209,7 @@ class GlAccountControllerTests
                     }.andExpect { status { isOk() } }
                 val command = argumentCaptor<ListGlAccountsCommand>()
                 verify(chart, atLeastOnce()).list(command.capture())
-                assertEquals(flag, command.lastValue.isControlAccount)
+                assertEquals(flag, command.lastValue.filter.isControlAccount)
             }
             mockMvc
                 .get(ApiPaths.ACCOUNTING_GL_ACCOUNTS) {
@@ -217,20 +219,42 @@ class GlAccountControllerTests
         }
 
         @Test
-        fun `the search text reaches the service with the other filters`() {
+        fun `every filter reaches the service and an unknown value is a 400`() {
             doReturn(GlAccountPage(emptyList(), null, 25)).whenever(chart).list(any())
 
             mockMvc
                 .get(ApiPaths.ACCOUNTING_GL_ACCOUNTS) {
                     param("q", "cash")
                     param("control", "true")
+                    param("status", "ACTIVE")
+                    param("account_class", "ASSET")
+                    param("account_usage", "POSTABLE")
+                    param("currency_code", "USD")
+                    param("balance_watch", "CLEARING")
                     with(authentication(token("gl_account.view")))
                 }.andExpect { status { isOk() } }
 
             val command = argumentCaptor<ListGlAccountsCommand>()
             verify(chart).list(command.capture())
-            assertEquals("cash", command.firstValue.search)
-            assertEquals(true, command.firstValue.isControlAccount)
+            assertEquals(
+                GlAccountFilter(
+                    isControlAccount = true,
+                    search = "cash",
+                    status = GlAccountStatus.ACTIVE,
+                    accountClass = AccountClass.ASSET,
+                    usage = AccountUsage.POSTABLE,
+                    currencyCode = "USD",
+                    balanceWatch = BalanceWatchKind.CLEARING,
+                ),
+                command.firstValue.filter,
+            )
+            listOf("status", "account_class", "account_usage", "balance_watch").forEach { name ->
+                mockMvc
+                    .get(ApiPaths.ACCOUNTING_GL_ACCOUNTS) {
+                        param(name, "SOMETHING")
+                        with(authentication(token("gl_account.view")))
+                    }.andExpect { status { isBadRequest() } }
+            }
         }
 
         @Test

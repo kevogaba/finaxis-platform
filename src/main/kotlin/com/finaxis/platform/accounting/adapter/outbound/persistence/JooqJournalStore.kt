@@ -412,11 +412,20 @@ class JooqJournalStore(
         toDate: LocalDate,
         branchId: UUID?,
         fiscalPeriodId: UUID?,
+        entryType: JournalEntryType?,
         after: JournalSearchCursor?,
         limit: Int,
     ): List<JournalEntryView> =
-        searchQuery(organisationId, fromDate, toDate, branchId, fiscalPeriodId, after, limit)
-            .fetch()
+        searchQuery(
+            organisationId,
+            fromDate,
+            toDate,
+            branchId,
+            fiscalPeriodId,
+            entryType,
+            after,
+            limit,
+        ).fetch()
             .map(::toView)
 
     /**
@@ -424,10 +433,10 @@ class JooqJournalStore(
      *
      * The window and the keyset ride `idx_journal_entry_posting_date` (`organisation_id,
      * posting_date, id`): a range on the date, read backwards in index order, so no sort, and the
-     * `(posting_date, id) < (cursor)` row comparison resumes where the last page stopped. A branch
-     * or a fiscal period is a residual predicate over the rows the window already bounds
-     * (at most a fiscal year and a day of them). Rendered by jOOQ, so every table is the
-     * generated, schema-qualified one.
+     * `(posting_date, id) < (cursor)` row comparison resumes where the last page stopped. A
+     * branch, a fiscal period or an entry type is a residual predicate over the rows the window
+     * already bounds (at most a fiscal year and a day of them). Rendered by jOOQ, so every table
+     * is the generated, schema-qualified one.
      */
     @Suppress("LongParameterList")
     internal fun searchQuery(
@@ -436,6 +445,7 @@ class JooqJournalStore(
         toDate: LocalDate,
         branchId: UUID?,
         fiscalPeriodId: UUID?,
+        entryType: JournalEntryType?,
         after: JournalSearchCursor?,
         limit: Int,
     ): Select<JournalEntryRecord> =
@@ -446,7 +456,8 @@ class JooqJournalStore(
             .and(branchId?.let { JOURNAL_ENTRY.BRANCH_ID.eq(it) } ?: DSL.noCondition())
             .and(
                 fiscalPeriodId?.let { JOURNAL_ENTRY.FISCAL_PERIOD_ID.eq(it) } ?: DSL.noCondition(),
-            ).and(
+            ).and(entryType?.let { JOURNAL_ENTRY.ENTRY_TYPE.eq(it.name) } ?: DSL.noCondition())
+            .and(
                 after?.let {
                     DSL
                         .row(JOURNAL_ENTRY.POSTING_DATE, JOURNAL_ENTRY.ID)

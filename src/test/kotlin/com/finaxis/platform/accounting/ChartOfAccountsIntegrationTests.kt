@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.application.ChartOfAccountsService
 import com.finaxis.platform.accounting.application.CreateGlAccountCommand
+import com.finaxis.platform.accounting.application.GlAccountFilter
 import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.GlAccountNameLookup
 import com.finaxis.platform.accounting.application.GlAccountStore
@@ -13,6 +14,7 @@ import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountStatus
@@ -21,11 +23,13 @@ import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
+import com.finaxis.platform.jooq.tables.records.GlAccountRecord
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
+import org.jooq.TableField
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
@@ -273,7 +277,7 @@ class ChartOfAccountsIntegrationTests(
                     actorId = ACTOR_ID,
                     afterCode = after?.let(::AccountCode),
                     pageSize = size,
-                    search = text,
+                    filter = GlAccountFilter(search = text),
                 ),
             )
         }.accounts.map { it.code.value }
@@ -294,6 +298,68 @@ class ChartOfAccountsIntegrationTests(
             val refused = assertFailsWith<InvalidRequestException> { search(text) }
             assertEquals("invalid_parameter", refused.code)
         }
+    }
+
+    @Test
+    fun `the filters narrow the chart, combine, and leave a cancelled draft out`() {
+        val organisationId = tenants.createActiveOrganisation("coa-filters", ACTOR_ID)
+        mapOf(
+            "1000" to AccountUsage.HEADER,
+            "1010" to AccountUsage.POSTABLE,
+            "1020" to AccountUsage.POSTABLE,
+            "1030" to AccountUsage.POSTABLE,
+        ).forEach { (code, usage) ->
+            withRequestContext {
+                chart.create(postableCommand(organisationId, code).copy(usage = usage))
+            }
+        }
+        withRequestContext {
+            chart.create(
+                postableCommand(organisationId, "2000").copy(accountClass = AccountClass.LIABILITY),
+            )
+        }
+
+        fun change(
+            code: String,
+            field: TableField<GlAccountRecord, String?>,
+            value: String,
+        ) = dsl
+            .update(GL_ACCOUNT)
+            .set(field, value)
+            .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(GL_ACCOUNT.ACCOUNT_CODE.eq(code))
+            .execute()
+        change("1010", GL_ACCOUNT.STATUS, GlAccountStatus.ACTIVE.name)
+        change("1020", GL_ACCOUNT.BALANCE_WATCH, BalanceWatchKind.SUSPENSE.name)
+        change("1020", GL_ACCOUNT.CURRENCY_CODE, "USD")
+        change("1030", GL_ACCOUNT.STATUS, GlAccountStatus.CANCELLED.name)
+
+        fun codes(filter: GlAccountFilter) =
+            withRequestContext {
+                chart.list(ListGlAccountsCommand(organisationId, ACTOR_ID, filter = filter))
+            }.accounts.map { it.code.value }
+
+        assertEquals(listOf("1010"), codes(GlAccountFilter(status = GlAccountStatus.ACTIVE)))
+        assertEquals(
+            listOf("1000", "1020", "2000"),
+            codes(GlAccountFilter(status = GlAccountStatus.DRAFT)),
+        )
+        assertEquals(emptyList(), codes(GlAccountFilter(status = GlAccountStatus.CANCELLED)))
+        assertEquals(
+            listOf("2000"),
+            codes(GlAccountFilter(accountClass = AccountClass.LIABILITY)),
+        )
+        assertEquals(listOf("1000"), codes(GlAccountFilter(usage = AccountUsage.HEADER)))
+        assertEquals(listOf("1020"), codes(GlAccountFilter(currencyCode = "USD")))
+        assertEquals(
+            listOf("1020"),
+            codes(GlAccountFilter(balanceWatch = BalanceWatchKind.SUSPENSE)),
+        )
+        assertEquals(
+            emptyList(),
+            codes(GlAccountFilter(status = GlAccountStatus.ACTIVE, currencyCode = "USD")),
+            "every filter given must match",
+        )
     }
 
     @Test
