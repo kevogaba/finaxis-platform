@@ -73,6 +73,27 @@ class ShareOpeningController(
         )
     }
 
+    /** Totals the detail of a batch by branch. */
+    @GetMapping("/{opening_balance_batch_id}/totals")
+    @PreAuthorize("hasAuthority('${AccountingPermissions.OPENING_BALANCE_VIEW}')")
+    @Operation(
+        summary = "Total the members' shares of an opening batch",
+        description =
+            "Returns what the members open with in each branch, to compare with the batch's " +
+                "`SHARE_CAPITAL` lines. Requires `opening_balance.view`.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The totals; empty without a line"),
+        ApiResponse(responseCode = "404", description = "The tenant has no such batch"),
+    )
+    fun totals(
+        @PathVariable("opening_balance_batch_id") batchId: UUID,
+    ): ShareOpeningTotalsResponse =
+        ShareOpeningTotalsResponse(
+            batchId,
+            openings.totals(ShareCaller.tenant(), batchId).map { it.toResponse() },
+        )
+
     /** States what some members had paid. */
     @PutMapping("/{opening_balance_batch_id}/lines")
     @PreAuthorize("hasAuthority('${AccountingPermissions.OPENING_BALANCE_PREPARE}')")

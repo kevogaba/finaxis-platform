@@ -73,6 +73,7 @@ class ShareOpeningApiIntegrationTests
             assertEquals(society.branch.toString(), total.text("branch_id"))
             assertEquals(2, total.required("accounts").asInt())
             val reader = society.officer(AccountingPermissions.OPENING_BALANCE_VIEW)
+            assertEquals(totals, totalled(reader, batch).expect(200))
             val page = lines(reader, batch).expect(200)
             val items = page.required("items").values().toList()
             assertEquals(listOf("1000.00", "400.50"), items.map { it.text("amount") })
@@ -135,9 +136,11 @@ class ShareOpeningApiIntegrationTests
             state(another, batch, line(society, member, "10")).expect(403)
             state(reader, batch, line(society, member, "10")).expect(403)
             lines(stranger, batch).expect(403)
+            totalled(stranger, batch).expect(403)
             val other = fixture.society()
             val outsider = other.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
             lines(outsider, batch).expect(404)
+            totalled(outsider, batch).expect(404)
             state(outsider, batch, line(other, member, "10")).expect(404)
             assertEquals(0, lines(maker, batch).expect(200).required("items").size())
         }
@@ -355,6 +358,11 @@ class ShareOpeningApiIntegrationTests
             query: String = "",
         ): ResultActionsDsl =
             mockMvc.get("$OPENINGS/$batch/lines$query") { with(authentication(by)) }
+
+        private fun totalled(
+            by: AppPrincipalAuthenticationToken,
+            batch: UUID,
+        ): ResultActionsDsl = mockMvc.get("$OPENINGS/$batch/totals") { with(authentication(by)) }
 
         private fun ResultActionsDsl.expect(expected: Int): JsonNode {
             val response = andReturn().response

@@ -87,9 +87,19 @@ class DividendApprovalApiIntegrationTests
             assertEquals("DRAFT", act(checker, "$path/return", mapOf("reason" to "Look again")))
             assertEquals("Look again", decision(maker, path).text("return_reason"))
             act(maker, "$path/submit", reference)
+            // The checker sees the tax and what the members receive before the approval fixes them.
+            val before = get(checker, "$path/totals").expect(200)
+            assertEquals(listOf("5", "6.00", "114.00"), before.texts(DIVIDED))
+            assertEquals("120.00", before.required("gross").text("amount"))
+            assertTrue(before.absent("net") && before.absent("still_owed"))
             assertEquals("APPROVED", act(checker, "$path/approve"))
 
             fixture.post(society, UUID.fromString(path.substringAfterLast('/')))
+            val after = get(checker, "$path/totals").expect(200)
+            assertEquals(before.texts(DIVIDED), after.texts(DIVIDED))
+            assertEquals(listOf("0.00", "114.00"), after.texts(listOf("arrears_to_shares", "net")))
+            assertEquals("114.00", after.required("still_owed").text("amount"))
+            assertEquals(0, after.required("paid_out").size())
             val decided = decision(maker, path)
             assertEquals("5", decided.text("withholding_tax_percent"))
             assertEquals("SASRA/1", decided.text("regulator_approval_reference"))
@@ -237,6 +247,11 @@ class DividendApprovalApiIntegrationTests
             return apiJsonCodec.mapper.readTree(response.contentAsString)
         }
 
+        private fun JsonNode.texts(fields: List<String>): List<String> = fields.map { text(it) }
+
+        private fun JsonNode.absent(field: String): Boolean =
+            path(field).let { it.isNull || it.isMissingNode }
+
         private fun JsonNode.items(): List<JsonNode> = required("items").values().toList()
 
         private fun JsonNode.text(field: String): String = required(field).asString()
@@ -263,6 +278,7 @@ class DividendApprovalApiIntegrationTests
 
         private companion object {
             const val DIVIDENDS = ApiPaths.DIVIDEND_DECLARATIONS
+            val DIVIDED = listOf("withholding_tax_percent", "withholding_tax", "after_tax")
             val PDF = "%PDF-1.7 capital".toByteArray()
             val TAXED = PackFlags(dividendNeedsRegulator = true, dividendTax = "5")
         }

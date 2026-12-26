@@ -49,6 +49,7 @@ not post an ordinary journal or a manual one, until every step below is done.
    ```
 
    - The answer totals the whole detail by branch. A member counts in their home branch.
+     `GET /api/v1/share-openings/{opening_balance_batch_id}/totals` reads the same totals later.
    - To correct a member, state them again. An amount of `0` takes them out.
    - One bad line refuses the whole call and names itself (`lines[1]`). Nothing of it is kept.
    - `first_paid_on` is when the member first paid, if known. Without it, the time they have held

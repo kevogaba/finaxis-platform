@@ -9,12 +9,14 @@ import com.finaxis.platform.shares.adapter.inbound.web.dto.DeclareDividendReques
 import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendAllocationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendDeclarationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendDeclarationStateResponse
+import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendTotalsResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.SetDividendRatesRequest
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toRate
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toStateResponse
 import com.finaxis.platform.shares.application.dividend.DividendDeclarationService
 import com.finaxis.platform.shares.application.query.DividendQueryService
+import com.finaxis.platform.shares.application.query.DividendTotalsQueryService
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
 import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.SharePermissions
@@ -52,6 +54,7 @@ import java.util.UUID
 @SecurityRequirement(name = "bearer-key")
 class DividendDeclarationController(
     private val reads: DividendQueryService,
+    private val totals: DividendTotalsQueryService,
     private val dividends: DividendDeclarationService,
 ) {
     /** Lists dividends, newest first. */
@@ -94,6 +97,25 @@ class DividendDeclarationController(
     fun get(
         @PathVariable("dividend_declaration_id") declarationId: UUID,
     ): DividendDeclarationResponse = reads.get(ShareCaller.tenant(), declarationId).toResponse()
+
+    /** Reads what a dividend comes to. */
+    @GetMapping("/{dividend_declaration_id}/totals")
+    @Operation(
+        summary = "Read what a dividend comes to",
+        description =
+            "Returns the tax on a dividend and what its members receive, over the last finished " +
+                "run. Before the approval they are worked out at the tax rate in force, so the " +
+                "checker sees them first; once it is posted the answer adds what went to unpaid " +
+                "shares, what each route paid and what the society still owes. " +
+                "Requires `dividend.view`.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The totals"),
+        ApiResponse(responseCode = "404", description = "No dividend has this id in the tenant"),
+    )
+    fun totals(
+        @PathVariable("dividend_declaration_id") declarationId: UUID,
+    ): DividendTotalsResponse = totals.get(ShareCaller.tenant(), declarationId).toResponse()
 
     /** Lists what each share account earns. */
     @GetMapping("/{dividend_declaration_id}/allocations")

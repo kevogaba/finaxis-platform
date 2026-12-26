@@ -799,6 +799,8 @@ object SegregationRegistry {
             "GET /api/{version}/share-transfers" to ResourceKind.SHARE_TRANSFER,
             "GET /api/{version}/share-openings/{opening_balance_batch_id}/lines" to
                 ResourceKind.SHARE_ACCOUNT,
+            "GET /api/{version}/share-openings/{opening_balance_batch_id}/totals" to
+                ResourceKind.BRANCH,
             "GET /api/{version}/share-offsets" to ResourceKind.SHARE_OFFSET,
             "GET /api/{version}/dividend-declarations" to ResourceKind.DIVIDEND_DECLARATION,
             "GET /api/{version}/dividend-declarations/{dividend_declaration_id}/allocations" to
