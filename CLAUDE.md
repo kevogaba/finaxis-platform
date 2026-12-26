@@ -249,6 +249,8 @@ switched off there; `row_version` required); the send path (`MemberMessaging`,
 **Partly built:** the `shares` module (epic #551, E3). The design is
 `docs/adr/0064-member-share-capital-and-dividends.md` (Accepted; its refresh of 2026-12-25 is
 proposed until merged) and `docs/database/shares-erd.md`, which every E3 migration transcribes.
+Its gate, `docs/architecture/shares-readiness-report.md` (#565), waits for the owner's sign-off and
+holds the write-path pattern that deposits (E5) and loans (E6) copy.
 Shares are never refunded, in either market (its S1). #553 built the descriptor, `V101` and the share
 products with their versioned terms (`/api/v1/tenant/share-products`,
 `/api/v1/tenant/share-product-versions`; `ShareProductService`, `ShareProductVersionService`): a
