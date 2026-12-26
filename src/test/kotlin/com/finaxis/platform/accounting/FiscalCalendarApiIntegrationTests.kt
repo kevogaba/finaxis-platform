@@ -241,6 +241,9 @@ class FiscalCalendarApiIntegrationTests(
                 }.body()
         val requestId = request.text("id")
         val decide = "${ApiPaths.ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS}/$requestId"
+        val read = get(tenant, decide)
+        assertEquals(id, read.text("fiscal_period_id"))
+        assertEquals("Month end", read.text("request_reason"))
 
         postAs(tenant, tenant.maker, "$base/close", """{"reason":"Direct"}""").andExpect {
             status { isConflict() }

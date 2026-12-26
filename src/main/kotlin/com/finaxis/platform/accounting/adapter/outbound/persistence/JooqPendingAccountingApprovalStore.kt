@@ -26,7 +26,7 @@ import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
-import org.jooq.Record6
+import org.jooq.Record7
 import org.jooq.Select
 import org.jooq.Table
 import org.jooq.impl.DSL
@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component
 import java.time.OffsetDateTime
 import java.util.UUID
 
-private typealias PendingRow = Record6<String, UUID, String, UUID, OffsetDateTime, UUID>
+private typealias PendingRow = Record7<String, UUID, String, UUID, OffsetDateTime, UUID, UUID>
 
 /**
  * Reads the pending approvals as one `UNION ALL`, a branch for each type asked for. Every branch
@@ -74,8 +74,15 @@ class JooqPendingAccountingApprovalStore(
         val pending = union(organisationId, actorId, types)
         val rows =
             dsl
-                .select(TYPE, RECORD_ID, LABEL, SUBMITTED_BY, SUBMITTED_AT, BRANCH_ID)
-                .from(pending)
+                .select(
+                    TYPE,
+                    RECORD_ID,
+                    LABEL,
+                    SUBMITTED_BY,
+                    SUBMITTED_AT,
+                    BRANCH_ID,
+                    PARENT_RECORD_ID,
+                ).from(pending)
                 .orderBy(SUBMITTED_AT, TYPE, RECORD_ID)
                 .limit(limit)
                 .offset(offset)
@@ -85,6 +92,7 @@ class JooqPendingAccountingApprovalStore(
             PendingAccountingApproval(
                 type = AccountingApprovalType.valueOf(row.value1()),
                 recordId = row.value2(),
+                parentRecordId = row.value7(),
                 label = row.value3(),
                 submittedBy = submitters[row.value4()].shownTo(platformCaller = false),
                 submittedAt = row.value5().toInstant(),
@@ -131,6 +139,7 @@ class JooqPendingAccountingApprovalStore(
                 submittedBy.`as`(SUBMITTED_BY),
                 source.submittedAt.coerce(OffsetDateTime::class.java).`as`(SUBMITTED_AT),
                 source.branchId.coerce(UUID::class.java).`as`(BRANCH_ID),
+                source.parentId.coerce(UUID::class.java).`as`(PARENT_RECORD_ID),
             ).from(source.from)
             .where(source.record.column("organisation_id", UUID::class.java).eq(organisationId))
             .and(source.awaiting)
@@ -161,6 +170,7 @@ class JooqPendingAccountingApprovalStore(
                 label = versioned(POSTING_RULE.RULE_CODE, version.VERSION_NUMBER),
             )
         return source.copy(
+            parentId = version.POSTING_RULE_ID,
             from =
                 source.from
                     .join(POSTING_RULE)
@@ -188,6 +198,7 @@ class JooqPendingAccountingApprovalStore(
             madeBy = request.REQUESTED_BY,
             submittedBy = request.REQUESTED_BY,
             submittedAt = request.REQUESTED_AT,
+            parentId = request.FISCAL_PERIOD_ID,
         )
     }
 
@@ -324,7 +335,10 @@ class JooqPendingAccountingApprovalStore(
         )
     }
 
-    /** Where one type's pending records are, who is behind them and what to call them. */
+    /**
+     * Where one type's pending records are, who is behind them and what to call them. [parentId] is
+     * the record whose page shows them, for a type that has no page of its own.
+     */
     private data class Source(
         val record: Table<*>,
         val from: Table<*>,
@@ -334,6 +348,7 @@ class JooqPendingAccountingApprovalStore(
         val submittedBy: Field<out UUID?>,
         val submittedAt: Field<out OffsetDateTime?>,
         val branchId: Field<UUID?> = DSL.inline(null, SQLDataType.UUID),
+        val parentId: Field<UUID?> = DSL.inline(null, SQLDataType.UUID),
     )
 
     private companion object {
@@ -350,6 +365,8 @@ class JooqPendingAccountingApprovalStore(
         val SUBMITTED_AT: Field<OffsetDateTime> =
             DSL.field(DSL.name("submitted_at"), OffsetDateTime::class.java)
         val BRANCH_ID: Field<UUID> = DSL.field(DSL.name("branch_id"), UUID::class.java)
+        val PARENT_RECORD_ID: Field<UUID> =
+            DSL.field(DSL.name("parent_record_id"), UUID::class.java)
 
         fun words(vararg parts: Field<*>): Field<String?> =
             parts

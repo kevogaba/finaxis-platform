@@ -317,6 +317,23 @@ class FiscalPeriodControllerTests
         }
 
         @Test
+        fun `one request is read by its id, under the period's view`() {
+            val requestId = uuidV7()
+            val request = closeRequest(requestId, FiscalPeriodCloseRequestStatus.PENDING)
+            doReturn(request).whenever(closeRequests).get(organisationId, requestId, actorId)
+            val path = "${ApiPaths.ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS}/$requestId"
+
+            mockMvc.get(path) { with(authentication(token("fiscal_period.view"))) }.andExpect {
+                status { isOk() }
+                jsonPath("$.id") { value(requestId.toString()) }
+                jsonPath("$.fiscal_period_id") { value(periodId.toString()) }
+            }
+            mockMvc.get(path) { with(authentication(token(CLOSE))) }.andExpect {
+                status { isForbidden() }
+            }
+        }
+
+        @Test
         fun `approve, reject and withdraw decide the request as the caller`() {
             val requestId = uuidV7()
             val rejected = closeRequest(requestId, FiscalPeriodCloseRequestStatus.REJECTED)

@@ -408,6 +408,27 @@ class FiscalPeriodController(
             ).body(body.toResponse())
     }
 
+    /** Reads one close request: where the `Location` of a new one points. */
+    @GetMapping("/fiscal-period-close-requests/{id}")
+    @PreAuthorize("hasAuthority('fiscal_period.view')")
+    @Operation(
+        summary = "Get a close request",
+        description = "One close request, with its period, reasons and people.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Close request"),
+        ApiResponse(
+            responseCode = "404",
+            description = "Not found in the tenant",
+        ),
+    )
+    fun getCloseRequest(
+        @PathVariable id: UUID,
+    ): FiscalPeriodCloseRequestResponse {
+        val context = contexts.requireTenantContext()
+        return closeRequests.get(context.organisationId, id, context.actorId).toResponse()
+    }
+
     /** List close requests. */
     @GetMapping("/fiscal-periods/{id}/close-requests")
     @PreAuthorize("hasAuthority('fiscal_period.view')")

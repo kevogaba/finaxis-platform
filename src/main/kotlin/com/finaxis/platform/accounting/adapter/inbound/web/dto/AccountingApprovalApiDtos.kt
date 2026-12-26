@@ -14,6 +14,13 @@ data class PendingAccountingApprovalResponse(
     val type: AccountingApprovalType,
     val recordId: UUID,
     @field:Schema(
+        nullable = true,
+        description =
+            "The record it is a part of: a close request's fiscal period, or a posting rule " +
+                "version's rule. Null for every other type.",
+    )
+    val parentRecordId: UUID?,
+    @field:Schema(
         description = "What the record is, in a few words. It is never built from an amount.",
         example = "Rent accrual December",
     )
@@ -46,6 +53,7 @@ fun PendingAccountingApproval.toResponse(): PendingAccountingApprovalResponse =
     PendingAccountingApprovalResponse(
         type = type,
         recordId = recordId,
+        parentRecordId = parentRecordId,
         label = label,
         submittedBy = submittedBy.toResponse(),
         submittedAt = submittedAt.atOffset(ZoneOffset.UTC),
