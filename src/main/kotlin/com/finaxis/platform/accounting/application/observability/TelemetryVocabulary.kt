@@ -110,6 +110,7 @@ enum class RejectionReason {
                 PostingErrorCodes.REVERSAL_DATE_BEFORE_ORIGINAL to REVERSAL_REFUSED,
                 PostingErrorCodes.OPENING_JOURNAL_NOT_REVERSIBLE to REVERSAL_REFUSED,
                 PostingErrorCodes.APPROPRIATION_JOURNAL_NOT_REVERSIBLE to REVERSAL_REFUSED,
+                PostingErrorCodes.MODULE_JOURNAL_NOT_REVERSIBLE to REVERSAL_REFUSED,
             )
 
         /** The reason for [code], the stable error code of an accounting refusal. */

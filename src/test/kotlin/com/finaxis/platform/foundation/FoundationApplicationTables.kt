@@ -19,7 +19,8 @@ package com.finaxis.platform.foundation
  * and their dispatches; `V81` the blind index keys and the member identifiers; `V82` the
  * identity verification evidence; `V83` the
  * members' related parties; `V84` the employer register and member employments; `V85` the member
- * signatories; `V101` the share products and their versions.
+ * signatories; `V101` the share products and their versions;
+ * `V102` the share accounts, their movements, balances and reversals, and the capital total.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -121,8 +122,13 @@ val APPLICATION_TABLES =
         "role",
         "role_permission",
         "role_transition_log",
+        "share_account",
+        "share_balance",
+        "share_capital_total",
+        "share_movement",
         "share_product",
         "share_product_version",
+        "share_reversal",
         "stored_object",
         "surplus_appropriation",
         "surplus_appropriation_line",

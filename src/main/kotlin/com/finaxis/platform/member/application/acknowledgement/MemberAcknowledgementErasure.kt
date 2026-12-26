@@ -1,6 +1,6 @@
 package com.finaxis.platform.member.application.acknowledgement
 
-import com.finaxis.platform.member.application.privacy.MemberDataEraser
+import com.finaxis.platform.member.MemberDataEraser
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional

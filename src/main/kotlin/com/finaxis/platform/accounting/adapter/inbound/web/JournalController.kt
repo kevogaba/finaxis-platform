@@ -314,7 +314,9 @@ class JournalController(
         ),
         ApiResponse(
             responseCode = "422",
-            description = "Refused by a reversal rule (reason, date, closed period)",
+            description =
+                "Refused by a reversal rule (reason, date, closed period, or a journal whose " +
+                    "module reverses its own)",
         ),
     )
     fun reverse(

@@ -279,13 +279,7 @@ class SegregationSeeder(
         val dataRequest = seedPrivacy(organisation, admin, member.id)
         val changes = seedChanges(organisation, admin, seeded, marker)
         val shares =
-            ShareResourceSeeder(dsl).seed(
-                organisation,
-                admin,
-                marker,
-                planted.ids.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
-                requireNotNull(businessDates.currentBusinessDate(organisation)).plusMonths(1),
-            )
+            seedShares(organisation, admin, marker, seeded.ids + planted.ids + changes.ids)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -311,6 +305,35 @@ class SegregationSeeder(
                     ("document_type" to MemberDocumentType.ID_SCAN.name) +
                     templateValues(template),
         )
+    }
+
+    /** A share product of the tenant, and an account of it with a movement and a reversal. */
+    private fun seedShares(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+        seeded: Map<ResourceKind, UUID>,
+    ): Map<ResourceKind, UUID> {
+        val today = requireNotNull(businessDates.currentBusinessDate(organisation))
+        val products =
+            ShareResourceSeeder(dsl).seed(
+                organisation,
+                admin,
+                marker,
+                seeded.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
+                today.plusMonths(1),
+            )
+        val holder =
+            ShareAccountSeeder.Holder(
+                organisation = organisation,
+                admin = admin,
+                marker = marker,
+                member = seeded.getValue(ResourceKind.CHANGED_MEMBER),
+                branch = seeded.getValue(ResourceKind.BRANCH),
+                journal = seeded.getValue(ResourceKind.JOURNAL),
+            )
+        val product = products.getValue(ResourceKind.SHARE_PRODUCT)
+        return products + ShareAccountSeeder(dsl).seed(holder, product)
     }
 
     /**

@@ -7,6 +7,7 @@ import com.finaxis.platform.member.AcknowledgementPurpose
 import com.finaxis.platform.member.AcknowledgementStatus
 import com.finaxis.platform.member.ConsentChannel
 import com.finaxis.platform.member.ConsentPurpose
+import com.finaxis.platform.member.MemberHolding
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.ExpiredRecord
 import com.finaxis.platform.member.application.privacy.HeldAcknowledgement
@@ -485,6 +486,55 @@ data class MemberDataExportResponse(
     val statusRequests: List<ExportedStatusRequestResponse>,
     val exits: List<ExportedExitResponse>,
     val acknowledgements: List<ExportedAcknowledgementResponse>,
+    @field:Schema(description = "The member's accounts, such as shares, with every entry.")
+    val holdings: List<ExportedHoldingResponse>,
+)
+
+/** One account of the member in the export; the amounts are decimal strings of the currency. */
+data class ExportedHoldingResponse(
+    val kind: String,
+    val accountNumber: String,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val openedOn: LocalDate,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val closedOn: LocalDate?,
+    val currencyCode: String,
+    val balance: String,
+    val entries: List<ExportedHoldingEntryResponse>,
+    val notes: List<String>,
+) {
+    /** Builds one from what a module holds. */
+    companion object {
+        /** This holding as served. */
+        fun of(holding: MemberHolding) =
+            ExportedHoldingResponse(
+                kind = holding.kind,
+                accountNumber = holding.accountNumber,
+                openedOn = holding.openedOn,
+                closedOn = holding.closedOn,
+                currencyCode = holding.currencyCode,
+                balance = holding.balance.toPlainString(),
+                entries =
+                    holding.entries.map {
+                        ExportedHoldingEntryResponse(
+                            it.date,
+                            it.type,
+                            it.amount.toPlainString(),
+                            it.reason,
+                        )
+                    },
+                notes = holding.notes,
+            )
+    }
+}
+
+/** One entry of an account in the export. */
+data class ExportedHoldingEntryResponse(
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val date: LocalDate,
+    val type: String,
+    val amount: String,
+    val reason: String?,
 )
 
 /** This entry as served. */
@@ -591,6 +641,7 @@ fun MemberDataExport.toResponse() =
         statusRequests = held.statusRequests.map(ExportedStatusRequestResponse::of),
         exits = held.exits.map(ExportedExitResponse::of),
         acknowledgements = held.acknowledgements.map(ExportedAcknowledgementResponse::of),
+        holdings = holdings.map(ExportedHoldingResponse::of),
     )
 
 private fun MemberDataExport.exportedMember(): ExportedMemberResponse =

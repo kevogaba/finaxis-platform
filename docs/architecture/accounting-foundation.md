@@ -767,6 +767,12 @@ entry and opens its own transaction; `PostingService.reverseInTransaction` is `M
 joins the product's `PostingTransactions.execute` block, so a product's position and the reversal
 of its journal commit or roll back together (`INV-12`, #357).
 
+**A product may own its reversals (#554).** A module that declares a `JournalReversalOwner` (base
+package) is the only one to reverse its journals: it names itself in
+`ReversePostingCommand.sourceModule`, and any other caller, the journal route included, is refused
+`accounting.module_journal_not_reversible`. `shares` declares it. `member` does not, so an
+accountant still corrects an entrance fee.
+
 **A reversal is never dated before its original.** On the days between, the ledger would hold the
 correction without the error it corrects; `accounting.reversal_date_before_original` refuses it,
 before the break-glass gate a backdated date also meets. The same date is allowed.

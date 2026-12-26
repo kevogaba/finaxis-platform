@@ -112,6 +112,11 @@ private val UNREVERSIBLE_ON_ITS_OWN: Map<JournalEntryType, Pair<String, String>>
  * needs `journal.post_inter_branch` in the primary's branch, checked for a new reversal only; a
  * reversal already made is answered by its replay whatever the actor holds now.
  *
+ * **A module may own its reversals (#554).** A journal posted by a module that declares a
+ * [com.finaxis.platform.accounting.JournalReversalOwner] is reversed only when that module asks
+ * for it; anyone else is refused `accounting.module_journal_not_reversible`, because the module's
+ * own balances would stay as they were.
+ *
  * **A reversal cannot be reversed.** Undoing a reversal is a fresh posting that names the
  * original's request in `corrects_posting_request_id`, which keeps *"has this journal been
  * reversed"* a one-index answer and the correction lineage on the mutable request.
@@ -134,6 +139,7 @@ class JournalReversalService(
     private val preparers: ManualJournalPreparerLookup,
     private val controls: AccountingControls,
     private val authority: AuthorityLimitGuard,
+    private val ownership: JournalReversalOwnership,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
@@ -177,6 +183,7 @@ class JournalReversalService(
         val original =
             refusedBeforeEngine {
                 val journal = requireReversible(organisationId, primary.id)
+                ownership.requireAskedByOwner(organisationId, primary.id, command.sourceModule)
                 requireDifferentActorFromTheMakers(journal, attempt)
                 requireNotDatedBeforeOriginal(journal, command.dates.postingDate)
                 journal

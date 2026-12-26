@@ -44,13 +44,17 @@ data class PostFinancialFactsCommand(
  * one - so the caller supplies no source reference. [dates] follows the same defaults as a posting:
  * every omitted date is the tenant business date, and a posting date earlier than it is a backdated
  * reversal that needs `journal.post_prior_period`. [reason] is mandatory and is recorded on the
- * reversal journal, the request and the audit event.
+ * reversal journal, the request and the audit event. [sourceModule] is set by a product module
+ * that reverses a posting of its own; it is null when a person reverses a journal, which a module
+ * that owns its reversals does not allow
+ * ([com.finaxis.platform.accounting.JournalReversalOwner]).
  */
 data class ReversePostingCommand(
     val context: AccountingContext,
     val originalJournalEntryId: UUID,
     val reason: String,
     val dates: PostingDateRequest = PostingDateRequest(),
+    val sourceModule: String? = null,
 )
 
 /**

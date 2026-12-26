@@ -286,6 +286,8 @@ message broker's client (ADR 0063).
 2. Call `PostingService.post(...)` from the application service that owns the business transaction,
    inside the same `@Transactional` boundary as the source mutation.
 3. Express **posting intent** — `PostingIntent.Facts` where possible — never GL account ids.
+   If the module's own balances move with its journals, declare a `JournalReversalOwner` (base
+   package `accounting`), so that no accountant reverses one of them alone.
 4. Register the new durable effects as probes in `FinancialTransactionAtomicityFixture` and prove
    they commit or roll back together. See
    [financial transaction atomicity](financial-transaction-atomicity.md).

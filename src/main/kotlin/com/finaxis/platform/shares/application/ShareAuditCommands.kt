@@ -3,6 +3,9 @@ package com.finaxis.platform.shares.application
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.shares.application.account.ShareAccount
+import com.finaxis.platform.shares.application.account.ShareMovement
+import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.product.ShareProduct
 import com.finaxis.platform.shares.application.product.ShareProductVersion
 import com.finaxis.platform.shares.domain.ShareAuditActions
@@ -61,6 +64,63 @@ object ShareAuditCommands {
             version,
             AuditOutcome.DENIED,
             mapOf("refusalCode" to refusalCode),
+        )
+
+    /** A [movement] of [account]; it says what moved and when, never how much. */
+    fun moved(
+        action: String,
+        actorId: UUID,
+        account: ShareAccount,
+        movement: ShareMovement,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = account.organisationId.toString(),
+            action = action,
+            resourceType = "SHARE_MOVEMENT",
+            resourceId = movement.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            branchId = account.branchId.toString(),
+            metadata =
+                mapOf(
+                    "shareAccountId" to account.id.toString(),
+                    "memberId" to account.memberId.toString(),
+                    "movementType" to movement.type.name,
+                    "valueDate" to movement.valueDate.toString(),
+                    "journalEntryId" to movement.journalEntryId.toString(),
+                ),
+        )
+
+    /**
+     * An act on [reversal]. It succeeded unless [refusalCode] says why not; it is marked when the
+     * person who asked also approved (S19).
+     */
+    fun reversal(
+        action: String,
+        actorId: UUID,
+        reversal: ShareReversal,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = reversal.organisationId.toString(),
+            action = action,
+            resourceType = "SHARE_REVERSAL",
+            resourceId = reversal.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            branchId = reversal.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("shareMovementId", reversal.shareMovementId.toString())
+                    put("shareAccountId", reversal.shareAccountId.toString())
+                    put("status", reversal.status.name)
+                    if (reversal.selfApproved) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
         )
 
     private fun version(

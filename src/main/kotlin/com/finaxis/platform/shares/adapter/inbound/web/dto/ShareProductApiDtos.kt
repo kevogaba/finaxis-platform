@@ -12,7 +12,6 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
-import java.util.Currency
 import java.util.UUID
 
 private const val DATE_EXAMPLE = "01-01-2027"
@@ -146,7 +145,3 @@ internal fun ShareProductVersion.toResponse() =
         decisionReason = decisionReason,
         rowVersion = rowVersion,
     )
-
-/** At the currency's minor unit; a stored amount never needs rounding, so one would throw. */
-private fun BigDecimal.inCurrency(currencyCode: String): String =
-    setScale(Currency.getInstance(currencyCode).defaultFractionDigits).toPlainString()

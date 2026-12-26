@@ -4,6 +4,8 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.member.MemberHolding
+import com.finaxis.platform.member.MemberHoldings
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberAuditCommands
 import com.finaxis.platform.member.application.MemberErrors
@@ -38,6 +40,8 @@ data class MemberDataExport(
     val consents: List<MemberConsent>,
     val requests: List<DataSubjectRequestView>,
     val changes: List<ExportedChange> = emptyList(),
+    /** The accounts other modules keep for the member. */
+    val holdings: List<MemberHolding> = emptyList(),
 ) {
     override fun toString(): String = "MemberDataExport(member=${member.id})"
 }
@@ -47,6 +51,25 @@ data class ExportedChange(
     val held: HeldChange,
     val values: MemberChangeDiff?,
 )
+
+/** What is held of a member: this module's rows and the accounts of the others. */
+@Component
+class MemberHeldData(
+    private val store: MemberExportStore,
+    private val holdings: List<MemberHoldings>,
+) {
+    /** Every row this module holds of the member. */
+    fun records(
+        organisationId: UUID,
+        memberId: UUID,
+    ): HeldRecords = store.records(organisationId, memberId)
+
+    /** Every account another module keeps for the member. */
+    fun holdings(
+        organisationId: UUID,
+        memberId: UUID,
+    ): List<MemberHolding> = holdings.flatMap { it.of(organisationId, memberId) }
+}
 
 /** A tenant's data-subject requests, each with whether it is late today. */
 @Component
@@ -81,7 +104,7 @@ class DataSubjectExportService(
     private val guard: MemberPermissionGuard,
     private val requests: DataSubjectRequestReader,
     private val members: MemberStore,
-    private val store: MemberExportStore,
+    private val heldData: MemberHeldData,
     private val consents: MemberConsentStore,
     private val auditService: AuditService,
 ) {
@@ -119,7 +142,7 @@ class DataSubjectExportService(
                 "A request names a member of its tenant."
             }
         member.requireNotErased()
-        val held = store.records(actor.organisationId, member.id)
+        val held = heldData.records(actor.organisationId, member.id)
         val export =
             MemberDataExport(
                 member = member,
@@ -134,6 +157,7 @@ class DataSubjectExportService(
                     held.changes.map {
                         ExportedChange(it, it.values?.diff(RELATIVES_ONLY, RELATIVES_ONLY))
                     },
+                holdings = heldData.holdings(actor.organisationId, member.id),
             )
         auditService.recordIndependently(
             MemberAuditCommands.request(MemberAuditActions.DATA_EXPORT, actor.actorId, request),

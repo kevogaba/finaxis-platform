@@ -16,7 +16,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT_DROPPED_CANCELLAT
 import com.finaxis.platform.jooq.tables.references.NOTIFICATION_DISPATCH
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
-import com.finaxis.platform.member.application.privacy.MemberDataEraser
+import com.finaxis.platform.member.MemberDataEraser
 import com.finaxis.platform.member.application.privacy.MemberExportStore
 import com.finaxis.platform.member.domain.MemberEvents
 import com.finaxis.platform.member.domain.MemberPermissions

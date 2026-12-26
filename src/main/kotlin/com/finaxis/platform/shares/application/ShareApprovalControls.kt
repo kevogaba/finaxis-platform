@@ -6,6 +6,9 @@ import java.util.UUID
 enum class ShareApprovalAct {
     /** The approval of a share product's terms. */
     PRODUCT_TERMS,
+
+    /** The reversal of a share movement; off until a tenant switches it on. */
+    MOVEMENT_REVERSAL,
 }
 
 /**

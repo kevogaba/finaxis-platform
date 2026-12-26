@@ -199,7 +199,9 @@ class MemberErasureApiIntegrationTests
                     "member_exit_dropped_cancellation",
                     "member_acknowledgement",
                 )
-            val nothingPersonal = setOf("member_consent", "member_transition_log")
+            // What a person typed about shares is on the account's movements and reversals.
+            val nothingPersonal =
+                setOf("member_consent", "member_transition_log", "share_account")
 
             assertEquals(erased + nothingPersonal, referring)
         }

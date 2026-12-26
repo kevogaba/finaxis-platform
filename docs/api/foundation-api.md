@@ -2570,6 +2570,46 @@ platform organisation's audit log (no text) and change log.
 | `422` | `accounting.mapping_role_missing` | The set maps no account to a role the terms post through |
 | `422` | `shares.reason_required`, `shares.reason_too_long` | A rejection's reason (1 to 500 characters) |
 
+### Share accounts, movements and reversals (#554)
+
+**A member's paid-up shares** (ADR 0064 D1, S2, S12, S17, S19). An account is one member's holding of
+one product, in the branch it opened in for good. Its number is `<member number>-<product code>`. The
+balance is an amount; `full_shares` is that amount in whole shares at the par value in force today,
+`null` when no terms are in force. Taking a payment has no route yet (#555).
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/share-accounts?member_id&share_product_id&branch_id&status&page&size` | `share_account.view` | `200` page, by account number |
+| `GET /api/v1/share-accounts/{share_account_id}` | `share_account.view` | `200` |
+| `GET /api/v1/share-accounts/{share_account_id}/movements?page&size` | `share_account.view` | `200` page, newest first |
+| `POST /api/v1/share-movements/{share_movement_id}/reversals` `{reason}` | `share_movement.reverse` | `201` the reversal |
+| `GET /api/v1/share-reversals?status&page&size` | `share_account.view` | `200` page |
+| `GET /api/v1/share-reversals/{share_reversal_id}` | `share_account.view` | `200` |
+| `POST /api/v1/share-reversals/{share_reversal_id}/approve` | `share_movement.reverse`; not the person who asked while the second person is required | `200` |
+| `POST /api/v1/share-reversals/{share_reversal_id}/reject` `{reason}` | `share_movement.reverse`; not the person who asked | `200` |
+| `POST /api/v1/share-reversals/{share_reversal_id}/withdraw` | `share_movement.reverse`; the person who asked only | `200` |
+
+The reads and the acts are target-aware: a branch holder sees and acts on that branch's accounts. The
+request answers `APPROVED` with `self_approved` when the tenant has not switched
+`require_maker_checker_for_share_reversals` on, and the movement is then already reversed; otherwise
+`PENDING`. The act that reverses posts in the account's branch, so the session is on that branch and
+the actor holds `journal.reverse` too. Those routes are `SERIALIZABLE`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A reason that is blank or over 500 characters |
+| `403` | `forbidden` | The permission is missing (named), or the row is unknown or not visible to a branch holder (unnamed) |
+| `403` | `accounting.journal_self_reversal` | The person who posted the payment reverses it, whatever the switch |
+| `403` | `shares.reversal_self_decision` | The person who asked approves while a second person is required, or rejects; audited `DENIED` |
+| `403` | `shares.reversal_not_proposer` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | No such row in the tenant, to a tenant-wide holder |
+| `409` | `shares.movement_already_reversed` | The movement is reversed |
+| `409` | `shares.reversal_pending_exists` | A reversal of the movement awaits a decision |
+| `409` | `shares.reversal_not_pending` | The reversal is decided |
+| `409` | `shares.reversal_exceeds_balance` | The account no longer holds what the payment added |
+| `409` | `shares.account_closed` | The account is closed |
+| `422` | `shares.movement_not_reversible` | The movement is not a contribution |
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is
@@ -4708,7 +4748,9 @@ each audited `DENIED`) and `posting_date` optional. The body names no actor, org
 tolerance, and an unknown field is 400 `invalid_json`. Refusals: `accounting.journal_self_reversal`
 (403, the poster or preparer), `accounting.reversal_branch_mismatch` (403, the session branch is
 not the journal's), `accounting.reversal_date_before_original` (422),
-`accounting.reversal_not_reversible` (422, a reversal is not reversed), and
+`accounting.reversal_not_reversible` (422, a reversal is not reversed),
+`accounting.module_journal_not_reversible` (422, a share journal is reversed through
+`/share-movements/{id}/reversals`), and
 `accounting.journal_already_reversed` (409). The route is `@IdempotentMutation(SERIALIZABLE)`: a
 retry of the same key replays the stored answer (`Idempotency-Replayed: true`), the same reversal
 under a new key answers the original with `replayed: true`, and a transaction that loses every

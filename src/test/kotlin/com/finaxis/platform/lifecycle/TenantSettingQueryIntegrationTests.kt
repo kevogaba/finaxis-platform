@@ -56,7 +56,7 @@ class TenantSettingQueryIntegrationTests(
         val catalogKeys = TenantSettingCatalog.keys()
         val catalogSettings = settings.filter { it.key in catalogKeys }
         assertEquals(catalogKeys, catalogSettings.map { it.key }.toSet())
-        assertEquals(14, catalogSettings.size)
+        assertEquals(15, catalogSettings.size)
 
         val listedBaseCurrency = catalogSettings.single { it.key == "base_currency" }
         assertEquals("KES", listedBaseCurrency.value)

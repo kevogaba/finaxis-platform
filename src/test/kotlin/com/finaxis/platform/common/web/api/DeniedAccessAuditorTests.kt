@@ -168,7 +168,12 @@ class DeniedAccessAuditorTests {
                 request,
                 ForbiddenOperationException("member.employer_not_proposer", "no"),
             )
-            listOf("shares.version_self_decision", "shares.version_not_proposer").forEach {
+            listOf(
+                "shares.version_self_decision",
+                "shares.version_not_proposer",
+                "shares.reversal_self_decision",
+                "shares.reversal_not_proposer",
+            ).forEach {
                 auditor().applicationDenial(request, ForbiddenOperationException(it, "no"))
             }
         }

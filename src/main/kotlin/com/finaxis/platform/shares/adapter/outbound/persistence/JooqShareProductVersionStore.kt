@@ -14,7 +14,9 @@ import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 
 /** `share_product_version` (`V101`), read with its product's currency; tenant-scoped throughout. */
@@ -74,6 +76,47 @@ class JooqShareProductVersionStore(
                 .and(SHARE_PRODUCT_VERSION.STATUS.eq(ShareVersionStatus.APPROVED.name)),
             forUpdate,
         )
+
+    override fun inForce(
+        organisationId: UUID,
+        productIds: Set<UUID>,
+        date: LocalDate,
+    ): Map<UUID, ShareProductVersion> {
+        if (productIds.isEmpty()) return emptyMap()
+        val governs =
+            SHARE_PRODUCT_VERSION.STATUS
+                .`in`(ShareVersionStatus.APPROVED.name, ShareVersionStatus.SUPERSEDED.name)
+                .and(SHARE_PRODUCT_VERSION.EFFECTIVE_FROM.le(date))
+                .and(
+                    SHARE_PRODUCT_VERSION.EFFECTIVE_TO.isNull
+                        .or(SHARE_PRODUCT_VERSION.EFFECTIVE_TO.ge(date)),
+                )
+        return select(
+            organisationId,
+            SHARE_PRODUCT_VERSION.SHARE_PRODUCT_ID.`in`(productIds).and(governs),
+        ).fetch { toVersion(it.value1(), checkNotNull(it.value2())) }
+            .associateBy { it.shareProductId }
+    }
+
+    override fun inForceWhen(
+        product: ShareProduct,
+        date: LocalDate,
+        moment: Instant,
+    ): ShareProductVersion? =
+        select(
+            product.organisationId,
+            SHARE_PRODUCT_VERSION.SHARE_PRODUCT_ID
+                .eq(product.id)
+                .and(
+                    SHARE_PRODUCT_VERSION.STATUS.`in`(
+                        ShareVersionStatus.APPROVED.name,
+                        ShareVersionStatus.SUPERSEDED.name,
+                    ),
+                ).and(SHARE_PRODUCT_VERSION.EFFECTIVE_FROM.le(date))
+                .and(SHARE_PRODUCT_VERSION.DECIDED_AT.le(moment.atOffset(ZoneOffset.UTC))),
+        ).orderBy(SHARE_PRODUCT_VERSION.EFFECTIVE_FROM.desc())
+            .limit(1)
+            .fetchOne { toVersion(it.value1(), checkNotNull(it.value2())) }
 
     override fun decide(
         organisationId: UUID,

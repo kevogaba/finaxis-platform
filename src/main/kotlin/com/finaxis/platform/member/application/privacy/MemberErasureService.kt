@@ -5,6 +5,7 @@ import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.member.MemberDataEraser
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.MemberRetentionLookup
 import com.finaxis.platform.member.application.MemberAuditCommands
