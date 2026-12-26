@@ -103,6 +103,27 @@ class MemberExitApiIntegrationTests
         }
 
         @Test
+        fun `with nothing held an exit completes after the notice`() {
+            val society = society()
+            val member = admitted(society)
+            val officer = society.holder(MemberPermissions.STATUS_CHANGE)
+            val exit = ask(officer, member, "VOLUNTARY").expect(201).text("id")
+            dateOnly(society.tenant.id, TODAY.plusDays(NOTICE))
+
+            val waiting = list(society.officer, member).single()
+            // Shares are asked and answer with no reason to wait.
+            val asked = waiting.required("clearance").toList()
+            assertEquals(listOf("shares"), asked.map { it.text("product") })
+            assertEquals(0, asked.single().required("reasons").size())
+            assertTrue(waiting.required("ready_to_complete").asBoolean())
+            val checker = society.holder(MemberPermissions.EXIT_APPROVE)
+            step(checker, member, exit, "complete").expect(200)
+
+            assertEquals("EXITED", status(member))
+            assertEquals(0, liveIdentifiers(member))
+        }
+
+        @Test
         fun `an exit cancelled in time returns the member to where they were`() {
             val society = society()
             val member = admitted(society)

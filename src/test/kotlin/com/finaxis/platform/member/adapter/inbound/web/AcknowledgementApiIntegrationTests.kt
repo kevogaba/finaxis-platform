@@ -226,6 +226,33 @@ class AcknowledgementApiIntegrationTests
         }
 
         @Test
+        fun `a member who is leaving guarantees nothing`() {
+            val society = society()
+            val member = active(society)
+            val waiting = ask(society, member)
+            val officer = society.holder(MemberPermissions.STATUS_CHANGE)
+            send(
+                officer,
+                "${ApiPaths.MEMBERS}/$member/exits",
+                """{"kind":"VOLUNTARY","row_version":${version(member)}}""",
+            ).expect(201)
+
+            val answer = eligibility(society, member)
+            assertEquals(false, answer.required("eligible").asBoolean())
+            assertEquals(
+                listOf("EXITING", "NOT_ACTIVE"),
+                answer.required("reasons").toList().map { it.asString() },
+            )
+            assertEquals(
+                MemberErrors.GUARANTOR_NOT_ELIGIBLE,
+                assertFailsWith<InvalidOperationException> { ask(society, member) }.code,
+            )
+            assertCode(MemberErrors.GUARANTOR_NOT_ELIGIBLE, upload(society.maker, waiting), 422)
+            // What was asked before the exit can still be taken back.
+            step(society.maker, waiting, "cancel").expect(200)
+        }
+
+        @Test
         fun `erasure withdraws what is pending`() {
             val society = society()
             val member = active(society)
