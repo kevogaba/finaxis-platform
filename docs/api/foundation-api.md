@@ -1878,7 +1878,7 @@ approve, return, reject, withdraw, admit; #543).
 | `GET /api/v1/members/{member_id}/kyc-reviews?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/kyc-reviews?status&due_before&overdue&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, earliest due first |
 | `POST .../kyc-reviews/{review_id}/submit`, `/withdraw` | `member.capture` at the home branch | `200` `{id, member_id, status, row_version}` |
-| `POST .../kyc-reviews/{review_id}/approve`, `/return` | `member_change.approve` at the home branch | `200`, the same |
+| `POST .../kyc-reviews/{review_id}/approve`, `/return` | `member_change.approve` at the home branch; not the submitter unless `require_maker_checker_for_kyc_reviews` is off | `200`, the same |
 | `POST /api/v1/members/{member_id}/status-requests` | `member_status.change` at the home branch | `201` `{id, member_id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/status-requests?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/member-status-requests?status&kind&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, oldest first |
@@ -1914,8 +1914,8 @@ approve, return, reject, withdraw, admit; #543).
 | `POST .../changes/{change_id}/documents/{document_id}/remove` | `member.capture`; the proposer only | `200`, the same |
 | `GET .../changes/{change_id}/documents/{document_id}/content` | as a member's document | `200`, the file |
 | `POST .../changes/{change_id}/withdraw` | `member.capture`; the proposer only | `200` `{id, member_id, status, row_version}` |
-| `POST .../changes/{change_id}/reject` | `member_change.approve`; not the proposer | `200` the same |
-| `POST .../changes/{change_id}/approve` | `member_change.approve`; not the proposer | `200` the same |
+| `POST .../changes/{change_id}/reject` | `member_change.approve`; not the proposer unless `require_maker_checker_for_member_changes` is off | `200` the same |
+| `POST .../changes/{change_id}/approve` | `member_change.approve`; not the proposer unless `require_maker_checker_for_member_changes` is off | `200` the same |
 | `GET /api/v1/members/capture-options` | `member.capture`, tenant-wide or at a branch | `200` `{member_types, languages, default_language, blocked_by}` |
 | `GET /api/v1/members/{member_id}/readiness` | `member.capture`, tenant-wide or at the home branch | `200` `{member_id, row_version, requirements, warnings, blocked_by}` |
 | `GET /api/v1/members/{member_id}/transitions?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
@@ -1963,7 +1963,9 @@ old values, or a named document is no longer current: withdraw it and propose ag
 `member.document_limit_reached` (the member would hold more than five current files of a type),
 `member.change_not_pending`,
 `member.change_not_allowed`, `member.erased`, `member.identifier_duplicate` (naming nobody) and
-`member.payroll_number_duplicate`; `403` `member.change_checker_is_proposer`. It shares the
+`member.payroll_number_duplicate`; `403` `member.change_checker_is_proposer` (switch on),
+`member.verifier_is_maker` (the proposer approves a new number with the identity-verification
+switch on, or an importer approves one). It shares the
 `member-verification` rate limit. When the phone number is replaced or removed, the old number is
 sent an SMS unless the tenant stores `member_contact_change_notice_enabled` as `false`.
 
@@ -2170,7 +2172,8 @@ contacts and identification numbers are masked, except that the proposer of a pe
 `new` whole. `GET /api/v1/members/{member_id}` carries `pending_change_id`. Refusals: `409`
 `member.change_not_allowed`, `member.change_pending`, `member.change_not_pending`, `member.stale`,
 `member.change_documents_not_declared`, `member.document_limit_reached`; `403`
-`member.change_not_proposer`, `member.change_checker_is_proposer`; `422` `member.change_empty`,
+`member.change_not_proposer`, `member.change_checker_is_proposer` (while the member-changes
+switch is on); `422` `member.change_empty`,
 `member.change_too_large`, `member.document_type_not_allowed`, `member.reason_required`,
 `member.document_replacement_invalid`.
 

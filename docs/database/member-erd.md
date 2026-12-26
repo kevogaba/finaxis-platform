@@ -736,7 +736,8 @@ Owner `member`. #545. STD, TENANT.
 
 The payload is the erasable record of old and new values (D9, P11); the change log holds them
 masked. `uq_member_revision_pending`: one `PENDING` per `(organisation_id, member_id)`. An approver
-or rejecter differs from `proposed_by` (a service rule since `V102`, which dropped the `CHECK`); a
+or rejecter differs from `proposed_by` while the member-changes switch is on (a service rule since
+`V102`, which dropped the `CHECK`); a
 withdrawal is the proposer's (`CHECK`).
 Privileges: `SELECT, INSERT`, `UPDATE (status, decided_by, decided_at, decision_reason,
 payload_enc, updated_at, updated_by, row_version)`; `payload_enc` for re-key and erasure.
@@ -776,7 +777,7 @@ Owner `member`. #546. STD, TENANT.
 | `completed_on` | `DATE` | yes | Set exactly when `COMPLETED` |
 | `outcome` | `TEXT` | yes | `CONFIRMED`, `UPDATED` |
 | `submitted_by`, `submitted_at` | `UUID`, `TIMESTAMPTZ` | yes | Maker; neither while `DUE` |
-| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Checker; differs from the maker, a service rule since `V102` dropped the `CHECK` |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Checker; differs from the maker while the KYC-reviews switch is on, a service rule since `V102` dropped the `CHECK` |
 | `return_reason` | `TEXT` | yes | 1-500; the latest return; erasable |
 | `last_reminder` | `TEXT` | yes | `DUE_30`, `DUE_7`, `EXPIRED`; written by #546c |
 

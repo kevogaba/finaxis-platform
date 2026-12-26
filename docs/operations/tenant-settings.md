@@ -40,6 +40,8 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_employers` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_identity_verification` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_member_applications` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_member_changes` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_kyc_reviews` | `BOOLEAN` | no | no | `true` |
 | `member_exited_retention_years` | `INT` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
 | `member_fee_mapping_set_id` | `STRING` | no | no | none |
@@ -149,6 +151,10 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_employers` | Approving or rejecting an employer registration, change, deactivation or reactivation (#550); off, the proposer may, if they hold `employer.approve` |
 | `require_maker_checker_for_identity_verification` | Verifying an applicant's identity numbers and completing those checks (#550); off, whoever captured or submitted may, if they hold `member_identity.verify`. It does not govern imported members, whose checks the import-verification switch alone governs |
 | `require_maker_checker_for_member_applications` | Returning, rejecting, approving and admitting an application (#550); off, whoever captured or submitted may, if they hold `member.approve` |
+| `require_maker_checker_for_member_changes` | Approving or rejecting a change to an admitted member (#550); off, the proposer may, if they hold `member_change.approve`, and every retyped number, file and completeness check still applies. A change that adds a number a document proves also needs the identity-verification switch off. **SASRA 12.a asks for two people on every master-data change: a SASRA-regulated society should not turn this off** |
+| `require_maker_checker_for_kyc_reviews` | Approving or sending back a KYC review (#550); off, the submitter may, if they hold `member_change.approve`, on the same conditions |
+
+Erasing a person's data has no switch: it always needs a second person (owner decision 57).
 
 The three switches above work the same way (#550):
 

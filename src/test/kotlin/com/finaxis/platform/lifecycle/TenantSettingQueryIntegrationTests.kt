@@ -46,9 +46,12 @@ class TenantSettingQueryIntegrationTests(
                     GetTenantSettingQuery(organisationId, "base_currency", LOCAL_USER_ID),
                 )
             }
+        // One page that holds the whole catalogue, which outgrew the default page size.
         val page =
             withRequestContext {
-                tenantSettingsService.list(ListTenantSettingsQuery(organisationId, LOCAL_USER_ID))
+                tenantSettingsService.list(
+                    ListTenantSettingsQuery(organisationId, LOCAL_USER_ID, size = 100),
+                )
             }
         val settings = page.items
 

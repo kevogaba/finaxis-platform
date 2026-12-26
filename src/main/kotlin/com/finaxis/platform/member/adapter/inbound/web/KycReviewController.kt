@@ -162,7 +162,9 @@ class KycReviewController(
     @Operation(
         summary = "Approve a KYC review",
         description =
-            "A second person, on the same conditions as submission. Completes the review and, " +
+            "A second person (or the submitter while the tenant's switch " +
+                "`require_maker_checker_for_kyc_reviews` is off), on the same conditions as " +
+                "submission. Completes the review and, " +
                 "where the pack states an interval, opens the next one. An imported member is " +
                 "approved only once every identity number a document proves is verified. " +
                 "`row_version` is the review's. Requires `member_change.approve` at the home " +
@@ -200,7 +202,9 @@ class KycReviewController(
     @Operation(
         summary = "Return a KYC review",
         description =
-            "A second person, with a reason; the review is due again. `row_version` is the " +
+            "A second person (or the submitter while the tenant's switch " +
+                "`require_maker_checker_for_kyc_reviews` is off), with a reason; the review " +
+                "is due again. `row_version` is the " +
                 "review's. Requires `member_change.approve` at the home branch.",
     )
     @ApiResponses(
