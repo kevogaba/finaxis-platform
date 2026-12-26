@@ -126,6 +126,35 @@ class BylawLegalLimitApiIntegrationTests
             assertEquals(0, withdrawn.required("legal_limit_breaches").size())
         }
 
+        @Test
+        fun `with the switch off the proposer's own approval is still held to the law`() {
+            val society = society(kenya)
+            val organisation = society.tenant.id
+            dsl.switchSecondPersonOff(organisation, "require_maker_checker_for_bylaws")
+            val proposer =
+                society.holder(MemberPermissions.BYLAW_PROPOSE, MemberPermissions.BYLAW_APPROVE)
+            val own = { notice: Int ->
+                send(proposer, ApiPaths.BYLAWS, body(kenya, notice, dormancy = 12))
+                    .expect(201)
+                    .id()
+            }
+            val overtaken = own(90)
+            bind(organisation, kenya, limits = limits(notice = 60, dormancy = 6))
+
+            val refused = send(proposer, "${ApiPaths.BYLAWS}/$overtaken/approve", "{}")
+            assertEquals("member.bylaw_beyond_legal_limit", refused.expect(422).text("code"))
+            send(proposer, "${ApiPaths.BYLAWS}/$overtaken/withdraw", "{}").expect(200)
+
+            val lawful = own(60)
+            val approved = send(proposer, "${ApiPaths.BYLAWS}/$lawful/approve", "{}").expect(200)
+            assertEquals("APPROVED", approved.text("status"))
+            // The society's first by-laws had a second person; only the lawful act adds a row.
+            assertEquals(
+                listOf("HIGH" to false, "HIGH" to true),
+                dsl.selfApprovals(organisation, "bylaw.approve"),
+            )
+        }
+
         /** The two people a by-law version needs. */
         private inner class People(
             society: Society,
@@ -158,19 +187,21 @@ class BylawLegalLimitApiIntegrationTests
             rules: Rules,
             notice: Int,
             dormancy: Int,
-        ): ResultActionsDsl =
-            send(
-                people.maker,
-                ApiPaths.BYLAWS,
-                """
-                {"effective_from": "${format(TODAY.plusDays(1))}", "parameters": [
-                  {"parameter_key": "entrance_fee",
-                   "value": {"amount": "0", "currency": "${rules.currency}"}},
-                  {"parameter_key": "exit_notice_days", "value": $notice},
-                  {"parameter_key": "dormancy_months", "value": $dormancy},
-                  {"parameter_key": "allowed_member_types", "value": ["INDIVIDUAL"]}]}
-                """.trimIndent(),
-            )
+        ): ResultActionsDsl = send(people.maker, ApiPaths.BYLAWS, body(rules, notice, dormancy))
+
+        private fun body(
+            rules: Rules,
+            notice: Int,
+            dormancy: Int,
+        ): String =
+            """
+            {"effective_from": "${format(TODAY.plusDays(1))}", "parameters": [
+              {"parameter_key": "entrance_fee",
+               "value": {"amount": "0", "currency": "${rules.currency}"}},
+              {"parameter_key": "exit_notice_days", "value": $notice},
+              {"parameter_key": "dormancy_months", "value": $dormancy},
+              {"parameter_key": "allowed_member_types", "value": ["INDIVIDUAL"]}]}
+            """.trimIndent()
 
         private fun format(date: LocalDate): String =
             date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))

@@ -140,6 +140,53 @@ class BylawApiIntegrationTests
         }
 
         @Test
+        fun `with the switch off the proposer approves and rejects, audited as their own`() {
+            val tenant = tenant()
+            dsl.switchSecondPersonOff(tenant.id, SWITCH)
+            val first = propose(tenant, tenant.today).expect(201).id()
+            assertEquals(
+                "APPROVED",
+                act(tenant.maker, first, "approve").expect(200).text("status"),
+            )
+            val second = propose(tenant, tenant.today.plusDays(10)).expect(201).id()
+            assertEquals(
+                "REJECTED",
+                act(tenant.maker, second, "reject", reason = "No").expect(200).text("status"),
+            )
+            listOf("bylaw.approve", "bylaw.reject").forEach { action ->
+                assertEquals(listOf("HIGH" to true), dsl.selfApprovals(tenant.id, action))
+            }
+        }
+
+        @Test
+        fun `with the switch off a second person's decision is not a self-approval`() {
+            val tenant = tenant()
+            dsl.switchSecondPersonOff(tenant.id, SWITCH)
+            val id = propose(tenant, tenant.today).expect(201).id()
+            act(tenant.checker, id, "approve").expect(200)
+            assertEquals(listOf("HIGH" to false), dsl.selfApprovals(tenant.id, "bylaw.approve"))
+        }
+
+        @Test
+        fun `with the switch off a proposer without the approve permission is still refused`() {
+            val tenant = tenant()
+            dsl.switchSecondPersonOff(tenant.id, SWITCH)
+            val user = seedUser("bylaw-proposer-only")
+            fixture.grantTenantPermissionsWithViews(
+                tenant.id,
+                user,
+                MemberPermissions.BYLAW_PROPOSE,
+            )
+            // The token passes the route gate; the service reads the grants.
+            val proposer = tenant.copy(maker = token(tenant.id, user))
+            val id = propose(proposer, tenant.today).expect(201).id()
+
+            act(proposer.maker, id, "approve").expect(403)
+            act(proposer.maker, id, "reject", reason = "No").expect(403)
+            assertEquals("PENDING", read(tenant.maker, id).expect(200).text("status"))
+        }
+
+        @Test
         fun `a rejection needs a reason and no audit row or change row holds it`() {
             val tenant = tenant()
             val id = propose(tenant, tenant.today).expect(201).id()
@@ -457,5 +504,6 @@ class BylawApiIntegrationTests
 
         private companion object {
             const val TIMEOUT_SECONDS = 30L
+            const val SWITCH = "require_maker_checker_for_bylaws"
         }
     }

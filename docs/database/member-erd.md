@@ -427,8 +427,9 @@ One proposal waits at a time (`chk_employer_one_proposal`). `name`, `check_off_c
 change only on approval, which clears the proposed columns; so does a rejected change.
 `uq_employer_code (organisation_id, code) WHERE status NOT IN ('REJECTED', 'WITHDRAWN')`, so a
 refused or withdrawn registration
-frees its code; `decided_by = proposed_by` exactly when `proposal_withdrawn`
-(`chk_employer_second_actor`, `chk_employer_withdrawn`);
+frees its code; a withdrawn proposal's `decided_by` is `proposed_by`
+(`chk_employer_withdrawn_by_proposer`, `chk_employer_withdrawn`; `V102`). An approver or rejecter
+differs from the proposer while `require_maker_checker_for_employers` is on, a service rule;
 `idx_employer_check_off (organisation_id, check_off_code)`. Privileges: `SELECT, INSERT`, and
 `UPDATE` of the name, check-off code, status, `proposed_*`, decision, `proposal_withdrawn` and
 `updated_*` columns and `row_version` only.
@@ -580,8 +581,10 @@ Owner `member`. #534. STD, TENANT.
 | `uq_bylaw_policy_version_number` | `UNIQUE (organisation_id, version_number)` |
 | `uq_bylaw_policy_version_pending` | One `PENDING` per tenant |
 | `ex_bylaw_policy_version_no_overlap` | Inclusive daterange per tenant where `APPROVED` or `SUPERSEDED` |
-| `chk_bylaw_policy_version_second_actor` | `decided_by <> proposed_by` when `APPROVED`, `REJECTED` or `SUPERSEDED` |
 | `chk_bylaw_policy_version_withdrawn` | `WITHDRAWN` only by the proposer |
+
+An approver or rejecter differs from the proposer while `require_maker_checker_for_bylaws` is on:
+a service rule, not a `CHECK` (`V102`, ADR 0066).
 
 Privileges: `SELECT, INSERT`, `UPDATE (status, effective_to, decided_by, decided_at,
 decision_reason, updated_at, updated_by, row_version)`.
@@ -732,7 +735,8 @@ Owner `member`. #545. STD, TENANT.
 
 The payload is the erasable record of old and new values (D9, P11); the change log holds them
 masked. `uq_member_revision_pending`: one `PENDING` per `(organisation_id, member_id)`. An approver
-or rejecter differs from `proposed_by`; a withdrawal is the proposer's.
+or rejecter differs from `proposed_by` (a service rule since `V102`, which dropped the `CHECK`); a
+withdrawal is the proposer's (`CHECK`).
 Privileges: `SELECT, INSERT`, `UPDATE (status, decided_by, decided_at, decision_reason,
 payload_enc, updated_at, updated_by, row_version)`; `payload_enc` for re-key and erasure.
 
@@ -771,7 +775,7 @@ Owner `member`. #546. STD, TENANT.
 | `completed_on` | `DATE` | yes | Set exactly when `COMPLETED` |
 | `outcome` | `TEXT` | yes | `CONFIRMED`, `UPDATED` |
 | `submitted_by`, `submitted_at` | `UUID`, `TIMESTAMPTZ` | yes | Maker; neither while `DUE` |
-| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Checker, differs from maker |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Checker; differs from the maker, a service rule since `V102` dropped the `CHECK` |
 | `return_reason` | `TEXT` | yes | 1-500; the latest return; erasable |
 | `last_reminder` | `TEXT` | yes | `DUE_30`, `DUE_7`, `EXPIRED`; written by #546c |
 
@@ -1093,7 +1097,7 @@ nothing personal may be written to it.
 | Approved by-law versions do not overlap; one pending | Exclusion and partial unique index |
 | One pending revision, open KYC review, requested exit, pending acknowledgement | Partial unique indexes |
 | Signatory pair once while current; never itself | Partial unique and `CHECK` |
-| Checker is not maker | `CHECK` on by-laws, employer, revision, KYC review, exit; service for `member` and import batch |
+| Checker is not maker | Service, under the tenant switch of each decision (ADR 0066; `V102` dropped the `CHECK`s on by-laws, employer, revision and KYC review); `CHECK` on erasure |
 | Nominees total 100% | Service, under the member lock (spans rows) |
 | Enough signatories for the mandate | Service |
 
@@ -1122,7 +1126,7 @@ At most one migration each. Numbers are taken at merge and are not fixed here.
 | #547 | `member_status_request`, `member_exit`; status permissions, nominee templates (`V93`); `member_exit_dropped_cancellation` (`V95`); `member_exit.approve` (#547c's migration) | #532, #543 (via #546) |
 | #548 | `member_acknowledgement` | #532, #543 (via #546) |
 | #549 | `member_import_batch`; `member.import`, `member.import_approve` | #532, #535, #537 |
-| #550 | None | |
+| #550 | `V102`: the second-actor `CHECK`s of `V77`, `V84`, `V88` and `V89` relaxed | #534, #540, #545, #546 |
 
 ## Open points
 

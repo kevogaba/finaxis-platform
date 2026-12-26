@@ -4,6 +4,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.EndedProposal
 import com.finaxis.platform.member.application.MemberAuditCommands
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.EmployerProposal
@@ -14,8 +15,9 @@ import org.springframework.stereotype.Component
 import java.time.Instant
 
 /**
- * What ends a proposal on an employer (#540): a second person's approval or rejection, never the
- * proposer's, or the proposer's own withdrawal. They run in the transaction of [EmployerService].
+ * What ends a proposal on an employer (#540): an approval or rejection, by a second person unless
+ * the tenant's switch is off, or the proposer's own withdrawal. They run in the transaction of
+ * [EmployerService].
  */
 @Component
 class EmployerDecisions(
@@ -24,10 +26,12 @@ class EmployerDecisions(
     private val checks: EmployerChecks,
     private val auditService: AuditService,
     private val changes: EmployerChangeRecorder,
+    private val secondPerson: EmployerSecondPerson,
 ) {
     /** Applies what waits: the registration, the new name and code, or the new status. */
     fun approve(target: EmployerTarget): Employer {
-        val (current, proposal) = pending(target, MemberAuditActions.EMPLOYER_APPROVE)
+        val (current, proposal, selfApproved) =
+            pending(target, MemberAuditActions.EMPLOYER_APPROVE)
         val applied =
             when (proposal) {
                 EmployerProposal.REGISTRATION -> {
@@ -49,7 +53,7 @@ class EmployerDecisions(
             target.actor,
             current,
             applied,
-            Decision(MemberAuditActions.EMPLOYER_APPROVE, null, target.actor),
+            Decision(MemberAuditActions.EMPLOYER_APPROVE, null, target.actor, selfApproved),
         )
     }
 
@@ -64,7 +68,8 @@ class EmployerDecisions(
             MemberPermissions.EMPLOYER_APPROVE,
         )
         val stated = checks.reason(reason)
-        val (current, proposal) = pending(target, MemberAuditActions.EMPLOYER_REJECT)
+        val (current, proposal, selfApproved) =
+            pending(target, MemberAuditActions.EMPLOYER_REJECT)
         val refused =
             if (proposal == EmployerProposal.REGISTRATION) {
                 current.copy(status = EmployerStatus.REJECTED)
@@ -75,7 +80,7 @@ class EmployerDecisions(
             target.actor,
             current,
             refused,
-            Decision(MemberAuditActions.EMPLOYER_REJECT, stated, approver = null),
+            Decision(MemberAuditActions.EMPLOYER_REJECT, stated, null, selfApproved),
         )
     }
 
@@ -115,12 +120,13 @@ class EmployerDecisions(
         val action: String,
         val reason: String?,
         val approver: MemberActor?,
+        val selfApproved: Boolean = false,
     )
 
     private fun pending(
         target: EmployerTarget,
         action: String,
-    ): Pair<Employer, EmployerProposal> {
+    ): Triple<Employer, EmployerProposal, Boolean> {
         val actor = target.actor
         guard.requireTenantPermission(
             actor.actorId,
@@ -128,7 +134,8 @@ class EmployerDecisions(
             MemberPermissions.EMPLOYER_APPROVE,
         )
         val (employer, proposal) = waiting(target)
-        if (employer.proposedBy == actor.actorId) {
+        val selfDecision = employer.proposedBy == actor.actorId
+        if (selfDecision && secondPerson.requiredBy(actor.organisationId)) {
             refuse(
                 action,
                 actor,
@@ -137,7 +144,7 @@ class EmployerDecisions(
                 "The proposer may not decide this employer.",
             )
         }
-        return employer to proposal
+        return Triple(employer, proposal, selfDecision)
     }
 
     private fun waiting(target: EmployerTarget): Pair<Employer, EmployerProposal> {
@@ -187,7 +194,7 @@ class EmployerDecisions(
                 decision.action,
                 actor.actorId,
                 after,
-                proposal = current.pending,
+                ended = EndedProposal(current.pending, decision.selfApproved),
             ),
         )
         changes.changed(actor.actorId, current, after, decision.approver?.actorId)

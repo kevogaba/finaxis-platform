@@ -122,7 +122,8 @@ holding a member's personal data adds a `MemberDataEraser` and joins the export
 (`MemberExportStore`, ended rows included)**. #534 built
 the versioned
 by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
-a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
+a proposer and a second approver, unless `require_maker_checker_for_bylaws` is off) and the
+`SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on. A by-law may be stricter than the pack's `max_exit_notice_days` and
 `min_dormancy_months`, never looser (`BylawLegalLimits`; no pack value, no limit): a looser one is
 refused at proposal and approval, and one the law overtakes later is flagged on the reads
@@ -130,7 +131,8 @@ refused at proposal and approval, and one the law overtakes later is flagged on 
 both for Kenya (`docs/operations/publish-bylaw-limits.md`). **A new by-law the law bounds
 is one more entry in that list, never a check of its own.** #540 built the employer
 register (`V84`; `/api/v1/tenant/employers`, `EmployerService`: every registration, change,
-deactivation and reactivation is approved by a second person, unless its proposer withdraws it;
+deactivation and reactivation is approved by a second person (while
+`require_maker_checker_for_employers` is on), unless its proposer withdraws it;
 the list takes `pending` and a name-or-code `q`), a draft's employments (`PUT` and
 `GET /api/v1/members/{member_id}/employments`, the author under `MemberDraftLock`) and the
 check-off read port `CheckOffMembers` (`member::check-off`, member ids only, no payroll number).
@@ -1717,6 +1719,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   every current `false` of `require_maker_checker_for_user_invites` and
   `..._branch_creation` (no second person approved it), so the control is on again until two people
   turn it off. Period close is off by default and left alone. Idempotent.
+- `V102__switchable_member_second_actor_checks.sql` — **constraints only** (#550, ADR 0066): drops
+  the second-actor `CHECK` of by-laws (`V77`), member changes (`V88`) and KYC reviews (`V89`) and
+  replaces the employer one (`V84`) by `chk_employer_withdrawn_by_proposer`. The services enforce
+  the second person while the tenant's switch is on. Erasure's (`V86`) stays: it has no switch.
+  `require_maker_checker_for_bylaws` and `..._employers` are declared; member changes and KYC
+  reviews keep refusing the proposer until their switches are.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1828,6 +1836,7 @@ on a line, two settlement flags).
 `V99` is the admission permission document type (one CHECK).
 `V100` is the Kenyan packs' member values (data only).
 `V101` retires the unapproved `false` of the two older maker-checker switches (data only).
+`V102` relaxes the second-actor CHECKs that a maker-checker switch now governs.
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
