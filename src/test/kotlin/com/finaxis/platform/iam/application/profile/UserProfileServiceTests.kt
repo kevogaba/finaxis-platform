@@ -43,6 +43,7 @@ class UserProfileServiceTests {
                         "FINAXIS",
                         "Finaxis",
                         OrganisationStatus.ACTIVE,
+                        "KE",
                     ),
                 membership = ProfileMembership(membershipId, MembershipStatus.ACTIVE),
                 branches =
@@ -315,7 +316,7 @@ private class FakeUserProfileLookup(
 }
 
 private fun ProfileOrganisation(id: UUID): ProfileOrganisation =
-    ProfileOrganisation(id, "FINAXIS", "Finaxis", OrganisationStatus.ACTIVE)
+    ProfileOrganisation(id, "FINAXIS", "Finaxis", OrganisationStatus.ACTIVE, "KE")
 
 private fun ProfileMembership(id: UUID): ProfileMembership =
     ProfileMembership(id, MembershipStatus.ACTIVE)

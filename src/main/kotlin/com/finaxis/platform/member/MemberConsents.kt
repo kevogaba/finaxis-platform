@@ -39,3 +39,9 @@ fun interface MemberConsents {
         channel: ConsentChannel?,
     ): Boolean
 }
+
+/** The consent wordings a society uses now, implemented where tenant settings live. */
+fun interface ConsentWordingLookup {
+    /** The current wording version of each purpose the tenant stated one for. */
+    fun currentWordings(organisationId: UUID): Map<ConsentPurpose, String>
+}

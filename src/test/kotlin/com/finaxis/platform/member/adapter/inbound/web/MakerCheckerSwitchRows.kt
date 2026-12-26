@@ -11,13 +11,21 @@ import java.util.UUID
 fun DSLContext.switchSecondPersonOff(
     organisation: UUID,
     key: String,
+) = storeSetting(organisation, key, "false", "BOOLEAN")
+
+/** Stores the tenant setting [key], never set before, as [value]. */
+fun DSLContext.storeSetting(
+    organisation: UUID,
+    key: String,
+    value: String,
+    type: String = "STRING",
 ) {
     val now = OffsetDateTime.now()
     insertInto(ORGANISATION_SETTING)
         .set(ORGANISATION_SETTING.ORGANISATION_ID, organisation)
         .set(ORGANISATION_SETTING.SETTING_KEY, key)
-        .set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.valueOf("\"false\""))
-        .set(ORGANISATION_SETTING.VALUE_TYPE, "BOOLEAN")
+        .set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.valueOf("\"$value\""))
+        .set(ORGANISATION_SETTING.VALUE_TYPE, type)
         .set(ORGANISATION_SETTING.EFFECTIVE_FROM, now)
         .set(ORGANISATION_SETTING.CREATED_AT, now)
         .set(ORGANISATION_SETTING.UPDATED_AT, now)

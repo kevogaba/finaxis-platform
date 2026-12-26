@@ -30,6 +30,7 @@ class JooqUserProfileLookup(
                 ORGANISATION.TENANT_CODE,
                 ORGANISATION.DISPLAY_NAME,
                 ORGANISATION.STATUS,
+                ORGANISATION.COUNTRY_CODE,
             ).from(ORGANISATION)
             .where(ORGANISATION.ID.eq(organisationId))
             .fetchOne { record ->
@@ -38,6 +39,7 @@ class JooqUserProfileLookup(
                     requireNotNull(record[ORGANISATION.TENANT_CODE]),
                     requireNotNull(record[ORGANISATION.DISPLAY_NAME]),
                     OrganisationStatus.valueOf(requireNotNull(record[ORGANISATION.STATUS])),
+                    requireNotNull(record[ORGANISATION.COUNTRY_CODE]),
                 )
             }
 

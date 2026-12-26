@@ -9,6 +9,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.ApproveErasureRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.CompleteDataSubjectRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.DataSubjectMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.DataSubjectRequestResponse
+import com.finaxis.platform.member.adapter.inbound.web.dto.DataSubjectResponsePeriodResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.ExpiredRecordResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberDataExportResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.OpenDataSubjectRequest
@@ -119,7 +120,8 @@ class DataSubjectRequestController(
         summary = "List data-subject requests",
         description =
             "Nearest deadline first. `overdue` true keeps the open requests past their " +
-                "due date on today's business date. Requires `data_subject_request.view`.",
+                "due date on today's business date; `member_id` keeps one member's. Requires " +
+                "`data_subject_request.view`.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Request page"),
@@ -127,10 +129,11 @@ class DataSubjectRequestController(
     fun list(
         @RequestParam(required = false) status: DataSubjectRequestStatus?,
         @RequestParam(defaultValue = "false") overdue: Boolean,
+        @RequestParam(required = false, name = "member_id") memberId: UUID?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<DataSubjectRequestResponse> {
-        val filter = DataSubjectRequestFilter(status, overdue, page, size)
+        val filter = DataSubjectRequestFilter(status, overdue, memberId, page, size)
         val result = reads.list(MemberCaller.tenant(), filter)
         return apiPageOf(
             items =
@@ -143,6 +146,19 @@ class DataSubjectRequestController(
             totalItems = result.totalItems,
         )
     }
+
+    /** Read the response period. */
+    @GetMapping("/response-period")
+    @PreAuthorize("hasAuthority('${MemberPermissions.REQUEST_MANAGE}')")
+    @Operation(
+        summary = "Read the period to answer a data-subject request",
+        description =
+            "The days the regulatory pack states, or null where it states none and a request " +
+                "must carry a `due_on`. Requires `data_subject_request.manage`.",
+    )
+    @ApiResponses(ApiResponse(responseCode = "200", description = "The period"))
+    fun responsePeriod() =
+        DataSubjectResponsePeriodResponse(reads.responseDays(MemberCaller.tenant()))
 
     /** List records past retention. */
     @GetMapping("/expired-records")

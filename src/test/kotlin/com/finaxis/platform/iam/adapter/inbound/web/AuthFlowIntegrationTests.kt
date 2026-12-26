@@ -375,6 +375,7 @@ class AuthFlowIntegrationTests(
                 jsonPath("$.keycloak_subject") { value(LOCAL_USER_SUBJECT) }
                 jsonPath("$.email") { value("admin@finaxis.local") }
                 jsonPath("$.organisation.id") { value(LOCAL_ORGANISATION_ID) }
+                jsonPath("$.organisation.country_code") { value("KE") }
                 jsonPath("$.organisation.code") { value("FINAXIS-LOCAL") }
                 jsonPath("$.membership.id") { value(LOCAL_MEMBERSHIP_ID) }
                 jsonPath("$.selected_branch.id") { value(HEAD_OFFICE_BRANCH_ID) }

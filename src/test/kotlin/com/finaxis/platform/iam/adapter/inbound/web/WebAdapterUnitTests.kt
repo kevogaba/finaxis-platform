@@ -248,6 +248,7 @@ private class StaticUserProfileLookup(
             "FINAXIS-LOCAL",
             "Finaxis Local Organisation",
             OrganisationStatus.ACTIVE,
+            "KE",
         ).takeIf { organisationId == principal.organisationId }
 
     override fun membership(membershipId: UUID): ProfileMembership? =

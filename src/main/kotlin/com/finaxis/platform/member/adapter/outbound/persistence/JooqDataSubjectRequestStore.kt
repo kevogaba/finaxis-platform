@@ -1,11 +1,13 @@
 package com.finaxis.platform.member.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.references.DATA_SUBJECT_REQUEST
+import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.member.application.privacy.DataSubjectAnswer
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.DataSubjectRequestPage
 import com.finaxis.platform.member.application.privacy.DataSubjectRequestSearch
 import com.finaxis.platform.member.application.privacy.DataSubjectRequestStore
+import com.finaxis.platform.member.application.privacy.NamedMember
 import com.finaxis.platform.member.application.privacy.NewDataSubjectRequest
 import com.finaxis.platform.member.domain.DataSubjectOutcome
 import com.finaxis.platform.member.domain.DataSubjectRequestKind
@@ -27,6 +29,20 @@ import com.finaxis.platform.jooq.tables.records.DataSubjectRequestRecord as Requ
 class JooqDataSubjectRequestStore(
     private val dsl: DSLContext,
 ) : DataSubjectRequestStore {
+    override fun named(
+        organisationId: UUID,
+        memberIds: Collection<UUID>,
+    ): Map<UUID, NamedMember> =
+        dsl
+            .select(MEMBER.ID, MEMBER.MEMBER_NUMBER, MEMBER.DISPLAY_NAME)
+            .from(MEMBER)
+            .where(MEMBER.ORGANISATION_ID.eq(organisationId))
+            .and(MEMBER.ID.`in`(memberIds))
+            .fetch()
+            .associate {
+                checkNotNull(it.value1()) to NamedMember(it.value2(), checkNotNull(it.value3()))
+            }
+
     override fun insert(request: NewDataSubjectRequest): DataSubjectRequest {
         val now = OffsetDateTime.now()
         val row =
@@ -112,6 +128,7 @@ class JooqDataSubjectRequestStore(
         var where: Condition =
             DATA_SUBJECT_REQUEST.ORGANISATION_ID.eq(search.organisationId)
         search.status?.let { where = where.and(DATA_SUBJECT_REQUEST.STATUS.eq(it.name)) }
+        search.memberId?.let { where = where.and(DATA_SUBJECT_REQUEST.MEMBER_ID.eq(it)) }
         search.overdueBefore?.let {
             where =
                 where

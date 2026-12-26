@@ -124,6 +124,7 @@ class MemberConsentController(
         val view = reads.consents(MemberCaller.tenant(), memberId, page, size)
         return MemberConsentsResponse(
             memberId = memberId,
+            currentWordings = view.currentWordings,
             current = people.name(view.current.map { it.toResponse() }),
             history =
                 apiPageOf(
