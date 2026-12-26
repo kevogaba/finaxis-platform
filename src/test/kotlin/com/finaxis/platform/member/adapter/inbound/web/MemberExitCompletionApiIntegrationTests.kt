@@ -282,6 +282,26 @@ class MemberExitCompletionApiIntegrationTests
             assertEquals(0, view.required("nominees_to_call").size())
         }
 
+        @Test
+        fun `a nominee no message reaches is listed for staff to call`() {
+            val society = society()
+            val member = admittedWithNominee(society, "c/o the village chairman")
+            val officer = leaver(society)
+            val exit = ask(officer, member, "DECEASED").expect(201).text("id")
+            upload(officer, member, exit, "DEATH_RECORD").expect(201)
+            assertEquals(0, list(officer, member).single().required("nominees_to_call").size())
+            val checker = society.holder(MemberPermissions.EXIT_APPROVE)
+            complete(checker, member, exit).expect(200)
+
+            val toCall = list(checker, member).single().required("nominees_to_call").single()
+            assertEquals("Baraka Nominee", toCall.text("full_name"))
+            assertEquals("c/o the village chairman", toCall.text("contact"))
+            // Only a holder of the exit approval is shown the contact.
+            val reader = list(society.officer, member).single().required("nominees_to_call")
+            assertEquals("Baraka Nominee", reader.single().text("full_name"))
+            assertTrue(reader.single().required("contact").isNull)
+        }
+
         private fun leaver(society: Society): AppPrincipalAuthenticationToken =
             society.holder(MemberPermissions.STATUS_CHANGE, MemberPermissions.EXIT_APPROVE)
 
@@ -308,7 +328,10 @@ class MemberExitCompletionApiIntegrationTests
                 }.expect(200)
         }
 
-        private fun admittedWithNominee(society: Society): UUID {
+        private fun admittedWithNominee(
+            society: Society,
+            contact: String = "+255712000333",
+        ): UUID {
             val member = draft(society)
             details(society, member)
             identifiers(
@@ -325,7 +348,7 @@ class MemberExitCompletionApiIntegrationTests
                     {"relation_kind":"NEXT_OF_KIN","full_name":"Neema Kin",
                     "relationship":"Sister"},
                     {"relation_kind":"NOMINEE","full_name":"Baraka Nominee",
-                    "relationship":"Son","contact":"+255712000333",
+                    "relationship":"Son","contact":"$contact",
                     "allocation_percent":"100.00","date_of_birth":"01-01-1990"}]}""",
             ).expect(200)
             society.rules.documents.forEach { document(society, member, it) }

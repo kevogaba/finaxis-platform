@@ -1109,7 +1109,9 @@ nothing personal may be written to it.
 
 ## Sub-issues and migrations
 
-At most one migration each. Numbers are taken at merge and are not fixed here.
+At most one migration each was planned, and numbers are taken at merge. As built, #547 took
+three (`V93`, `V95`, `V97`), #549 two (`V96`, `V98`) and #550 four (`V92`, `V101`, `V102`,
+`V103`).
 
 | Sub-issue | Migration contents | Needs tables from |
 | --- | --- | --- |
@@ -1129,10 +1131,10 @@ At most one migration each. Numbers are taken at merge and are not fixed here.
 | #544 | None | |
 | #545 | `member_revision`; `member_change.approve` | #532 |
 | #546 | `kyc_review` | #532 |
-| #547 | `member_status_request`, `member_exit`; status permissions, nominee templates (`V93`); `member_exit_dropped_cancellation` (`V95`); `member_exit.approve` (#547c's migration) | #532, #543 (via #546) |
+| #547 | `member_status_request`, `member_exit`; status permissions, nominee templates (`V93`); `member_exit_dropped_cancellation` (`V95`); `member_exit.approve` (`V97`, #547c) | #532, #543 (via #546) |
 | #548 | `member_acknowledgement` | #532, #543 (via #546) |
-| #549 | `member_import_batch`; `member.import`, `member.import_approve` | #532, #535, #537 |
-| #550 | `V102`: the second-actor `CHECK`s of `V77`, `V84`, `V88` and `V89` relaxed; `V103`: `member.imported_exit_reason` | #534, #540, #545, #546, #549 |
+| #549 | `member_import_batch`; `member.import`, `member.import_approve` (`V96`); `member_consent.given_on` (`V98`) | #532, #535, #537 |
+| #550 | `V92`: `maker_checker_switch_request`; `maker_checker_switch.disable`; `V101`: stored switch-offs retired; `V102`: the second-actor `CHECK`s of `V77`, `V84`, `V88` and `V89` relaxed; `V103`: `member.imported_exit_reason` | #534, #540, #545, #546, #549 |
 
 ## Open points
 

@@ -144,6 +144,8 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | Key | Second person for |
 |---|---|
 | `require_maker_checker_for_guarantor_forms` | Confirming a signed guarantor form (#548a) |
+| `require_maker_checker_for_member_status` | Approving or rejecting a suspension, its lifting or a reactivation (#547a); off, whoever asked may, if they hold `member_status.approve` |
+| `require_maker_checker_for_member_import` | Approving or rejecting a legacy member import (#549b); off, the uploader may, if they hold `member.import_approve` |
 | `require_maker_checker_for_member_exit_cancellation` | Cancelling an exit on or after its effective date (#547b) |
 | `require_maker_checker_for_member_exit_completion` | Completing a member's exit (#547c) |
 | `require_maker_checker_for_member_import_verification` | Verifying the identity numbers of members one's own import brought in, by a check or a member change (#549c, #550); off, the uploader or approver may, if they hold `member_identity.verify` |
