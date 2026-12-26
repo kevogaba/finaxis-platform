@@ -280,7 +280,7 @@ class DividendServiceIntegrationTests(
             { dividends.cancel(atBranch, uuidV7()) },
             { reads.list(stranger, null, 0, 25) },
             { reads.get(stranger, uuidV7()) },
-            { reads.allocations(atBranch, uuidV7(), 0, 25) },
+            { reads.allocations(atBranch, uuidV7(), null, 0, 25) },
         ).forEach { act -> refused("forbidden", act) }
         refused("resource_not_found") { reads.get(viewer, uuidV7()) }
     }
@@ -308,7 +308,7 @@ class DividendServiceIntegrationTests(
         view: DividendDeclarationView,
     ): Map<UUID, String?> =
         reads
-            .allocations(actor, view.declaration.id, 0, 25)
+            .allocations(actor, view.declaration.id, null, 0, 25)
             .items
             .associate { it.shareAccountId to it.gross.plain() }
 

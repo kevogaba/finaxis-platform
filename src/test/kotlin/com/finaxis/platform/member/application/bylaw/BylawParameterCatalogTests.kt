@@ -20,6 +20,7 @@ class BylawParameterCatalogTests {
             "dividend_eligibility" to "HOLDER_AT_YEAR_END",
             "share_buildup_months" to 24,
             "dividend_deducts_share_arrears" to true,
+            "dividend_default_payout_route" to "SAVINGS",
         )
 
     @Test
@@ -143,6 +144,16 @@ class BylawParameterCatalogTests {
         assertTrue(BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS !in check(valid - key))
         check(valid + (key to false))
         listOf<Any?>("true", 1, null).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
+        }
+    }
+
+    @Test
+    fun `where a dividend goes is one of the payout routes, and may be left out`() {
+        val key = "dividend_default_payout_route"
+        assertTrue(BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE !in check(valid - key))
+        listOf("SAVINGS", "CASH", "REINVEST", "PAYABLE").forEach { check(valid + (key to it)) }
+        listOf<Any?>("savings", "BANK", 1, null).forEach {
             assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
         }
     }

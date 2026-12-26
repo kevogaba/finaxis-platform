@@ -41,7 +41,10 @@ object DividendErrors {
     /** A product's mapping set draws on another account than the appropriation filled (409). */
     const val RESERVE_NOT_MAPPED = "shares.dividend_reserve_not_mapped"
 
-    /** A product that earns has no approved terms in force (409). */
+    /** A product's mapping set draws on another account than the dividend was credited to (409). */
+    const val PAYABLE_NOT_MAPPED = "shares.dividend_payable_not_mapped"
+
+    /** A product that earns, or whose shares are bought, has no approved terms in force (409). */
     const val PRODUCT_NOT_IN_FORCE = "shares.dividend_product_not_in_force"
 
     /** The declaration is not waiting for a decision (409). */
@@ -52,6 +55,12 @@ object DividendErrors {
 
     /** A maker of the dividend may not decide it (403). */
     const val SELF_DECISION = "shares.dividend_self_decision"
+
+    /** The declaration is not wholly posted, so it cannot be paid out (409). */
+    const val NOT_POSTED = "shares.dividend_not_posted"
+
+    /** Every member of the dividend was already paid out (409). */
+    const val NOTHING_TO_PAY = "shares.dividend_nothing_to_pay"
 
     /** The declaration is not posted, or a member was already paid out of it (409). */
     const val NOT_REVERSIBLE = "shares.dividend_not_reversible"

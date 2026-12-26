@@ -25,7 +25,8 @@ answer `409 regulatory.parameter_missing`. Publishing is a platform act by two p
 
    "Both" is `["YEAR_END_BALANCE", "WEIGHTED_AVERAGE"]`. A dividend also needs posting rules for
    `DIVIDEND_DECLARATION` and, where there is a tax, `DIVIDEND_TAX`, and a mapping set whose
-   `DIVIDEND_RESERVE` is the account the appropriation sets the dividend aside in.
+   `DIVIDEND_RESERVE` is the account the appropriation sets the dividend aside in. Paying one out
+   as shares, by a member's choice or for unpaid shares, needs a rule for `DIVIDEND_REINVESTMENT`.
 
    Two more are Tanzania's only: `share_buildup_initial_percent` `50` (Act s.41(1)) and
    `share_buildup_months` `24` (Act s.41(2)). Leave them out for Kenya, where the by-laws alone may

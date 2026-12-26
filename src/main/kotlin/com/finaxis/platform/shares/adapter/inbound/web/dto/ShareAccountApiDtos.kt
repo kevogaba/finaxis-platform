@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.query.ShareAccountView
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.ShareMovementType
@@ -82,6 +83,8 @@ data class ShareAccountResponse(
     val fullShares: Long?,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     val lastMovementOn: LocalDate?,
+    @field:Schema(description = "Where its dividends go; null for the by-laws' default.")
+    val dividendPayoutRoute: DividendPayoutRoute?,
     val rowVersion: Long,
 )
 
@@ -147,6 +150,7 @@ internal fun ShareAccountView.toResponse() =
         paidAmount = account.paidAmount.inCurrency(account.currencyCode),
         fullShares = fullShares,
         lastMovementOn = account.lastMovementOn,
+        dividendPayoutRoute = account.dividendPayoutRoute,
         rowVersion = account.rowVersion,
     )
 
@@ -187,3 +191,15 @@ internal fun ShareReversal.toResponse() =
         selfApproved = selfApproved,
         rowVersion = rowVersion,
     )
+
+/** Where an account's dividends go from now on. */
+data class DividendPayoutRouteRequest(
+    @field:Schema(description = "The route, or null for the by-laws' default.", nullable = true)
+    val route: DividendPayoutRoute? = null,
+)
+
+/** Where an account's dividends go, null for the by-laws' default. */
+data class DividendPayoutRouteResponse(
+    val shareAccountId: UUID,
+    val route: DividendPayoutRoute?,
+)

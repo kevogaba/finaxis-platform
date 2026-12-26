@@ -708,6 +708,10 @@ another module took it (#555).
   `DENIED` row with the refusal's code. An approval of one's own dividend, possible only while the
   tenant's switch is off, is `HIGH` with `selfApproved`. The reasons and the regulator's reference
   stay on the declaration. The posting job writes no audit row; its journals name the approver.
+- `dividend.pay_out` (#564), in the same shape, when a payout is asked for. What it turns into
+  shares writes `share_movement.reinvest`, as any movement.
+- `share_account.set_payout_route` (#564), resource type `SHARE_ACCOUNT`: the member's id and the
+  route, `BYLAW_DEFAULT` for none.
 
 ## Regulatory pack versions (#509)
 

@@ -62,6 +62,7 @@ data class SocietyPolicyValues(
     val dividendEligibility: String? = null,
     val shareBuildupMonths: Int? = null,
     val dividendDeductsShareArrears: Boolean = false,
+    val dividendDefaultPayoutRoute: String? = null,
 )
 
 /**
@@ -109,6 +110,13 @@ class SocietyPolicySnapshot(
     /** Whether a dividend first pays the shares a member is behind with; false when not stated. */
     val dividendDeductsShareArrears: Boolean
         get() = values.dividendDeductsShareArrears
+
+    /**
+     * Where a dividend goes unless the member chose: `SAVINGS`, `CASH`, `REINVEST` or `PAYABLE`,
+     * which is also what it is when not stated.
+     */
+    val dividendDefaultPayoutRoute: String
+        get() = values.dividendDefaultPayoutRoute ?: "PAYABLE"
 
     private fun missing(key: String): Nothing =
         throw ConflictException(

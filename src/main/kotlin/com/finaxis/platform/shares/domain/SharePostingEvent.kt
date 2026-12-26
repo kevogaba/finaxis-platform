@@ -36,6 +36,9 @@ enum class SharePostingEvent(
 
     /** The tax withheld from a dividend is owed to the revenue authority instead. */
     DIVIDEND_TAX(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.TAX_PAYABLE)),
+
+    /** What a dividend left payable to a member buys them shares. */
+    DIVIDEND_REINVESTMENT(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.SHARE_CAPITAL)),
     ;
 
     /** Says which events a product posts. */

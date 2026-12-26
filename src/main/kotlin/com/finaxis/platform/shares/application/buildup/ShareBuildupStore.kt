@@ -4,8 +4,9 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
-/** The least a compulsory product in force asks a member to pay. */
+/** The least the compulsory product [shareProductId], in force, asks a member to pay. */
 data class CompulsoryMinimum(
+    val shareProductId: UUID,
     val amount: BigDecimal,
     val currencyCode: String,
 )

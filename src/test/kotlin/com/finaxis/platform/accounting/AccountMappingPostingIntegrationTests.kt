@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoun
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetDecisionCommand
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
 import com.finaxis.platform.accounting.application.mapping.CreateAccountMappingSetCommand
+import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.application.posting.PostFinancialFactsCommand
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingIntent
@@ -46,6 +47,7 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * A posting that resolves its rule's roles through an account mapping set (#518, ADR 0061 A6, R3,
@@ -65,6 +67,9 @@ class AccountMappingPostingIntegrationTests(
 ) {
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
+
+    @Autowired
+    private lateinit var mappingSets: AccountMappingSets
     private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
     private val schema = JournalSchemaFixture(dsl)
     private val fixture = PostingRuleFixture(dsl, rules, tenants, schema)
@@ -179,6 +184,18 @@ class AccountMappingPostingIntegrationTests(
             assertFailsWith<ConflictException> { post(tenant, set.id, "map-7") }.code,
         )
         assertEquals(first.journalEntryId, post(tenant, set.id, "map-6").journalEntryId)
+
+        fun posted(
+            organisation: UUID,
+            role: AccountRole,
+        ) = postingTransactions
+            .execute("What a posting used") {
+                listOf(mappingSets.accountPosted(organisation, first.journalEntryId, role))
+            }.single()
+
+        assertEquals(tenant.cashAccountId, posted(tenant.organisationId, AccountRole.CASH))
+        assertNull(posted(tenant.organisationId, AccountRole.MEMBER_PAYABLE))
+        assertNull(posted(UUID.randomUUID(), AccountRole.CASH))
     }
 
     @Test

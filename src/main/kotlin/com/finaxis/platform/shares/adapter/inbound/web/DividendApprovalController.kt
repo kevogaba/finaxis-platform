@@ -9,6 +9,7 @@ import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendReasonRequest
 import com.finaxis.platform.shares.adapter.inbound.web.dto.SubmitDividendRequest
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toStateResponse
 import com.finaxis.platform.shares.application.dividend.DividendApprovalService
+import com.finaxis.platform.shares.application.dividend.DividendPayoutService
 import com.finaxis.platform.shares.application.dividend.DividendReversalService
 import com.finaxis.platform.shares.application.query.DividendQueryService
 import com.finaxis.platform.shares.domain.SharePermissions
@@ -48,6 +49,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 class DividendApprovalController(
     private val approvals: DividendApprovalService,
     private val reversals: DividendReversalService,
+    private val payouts: DividendPayoutService,
     private val dividends: DividendQueryService,
 ) {
     /** Attaches the statement of the society's capital to a draft. The body is the file. */
@@ -352,6 +354,41 @@ class DividendApprovalController(
         @PathVariable("dividend_declaration_id") declarationId: UUID,
     ): DividendDeclarationStateResponse =
         approvals.approve(ShareCaller.tenant(), declarationId).toStateResponse()
+
+    /** Pays a posted dividend out to the members. */
+    @PostMapping("/{dividend_declaration_id}/pay-out")
+    @PreAuthorize("hasAuthority('${SharePermissions.DIVIDEND_APPROVE}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Pay a dividend out",
+        description =
+            "Pays a posted dividend out in the background, each member by the route they chose, " +
+                "else by the by-laws' default. What cannot go that way stays payable and is " +
+                "listed under `payout_route=PAYABLE`; asking again tries it once more. The " +
+                "first member paid out makes the dividend final. Requires `dividend.approve`.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The payout is under way"),
+        ApiResponse(responseCode = "404", description = "No dividend has this id in the tenant"),
+        ApiResponse(
+            responseCode = "409",
+            description =
+                "The dividend is not posted, every member was paid out, or a product's mapping " +
+                    "set cannot turn this dividend into shares",
+        ),
+    )
+    fun payOut(
+        @PathVariable("dividend_declaration_id") declarationId: UUID,
+    ): DividendDeclarationStateResponse =
+        payouts.request(ShareCaller.tenant(), declarationId).toStateResponse()
 
     /** Reverses a posted dividend whole. */
     @PostMapping("/{dividend_declaration_id}/reverse")

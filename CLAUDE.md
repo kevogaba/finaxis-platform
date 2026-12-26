@@ -318,8 +318,17 @@ check, one caller), which posts batches at institution level in the approver's n
 own event `DIVIDEND_TAX`; the pack keys `dividend_requires_regulator_approval` and
 `dividend_withholding_tax_percent` are in no pack version. The by-law
 `dividend_deducts_share_arrears` (optional) sets part aside for unpaid shares, in `MEMBER_PAYABLE`
-until #564 turns it into shares. `dues_deducted` is always 0: no module charges dues. No payout yet
-(#564).
+until the payout turns it into shares. `dues_deducted` is always 0: no module charges dues.
+#564 built the payout, with no migration: `POST .../pay-out` (`DividendPayoutService`,
+`dividend.approve`) queues `PayDividendOutJob` (`DividendPayoutRunner`, no permission check, one
+caller), one posting transaction for each allocation. The route is the account's
+(`PUT /api/v1/share-accounts/{id}/dividend-payout-route`), else the optional by-law
+`dividend_default_payout_route`, else `PAYABLE`. **A module that keeps savings or cash serves its
+route through the port `DividendPayout`**; none does yet, and what cannot go its way stays payable
+(its allocation still `POSTED`, so the dividend stays reversible), is listed and is tried again when
+asked. `ShareMovementService.reinvest` is the write of what becomes shares
+(`DIVIDEND_REINVESTMENT`); unpaid shares are bought of a compulsory product, and
+`DividendMapping.productToBuy` refuses a set that debits another account than the dividend credited.
 #560 built the build-up monitoring (`V107`): `ShareBuildupRules` is the one place that works out who
 is behind with their compulsory shares, from the by-laws (`share_buildup_months`, optional), the
 pack (`share_buildup_initial_percent`, `share_buildup_months`, in no pack version) and the terms in

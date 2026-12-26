@@ -5,6 +5,7 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.shares.ShareOffsetDivision
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.ShareAuditCommands
+import com.finaxis.platform.shares.application.actingFor
 import com.finaxis.platform.shares.application.conflict
 import com.finaxis.platform.shares.application.invalid
 import com.finaxis.platform.shares.application.product.ShareProduct
@@ -75,6 +76,19 @@ data class OffsetSharesCommand(
     val account: ShareAccount,
     val amount: BigDecimal,
     val member: LockedMember,
+)
+
+/**
+ * A dividend, or a part of one, to turn into the member's shares of a product; [sourceReference]
+ * names it for good.
+ */
+data class ReinvestDividendCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val memberId: UUID,
+    val shareProductId: UUID,
+    val amount: BigDecimal,
+    val sourceReference: String,
 )
 
 /** An account that holds the shares to set off, locked, and the terms it is under. */
@@ -154,7 +168,9 @@ class ShareMovementService(
             val held = positions.heldBy(organisation, command.memberId, product.currencyCode)
             cap.require(organisation, held, command.amount, total, member.businessDate)
         }
-        val account = existingAccount ?: positions.open(newAccount(command, product, member))
+        val account =
+            existingAccount
+                ?: positions.open(newAccount(command.actorId, command.memberId, product, member))
         val receipt =
             ledger.contribution(
                 account,
@@ -415,6 +431,60 @@ class ShareMovementService(
         }
     }
 
+    /**
+     * Turns what a dividend left payable into the member's shares of a product (#564), opening
+     * their account in their home branch when they have none. It checks no permission: the payout
+     * was authorised, and only its job calls this. A repeat returns null and writes nothing. The
+     * account may be of another branch than the one that earned the dividend, so it posts in its
+     * own.
+     */
+    fun reinvest(command: ReinvestDividendCommand): PostingReceipt? {
+        val organisation = command.organisationId
+        val member =
+            members
+                .lockAdmitted(organisation, setOf(command.memberId))
+                .getValue(command.memberId)
+        val product = checkNotNull(products.find(organisation, command.shareProductId))
+        val total = positions.lockTotal(organisation, product.currencyCode, command.actorId)
+        val existing =
+            positions
+                .lockAccountsOf(organisation, product.id, setOf(command.memberId))
+                .singleOrNull()
+        val earlier = existing?.let { positions.movementBySource(it, command.sourceReference) }
+        if (earlier != null) return null
+        requireMayGrow(member, existing)
+        val held = positions.heldBy(organisation, command.memberId, product.currencyCode)
+        cap.require(organisation, held, command.amount, total, member.businessDate)
+        val terms = termsOn(product, member.businessDate).terms
+        val account =
+            existing
+                ?: positions.open(newAccount(command.actorId, command.memberId, product, member))
+        val receipt =
+            actingFor(organisation, command.actorId, account.branchId) {
+                ledger.reinvestment(
+                    account,
+                    command.amount,
+                    command.sourceReference,
+                    terms.mappingSetId,
+                    command.actorId,
+                )
+            }
+        check(!receipt.replayed) { "The ledger holds a reinvestment that has no movement." }
+        record(
+            ShareAuditActions.MOVEMENT_REINVEST,
+            account,
+            NewShareMovement(
+                type = ShareMovementType.REINVESTMENT,
+                amount = command.amount,
+                valueDate = receipt.businessDate,
+                sourceReference = command.sourceReference,
+                journalEntryId = receipt.journalEntryId,
+                actorId = command.actorId,
+            ),
+        )
+        return receipt
+    }
+
     private fun record(
         action: String,
         account: ShareAccount,
@@ -426,17 +496,18 @@ class ShareMovementService(
     }
 
     private fun newAccount(
-        command: ContributeSharesCommand,
+        actorId: UUID,
+        memberId: UUID,
         product: ShareProduct,
         member: LockedMember,
     ) = NewShareAccount(
-        organisationId = command.organisationId,
-        memberId = command.memberId,
+        organisationId = product.organisationId,
+        memberId = memberId,
         shareProductId = product.id,
         registered = member.registered,
         productCode = product.code,
         openedOn = member.businessDate,
-        openedBy = command.actorId,
+        openedBy = actorId,
     )
 
     private fun requireValid(
@@ -522,9 +593,22 @@ class ShareMovementService(
         /** What names the movement of an offset. */
         const val OFFSET_REFERENCE = "offset:"
 
+        /** What names the movement of a dividend turned into shares. */
+        const val DIVIDEND_REFERENCE = "dividend:"
+
+        /** What names the movement of the part of a dividend that pays for unpaid shares. */
+        const val DIVIDEND_ARREARS_REFERENCE = "dividend-arrears:"
+
         /** The references of the module's own movements, which no payment may take. */
         val RESERVED_REFERENCES =
-            setOf(REVERSAL_REFERENCE, TRANSFER_REFERENCE, OPENING_REFERENCE, OFFSET_REFERENCE)
+            setOf(
+                REVERSAL_REFERENCE,
+                TRANSFER_REFERENCE,
+                OPENING_REFERENCE,
+                OFFSET_REFERENCE,
+                DIVIDEND_REFERENCE,
+                DIVIDEND_ARREARS_REFERENCE,
+            )
 
         /** Leaves room for the account id in the ledger's own 200-character key. */
         private const val MAX_SOURCE_REFERENCE = 150
