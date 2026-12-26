@@ -7,6 +7,7 @@ import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.member.application.imports.MemberImportValidation
 import com.finaxis.platform.member.domain.ImportCode
+import com.finaxis.platform.member.domain.ImportSeverity
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -79,6 +80,51 @@ class MemberImportValidationIntegrationTests
                 findings("MEMBER,G-1,GROUP,ACTIVE,{branch},01-02-2021,,,,,Umoja Group")
 
             assertEquals(1, found.count { it == 1 to ImportCode.TAX_NUMBER_MISSING }, "$found")
+        }
+
+        @Test
+        fun `an exit reason is for a member who left, and only a person dies`() {
+            val commas = ",".repeat(12)
+            val exited = "EXITED,{branch},01-02-2020,31-03-2024"
+            val found =
+                findings(
+                    """
+                    MEMBER,M-1,INDIVIDUAL,ACTIVE,{branch},01-02-2020,,Asha,,Juma${commas}DECEASED
+                    MEMBER,G-1,GROUP,$exited,,,,Umoja${",".repeat(11)}deceased
+                    MEMBER,M-2,INDIVIDUAL,$exited,Asha,,Juma${commas}RESIGNED
+                    MEMBER,G-2,GROUP,$exited,,,,Tumaini${",".repeat(11)}EXPELLED
+                    """.trimIndent(),
+                )
+
+            assertEquals(
+                listOf(
+                    1 to ImportCode.EXIT_REASON_NOT_ALLOWED,
+                    2 to ImportCode.NOT_FOR_MEMBER_TYPE,
+                    3 to ImportCode.INVALID_VALUE,
+                ),
+                found.filter { it.second.severity == ImportSeverity.ERROR },
+            )
+        }
+
+        @Test
+        fun `one identity number cannot be two members' in a file`() {
+            val person = "INDIVIDUAL,ACTIVE,{branch},01-02-2020,"
+            val found =
+                findings(
+                    """
+                    MEMBER,M-1,$person,Asha,,Juma
+                    MEMBER,M-2,$person,Neema,,Kiba
+                    IDENTIFIER,M-1,NATIONAL_ID,19900131998877
+                    IDENTIFIER,M-2,NATIONAL_ID,19900131998877
+                    """.trimIndent(),
+                )
+
+            assertEquals(
+                listOf(3, 4),
+                found.filter { it.second == ImportCode.IDENTIFIER_DUPLICATE_IN_FILE }.map {
+                    it.first
+                },
+            )
         }
 
         /** The findings on [file], `{branch}` standing for the home branch, as line and code. */

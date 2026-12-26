@@ -225,7 +225,9 @@ the identity check to admitted imported members (`member.import_batch_id`; not t
 or approver, under `require_maker_checker_for_member_import_verification`), and their KYC review is
 approved only once every number a document proves is verified. #550 holds the same rule where a
 member change verifies: an importer approves no change that adds such a number
-(`MemberImporterExclusion` is the one rule; a new path that writes `VERIFIED` asks it).
+(`MemberImporterExclusion` is the one rule; a new path that writes `VERIFIED` asks it). #550 also
+gave the import file an optional `exit_reason` for exited members (`V111`); a member imported as
+`DECEASED` is skipped by the recipient directory like one with a `DECEASED` exit.
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 
@@ -1898,6 +1900,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   reviews keep refusing the proposer until their switches are. `..._member_changes` and
   `..._kyc_reviews` (no migration) govern those; erasure has none. `..._identity_verification` and
   `..._member_applications` (no migration) govern the application's checks and decisions.
+- `V111__member_imported_exit_reason.sql` — **one column and one CHECK, no grant, no trigger**
+  (#550): `member.imported_exit_reason`, why a member a legacy import brought in as `EXITED` had
+  left. Personal data: exported, and nulled by erasure.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2018,6 +2023,7 @@ on a line, two settlement flags).
 `V108` is the dividend approval (four columns, one permission).
 `V109` retires the unapproved `false` of the two older maker-checker switches (data only).
 `V110` relaxes the second-actor CHECKs that a maker-checker switch now governs.
+`V111` is the exit reason of an imported member (one column).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
