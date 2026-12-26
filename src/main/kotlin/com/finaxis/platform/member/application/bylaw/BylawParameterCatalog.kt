@@ -48,6 +48,9 @@ enum class BylawParameterKey(
      * false. Not stated is false.
      */
     DIVIDEND_DEDUCTS_SHARE_ARREARS("dividend_deducts_share_arrears", required = false),
+
+    /** Where a dividend goes unless the member chose (ADR 0064 S9). Not stated is `PAYABLE`. */
+    DIVIDEND_DEFAULT_PAYOUT_ROUTE("dividend_default_payout_route", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -71,6 +74,7 @@ object BylawParameterCatalog {
     private const val CURRENCY = "currency"
     private val DIVIDEND_BASES = listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE")
     private val DIVIDEND_ELIGIBILITIES = listOf("HOLDER_AT_YEAR_END", "HELD_DURING_YEAR")
+    private val PAYOUT_ROUTES = listOf("SAVINGS", "CASH", "REINVEST", "PAYABLE")
     private val AMOUNT_TEXT = Regex("""\d+(\.\d+)?""")
 
     /** Validates [inputs] as a complete version, returning the canonical values by key. */
@@ -105,15 +109,25 @@ object BylawParameterCatalog {
         currencyCode: String,
     ): Any =
         when (key) {
-            BylawParameterKey.ENTRANCE_FEE -> money(key, value, currencyCode)
             BylawParameterKey.EXIT_NOTICE_DAYS -> whole(key, value, 0, MAX_NOTICE_DAYS)
+
             BylawParameterKey.DORMANCY_MONTHS -> whole(key, value, 1, MAX_DORMANCY_MONTHS)
+
             BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
-            BylawParameterKey.MINIMUM_SHARE_CAPITAL -> money(key, value, currencyCode)
+
+            BylawParameterKey.ENTRANCE_FEE,
+            BylawParameterKey.MINIMUM_SHARE_CAPITAL,
+            -> money(key, value, currencyCode)
+
             BylawParameterKey.DIVIDEND_BASIS -> oneOf(key, value, DIVIDEND_BASES)
+
             BylawParameterKey.DIVIDEND_ELIGIBILITY -> oneOf(key, value, DIVIDEND_ELIGIBILITIES)
+
             BylawParameterKey.SHARE_BUILDUP_MONTHS -> whole(key, value, 0, MAX_BUILDUP_MONTHS)
+
             BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS -> flag(key, value)
+
+            BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE -> oneOf(key, value, PAYOUT_ROUTES)
         }
 
     private fun money(

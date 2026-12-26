@@ -69,6 +69,8 @@ class BylawSocietyPolicy(
                         (stated[BylawParameterKey.SHARE_BUILDUP_MONTHS] as Number?)?.toInt(),
                     dividendDeductsShareArrears =
                         stated[BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS] == true,
+                    dividendDefaultPayoutRoute =
+                        stated[BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE] as String?,
                 ),
         )
     }

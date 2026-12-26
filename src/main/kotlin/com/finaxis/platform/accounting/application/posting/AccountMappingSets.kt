@@ -35,4 +35,16 @@ interface AccountMappingSets {
         mappingSetId: UUID,
         role: AccountRole,
     ): UUID?
+
+    /**
+     * The account the posting behind [journalEntryId] used for [role], or null when it named no
+     * mapping set or its set maps none. A set never changes once approved, so the answer holds
+     * after the set was retired. A product asks it where a later posting has to draw on the very
+     * account an earlier one filled.
+     */
+    fun accountPosted(
+        organisationId: UUID,
+        journalEntryId: UUID,
+        role: AccountRole,
+    ): UUID?
 }

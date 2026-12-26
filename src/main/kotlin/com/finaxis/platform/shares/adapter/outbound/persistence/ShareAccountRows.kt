@@ -9,6 +9,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
 import com.finaxis.platform.shares.application.account.ShareAccount
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareMovementService.Companion.OPENING_REFERENCE
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.ShareMovementType
@@ -66,6 +67,8 @@ internal fun Record.toShareAccount() =
         paidAmount = checkNotNull(get(SHARE_BALANCE.PAID_AMOUNT)),
         lastMovementOn = get(SHARE_BALANCE.LAST_MOVEMENT_ON),
         rowVersion = checkNotNull(get(SHARE_ACCOUNT.ROW_VERSION)),
+        dividendPayoutRoute =
+            get(SHARE_ACCOUNT.DIVIDEND_PAYOUT_ROUTE)?.let(DividendPayoutRoute::valueOf),
     )
 
 /** Movements, each with the movement that reversed it, scoped to one tenant. */

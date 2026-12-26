@@ -35,6 +35,7 @@ import java.util.UUID
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Full-stack proof of what decides a dividend under `/api/v1/dividend-declarations` (#562, ADR
@@ -104,6 +105,35 @@ class DividendApprovalApiIntegrationTests
             val reason = mapOf("reason" to "Wrong rate")
             assertEquals("REVERSED", act(reversers, "$path/reverse", reason))
             assertEquals("Wrong rate", decision(maker, path).text("reversal_reason"))
+        }
+
+        @Test
+        fun `a member's route is chosen and a posted dividend is paid out`() {
+            val society = fixture.society()
+            val account = fixture.holder(society, "M-0001", YEAR_END to "1500")
+            val poster = society.token(society.poster)
+            val route = "${ApiPaths.SHARE_ACCOUNTS}/$account/dividend-payout-route"
+            val checker = society.token(fixture.checker(society))
+            val maker = society.token(fixture.preparer(society))
+            val path = society.draft(maker)
+
+            send(poster, HttpMethod.PUT, route, mapOf("route" to "CHEQUE")).expect(400)
+            val chosen = send(poster, HttpMethod.PUT, route, mapOf("route" to "PAYABLE"))
+            assertEquals("PAYABLE", chosen.expect(200).text("route"))
+            refused(409, "shares.dividend_not_posted") {
+                send(checker, HttpMethod.POST, "$path/pay-out")
+            }
+
+            val declaration = UUID.fromString(path.substringAfterLast('/'))
+            fixture.attachEvidence(society, declaration)
+            act(maker, "$path/submit", emptyMap())
+            act(checker, "$path/approve")
+            fixture.post(society, declaration)
+            assertEquals("POSTED", act(checker, "$path/pay-out"))
+            fixture.payOut(society, declaration, checker.principal.userId)
+            val kept = get(checker, "$path/allocations?payout_route=PAYABLE").expect(200).items()
+            assertEquals(account.toString(), kept.single().text("share_account_id"))
+            assertTrue(kept.single().path("payout_route").let { it.isNull || it.isMissingNode })
         }
 
         @Test
@@ -226,6 +256,7 @@ class DividendApprovalApiIntegrationTests
                             SharePermissions.DIVIDEND_VIEW,
                             SharePermissions.DIVIDEND_PREPARE,
                             SharePermissions.DIVIDEND_APPROVE,
+                            SharePermissions.MOVEMENT_POST,
                         ),
                 ),
             )

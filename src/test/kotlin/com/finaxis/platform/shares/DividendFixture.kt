@@ -15,6 +15,8 @@ import com.finaxis.platform.shares.ShareAccountFixture.Society
 import com.finaxis.platform.shares.ShareProductFixture.PackFlags
 import com.finaxis.platform.shares.adapter.outbound.jobrunr.ComputeDividendJobRequest
 import com.finaxis.platform.shares.adapter.outbound.jobrunr.ComputeDividendJobRequestHandler
+import com.finaxis.platform.shares.adapter.outbound.jobrunr.PayDividendOutJobRequest
+import com.finaxis.platform.shares.adapter.outbound.jobrunr.PayDividendOutJobRequestHandler
 import com.finaxis.platform.shares.adapter.outbound.jobrunr.PostDividendJobRequest
 import com.finaxis.platform.shares.adapter.outbound.jobrunr.PostDividendJobRequestHandler
 import com.finaxis.platform.shares.domain.SharePermissions
@@ -38,6 +40,8 @@ internal class DividendFixture(
     /** The society, its members and its officers. */
     val shares = ShareAccountFixture(context, dsl, database)
     private val job = context.getBean(ComputeDividendJobRequestHandler::class.java)
+
+    private val payout = context.getBean(PayDividendOutJobRequestHandler::class.java)
 
     private val posting = context.getBean(PostDividendJobRequestHandler::class.java)
 
@@ -219,6 +223,13 @@ internal class DividendFixture(
         society: Society,
         declaration: UUID,
     ) = posting.run(PostDividendJobRequest(society.id, declaration))
+
+    /** Runs the job that pays [declaration] out for [actor], as the worker would. */
+    fun payOut(
+        society: Society,
+        declaration: UUID,
+        actor: UUID,
+    ) = payout.run(PayDividendOutJobRequest(society.id, declaration, actor))
 
     /** Attaches a statement of capital to [declaration] as a row, with no file behind it. */
     fun attachEvidence(

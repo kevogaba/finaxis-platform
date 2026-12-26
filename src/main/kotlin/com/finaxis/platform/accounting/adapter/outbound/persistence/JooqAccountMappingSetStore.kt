@@ -10,6 +10,8 @@ import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.jooq.tables.records.GlAccountMappingSetRecord
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
+import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
+import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
 import org.jooq.DSLContext
 import org.jooq.UpdateSetMoreStep
 import org.jooq.impl.DSL
@@ -220,6 +222,21 @@ class JooqAccountMappingSetStore(
                     glAccountId = it.value2().requireValue(),
                 )
             }.sortedBy { it.role.ordinal }
+
+    override fun findIdByJournal(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): UUID? =
+        dsl
+            .select(POSTING_REQUEST.GL_ACCOUNT_MAPPING_SET_ID)
+            .from(JOURNAL_ENTRY)
+            .join(POSTING_REQUEST)
+            .on(POSTING_REQUEST.ORGANISATION_ID.eq(JOURNAL_ENTRY.ORGANISATION_ID))
+            .and(POSTING_REQUEST.ID.eq(JOURNAL_ENTRY.POSTING_REQUEST_ID))
+            .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_ENTRY.ID.eq(journalEntryId))
+            .fetchOne()
+            ?.value1()
 
     override fun findApprovedSets(organisationId: UUID): List<AccountMappingSet> =
         dsl

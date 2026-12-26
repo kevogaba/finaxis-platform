@@ -25,8 +25,11 @@ class JooqShareBuildupStore(
         date: LocalDate,
     ): CompulsoryMinimum? =
         dsl
-            .select(SHARE_PRODUCT_VERSION.MINIMUM_PAID, SHARE_PRODUCT.CURRENCY_CODE)
-            .from(SHARE_PRODUCT_VERSION)
+            .select(
+                SHARE_PRODUCT.ID,
+                SHARE_PRODUCT_VERSION.MINIMUM_PAID,
+                SHARE_PRODUCT.CURRENCY_CODE,
+            ).from(SHARE_PRODUCT_VERSION)
             .join(SHARE_PRODUCT)
             .on(SHARE_PRODUCT.ORGANISATION_ID.eq(SHARE_PRODUCT_VERSION.ORGANISATION_ID))
             .and(SHARE_PRODUCT.ID.eq(SHARE_PRODUCT_VERSION.SHARE_PRODUCT_ID))
@@ -41,10 +44,14 @@ class JooqShareBuildupStore(
             .and(
                 SHARE_PRODUCT_VERSION.EFFECTIVE_TO.isNull
                     .or(SHARE_PRODUCT_VERSION.EFFECTIVE_TO.ge(date)),
-            ).orderBy(SHARE_PRODUCT_VERSION.MINIMUM_PAID.desc())
+            ).orderBy(SHARE_PRODUCT_VERSION.MINIMUM_PAID.desc(), SHARE_PRODUCT.ID)
             .limit(1)
-            .fetchOne { (amount, currency) ->
-                CompulsoryMinimum(checkNotNull(amount), checkNotNull(currency))
+            .fetchOne { (product, amount, currency) ->
+                CompulsoryMinimum(
+                    checkNotNull(product),
+                    checkNotNull(amount),
+                    checkNotNull(currency),
+                )
             }
 
     override fun paidBy(

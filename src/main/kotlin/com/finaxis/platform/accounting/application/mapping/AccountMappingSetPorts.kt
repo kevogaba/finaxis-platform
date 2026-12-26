@@ -39,7 +39,7 @@ data class AccountMappingSetMove(
  * null when either no longer holds, as the balance-watch threshold store does: the service turns
  * null into a stale refusal.
  *
- * Eleven functions, on purpose: one table, its mappings and the reads that the service, the query
+ * Twelve functions, on purpose: one table, its mappings and the reads that the service, the query
  * service and the posting paths make of it. Splitting "read one" from "read a page" would hand the
  * adapter two interfaces over one table that no caller can tell apart (the same reasoning as
  * `JournalReadStore`).
@@ -94,6 +94,12 @@ interface AccountMappingSetStore {
         organisationId: UUID,
         setId: UUID,
     ): List<AccountMapping>
+
+    /** The mapping set the posting behind [journalEntryId] named, in any state, or null. */
+    fun findIdByJournal(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): UUID?
 
     /** Every `APPROVED` set of the tenant, in code order: the sets a posting may resolve by. */
     fun findApprovedSets(organisationId: UUID): List<AccountMappingSet>

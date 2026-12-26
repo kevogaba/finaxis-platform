@@ -13,6 +13,7 @@ import com.finaxis.platform.shares.application.dividend.NewDividendAllocation
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.DividendSplit
 import com.finaxis.platform.shares.domain.ShareMovementType
 import org.jooq.Condition
@@ -155,14 +156,22 @@ class JooqDividendAllocationStore(
 
     override fun page(
         declaration: DividendDeclaration,
+        route: DividendPayoutRoute?,
         page: Int,
         size: Int,
     ): SharePage<DividendAllocation> {
+        val wanted =
+            when (route) {
+                null -> DSL.noCondition()
+                DividendPayoutRoute.PAYABLE -> dividendStillOwed(declaration)
+                else -> DIVIDEND_ALLOCATION.PAYOUT_ROUTE.eq(route.name)
+            }
         val matches =
             DIVIDEND_ALLOCATION.ORGANISATION_ID
                 .eq(declaration.organisationId)
                 .and(DIVIDEND_ALLOCATION.DIVIDEND_DECLARATION_ID.eq(declaration.id))
                 .and(DIVIDEND_ALLOCATION.COMPUTATION_RUN.eq(declaration.computationRun))
+                .and(wanted)
         return SharePage(
             totalItems = dsl.fetchCount(DIVIDEND_ALLOCATION, matches).toLong(),
             items =
@@ -201,6 +210,9 @@ class JooqDividendAllocationStore(
                             split = it.split(),
                             journalEntryId = it[DIVIDEND_ALLOCATION.JOURNAL_ENTRY_ID],
                             taxJournalEntryId = it[DIVIDEND_ALLOCATION.TAX_JOURNAL_ENTRY_ID],
+                            payoutRoute =
+                                it[DIVIDEND_ALLOCATION.PAYOUT_ROUTE]
+                                    ?.let(DividendPayoutRoute::valueOf),
                         )
                     },
         )

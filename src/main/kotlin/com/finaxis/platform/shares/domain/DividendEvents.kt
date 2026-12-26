@@ -10,6 +10,14 @@ data class DividendComputationRequested(
     val run: Int,
 ) : OutboxEvent
 
+/** [actorId] had a posted dividend paid out; [requestId] tells one time from the next (#564). */
+data class DividendPayoutRequested(
+    val organisationId: UUID,
+    val declarationId: UUID,
+    val requestId: UUID,
+    val actorId: UUID,
+) : OutboxEvent
+
 /** A dividend was approved and is to be posted (#562). */
 data class DividendApproved(
     val organisationId: UUID,

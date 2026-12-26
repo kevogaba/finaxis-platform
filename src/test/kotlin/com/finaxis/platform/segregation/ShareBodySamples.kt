@@ -59,6 +59,7 @@ object ShareBodySamples {
             "RejectShareOffsetRequest" to """{"reason": "Segregation"}""",
             "SubmitDividendRequest" to
                 """{"regulator_approval_reference": "SEG-1"}""",
+            "DividendPayoutRouteRequest" to """{"route": "PAYABLE"}""",
             "DividendReasonRequest" to """{"reason": "Segregation"}""",
             "DeclareDividendRequest" to
                 """

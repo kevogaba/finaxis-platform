@@ -80,6 +80,21 @@ enum class DividendAllocationStatus {
     REVERSED,
 }
 
+/** Where a member's dividend goes; `V102`'s `chk_share_account_payout_route`. */
+enum class DividendPayoutRoute {
+    /** Into the member's savings. */
+    SAVINGS,
+
+    /** Paid in cash or to a bank. */
+    CASH,
+
+    /** Into more shares of the account that earned it. */
+    REINVEST,
+
+    /** Kept as what the society owes the member. */
+    PAYABLE,
+}
+
 /** What becomes of one account's gross: the three add up to it. */
 data class DividendSplit(
     val withholdingTax: BigDecimal,

@@ -2,6 +2,7 @@ package com.finaxis.platform.shares.application.dividend
 
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.DividendSplit
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -38,6 +39,8 @@ data class DividendAllocation(
     val split: DividendSplit?,
     val journalEntryId: UUID?,
     val taxJournalEntryId: UUID?,
+    /** Where it went; null while nothing of it was paid. */
+    val payoutRoute: DividendPayoutRoute?,
 )
 
 /** Persistence port of `dividend_allocation` (`V106`) and of what it is worked out from. */
@@ -76,9 +79,13 @@ interface DividendAllocationStore {
         total: BigDecimal,
     ): Boolean
 
-    /** A page of the counting run of [declaration], by account number. */
+    /**
+     * A page of the counting run of [declaration], or what went by [route], by account number.
+     * `PAYABLE` is everything still owed, whether a part of it was paid or nothing.
+     */
     fun page(
         declaration: DividendDeclaration,
+        route: DividendPayoutRoute?,
         page: Int,
         size: Int,
     ): SharePage<DividendAllocation>

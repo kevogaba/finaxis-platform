@@ -12,6 +12,7 @@ import com.finaxis.platform.shares.application.account.ShareTransfer
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.product.ShareProduct
 import com.finaxis.platform.shares.application.product.ShareProductVersion
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAuditActions
 import java.util.UUID
 
@@ -216,6 +217,29 @@ object ShareAuditCommands {
                     if (declaration.decision.selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** The dividends of [account] go by [route] from now on, null for the by-laws' default. */
+    fun payoutRoute(
+        actorId: UUID,
+        account: ShareAccount,
+        route: DividendPayoutRoute?,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = account.organisationId.toString(),
+            action = ShareAuditActions.PAYOUT_ROUTE_SET,
+            resourceType = "SHARE_ACCOUNT",
+            resourceId = account.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            branchId = account.branchId.toString(),
+            metadata =
+                mapOf(
+                    "memberId" to account.memberId.toString(),
+                    "route" to (route?.name ?: "BYLAW_DEFAULT"),
+                ),
         )
 
     /** An opening batch that moved the shares of [accounts] accounts, or took them back. */

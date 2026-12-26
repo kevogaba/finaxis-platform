@@ -252,7 +252,25 @@ posted. So:
   the route. Its amounts of basis and gross stay unchangeable by grant; the settlement columns get
   a column-level `UPDATE`.
 - The member's choice is `share_account.dividend_payout_route`, null meaning the by-law default. No
-  issue had a place for it.
+  issue had a place for it. An officer records it with `share_movement.post` at the account's branch.
+- As built (#564): paying out is an act of its own, under `dividend.approve`, and not part of the
+  approval, because the first member paid out makes the dividend final (S21).
+  - Unpaid shares are paid first, then the rest goes by the member's route, else by the by-law
+    `dividend_default_payout_route`, else it stays payable.
+  - Unpaid shares are compulsory ones, whichever product earned the dividend: that product if it is
+    compulsory, else that of the member's oldest open compulsory account, else the compulsory
+    product in force that asks the most, whose account is opened in the member's home branch.
+  - `SAVINGS` and `CASH` are served by the module that keeps them, through the port
+    `DividendPayout`. Until one does, that money stays payable.
+  - What cannot go its way (no such module, the ownership cap, a member who is leaving, a closed
+    account) stays payable, is listed, and is tried again when the payout is asked for again. It
+    holds no other member up. An allocation of which nothing was paid stays `POSTED`, so a dividend
+    nobody was paid out of can still be reversed (S21); `ROUTED` with `PAYABLE` means that its
+    unpaid shares were paid and the rest is owed.
+  - A payout draws on the account the dividend was credited to. A product whose mapping set names
+    another `MEMBER_PAYABLE` since is refused, or the society would go on owing what it has paid.
+  - The dividend was posted at the institution's level and becomes shares in the account's branch,
+    so `MEMBER_PAYABLE` is right for the whole society but not for one branch.
 
 ### S10. Account roles
 
@@ -268,6 +286,7 @@ with no migration. Existing roles cover the rest:
 | `SHARE_OFFSET_INTEREST` | `SHARE_CAPITAL` | `INTEREST_RECEIVABLE` |
 | `SHARE_OFFSET_FEES` | `SHARE_CAPITAL` | `FEES_RECEIVABLE` |
 | `DIVIDEND_DECLARATION` | `DIVIDEND_RESERVE` | `MEMBER_PAYABLE`, `TAX_PAYABLE` |
+| `DIVIDEND_REINVESTMENT` | `MEMBER_PAYABLE` | `SHARE_CAPITAL` |
 
 An offset may pay any part of the debt (O15); the loans module says how its amount divides. The
 ledger has no line of zero and a rule posts all of its lines, so each part above zero is its own
@@ -280,8 +299,8 @@ the three offset events for every product, because any share may be set off at e
 `DIVIDEND_DECLARATION` and `DIVIDEND_TAX` are checked when a dividend is submitted and approved, not
 here. The declaration debits `DIVIDEND_RESERVE` and credits `MEMBER_PAYABLE`; the tax debits
 `MEMBER_PAYABLE` and credits `TAX_PAYABLE`. Dues are credited by the dues provider's own
-event. #564 adds the event that turns a payable into shares (`REINVEST`): debit `MEMBER_PAYABLE`,
-credit `SHARE_CAPITAL`.
+event. `DIVIDEND_REINVESTMENT` (#564) turns a payable into shares; it is checked when a payout is
+asked for, for each product that has such an account.
 
 An event states its amount as the fact `SHARE_CAPITAL`. A transfer states two, `SHARE_CAPITAL_OUT`
 for the debit and `SHARE_CAPITAL_IN` for the credit, because each belongs to its own account and
@@ -307,6 +326,10 @@ In this order (refresh):
 3. the share total;
 4. the accounts, in ascending id;
 5. the posting's own locks.
+
+A dividend's payout (#564) locks the declaration before the member, which keeps two payouts of one
+dividend apart. No act that holds a member's lock takes a declaration's, so the two never wait for
+each other.
 
 A decision that names only a transfer or an offset reads that row without a lock to learn its
 members, locks them, then locks the row and reads it again. An exit already holds its member row.
@@ -452,7 +475,7 @@ off if TCDC reads it otherwise. By-laws may be stricter than a pack value, never
 - **Unpaid required shares** come out of the dividend only where the by-law
   `dividend_deducts_share_arrears` is `true`; the amount becomes shares. Otherwise only tax and dues
   reduce it. The by-law is read at the approval, "unpaid" is what the build-up rules call behind
-  (S8), and the amount stays in `MEMBER_PAYABLE` until #564 turns it into shares.
+  (S8), and the amount stays in `MEMBER_PAYABLE` until the payout turns it into shares (S9).
 - **The tax** is rounded half up to the minor unit, for each account.
 - **A posted dividend can be reversed whole**, with a reason, until the first member is paid out.
   After that it is final. The reversal takes `dividend.approve` and `journal.reverse`; accounting

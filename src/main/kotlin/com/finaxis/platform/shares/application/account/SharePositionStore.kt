@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.member.RegisteredMember
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.ShareMovementType
@@ -27,6 +28,8 @@ data class ShareAccount(
     val paidAmount: BigDecimal,
     val lastMovementOn: LocalDate?,
     val rowVersion: Long,
+    /** Where the member wants its dividends; null for the by-laws' default. */
+    val dividendPayoutRoute: DividendPayoutRoute? = null,
 )
 
 /** An account to open, empty, in the member's home branch (ADR 0064 S17). */
