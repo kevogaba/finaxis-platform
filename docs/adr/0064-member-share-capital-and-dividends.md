@@ -198,6 +198,15 @@ to dividends today.
   resolution from the appropriation, which already records them.
 - The regulator's approval is a pack flag, `dividend_requires_regulator_approval` (Tanzania `true`).
   Capital evidence is required in both markets, so it has no flag.
+- As built (#562): a draft is submitted, then approved, withdrawn by its submitter, or returned by a
+  person who did not make it. Every gate is judged at the submission and again at the approval. The
+  approval fixes the tax rate and queues a job, which posts the allocations in batches of up to
+  1,000, one product each, at the institution's level and in the approver's name. The dividend is
+  `POSTED` once no batch is left. An account that earns nothing stays `COMPUTED`.
+- The tax is an event of its own, `DIVIDEND_TAX`, because the ledger has no line of zero and a
+  market may levy none.
+- **Dues are not deducted yet.** No module charges dues, so `dues_deducted` is `0` and the port the
+  epic names waits for the first module that does.
 
 ### S7. Opening detail needs rows and a callback (amends D1, #557)
 
@@ -268,7 +277,9 @@ The rules are tenant data: each tenant approves its own posting rules and mappin
 version is refused until its set covers the events its terms allow
 (`AccountMappingSets.requireCovers`). `SHARE_REFUND` is needed only for `AT_EXIT`, and
 the three offset events for every product, because any share may be set off at exit.
-`DIVIDEND_DECLARATION` is checked when a dividend is declared, not here. Dues are credited by the dues provider's own
+`DIVIDEND_DECLARATION` and `DIVIDEND_TAX` are checked when a dividend is submitted and approved, not
+here. The declaration debits `DIVIDEND_RESERVE` and credits `MEMBER_PAYABLE`; the tax debits
+`MEMBER_PAYABLE` and credits `TAX_PAYABLE`. Dues are credited by the dues provider's own
 event. #564 adds the event that turns a payable into shares (`REINVEST`): debit `MEMBER_PAYABLE`,
 credit `SHARE_CAPITAL`.
 
@@ -440,9 +451,13 @@ off if TCDC reads it otherwise. By-laws may be stricter than a pack value, never
 - **Rounding** is down to the minor unit, for each account. What is left stays in the reserve.
 - **Unpaid required shares** come out of the dividend only where the by-law
   `dividend_deducts_share_arrears` is `true`; the amount becomes shares. Otherwise only tax and dues
-  reduce it.
+  reduce it. The by-law is read at the approval, "unpaid" is what the build-up rules call behind
+  (S8), and the amount stays in `MEMBER_PAYABLE` until #564 turns it into shares.
+- **The tax** is rounded half up to the minor unit, for each account.
 - **A posted dividend can be reversed whole**, with a reason, until the first member is paid out.
-  After that it is final.
+  After that it is final. The reversal takes `dividend.approve` and `journal.reverse`; accounting
+  never lets the approver, who posted it, reverse it, and the makers are refused while
+  `require_maker_checker_for_dividends` is on.
 - **A non-resident member** is taxed at the resident rate, because the register does not record tax
   residence. That is a go-live limit for a society with members abroad.
 

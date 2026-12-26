@@ -28,8 +28,9 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * The tables `V106` creates (#559; ERD "Dividends"): each constraint refusal by name, and the
- * application role's privileges, through the application's own connection.
+ * The tables `V106` creates (#559) as `V108` completes them (#562; ERD "Dividends"):
+ * each constraint refusal by name, and the application role's privileges, through the
+ * application's own connection.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -42,6 +43,7 @@ class DividendSchemaIntegrationTests(
     private val fixture = DividendFixture(context, dsl, database)
     private val society = fixture.society()
     private val account = fixture.holder(society, "M-1", YEAR_END to "1000")
+    private val evidence = fixture.evidence(society)
     private val now = OffsetDateTime.now()
 
     @Test
@@ -76,6 +78,16 @@ class DividendSchemaIntegrationTests(
                     approvedBy(CHECKER)
                     status = "REVERSED"
                 },
+                "return" to { returnReason = " " },
+                "return" to {
+                    submitted()
+                    returnReason = "Check the rates"
+                },
+                "gates" to {
+                    submitted()
+                    approvedBy(CHECKER)
+                    deductsShareArrears = null
+                },
                 "row_version" to { rowVersion = -1 },
             )
         val appropriation = fixture.appropriation(society)
@@ -83,6 +95,9 @@ class DividendSchemaIntegrationTests(
             assertRefused("chk_dividend_declaration_$suffix") {
                 declaration(appropriation, change)
             }
+        }
+        assertRefused("fk_dividend_declaration_capital_evidence") {
+            declaration(appropriation) { capitalEvidenceDocumentId = uuidV7() }
         }
         declaration(appropriation) {
             submitted()
@@ -144,6 +159,7 @@ class DividendSchemaIntegrationTests(
                 divided("10")
                 status = "POSTED"
             },
+            "tax_posted" to { taxJournalEntryId = uuidV7() },
         ).forEach { (suffix, change) ->
             assertRefused("chk_dividend_allocation_$suffix") { allocation(declaration, change) }
         }
@@ -268,6 +284,10 @@ class DividendSchemaIntegrationTests(
         status = "APPROVED"
         approvedBy = person
         approvedAt = now
+        capitalEvidenceDocumentId = evidence
+        withholdingTaxPercent = BigDecimal("5")
+        packVersionId = uuidV7()
+        deductsShareArrears = false
     }
 
     private fun DividendAllocationRecord.divided(net: String) {

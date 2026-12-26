@@ -37,4 +37,7 @@ object SharePermissions {
 
     /** Declare a dividend, set its rates, compute it and cancel a draft. */
     const val DIVIDEND_PREPARE = "dividend.prepare"
+
+    /** Approve a dividend, return it for a correction, and reverse it. */
+    const val DIVIDEND_APPROVE = "dividend.approve"
 }

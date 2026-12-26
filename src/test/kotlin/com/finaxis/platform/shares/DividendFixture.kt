@@ -1,18 +1,22 @@
 package com.finaxis.platform.shares
 
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.DIVIDEND_DECLARATION
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
 import com.finaxis.platform.jooq.tables.references.REGULATORY_PACK_VERSION
 import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.STORED_OBJECT
 import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION
 import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION_LINE
 import com.finaxis.platform.shares.ShareAccountFixture.Society
 import com.finaxis.platform.shares.ShareProductFixture.PackFlags
 import com.finaxis.platform.shares.adapter.outbound.jobrunr.ComputeDividendJobRequest
 import com.finaxis.platform.shares.adapter.outbound.jobrunr.ComputeDividendJobRequestHandler
+import com.finaxis.platform.shares.adapter.outbound.jobrunr.PostDividendJobRequest
+import com.finaxis.platform.shares.adapter.outbound.jobrunr.PostDividendJobRequestHandler
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
@@ -35,23 +39,40 @@ internal class DividendFixture(
     val shares = ShareAccountFixture(context, dsl, database)
     private val job = context.getBean(ComputeDividendJobRequestHandler::class.java)
 
+    private val posting = context.getBean(PostDividendJobRequestHandler::class.java)
+
     /** A society whose by-laws share out on [basis] to [eligibility]; the pack allows [allowed]. */
     fun society(
         basis: String? = "YEAR_END_BALANCE",
         eligibility: String? = "HOLDER_AT_YEAR_END",
         allowed: String? = """["YEAR_END_BALANCE","WEIGHTED_AVERAGE"]""",
+        flags: PackFlags = PackFlags(dividendNeedsRegulator = false, dividendTax = "0"),
+        bylaws: Map<String, Any> = emptyMap(),
     ): Society =
         shares.society(
-            PackFlags(maxOwnership = "100", dividendBases = allowed),
+            flags.copy(maxOwnership = "100", dividendBases = allowed),
             bylaws =
                 listOf("dividend_basis" to basis, "dividend_eligibility" to eligibility)
                     .mapNotNull { (key, value) -> value?.let { key to it } }
-                    .toMap(),
+                    .toMap() + bylaws,
         )
 
     /** A person who may prepare a dividend of [society]. */
     fun preparer(society: Society): UUID =
         shares.officer(society.id, SharePermissions.DIVIDEND_PREPARE)
+
+    /** A person who may approve a dividend of [society] and reverse one, in the ledger too. */
+    fun checker(society: Society): UUID =
+        shares.officer(society.id, SharePermissions.DIVIDEND_APPROVE, "journal.reverse")
+
+    /** A person who may do both. */
+    fun soleOfficer(society: Society): UUID =
+        shares.officer(
+            society.id,
+            SharePermissions.DIVIDEND_PREPARE,
+            SharePermissions.DIVIDEND_APPROVE,
+            "journal.reverse",
+        )
 
     /** Member [number]'s account of [product], which holds what [movements] add up to. */
     fun holder(
@@ -111,6 +132,7 @@ internal class DividendFixture(
         society: Society,
         dividend: String? = "1000",
         yearEnd: LocalDate = YEAR_END,
+        reserve: AccountRole = AccountRole.DIVIDEND_RESERVE,
     ): UUID {
         val now = OffsetDateTime.now()
         val (maker, checker) = society.tenant.maker to society.tenant.checker
@@ -138,8 +160,8 @@ internal class DividendFixture(
                 .returning(SURPLUS_APPROPRIATION.ID)
                 .fetchSingle()
                 .id!!
-        line(society, id, 1, "RESERVE_TRANSFER", "100")
-        dividend?.let { line(society, id, 2, "DIVIDEND", it) }
+        line(society, id, 1, "RESERVE_TRANSFER", "100", reserve)
+        dividend?.let { line(society, id, 2, "DIVIDEND", it, reserve) }
         return id
     }
 
@@ -150,6 +172,7 @@ internal class DividendFixture(
         number: Int,
         kind: String,
         amount: String,
+        account: AccountRole,
     ) {
         val now = OffsetDateTime.now()
         val line = SURPLUS_APPROPRIATION_LINE
@@ -159,7 +182,7 @@ internal class DividendFixture(
             .set(line.APPROPRIATION_ID, appropriation)
             .set(line.LINE_NUMBER, number)
             .set(line.KIND, kind)
-            .set(line.GL_ACCOUNT_ID, anyEquity(society))
+            .set(line.GL_ACCOUNT_ID, society.tenant.accounts[account])
             .set(line.AMOUNT, BigDecimal(amount))
             .set(line.CREATED_AT, now)
             .set(line.UPDATED_AT, now)
@@ -171,16 +194,6 @@ internal class DividendFixture(
             .select(POSTING_REQUEST.ID)
             .from(POSTING_REQUEST)
             .where(POSTING_REQUEST.ORGANISATION_ID.eq(society.id))
-            .limit(1)
-            .fetchSingle()
-            .value1()!!
-
-    private fun anyEquity(society: Society): UUID =
-        dsl
-            .select(GL_ACCOUNT.ID)
-            .from(GL_ACCOUNT)
-            .where(GL_ACCOUNT.ORGANISATION_ID.eq(society.id))
-            .and(GL_ACCOUNT.ACCOUNT_CLASS.eq("EQUITY"))
             .limit(1)
             .fetchSingle()
             .value1()!!
@@ -201,7 +214,47 @@ internal class DividendFixture(
         run: Int,
     ) = job.run(ComputeDividendJobRequest(society.id, declaration, run))
 
+    /** Runs the job that posts [declaration], as the worker would. */
+    fun post(
+        society: Society,
+        declaration: UUID,
+    ) = posting.run(PostDividendJobRequest(society.id, declaration))
+
+    /** Attaches a statement of capital to [declaration] as a row, with no file behind it. */
+    fun attachEvidence(
+        society: Society,
+        declaration: UUID,
+    ) {
+        dsl
+            .update(DIVIDEND_DECLARATION)
+            .set(DIVIDEND_DECLARATION.CAPITAL_EVIDENCE_DOCUMENT_ID, evidence(society))
+            .where(DIVIDEND_DECLARATION.ID.eq(declaration))
+            .execute()
+    }
+
+    /** The row of a stored file of [society], with no file behind it. */
+    fun evidence(society: Society): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(STORED_OBJECT)
+            .set(STORED_OBJECT.ORGANISATION_ID, society.id)
+            .set(STORED_OBJECT.STORAGE_KEY, uuidV7().toString())
+            .set(STORED_OBJECT.CONTENT_TYPE, "application/pdf")
+            .set(STORED_OBJECT.SIZE_BYTES, 1L)
+            .set(STORED_OBJECT.SHA256, ByteArray(SHA256_BYTES))
+            .set(STORED_OBJECT.OBJECT_KEY_ENC, "not-read")
+            .set(STORED_OBJECT.ENCRYPTION_FORMAT, "AES-256-GCM.v1")
+            .set(STORED_OBJECT.STATUS, "STORED")
+            .set(STORED_OBJECT.CREATED_AT, now)
+            .set(STORED_OBJECT.UPDATED_AT, now)
+            .returning(STORED_OBJECT.ID)
+            .fetchSingle()
+            .id!!
+    }
+
     companion object {
+        private const val SHA256_BYTES = 32
+
         /** The end of the year the dividends are for. */
         val YEAR_END: LocalDate = LocalDate.of(2092, 12, 31)
     }

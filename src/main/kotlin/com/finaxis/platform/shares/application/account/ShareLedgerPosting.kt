@@ -10,6 +10,8 @@ import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.shares.ShareOffsetDivision
+import com.finaxis.platform.shares.application.dividend.DividendBatch
+import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.domain.SharePostingEvent
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -182,6 +184,61 @@ class ShareLedgerPosting(
         )
     }
 
+    /**
+     * Posts [amount] of [event] for [batch], at institution level: what a dividend draws on and
+     * what it leaves payable belong to the whole society until a member is paid out (S6).
+     */
+    @Suppress("LongParameterList") // Named at its two calls.
+    fun dividend(
+        declaration: DividendDeclaration,
+        batch: DividendBatch,
+        event: SharePostingEvent,
+        amount: BigDecimal,
+        mappingSetId: UUID,
+        actorId: UUID,
+    ): PostingReceipt =
+        posting.post(
+            PostFinancialFactsCommand(
+                context = AccountingContext(declaration.organisationId, null, actorId),
+                source =
+                    AccountingSourceReference(
+                        sourceModule = SOURCE_MODULE,
+                        sourceType = event.name,
+                        sourceId = declaration.id,
+                        idempotencyKey = "${event.name.lowercase()}:${declaration.id}:${batch.key}",
+                    ),
+                intent =
+                    PostingIntent.Facts(
+                        eventCode = event.name,
+                        facts =
+                            listOf(
+                                FinancialFact(
+                                    DIVIDEND_FACT,
+                                    MonetaryAmount(amount, batch.currencyCode),
+                                ),
+                            ),
+                        productClass = batch.shareClass.name,
+                        mappingSetId = mappingSetId,
+                    ),
+                narrative = "Dividend ${declaration.id}",
+            ),
+        )
+
+    /** Reverses [journalId], one of those [declaration] wrote. */
+    fun dividendReversal(
+        declaration: DividendDeclaration,
+        journalId: UUID,
+        actorId: UUID,
+    ): PostingReceipt =
+        posting.reverseInTransaction(
+            ReversePostingCommand(
+                context = AccountingContext(declaration.organisationId, null, actorId),
+                originalJournalEntryId = journalId,
+                reason = "Reversal of dividend ${declaration.id}",
+                sourceModule = SOURCE_MODULE,
+            ),
+        )
+
     /** Reverses the journal of [movement] in the account's branch. */
     fun reversal(
         account: ShareAccount,
@@ -205,5 +262,6 @@ class ShareLedgerPosting(
         private const val SHARES_OUT_FACT = "SHARE_CAPITAL_OUT"
         private const val SHARES_IN_FACT = "SHARE_CAPITAL_IN"
         private const val DEBT_FACT = "LOAN_PAID"
+        private const val DIVIDEND_FACT = "DIVIDEND"
     }
 }

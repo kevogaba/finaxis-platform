@@ -65,8 +65,46 @@ enum class DividendDeclarationStatus {
     REVERSED,
 }
 
+/** The states of what one account earns; `V106`'s `chk_dividend_allocation_status`. */
+enum class DividendAllocationStatus {
+    /** Worked out; nothing is posted. */
+    COMPUTED,
+
+    /** Payable to the member. */
+    POSTED,
+
+    /** Sent to where the member wants it. */
+    ROUTED,
+
+    /** Posted, then taken back with the whole dividend. */
+    REVERSED,
+}
+
+/** What becomes of one account's gross: the three add up to it. */
+data class DividendSplit(
+    val withholdingTax: BigDecimal,
+    val arrearsToShares: BigDecimal,
+    val net: BigDecimal,
+)
+
 /** The arithmetic of a dividend (ADR 0064 S21). */
 object DividendAmounts {
+    /**
+     * How [gross] divides: tax at [taxPercent], rounded half up to the minor unit, then at most
+     * [arrears] towards the shares the member is behind with, and the rest is the member's.
+     */
+    fun split(
+        gross: BigDecimal,
+        taxPercent: BigDecimal,
+        arrears: BigDecimal,
+        currencyCode: String,
+    ): DividendSplit {
+        val minorUnit = Currency.getInstance(currencyCode).defaultFractionDigits
+        val tax = (gross * taxPercent).divide(PERCENT, minorUnit, RoundingMode.HALF_UP)
+        val toShares = arrears.min(gross - tax).max(BigDecimal.ZERO)
+        return DividendSplit(tax, toShares, gross - tax - toShares)
+    }
+
     private const val AMOUNT_SCALE = 6
     private val PERCENT = BigDecimal(100)
 

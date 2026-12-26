@@ -96,6 +96,7 @@ import com.finaxis.platform.notifications.application.template.PutTemplateComman
 import com.finaxis.platform.notifications.application.template.TemplateContent
 import com.finaxis.platform.notifications.domain.NotificationChannel
 import com.finaxis.platform.notifications.domain.NotificationEvent
+import com.finaxis.platform.shares.application.dividend.DividendApprovalService
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
 import org.springframework.transaction.support.TransactionTemplate
@@ -146,6 +147,7 @@ data class SeedingServices(
     val changeDocuments: MemberChangeDocumentService,
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
+    val dividends: DividendApprovalService,
 ) {
     companion object {
         /** The services of [context]: each is the one bean the application wires. */
@@ -189,6 +191,7 @@ data class SeedingServices(
                 changeDocuments = context.getBean(MemberChangeDocumentService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
+                dividends = context.getBean(DividendApprovalService::class.java),
             )
     }
 }
@@ -236,8 +239,9 @@ class SegregationSeeder(
     private val changeDocuments = services.changeDocuments
     private val signatories = services.signatories
     private val documents = services.documents
-    private val businessDates = services.businessDates
     private val templates = services.templates
+    private val sharesSeeder =
+        SocietySharesSeeder(dsl, services.dividends, services.businessDates)
 
     /** The seeded pair of this context: seeded on the first call, the same pair after it. */
     fun tenants(): SegregationTenants =
@@ -279,7 +283,7 @@ class SegregationSeeder(
         val dataRequest = seedPrivacy(organisation, admin, member.id)
         val changes = seedChanges(organisation, admin, seeded, marker)
         val shares =
-            seedShares(
+            sharesSeeder.seed(
                 organisation,
                 admin,
                 marker,
@@ -310,46 +314,6 @@ class SegregationSeeder(
                     ("document_type" to MemberDocumentType.ID_SCAN.name) +
                     templateValues(template),
         )
-    }
-
-    /** A share product of the tenant, and an account of it with a movement and a reversal. */
-    private fun seedShares(
-        organisation: UUID,
-        admin: UUID,
-        marker: String,
-        seeded: Map<ResourceKind, UUID>,
-    ): Map<ResourceKind, UUID> {
-        val today = requireNotNull(businessDates.currentBusinessDate(organisation))
-        val products =
-            ShareResourceSeeder(dsl).seed(
-                organisation,
-                admin,
-                marker,
-                seeded.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
-                today.plusMonths(1),
-            )
-        val holder =
-            ShareAccountSeeder.Holder(
-                organisation = organisation,
-                admin = admin,
-                marker = marker,
-                member = seeded.getValue(ResourceKind.CHANGED_MEMBER),
-                receiver = seeded.getValue(ResourceKind.MEMBER),
-                branch = seeded.getValue(ResourceKind.BRANCH),
-                journal = seeded.getValue(ResourceKind.JOURNAL),
-                openingBatch = seeded.getValue(ResourceKind.OPENING_BATCH),
-                today = today,
-            )
-        val product = products.getValue(ResourceKind.SHARE_PRODUCT)
-        val shares = ShareAccountSeeder(dsl).seed(holder, product)
-        val dividend =
-            DividendSeeder(dsl).seed(
-                holder,
-                seeded.getValue(ResourceKind.SURPLUS_APPROPRIATION),
-                product,
-                shares.getValue(ResourceKind.SHARE_ACCOUNT),
-            )
-        return products + shares + (ResourceKind.DIVIDEND_DECLARATION to dividend)
     }
 
     /**

@@ -67,6 +67,8 @@ class BylawSocietyPolicy(
                     dividendEligibility = stated[BylawParameterKey.DIVIDEND_ELIGIBILITY] as String?,
                     shareBuildupMonths =
                         (stated[BylawParameterKey.SHARE_BUILDUP_MONTHS] as Number?)?.toInt(),
+                    dividendDeductsShareArrears =
+                        stated[BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS] == true,
                 ),
         )
     }

@@ -1,6 +1,6 @@
 package com.finaxis.platform.segregation
 
-/** The share request bodies of the segregation suite (#553 to #559), added to the main map. */
+/** The share request bodies of the segregation suite (#553 to #562), added to the main map. */
 object ShareBodySamples {
     /** Request schema name to its JSON sample. */
     val SAMPLES: Map<String, String> =
@@ -57,6 +57,9 @@ object ShareBodySamples {
                 """.trimIndent(),
             "RejectShareTransferRequest" to """{"reason": "Segregation"}""",
             "RejectShareOffsetRequest" to """{"reason": "Segregation"}""",
+            "SubmitDividendRequest" to
+                """{"regulator_approval_reference": "SEG-1"}""",
+            "DividendReasonRequest" to """{"reason": "Segregation"}""",
             "DeclareDividendRequest" to
                 """
                 {

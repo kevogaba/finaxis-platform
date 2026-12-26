@@ -2,6 +2,7 @@ package com.finaxis.platform.shares.adapter.inbound.outbox
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.deterministicJobId
+import com.finaxis.platform.shares.domain.DividendApproved
 import com.finaxis.platform.shares.domain.DividendComputationRequested
 import io.namastack.outbox.annotation.OutboxHandler
 import org.jobrunr.jobs.mappers.JobMapper
@@ -33,23 +34,38 @@ class ShareOutboxHandlersTests {
     }
 
     @Test
-    fun `the handler keeps its stored id and is registered for the native image`() {
-        val method =
-            ShareOutboxHandlers::class.java.declaredMethods.single {
+    fun `an approval dispatched twice queues one posting`() {
+        repeat(2) { handlers.postDividend(DividendApproved(organisationId, declarationId)) }
+
+        assertEquals(1L, storage.jobStats.enqueued)
+        storage.getJobById(deterministicJobId("dividend-posting:$declarationId"))
+    }
+
+    @Test
+    fun `the handlers keep their stored ids and are registered for the native image`() {
+        val methods =
+            ShareOutboxHandlers::class.java.declaredMethods.filter {
                 it.isAnnotationPresent(OutboxHandler::class.java)
             }
         val hints =
             RuntimeHints().also { ShareOutboxHints().registerHints(it, javaClass.classLoader) }
 
-        assertEquals("shares.compute-dividend", method.getAnnotation(OutboxHandler::class.java).id)
-        assertTrue(RuntimeHintsPredicates.reflection().onMethodInvocation(method).test(hints))
-        assertTrue(
-            RuntimeHintsPredicates
-                .reflection()
-                .onType(DividendComputationRequested::class.java)
-                .withMemberCategory(MemberCategory.INVOKE_DECLARED_CONSTRUCTORS)
-                .test(hints),
+        assertEquals(
+            setOf("shares.compute-dividend", "shares.post-dividend"),
+            methods.map { it.getAnnotation(OutboxHandler::class.java).id }.toSet(),
         )
+        methods.forEach {
+            assertTrue(RuntimeHintsPredicates.reflection().onMethodInvocation(it).test(hints))
+        }
+        listOf(DividendComputationRequested::class.java, DividendApproved::class.java).forEach {
+            assertTrue(
+                RuntimeHintsPredicates
+                    .reflection()
+                    .onType(it)
+                    .withMemberCategory(MemberCategory.INVOKE_DECLARED_CONSTRUCTORS)
+                    .test(hints),
+            )
+        }
     }
 
     private fun request(run: Int) = DividendComputationRequested(organisationId, declarationId, run)

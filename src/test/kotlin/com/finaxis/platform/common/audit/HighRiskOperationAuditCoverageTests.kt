@@ -445,6 +445,7 @@ class HighRiskOperationAuditCoverageTests(
                 "share_transfer.approve" to "share_transfer.approve",
                 "share_offset.request" to "share_offset.request",
                 "share_offset.approve" to "share_offset.approve",
+                "dividend.approve" to "dividend.approve",
                 "audit.export" to "audit.export",
                 "authority_limit.approve" to "authority_limit.approve",
                 "authority_limit.propose" to "authority_limit.propose",

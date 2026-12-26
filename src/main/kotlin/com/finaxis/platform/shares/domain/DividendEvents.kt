@@ -9,3 +9,9 @@ data class DividendComputationRequested(
     val declarationId: UUID,
     val run: Int,
 ) : OutboxEvent
+
+/** A dividend was approved and is to be posted (#562). */
+data class DividendApproved(
+    val organisationId: UUID,
+    val declarationId: UUID,
+) : OutboxEvent

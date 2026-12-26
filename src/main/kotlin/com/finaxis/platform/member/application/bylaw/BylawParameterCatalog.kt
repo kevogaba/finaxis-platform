@@ -42,6 +42,12 @@ enum class BylawParameterKey(
      * 0 to 120. The pack may state the most.
      */
     SHARE_BUILDUP_MONTHS("share_buildup_months", required = false),
+
+    /**
+     * Whether a dividend first pays the shares a member is behind with (ADR 0064 S21): true or
+     * false. Not stated is false.
+     */
+    DIVIDEND_DEDUCTS_SHARE_ARREARS("dividend_deducts_share_arrears", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -107,6 +113,7 @@ object BylawParameterCatalog {
             BylawParameterKey.DIVIDEND_BASIS -> oneOf(key, value, DIVIDEND_BASES)
             BylawParameterKey.DIVIDEND_ELIGIBILITY -> oneOf(key, value, DIVIDEND_ELIGIBILITIES)
             BylawParameterKey.SHARE_BUILDUP_MONTHS -> whole(key, value, 0, MAX_BUILDUP_MONTHS)
+            BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS -> flag(key, value)
         }
 
     private fun money(
@@ -163,6 +170,12 @@ object BylawParameterCatalog {
         }
         return number.toInt()
     }
+
+    private fun flag(
+        key: BylawParameterKey,
+        value: Any?,
+    ): Boolean =
+        value as? Boolean ?: refuse(BylawErrors.VALUE_INVALID, "${key.key} is true or false.")
 
     private fun oneOf(
         key: BylawParameterKey,

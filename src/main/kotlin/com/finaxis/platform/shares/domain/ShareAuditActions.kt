@@ -80,6 +80,24 @@ object ShareAuditActions {
     /** A draft dividend was cancelled. */
     const val DIVIDEND_CANCEL = "dividend.cancel"
 
+    /** The capital evidence of a draft dividend was attached. */
+    const val DIVIDEND_ATTACH_EVIDENCE = "dividend.attach_evidence"
+
+    /** A dividend was submitted for approval. */
+    const val DIVIDEND_SUBMIT = "dividend.submit"
+
+    /** A submitter took a dividend back to a draft. */
+    const val DIVIDEND_WITHDRAW = "dividend.withdraw"
+
+    /** A checker returned a dividend for a correction. */
+    const val DIVIDEND_RETURN = "dividend.return"
+
+    /** A dividend was approved, which posts it. */
+    const val DIVIDEND_APPROVE = "dividend.approve"
+
+    /** A posted dividend was reversed whole. */
+    const val DIVIDEND_REVERSE = "dividend.reverse"
+
     /** An approved opening batch opened the members' shares; one row for all of them. */
     const val OPENING_POST = "share_opening.post"
 

@@ -770,6 +770,10 @@ finaxis:
         - method: GET
           path: /api/v1/members/*/changes/*/documents/*/content
           policy: member-document-content
+        # A dividend's capital evidence, read and decrypted the same way (#562).
+        - method: GET
+          path: /api/v1/dividend-declarations/*/capital-evidence
+          policy: member-document-content
         - method: GET
           path: /api/v1/**
           policy: tenant-read

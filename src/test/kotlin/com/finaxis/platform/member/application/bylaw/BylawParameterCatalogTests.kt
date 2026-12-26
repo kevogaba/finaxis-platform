@@ -19,6 +19,7 @@ class BylawParameterCatalogTests {
             "dividend_basis" to "YEAR_END_BALANCE",
             "dividend_eligibility" to "HOLDER_AT_YEAR_END",
             "share_buildup_months" to 24,
+            "dividend_deducts_share_arrears" to true,
         )
 
     @Test
@@ -133,6 +134,16 @@ class BylawParameterCatalogTests {
         }
         listOf<Any?>("YEAR_END_BALANCE", listOf("HELD_DURING_YEAR"), null).forEach {
             assertRefused(BylawErrors.VALUE_INVALID, valid + ("dividend_eligibility" to it))
+        }
+    }
+
+    @Test
+    fun `whether a dividend pays unpaid shares first is a flag, and may be left out`() {
+        val key = "dividend_deducts_share_arrears"
+        assertTrue(BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS !in check(valid - key))
+        check(valid + (key to false))
+        listOf<Any?>("true", 1, null).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
         }
     }
 

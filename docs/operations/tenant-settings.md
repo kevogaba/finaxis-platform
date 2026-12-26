@@ -146,6 +146,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
 | `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
 | `require_maker_checker_for_share_offsets` | Approving an offset of shares against a loan (#558) |
+| `require_maker_checker_for_dividends` | Approving a dividend, and reversing it (#562) |
 
 They differ from the three switches above:
 
@@ -169,6 +170,11 @@ approval names the committee's minute (ADR 0064 S20).
 `require_maker_checker_for_share_offsets`: off, the person who asked to pay a loan with a member's
 shares may approve it if they hold `share_offset.approve`, marked `selfApproved` and audited `HIGH`
 (ADR 0064 S19).
+
+`require_maker_checker_for_dividends`: off, the person who declared or submitted a dividend may
+approve it if they hold `dividend.approve`, marked `selfApproved` and audited `HIGH`. Whatever it
+says, the person who approved a dividend never reverses it, because accounting refuses a reversal by
+whoever posted (ADR 0064 S19).
 
 ## Platform route and retired rows
 

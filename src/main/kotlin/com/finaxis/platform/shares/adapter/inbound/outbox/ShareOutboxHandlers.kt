@@ -3,6 +3,8 @@ package com.finaxis.platform.shares.adapter.inbound.outbox
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.transitions.OutboxHandlerHints
 import com.finaxis.platform.shares.adapter.outbound.jobrunr.ComputeDividendJobRequest
+import com.finaxis.platform.shares.adapter.outbound.jobrunr.PostDividendJobRequest
+import com.finaxis.platform.shares.domain.DividendApproved
 import com.finaxis.platform.shares.domain.DividendComputationRequested
 import io.namastack.outbox.annotation.OutboxHandler
 import org.jobrunr.scheduling.JobRequestScheduler
@@ -21,6 +23,15 @@ class ShareOutboxHandlers(
         jobs.enqueue(
             deterministicJobId("dividend-computation:${event.declarationId}:${event.run}"),
             ComputeDividendJobRequest(event.organisationId, event.declarationId, event.run),
+        )
+    }
+
+    /** Posts an approved dividend: one job for each declaration, which is approved once. */
+    @OutboxHandler(id = "shares.post-dividend")
+    fun postDividend(event: DividendApproved) {
+        jobs.enqueue(
+            deterministicJobId("dividend-posting:${event.declarationId}"),
+            PostDividendJobRequest(event.organisationId, event.declarationId),
         )
     }
 }

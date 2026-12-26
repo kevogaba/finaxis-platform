@@ -259,6 +259,11 @@ object CatalogueSamples {
                 accepted = listOf("24", "0", "1200"),
                 refused = listOf("-1", "1201", "\"24\"", "1.5"),
             ),
+            flag(RegulatoryParameterCatalog.DIVIDEND_REQUIRES_REGULATOR_APPROVAL, OWNER_DECISION),
+            percent(
+                RegulatoryParameterCatalog.DIVIDEND_WITHHOLDING_TAX_PERCENT,
+                sample = "10",
+            ),
             KeySample(
                 RegulatoryParameterCatalog.SHARE_OFFSET_NOTICE_DAYS,
                 OWNER_DECISION,

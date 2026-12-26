@@ -15,6 +15,9 @@ enum class ShareApprovalAct {
 
     /** The offset of shares against a loan. */
     OFFSET,
+
+    /** The approval of a dividend, and its reversal. */
+    DIVIDEND,
 }
 
 /**

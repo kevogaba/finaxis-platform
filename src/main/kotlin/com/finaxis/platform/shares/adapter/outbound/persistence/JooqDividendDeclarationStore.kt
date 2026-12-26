@@ -4,6 +4,8 @@ import com.finaxis.platform.accounting.AppropriationDependants
 import com.finaxis.platform.jooq.tables.records.DividendDeclarationRecord
 import com.finaxis.platform.jooq.tables.references.DIVIDEND_DECLARATION
 import com.finaxis.platform.jooq.tables.references.DIVIDEND_PRODUCT_RATE
+import com.finaxis.platform.shares.application.dividend.DividendApprovalTerms
+import com.finaxis.platform.shares.application.dividend.DividendDecision
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.dividend.DividendDeclarationStore
 import com.finaxis.platform.shares.application.dividend.DividendRate
@@ -196,7 +198,7 @@ class JooqDividendDeclarationStore(
     }
 }
 
-private fun DividendDeclarationRecord.toDeclaration() =
+internal fun DividendDeclarationRecord.toDeclaration() =
     DividendDeclaration(
         id = checkNotNull(id),
         organisationId = checkNotNull(organisationId),
@@ -214,4 +216,26 @@ private fun DividendDeclarationRecord.toDeclaration() =
         createdBy = checkNotNull(createdBy),
         createdAt = checkNotNull(createdAt).toInstant(),
         rowVersion = checkNotNull(rowVersion),
+        decision =
+            DividendDecision(
+                regulatorApprovalReference = regulatorApprovalReference,
+                capitalEvidenceDocumentId = capitalEvidenceDocumentId,
+                submittedBy = submittedBy,
+                submittedAt = submittedAt?.toInstant(),
+                returnReason = returnReason,
+                approvedBy = approvedBy,
+                approvedAt = approvedAt?.toInstant(),
+                selfApproved = checkNotNull(selfApproved),
+                terms =
+                    withholdingTaxPercent?.let {
+                        DividendApprovalTerms(
+                            it,
+                            checkNotNull(packVersionId),
+                            checkNotNull(deductsShareArrears),
+                        )
+                    },
+                reversedBy = reversedBy,
+                reversedAt = reversedAt?.toInstant(),
+                reversalReason = reversalReason,
+            ),
     )

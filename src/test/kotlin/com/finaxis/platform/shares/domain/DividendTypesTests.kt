@@ -51,4 +51,25 @@ class DividendTypesTests {
         rate: String,
         currency: String = "KES",
     ) = DividendAmounts.gross(BigDecimal(sum), dates, BigDecimal(rate), currency).toPlainString()
+
+    @Test
+    fun `a gross divides into the tax, the shares owed and the rest, and never below zero`() {
+        fun split(
+            gross: String,
+            tax: String,
+            arrears: String,
+            currency: String = "KES",
+        ) = DividendAmounts
+            .split(BigDecimal(gross), BigDecimal(tax), BigDecimal(arrears), currency)
+            .let { listOf(it.withholdingTax, it.arrearsToShares, it.net) }
+            .map { it.stripTrailingZeros().toPlainString() }
+
+        assertEquals(listOf("6", "0", "114"), split("120", "5", "0"))
+        assertEquals(listOf("6", "50", "64"), split("120", "5", "50"))
+        assertEquals(listOf("6", "114", "0"), split("120", "5", "900"))
+        assertEquals(listOf("0", "0", "120"), split("120", "0", "-3"))
+        // 5% of 10.10 is 0.505, rounded half up to the cent, and of 110 shillings 5.5, to one.
+        assertEquals(listOf("0.51", "0", "9.59"), split("10.10", "5", "0"))
+        assertEquals(listOf("6", "0", "104"), split("110", "5", "0", "UGX"))
+    }
 }
