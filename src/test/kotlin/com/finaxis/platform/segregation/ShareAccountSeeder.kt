@@ -58,6 +58,23 @@ internal class ShareAccountSeeder(
         )
     }
 
+    /** An account of [holder] in [product] that holds nothing (#561). */
+    fun seedEmpty(
+        holder: Holder,
+        product: UUID,
+    ): UUID {
+        val account = account(holder, product)
+        dsl
+            .insertInto(SHARE_BALANCE)
+            .set(SHARE_BALANCE.SHARE_ACCOUNT_ID, account)
+            .set(SHARE_BALANCE.ORGANISATION_ID, holder.organisation)
+            .set(SHARE_BALANCE.PAID_AMOUNT, BigDecimal.ZERO)
+            .set(SHARE_BALANCE.CREATED_AT, now)
+            .set(SHARE_BALANCE.UPDATED_AT, now)
+            .execute()
+        return account
+    }
+
     /** A line of the tenant's draft opening batch (#557). */
     private fun openingLine(
         holder: Holder,

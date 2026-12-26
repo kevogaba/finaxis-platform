@@ -312,8 +312,8 @@ capital and its opening balances (`V104`). #558 adds offsets
 against a loan (`V105`, the port `ShareOffsets`). #559 drafts and
 computes dividends (`V106`). #560 lists and reminds the members behind with their compulsory shares
 (`V107`, message templates). #562 approves, posts and reverses
-dividends (`V108`), and #564 pays them out, with the port `DividendPayout`. The exit refund and the
-import follow in #561 and #563.
+dividends (`V108`), and #564 pays them out, with the port `DividendPayout`. #561
+holds a member's exit until their shares are transferred or set off. The import follows in #563.
 
 | Field | Value |
 | --- | --- |

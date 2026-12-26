@@ -1,5 +1,7 @@
 package com.finaxis.platform.shares.application.account
 
+import com.finaxis.platform.member.MemberExitKind
+import com.finaxis.platform.member.MemberExits
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
@@ -19,11 +21,14 @@ import java.time.LocalDate
 class ShareTransferRules(
     private val regulations: RegulatoryPolicy,
     private val bylaws: SocietyPolicy,
+    private val exits: MemberExits,
     private val lenders: List<MemberIndebtedness>,
 ) {
     /**
      * Requires that shares of [account] may be transferred at all on [date] under [terms], and
-     * returns the months they must have been held first.
+     * returns the months they must have been held first. A member who is leaving may transfer any
+     * product, because shares are never paid back (S1), and a dead member's need not have been held
+     * for any time.
      */
     fun requireAllowed(
         account: ShareAccount,
@@ -37,7 +42,8 @@ class ShareTransferRules(
                 "The regulatory pack does not allow shares to be transferred.",
             )
         }
-        if (!terms.transferable) {
+        val exit = exits.open(account.organisationId, account.memberId)
+        if (!terms.transferable && exit == null) {
             conflict(
                 ShareAccountErrors.PRODUCT_NOT_TRANSFERABLE,
                 "The terms of the product do not allow its shares to be transferred.",
@@ -49,7 +55,13 @@ class ShareTransferRules(
                 "A member who owes the society may not transfer shares.",
             )
         }
-        return pack.shareTransferMinHoldingMonths()
+        return if (exit?.kind ==
+            MemberExitKind.DECEASED
+        ) {
+            0
+        } else {
+            pack.shareTransferMinHoldingMonths()
+        }
     }
 
     /**
