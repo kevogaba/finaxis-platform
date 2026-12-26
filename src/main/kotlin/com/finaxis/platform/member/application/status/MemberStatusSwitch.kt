@@ -5,7 +5,7 @@ import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** The switch of a suspension, its lifting and a reactivation (ADR 0065). */
+/** The switch of a suspension, its lifting and a reactivation (ADR 0066). */
 @Component
 class MemberStatusSwitch :
     MakerCheckerSwitch(

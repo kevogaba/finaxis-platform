@@ -171,7 +171,7 @@ internal class ShareProductFixture(
         key: String = "require_maker_checker_for_share_products",
     ) {
         if (!on) {
-            // As an approved request of ADR 0065 leaves it: the settings routes refuse a `false`.
+            // As an approved request of ADR 0066 leaves it: the settings routes refuse a `false`.
             bean<OrganisationSettingsStore>().upsertSetting(
                 tenant.id,
                 key,

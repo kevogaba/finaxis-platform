@@ -37,7 +37,7 @@ open class MemberExitApiTestSupport(
         return member
     }
 
-    /** As the settings routes, or an approved request of ADR 0065, leave it. */
+    /** As the settings routes, or an approved request of ADR 0066, leave it. */
     protected fun setting(
         organisation: UUID,
         key: String,

@@ -430,10 +430,10 @@ for the whole platform; for now only this epic applies it.
   two actors. So the database still refuses a self-approval that does not say what it is.
 - A rejection is never the asker's own, whatever the switch says: they withdraw.
 - Each switch that is on by default is a declared switch of
-  [ADR 0065](0065-a-tenant-switch-for-every-maker-checker-decision.md): turning it off is a request
+  [ADR 0066](0066-a-tenant-switch-for-every-maker-checker-decision.md): turning it off is a request
   that a second person approves, and turning it on again is immediate. The reversal's is off by
-  default, so it is an ordinary setting, as the period close's is: anyone with `settings.update`
-  changes it. Every change is audited `HIGH` and takes the organisation row lock that an approval
+  default, so it is an ordinary setting: anyone with `settings.update` changes it. (The period
+  close's was one too until #550 guarded it, ADR 0066.) Every change is audited `HIGH` and takes the organisation row lock that an approval
   reads the switch under.
 
 | Setting | Act | Default | Added by |

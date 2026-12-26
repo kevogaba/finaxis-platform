@@ -73,7 +73,7 @@ class MakerCheckerPolicyTests {
         }
         store(organisationId, key, "true")
         assertEquals(true, policy.requiredForPeriodClose(organisationId))
-        assertEquals(true, key in TenantSettingCatalog.makerCheckerKeys, "audited HIGH, locked")
+        assertEquals(true, TenantSettingCatalog.require(key).guardedSwitch, "HIGH, locked")
     }
 
     @Test

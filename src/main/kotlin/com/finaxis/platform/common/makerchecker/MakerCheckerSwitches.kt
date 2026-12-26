@@ -2,7 +2,7 @@ package com.finaxis.platform.common.makerchecker
 
 import java.util.UUID
 
-/** Reads a tenant's maker-checker switches (ADR 0065). `lifecycle` implements it. */
+/** Reads a tenant's maker-checker switches (ADR 0066). `lifecycle` implements it. */
 interface MakerCheckerSwitches {
     /**
      * Whether [organisationId] requires a second person for [switch]'s decision: true unless the

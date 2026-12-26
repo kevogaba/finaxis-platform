@@ -8,7 +8,7 @@ import java.util.UUID
 /**
  * Writes one accepted check: the evidence, the identifier's state, the member's version, the audit
  * row and the change log, in the caller's transaction. A check an importer makes of their own
- * import, with the switch off, is audited `HIGH` (ADR 0065).
+ * import, with the switch off, is audited `HIGH` (ADR 0066).
  */
 @Component
 class IdentityVerificationRecorder(

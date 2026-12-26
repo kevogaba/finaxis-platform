@@ -22,7 +22,7 @@ import java.util.UUID
 
 /**
  * Completes an exit (ADR 0062 D11, W5): `member_exit.approve` at the home branch, by someone who
- * neither recorded the exit nor its evidence while the tenant's switch is on (ADR 0065). The
+ * neither recorded the exit nor its evidence while the tenant's switch is on (ADR 0066). The
  * notice has ended, the evidence is held, nothing waits for a second person and every product has
  * cleared. Each product then settles, and the member is `EXITED`.
  *

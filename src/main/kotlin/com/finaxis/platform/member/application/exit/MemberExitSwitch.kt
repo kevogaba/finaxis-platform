@@ -5,7 +5,7 @@ import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** The switch of the cancellation of an exit that has taken effect (ADR 0065, decision 46). */
+/** The switch of the cancellation of an exit that has taken effect (ADR 0066, decision 46). */
 @Component
 class MemberExitCancellationSwitch :
     MakerCheckerSwitch(
@@ -16,7 +16,7 @@ class MemberExitCancellationSwitch :
                 "cannot approve or reject that cancellation.",
     )
 
-/** The switch of the completion of an exit (ADR 0065). */
+/** The switch of the completion of an exit (ADR 0066). */
 @Component
 class MemberExitCompletionSwitch :
     MakerCheckerSwitch(

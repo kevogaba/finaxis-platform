@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component
 import java.util.UUID
 
 /**
- * The records of the switch requests (ADR 0065): one `HIGH` audit row per act, holding the setting
+ * The records of the switch requests (ADR 0066): one `HIGH` audit row per act, holding the setting
  * key and the status and never a reason, and, for the approval, the settings audit row and the
  * configuration change a settings write makes.
  */

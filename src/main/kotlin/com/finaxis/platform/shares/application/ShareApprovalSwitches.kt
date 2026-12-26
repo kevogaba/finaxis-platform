@@ -4,7 +4,7 @@ import com.finaxis.platform.common.makerchecker.MakerCheckerSwitch
 import org.springframework.stereotype.Component
 
 /**
- * The declared switch (ADR 0065) of one shares [act], on unless its tenant turned it off. It is not
+ * The declared switch (ADR 0066) of one shares [act], on unless its tenant turned it off. It is not
  * in the module's base package: Modulith proxies the beans there, and a proxy has no [key].
  */
 open class ShareApprovalSwitch(
