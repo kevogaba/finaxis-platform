@@ -406,6 +406,23 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V105 (#558): the debt, the notice and the amount of an offset are never rewritten;
+            // its reason only by erasure.
+            "share_offset" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "request_reason",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V104 (#557): a draft's opening lines are replaced whole, never rewritten in place.
             "share_opening_line" to
                 Narrowed(

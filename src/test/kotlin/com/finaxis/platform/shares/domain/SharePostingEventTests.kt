@@ -16,15 +16,12 @@ class SharePostingEventTests {
                     (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.SHARE_CAPITAL)),
                 "SHARE_REFUND" to
                     (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.MEMBER_PAYABLE)),
-                "SHARE_OFFSET" to
-                    (
-                        setOf(AccountRole.SHARE_CAPITAL) to
-                            setOf(
-                                AccountRole.PRINCIPAL,
-                                AccountRole.INTEREST_RECEIVABLE,
-                                AccountRole.FEES_RECEIVABLE,
-                            )
-                    ),
+                "SHARE_OFFSET_PRINCIPAL" to
+                    (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.PRINCIPAL)),
+                "SHARE_OFFSET_INTEREST" to
+                    (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.INTEREST_RECEIVABLE)),
+                "SHARE_OFFSET_FEES" to
+                    (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.FEES_RECEIVABLE)),
                 "DIVIDEND_DECLARATION" to
                     (
                         setOf(AccountRole.DIVIDEND_RESERVE) to
@@ -40,7 +37,13 @@ class SharePostingEventTests {
 
     @Test
     fun `a product needs the events its terms allow, and every product can be set off`() {
-        val always = setOf("SHARE_CONTRIBUTION", "SHARE_OFFSET")
+        val always =
+            setOf(
+                "SHARE_CONTRIBUTION",
+                "SHARE_OFFSET_PRINCIPAL",
+                "SHARE_OFFSET_INTEREST",
+                "SHARE_OFFSET_FEES",
+            )
 
         assertEquals(always, needed(transferable = false, ShareRefundRule.NEVER))
         assertEquals(

@@ -23,7 +23,9 @@ not post an ordinary journal or a manual one, until every step below is done.
    | Event | Needed by | Debits | Credits |
    | --- | --- | --- | --- |
    | `SHARE_CONTRIBUTION` | Every product | `CLEARING` | `SHARE_CAPITAL` |
-   | `SHARE_OFFSET` | Every product | `SHARE_CAPITAL` | `PRINCIPAL`, `INTEREST_RECEIVABLE`, `FEES_RECEIVABLE` |
+   | `SHARE_OFFSET_PRINCIPAL` | Every product | `SHARE_CAPITAL` | `PRINCIPAL` |
+   | `SHARE_OFFSET_INTEREST` | Every product | `SHARE_CAPITAL` | `INTEREST_RECEIVABLE` |
+   | `SHARE_OFFSET_FEES` | Every product | `SHARE_CAPITAL` | `FEES_RECEIVABLE` |
    | `SHARE_TRANSFER` | One whose shares may be transferred | `SHARE_CAPITAL` | `SHARE_CAPITAL` |
    | `SHARE_REFUND` | One whose shares are refunded at exit | `SHARE_CAPITAL` | `MEMBER_PAYABLE` |
 

@@ -259,6 +259,12 @@ object CatalogueSamples {
                 accepted = listOf("24", "0", "1200"),
                 refused = listOf("-1", "1201", "\"24\"", "1.5"),
             ),
+            KeySample(
+                RegulatoryParameterCatalog.SHARE_OFFSET_NOTICE_DAYS,
+                OWNER_DECISION,
+                accepted = listOf("14", "0", "3650"),
+                refused = listOf("-1", "3651", "\"14\"", "1.5"),
+            ),
         )
 
     /**

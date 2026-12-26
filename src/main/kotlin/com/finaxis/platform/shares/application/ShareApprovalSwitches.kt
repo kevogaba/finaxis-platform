@@ -41,3 +41,16 @@ class ShareTransferSwitch :
                 "audited as high severity. Either way the approval names the committee's " +
                 "minute.",
     )
+
+/** The switch of the approval of an offset of shares against a loan. */
+@Component
+class ShareOffsetSwitch :
+    ShareApprovalSwitch(
+        act = ShareApprovalAct.OFFSET,
+        key = "require_maker_checker_for_share_offsets",
+        label = "Require a second person to approve a share offset",
+        description =
+            "When on, the person who asked to pay a loan with a member's shares cannot " +
+                "approve it. When off, they may if they hold the approval permission, " +
+                "and the approval is audited as high severity.",
+    )

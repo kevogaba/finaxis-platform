@@ -248,22 +248,27 @@ with no migration. Existing roles cover the rest:
 | `SHARE_CONTRIBUTION` | `CLEARING` | `SHARE_CAPITAL` |
 | `SHARE_TRANSFER` | `SHARE_CAPITAL` | `SHARE_CAPITAL` |
 | `SHARE_REFUND` | `SHARE_CAPITAL` | `MEMBER_PAYABLE` |
-| `SHARE_OFFSET` | `SHARE_CAPITAL` | `PRINCIPAL`, `INTEREST_RECEIVABLE`, `FEES_RECEIVABLE` |
+| `SHARE_OFFSET_PRINCIPAL` | `SHARE_CAPITAL` | `PRINCIPAL` |
+| `SHARE_OFFSET_INTEREST` | `SHARE_CAPITAL` | `INTEREST_RECEIVABLE` |
+| `SHARE_OFFSET_FEES` | `SHARE_CAPITAL` | `FEES_RECEIVABLE` |
 | `DIVIDEND_DECLARATION` | `DIVIDEND_RESERVE` | `MEMBER_PAYABLE`, `TAX_PAYABLE` |
 
-An offset may pay any part of the debt (O15); the loans module says how its amount divides.
+An offset may pay any part of the debt (O15); the loans module says how its amount divides. The
+ledger has no line of zero and a rule posts all of its lines, so each part above zero is its own
+event and posting (#558).
 
 The rules are tenant data: each tenant approves its own posting rules and mapping set. A product
 version is refused until its set covers the events its terms allow
 (`AccountMappingSets.requireCovers`). `SHARE_REFUND` is needed only for `AT_EXIT`, and
-`SHARE_OFFSET` for every product, because any share may be set off at exit. `DIVIDEND_DECLARATION`
-is checked when a dividend is declared, not here. Dues are credited by the dues provider's own
+the three offset events for every product, because any share may be set off at exit.
+`DIVIDEND_DECLARATION` is checked when a dividend is declared, not here. Dues are credited by the dues provider's own
 event. #564 adds the event that turns a payable into shares (`REINVEST`): debit `MEMBER_PAYABLE`,
 credit `SHARE_CAPITAL`.
 
 An event states its amount as the fact `SHARE_CAPITAL`. A transfer states two, `SHARE_CAPITAL_OUT`
 for the debit and `SHARE_CAPITAL_IN` for the credit, because each belongs to its own account and
-branch (S17).
+branch (S17). An offset's events state `SHARE_CAPITAL` for the debit and `LOAN_PAID` for the credit,
+for the same reason.
 
 ### S11. Versions follow the by-law shape
 

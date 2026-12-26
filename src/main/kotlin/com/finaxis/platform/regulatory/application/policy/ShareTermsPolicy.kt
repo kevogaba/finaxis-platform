@@ -34,4 +34,8 @@ class ShareTermsPolicy internal constructor(
     /** The months shares are held before they are transferred; zero asks for none (S20). */
     fun shareTransferMinHoldingMonths(): Long =
         values.required(RegulatoryParameterCatalog.SHARE_TRANSFER_MIN_HOLDING_MONTHS)
+
+    /** The days of notice before shares pay a loan; zero asks for none (S5). */
+    fun shareOffsetNoticeDays(): Long =
+        values.required(RegulatoryParameterCatalog.SHARE_OFFSET_NOTICE_DAYS)
 }

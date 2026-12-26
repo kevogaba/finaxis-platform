@@ -2,6 +2,7 @@ package com.finaxis.platform.shares.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.SHARE_OFFSET
 import com.finaxis.platform.jooq.tables.references.SHARE_REVERSAL
 import com.finaxis.platform.jooq.tables.references.SHARE_TRANSFER
 import com.finaxis.platform.member.MemberDataEraser
@@ -11,6 +12,7 @@ import com.finaxis.platform.member.MemberHoldings
 import com.finaxis.platform.shares.application.account.ShareAccount
 import com.finaxis.platform.shares.application.account.ShareTransfer
 import com.finaxis.platform.shares.domain.ShareAmounts
+import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
@@ -61,6 +63,22 @@ class JooqSharePersonalData(
             .where(movements)
             .and(SHARE_MOVEMENT.REASON.isNotNull)
             .execute()
+        eraseReversals(organisationId, movements, actorId)
+        eraseTransfers(
+            organisationId,
+            SHARE_TRANSFER.FROM_ACCOUNT_ID
+                .`in`(accounts)
+                .or(SHARE_TRANSFER.TO_MEMBER_ID.eq(memberId)),
+            actorId,
+        )
+        eraseOffsets(organisationId, SHARE_OFFSET.SHARE_ACCOUNT_ID.`in`(accounts), actorId)
+    }
+
+    private fun eraseReversals(
+        organisationId: UUID,
+        movements: Condition,
+        actorId: UUID,
+    ) {
         dsl
             .update(SHARE_REVERSAL)
             .set(SHARE_REVERSAL.REQUEST_REASON, ERASED_REASON)
@@ -78,6 +96,13 @@ class JooqSharePersonalData(
                     dsl.select(SHARE_MOVEMENT.ID).from(SHARE_MOVEMENT).where(movements),
                 ),
             ).execute()
+    }
+
+    private fun eraseTransfers(
+        organisationId: UUID,
+        theirs: Condition,
+        actorId: UUID,
+    ) {
         dsl
             .update(SHARE_TRANSFER)
             .set(SHARE_TRANSFER.REQUEST_REASON, ERASED_REASON)
@@ -90,11 +115,29 @@ class JooqSharePersonalData(
             .set(SHARE_TRANSFER.UPDATED_BY, actorId)
             .set(SHARE_TRANSFER.ROW_VERSION, SHARE_TRANSFER.ROW_VERSION.plus(1))
             .where(SHARE_TRANSFER.ORGANISATION_ID.eq(organisationId))
-            .and(
-                SHARE_TRANSFER.FROM_ACCOUNT_ID
-                    .`in`(accounts)
-                    .or(SHARE_TRANSFER.TO_MEMBER_ID.eq(memberId)),
-            ).execute()
+            .and(theirs)
+            .execute()
+    }
+
+    private fun eraseOffsets(
+        organisationId: UUID,
+        theirs: Condition,
+        actorId: UUID,
+    ) {
+        dsl
+            .update(SHARE_OFFSET)
+            .set(SHARE_OFFSET.REQUEST_REASON, ERASED_REASON)
+            .set(
+                SHARE_OFFSET.DECISION_REASON,
+                DSL
+                    .`when`(SHARE_OFFSET.DECISION_REASON.isNotNull, ERASED_REASON)
+                    .otherwise(SHARE_OFFSET.DECISION_REASON),
+            ).set(SHARE_OFFSET.UPDATED_AT, DSL.currentOffsetDateTime())
+            .set(SHARE_OFFSET.UPDATED_BY, actorId)
+            .set(SHARE_OFFSET.ROW_VERSION, SHARE_OFFSET.ROW_VERSION.plus(1))
+            .where(SHARE_OFFSET.ORGANISATION_ID.eq(organisationId))
+            .and(theirs)
+            .execute()
     }
 
     /**
@@ -179,7 +222,12 @@ class JooqSharePersonalData(
                         .or(SHARE_TRANSFER.TO_ACCOUNT_ID.eq(account.id)),
                 ).orderBy(SHARE_TRANSFER.PROPOSED_AT, SHARE_TRANSFER.ID)
                 .fetch { it.toShareTransfer() }
-                .flatMap { listOfNotNull(it.requestReason, it.decisionReason) }
+                .flatMap { listOfNotNull(it.requestReason, it.decisionReason) } +
+            dsl
+                .selectOffsets(account.organisationId, SHARE_ACCOUNT.ID.eq(account.id))
+                .orderBy(SHARE_OFFSET.REQUESTED_AT, SHARE_OFFSET.ID)
+                .fetch { it.toShareOffset() }
+                .flatMap { listOfNotNull(it.grounds.reason, it.decisionReason) }
 
     private companion object {
         const val ERASED_REASON = "[erased]"

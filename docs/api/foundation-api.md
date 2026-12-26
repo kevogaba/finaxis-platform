@@ -2728,6 +2728,38 @@ audit row with a count.
 
 A `422` names the line, such as `lines[1]`.
 
+### Share offsets (#558)
+
+**Shares that pay a member's loan** (ADR 0064 D9, S5, S10, S17, S19), at exit or on default. The
+lending module asks for an offset and approves it through the port `ShareOffsets`, in the
+transaction that moves the loan, so no route does either. A person reads, rejects or withdraws one.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/share-offsets?status&page&size` | `share_account.view` | `200` page, newest first |
+| `GET /api/v1/share-offsets/{share_offset_id}` | `share_account.view` | `200` |
+| `POST /api/v1/share-offsets/{share_offset_id}/reject` `{reason}` | `share_offset.approve`; not the person who asked | `200` |
+| `POST /api/v1/share-offsets/{share_offset_id}/withdraw` | `share_offset.request`; the person who asked only | `200` |
+
+Every route is target-aware at the branch of the share account. The mutations are `SERIALIZABLE`.
+The codes marked "port" reach a caller through the lender's own route.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A blank or long reason |
+| `403` | `forbidden` | The permission is missing (named), or the row is unknown or not visible to a branch holder (unnamed) |
+| `403` | `shares.offset_self_decision` | The person who asked rejects, or approves while a second person is required (port); audited `DENIED` |
+| `403` | `shares.offset_not_requester` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | No such offset in the tenant, to a tenant-wide holder |
+| `409` | `shares.offset_not_pending` | The offset is decided |
+| `409` | `shares.not_seizable` | Port: the terms or the pack do not let the shares be seized |
+| `409` | `shares.offset_member_not_leaving` | Port: an offset at exit for a member who is staying |
+| `409` | `shares.offset_exceeds_balance` | Port: the account does not hold that much |
+| `409` | `shares.offset_notice_running` | Port: the member's notice has not run out |
+| `409` | `regulatory.parameter_missing` | Port: the pack does not say how long the notice is |
+| `422` | `shares.offset_grounds_invalid` | Port: the loan, the notice or the officers are not stated |
+| `422` | `shares.offset_division_invalid` | Port: the parts of the loan do not make up the amount |
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is

@@ -1,6 +1,6 @@
 package com.finaxis.platform.shares.domain
 
-/** The permission codes of the shares module (`V101` to `V103`). */
+/** The permission codes of the shares module (`V101` to `V105`). */
 object SharePermissions {
     /** Read share products and their versions. */
     const val PRODUCT_VIEW = "share_product.view"
@@ -25,4 +25,10 @@ object SharePermissions {
 
     /** Approve or reject a transfer. */
     const val TRANSFER_APPROVE = "share_transfer.approve"
+
+    /** Ask to set shares off against a loan, and withdraw one's own request. */
+    const val OFFSET_REQUEST = "share_offset.request"
+
+    /** Approve or reject an offset. */
+    const val OFFSET_APPROVE = "share_offset.approve"
 }

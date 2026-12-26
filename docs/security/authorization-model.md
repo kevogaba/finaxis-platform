@@ -190,6 +190,13 @@ leave. An approval posts, so the session is on that branch, and accounts of two 
 `journal.post_inter_branch`. The person who asked approves only while the tenant's switch is off.
 The catalogue is now 161 codes, 160 `ACTIVE`.
 
+`V105__share_offsets.sql` (#558) adds `share_offset.request` (`…009`) and `share_offset.approve`
+(`…010`), both `MUTATION` and `HIGH`, requiring `share_account.view` and held by the same
+administrators only. They are target-aware at the branch of the share account. A lending module asks
+and approves for a person who holds them; rejecting needs the approval permission and withdrawing
+the request one. The person who asked approves only while the tenant's switch is off. The catalogue
+is now 163 codes, 162 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

@@ -83,6 +83,33 @@ object ShareAccountErrors {
     /** Only the person who asked may withdraw it (403). */
     const val TRANSFER_NOT_REQUESTER = "shares.transfer_not_requester"
 
+    /** The loan reference, the approving officers or the notice of an offset is wrong (422). */
+    const val OFFSET_GROUNDS_INVALID = "shares.offset_grounds_invalid"
+
+    /** The product's terms or the pack do not let the shares be seized (409). */
+    const val NOT_SEIZABLE = "shares.not_seizable"
+
+    /** Shares are netted at exit, and the member is not leaving (409). */
+    const val OFFSET_MEMBER_NOT_LEAVING = "shares.offset_member_not_leaving"
+
+    /** The account does not hold that much (409). */
+    const val OFFSET_EXCEEDS_BALANCE = "shares.offset_exceeds_balance"
+
+    /** The notice the regulatory pack asks for has not run out (409). */
+    const val OFFSET_NOTICE_RUNNING = "shares.offset_notice_running"
+
+    /** The parts of the loan do not make up the offset (422). */
+    const val OFFSET_DIVISION_INVALID = "shares.offset_division_invalid"
+
+    /** The offset is not pending (409). */
+    const val OFFSET_NOT_PENDING = "shares.offset_not_pending"
+
+    /** The person who asked may not decide it (403). */
+    const val OFFSET_SELF_DECISION = "shares.offset_self_decision"
+
+    /** Only the person who asked may withdraw it (403). */
+    const val OFFSET_NOT_REQUESTER = "shares.offset_not_requester"
+
     /** A line of an opening names a product the society does not have (422). */
     const val OPENING_PRODUCT_UNKNOWN = "shares.opening_product_unknown"
 

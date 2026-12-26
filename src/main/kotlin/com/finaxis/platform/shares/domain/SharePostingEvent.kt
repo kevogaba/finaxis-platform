@@ -19,15 +19,17 @@ enum class SharePostingEvent(
     /** A leaving member's shares become payable to them. */
     SHARE_REFUND(setOf(AccountRole.SHARE_CAPITAL), setOf(AccountRole.MEMBER_PAYABLE)),
 
-    /** Shares are set off against the principal, interest and fees of the member's loan. */
-    SHARE_OFFSET(
+    /** Shares are set off against the principal of the member's loan. */
+    SHARE_OFFSET_PRINCIPAL(setOf(AccountRole.SHARE_CAPITAL), setOf(AccountRole.PRINCIPAL)),
+
+    /** Shares are set off against the interest due on the member's loan. */
+    SHARE_OFFSET_INTEREST(
         setOf(AccountRole.SHARE_CAPITAL),
-        setOf(
-            AccountRole.PRINCIPAL,
-            AccountRole.INTEREST_RECEIVABLE,
-            AccountRole.FEES_RECEIVABLE,
-        ),
+        setOf(AccountRole.INTEREST_RECEIVABLE),
     ),
+
+    /** Shares are set off against the fees due on the member's loan. */
+    SHARE_OFFSET_FEES(setOf(AccountRole.SHARE_CAPITAL), setOf(AccountRole.FEES_RECEIVABLE)),
 
     /** A declared dividend becomes payable, net of the tax withheld. */
     DIVIDEND_DECLARATION(
@@ -39,8 +41,15 @@ enum class SharePostingEvent(
     /** Says which events a product posts. */
     companion object {
         /**
+         * An offset posts one event for each part of the loan it pays, because the ledger has no
+         * line of zero and a rule posts all of its lines.
+         */
+        private val OFFSETS =
+            setOf(SHARE_OFFSET_PRINCIPAL, SHARE_OFFSET_INTEREST, SHARE_OFFSET_FEES)
+
+        /**
          * The events a product with these terms can post. Any share may be set off when its member
-         * leaves, so every product needs the offset; a dividend is checked when it is declared.
+         * leaves, so every product needs the offsets; a dividend is checked when it is declared.
          */
         fun neededBy(
             transferable: Boolean,
@@ -48,7 +57,7 @@ enum class SharePostingEvent(
         ): Set<SharePostingEvent> =
             buildSet {
                 add(SHARE_CONTRIBUTION)
-                add(SHARE_OFFSET)
+                addAll(OFFSETS)
                 if (transferable) add(SHARE_TRANSFER)
                 if (refundRule == ShareRefundRule.AT_EXIT) add(SHARE_REFUND)
             }
