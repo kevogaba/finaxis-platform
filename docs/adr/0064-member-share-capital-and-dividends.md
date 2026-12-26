@@ -231,6 +231,15 @@ posted. So:
   because the lines are that batch's evidence. Accounting decides who changes a draft's lines and when (`OpeningBatchDrafts`). The
   ownership cap does not refuse an opening: what the member held before is history, not a new
   breach (S2). A reversal is refused once a member holds less than the batch gave them.
+- **The legacy import (#563) is a file for a draft batch** (O29):
+  `POST /api/v1/share-openings/{batch}/import`, a CSV of member number, product code, amount and
+  first payment, 2,000 rows at most, in the form of accounting's own opening import. It is read
+  whole first; `check_only` stops there. The report names each row at fault by number and code, the
+  rows of members above the ownership cap (a warning) and the totals by branch. With no fault it is
+  loaded in one transaction through `ShareOpeningService`, or not at all. There is no batch table,
+  no job and no approval of the file: nothing moves until the opening batch's own checker approves
+  the figures, and the batch is refused unless they equal its `SHARE_CAPITAL` lines. Rows replace
+  what was stated for the same member and product, so a large society sends several files.
 
 ### S8. Build-up is computed, not stored (amends D7, W3, #560)
 
@@ -562,6 +571,7 @@ itself (#562), not with the draft. #557 and #563 reuse accounting's opening-batc
 | #556 | An applicant's transfer waits for admission (S16); two branches need `journal.post_inter_branch` (S17); the minute, `share_transfer_allowed` and `share_transfer_min_holding_months` (S20) |
 | #560 | Two scalar keys, no stored flag (S8); counts from the first payment and adds two ports to `member` (S15) |
 | #561 | No refund in either market: the exit waits for transfers and offsets, and the nominees' parts are worked out for staff (S1). Two waivers in the transfer's rules |
+| #563 | Loads a file into the draft opening batch; no table, no job and no approval of its own (S7) |
 
 With the cap in #554, #556 and #563 need no link to #555.
 
@@ -610,6 +620,7 @@ Kenyan tenant uses such a transfer, and a tax adviser on O6, before the rates ar
 | O26 | Voluntary shares a member can withdraw (GN 496 reg 61(2))? | No (owner, 2026-12-25): shares are never withdrawn, in either market |
 | O27 | May shares be refunded at exit, in either market? | No (2026-12-26). They are transferred or set off; the exit waits (S1) |
 | O28 | How do a dead member's shares reach the nominees? | One ordinary transfer each; the system works out each part (S1) |
+| O29 | Does an imported file of opening shares need its own approval? | No (2026-12-26). The opening balance's second person approves the figures (S7) |
 
 ## Consequences
 

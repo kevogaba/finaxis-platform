@@ -1,12 +1,10 @@
 package com.finaxis.platform.shares.application.buildup
 
-import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.member.AdmittedMember
 import com.finaxis.platform.member.application.policy.SocietyPolicy
-import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
 import com.finaxis.platform.member.application.policy.SocietyPolicySnapshot
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
-import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicyErrors
+import com.finaxis.platform.shares.application.statedOrNull
 import com.finaxis.platform.shares.domain.ShareBuildup
 import com.finaxis.platform.shares.domain.ShareBuildupArrears
 import org.springframework.stereotype.Component
@@ -42,19 +40,19 @@ class ShareBuildupRules(
         date: LocalDate,
     ): ShareBuildup? {
         val product = store.compulsoryMinimum(organisationId, date) ?: return null
-        val inForce = stated { bylaws.forTenant(organisationId, date) }
-        val pack = stated { regulations.forTenant(organisationId, date) }
+        val inForce = statedOrNull { bylaws.forTenant(organisationId, date) }
+        val pack = statedOrNull { regulations.forTenant(organisationId, date) }
         val minimum =
             maxOf(
                 product.amount,
-                stated { inForce?.minimumShareCapital?.amount } ?: product.amount,
+                statedOrNull { inForce?.minimumShareCapital?.amount } ?: product.amount,
             )
         if (minimum.signum() == 0) return null
         return ShareBuildup(
             minimum = minimum,
             currencyCode = product.currencyCode,
-            initialPercent = stated { pack?.shares?.shareBuildupInitialPercent() },
-            months = months(inForce, stated { pack?.bylaws?.shareBuildupMonths() }),
+            initialPercent = statedOrNull { pack?.shares?.shareBuildupInitialPercent() },
+            months = months(inForce, statedOrNull { pack?.bylaws?.shareBuildupMonths() }),
         )
     }
 
@@ -91,24 +89,6 @@ class ShareBuildupRules(
     private fun months(
         inForce: SocietyPolicySnapshot?,
         most: Long?,
-    ): Long? = listOfNotNull(stated { inForce?.shareBuildupMonths?.toLong() }, most).minOrNull()
-
-    /** What [read] answers, or null when the by-laws or the pack do not state it. */
-    private fun <T> stated(read: () -> T?): T? =
-        try {
-            read()
-        } catch (refusal: ConflictException) {
-            if (refusal.code !in ABSENT) throw refusal
-            null
-        }
-
-    private companion object {
-        val ABSENT =
-            setOf(
-                SocietyPolicyErrors.VERSION_MISSING,
-                SocietyPolicyErrors.PARAMETER_MISSING,
-                RegulatoryPolicyErrors.BINDING_MISSING,
-                RegulatoryPolicyErrors.PARAMETER_MISSING,
-            )
-    }
+    ): Long? =
+        listOfNotNull(statedOrNull { inForce?.shareBuildupMonths?.toLong() }, most).minOrNull()
 }

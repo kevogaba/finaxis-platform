@@ -78,6 +78,12 @@ interface ShareProductStore {
         forUpdate: Boolean = false,
     ): ShareProduct?
 
+    /** The tenant's products with one of [codes], by code. */
+    fun findByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, ShareProduct>
+
     /** A page of the tenant's products by code. */
     fun list(
         organisationId: UUID,

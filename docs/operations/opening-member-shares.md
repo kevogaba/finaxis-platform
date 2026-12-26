@@ -53,6 +53,33 @@ not post an ordinary journal or a manual one, until every step below is done.
    - One bad line refuses the whole call and names itself (`lines[1]`). Nothing of it is kept.
    - `first_paid_on` is when the member first paid, if known. Without it, the time they have held
      shares counts from the opening date.
+
+   **Or load a file**, which finds members by their number:
+
+   ```http
+   POST /api/v1/share-openings/{opening_balance_batch_id}/import
+
+   {"check_only": true, "csv": "member_number,product_code,amount,first_paid_on\n..."}
+   ```
+
+   - The file is CSV text whose first line is exactly that header, with at most 2,000 rows, plain
+     numbers without thousands separators, dates as `dd-MM-yyyy` and no quotes. Send several files
+     for more members.
+   - Check it first with `check_only`. The answer lists every row at fault (`problems`), the rows of
+     members who would hold more than the law allows (`over_cap_rows`, a warning that does not stop
+     the load, and too long until the last file is in) and the totals by branch.
+   - Then send it with `check_only` `false`. It loads whole or, if a row is at fault, not at all:
+     read `loaded`. Sending a corrected file again replaces what it stated before.
+
+   | Code | What to do |
+   | --- | --- |
+   | `header_invalid`, `no_rows`, `too_many_rows` | Correct the file; it was not read |
+   | `column_count`, `quote_not_supported`, `value_missing` | Correct the row's form |
+   | `amount_invalid`, `date_invalid` | Correct the cell; an amount has the currency's decimals |
+   | `member_unknown` | No admitted member who is staying has the number: admit them, or fix it |
+   | `product_unknown` | No share product has the code |
+   | `first_paid_after_opening` | The date is after the opening date |
+   | `row_repeated` | The member and product stand in an earlier row |
 3. Read it back with `GET` on the same path, by account number.
 4. Submit. A branch whose detail and `SHARE_CAPITAL` line differ is refused.
 5. A second person approves. The journals post and every member's balance opens in one transaction.

@@ -6,6 +6,7 @@ import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.web.api.requireValidPage
+import com.finaxis.platform.member.RegisteredMember
 import com.finaxis.platform.shares.application.ShareAuditCommands
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.application.product.ShareProduct
@@ -72,12 +73,12 @@ class ShareOpeningService(
                 .mapNotNull { products.find(organisation, it) }
                 .associateBy { it.id }
         requireValid(lines, offered, openingDate)
-        val held = members.lockAdmitted(organisation, lines.map { it.memberId })
+        val held = members.lockStaying(organisation, lines.map { it.memberId }.toSet())
         lines.forEachIndexed { index, line ->
             refuseUnless(
                 index,
                 ShareAccountErrors.MEMBER_NOT_ELIGIBLE,
-                line.removes || held[line.memberId]?.mayHoldMore == true,
+                line.removes || line.memberId in held,
             ) {
                 "Only an admitted member who is not leaving has shares to open."
             }
@@ -85,13 +86,12 @@ class ShareOpeningService(
         offered.values.map { it.currencyCode }.toSortedSet().forEach {
             positions.lockTotal(organisation, it, actor.actorId)
         }
+        val accounts = lockAccounts(organisation, lines)
         val stored =
             lines.mapIndexedNotNull { index, line ->
                 val product = offered.getValue(line.shareProductId)
                 val account =
-                    positions
-                        .lockAccountsOf(organisation, product.id, setOf(line.memberId))
-                        .singleOrNull()
+                    accounts[line.memberId to product.id]
                         ?: if (line.removes) {
                             return@mapIndexedNotNull null
                         } else {
@@ -133,11 +133,23 @@ class ShareOpeningService(
         return openings.page(actor.organisationId, batchId, page, size)
     }
 
+    /** The accounts the members of [lines] already have, by member and product. */
+    private fun lockAccounts(
+        organisationId: UUID,
+        lines: List<MemberOpening>,
+    ): Map<Pair<UUID, UUID>, ShareAccount> =
+        lines
+            .groupBy({ it.shareProductId }, { it.memberId })
+            .toSortedMap()
+            .flatMap { (product, ids) ->
+                positions.lockAccountsOf(organisationId, product, ids.toSet())
+            }.associateBy { it.memberId to it.shareProductId }
+
     private fun open(
         actor: ShareActor,
         product: ShareProduct,
         memberId: UUID,
-        member: LockedMember,
+        member: RegisteredMember,
         openingDate: LocalDate,
     ): ShareAccount =
         positions.open(
@@ -145,7 +157,7 @@ class ShareOpeningService(
                 organisationId = actor.organisationId,
                 memberId = memberId,
                 shareProductId = product.id,
-                registered = member.registered,
+                registered = member,
                 productCode = product.code,
                 openedOn = openingDate,
                 openedBy = actor.actorId,
