@@ -2723,6 +2723,7 @@ submitted only when these totals equal its `SHARE_CAPITAL` line in each branch.
 | Method and path | Permission | Answer |
 | --- | --- | --- |
 | `GET /api/v1/share-openings/{opening_balance_batch_id}/lines?page&size` | `opening_balance.view` | `200` page, by account number |
+| `GET /api/v1/share-openings/{opening_balance_batch_id}/totals` | `opening_balance.view` | `200` `{opening_balance_batch_id, totals}`, as the `PUT` answers |
 | `PUT /api/v1/share-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, share_product_id, amount, first_paid_on}]}` | `opening_balance.prepare`; the batch's maker only | `200` `{opening_balance_batch_id, totals: [{branch_id, currency_code, amount, accounts}]}` |
 | `POST /api/v1/share-openings/{opening_balance_batch_id}/import` `{csv, check_only}` | `opening_balance.prepare`; the batch's maker only | `200` `{loaded, row_count, problem_count, problems: [{row, code}], over_cap_count, over_cap_rows, cap_checked, totals}` (#563) |
 
@@ -2797,6 +2798,7 @@ the year is measured (`dividend_basis`) and who earns (`dividend_eligibility`), 
 | `GET /api/v1/dividend-declarations?status&page&size` | `dividend.view` | `200` page, newest first |
 | `GET /api/v1/dividend-declarations/{dividend_declaration_id}` | `dividend.view` | `200` |
 | `GET /api/v1/dividend-declarations/{dividend_declaration_id}/allocations?payout_route&page&size` | `dividend.view` | `200` page by account number; tax, `arrears_to_shares` and `net` are null until it is posted |
+| `GET /api/v1/dividend-declarations/{dividend_declaration_id}/totals` | `dividend.view` | `200` the tax and what the members receive, before the approval at the rates in force; once posted, also `arrears_to_shares`, `net`, `paid_out` by route and `still_owed` |
 | `POST /api/v1/dividend-declarations` `{appropriation_id, rates: [{share_product_id, rate_percent}]}` | `dividend.prepare` | `201` id, status, `computing`, `row_version` |
 | `PUT /api/v1/dividend-declarations/{dividend_declaration_id}/rates` `{rates}` | `dividend.prepare` | `200`, the same |
 | `POST /api/v1/dividend-declarations/{dividend_declaration_id}/compute` | `dividend.prepare` | `200`, the same |

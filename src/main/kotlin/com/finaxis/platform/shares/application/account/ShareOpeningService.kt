@@ -133,6 +133,17 @@ class ShareOpeningService(
         return openings.page(actor.organisationId, batchId, page, size)
     }
 
+    /** What the whole detail of [batchId] totals by branch, for whoever may read the batch. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
+    fun totals(
+        actor: ShareActor,
+        batchId: UUID,
+    ): List<ShareOpeningTotal> {
+        drafts.requireReadable(actor.organisationId, actor.actorId, batchId)
+        return openings.totals(actor.organisationId, batchId)
+    }
+
     /** The accounts the members of [lines] already have, by member and product. */
     private fun lockAccounts(
         organisationId: UUID,

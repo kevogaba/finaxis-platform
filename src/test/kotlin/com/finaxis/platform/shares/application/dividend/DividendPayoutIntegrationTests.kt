@@ -32,6 +32,7 @@ import com.finaxis.platform.shares.ShareTenantLookup
 import com.finaxis.platform.shares.application.account.ShareAccountErrors
 import com.finaxis.platform.shares.application.account.ShareMovementService
 import com.finaxis.platform.shares.application.query.DividendQueryService
+import com.finaxis.platform.shares.application.query.DividendTotalsQueryService
 import com.finaxis.platform.shares.application.query.ShareActor
 import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareClass
@@ -69,6 +70,7 @@ class DividendPayoutIntegrationTests(
     private val payouts: DividendPayoutService,
     private val routes: DividendRouteService,
     private val reads: DividendQueryService,
+    private val totals: DividendTotalsQueryService,
     private val boundary: PostingTransactionBoundary,
     private val transactions: PostingTransactions,
     private val transactionManager: PlatformTransactionManager,
@@ -137,9 +139,12 @@ class DividendPayoutIntegrationTests(
         val (declaration, checker) = society.posted("50")
 
         // Half of 1000 is due from admission: 240 is earned, 20 of it was still unpaid.
+        assertEquals("20", totals.get(checker, declaration).arrearsToShares.plain())
+        assertEquals("240", owed(checker, declaration))
         fixture.payOut(society, declaration, checker.actorId)
         assertEquals("500", held(behind))
         assertEquals(mapOf(behind to "PAYABLE"), routed(society, declaration))
+        assertEquals("220", owed(checker, declaration))
 
         society.choose(behind, DividendPayoutRoute.REINVEST)
         fixture.payOut(society, declaration, checker.actorId)
@@ -149,7 +154,21 @@ class DividendPayoutIntegrationTests(
             movements(behind).filter { it.first == "REINVESTMENT" }.map { it.second },
         )
         assertEquals("240", moved(society, AccountRole.MEMBER_PAYABLE, "DEBIT"))
+        val paid = checkNotNull(totals.get(checker, declaration).paid)
+        val (route, reinvested) = paid.byRoute.entries.single()
+        assertEquals(DividendPayoutRoute.REINVEST, route)
+        assertEquals("220", reinvested.amount.plain())
+        assertEquals("0", owed(checker, declaration))
     }
+
+    private fun owed(
+        reader: ShareActor,
+        declaration: UUID,
+    ): String =
+        checkNotNull(totals.get(reader, declaration).paid)
+            .owed.amount
+            .plain()
+            .orEmpty()
 
     @Test
     fun `unpaid shares are compulsory ones even when voluntary shares earned the dividend`() {

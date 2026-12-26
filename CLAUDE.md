@@ -317,6 +317,7 @@ transaction, makes or reverses the `OPENING` movements (`OpeningSubledgerDetail.
 (`ShareOpeningService`, the batch's maker, `opening_balance.prepare` and `.view`) state a draft's
 member lines, 500 at a time, each member replaced on their own
 (`docs/operations/opening-member-shares.md`, the go-live order; `publish-share-keys.md`).
+`GET .../totals` adds a batch's stated lines up for each branch.
 #439 states an account: `GET /api/v1/share-accounts/{share_account_id}/statement` through
 `JooqShareStatements` and accounting's `SubledgerStatementReader` (`accounting::statements`, the
 interface a module lists to serve a statement).
@@ -340,6 +341,8 @@ own event `DIVIDEND_TAX`; the pack keys `dividend_requires_regulator_approval` a
 `dividend_withholding_tax_percent` are in no pack version. The by-law
 `dividend_deducts_share_arrears` (optional) sets part aside for unpaid shares, in `MEMBER_PAYABLE`
 until the payout turns it into shares. `dues_deducted` is always 0: no module charges dues.
+`GET .../totals` (`DividendTotalsQueryService`, `dividend.view`) is what an approver reads first:
+the gross, the tax at today's rate or the approved one, what members get, and what is paid and owed.
 #564 built the payout, with no migration: `POST .../pay-out` (`DividendPayoutService`,
 `dividend.approve`) queues `PayDividendOutJob` (`DividendPayoutRunner`, no permission check, one
 caller), one posting transaction for each allocation. The route is the account's
