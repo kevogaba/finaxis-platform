@@ -12,6 +12,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_BALANCE
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_TRANSFER
+import com.finaxis.platform.member.MemberExits
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import com.finaxis.platform.shares.MemberIndebtedness
@@ -53,6 +54,7 @@ class ShareTransferServiceIntegrationTests(
     private val bylaws: SocietyPolicy,
     private val reader: ShareAccountReader,
     private val versions: ShareProductVersionStore,
+    private val exits: MemberExits,
     database: IsolatedPostgresDatabase,
     context: ApplicationContext,
 ) {
@@ -109,7 +111,7 @@ class ShareTransferServiceIntegrationTests(
                 .terms
 
         fun rules(vararg lenders: MemberIndebtedness) =
-            ShareTransferRules(regulations, bylaws, lenders.toList())
+            ShareTransferRules(regulations, bylaws, exits, lenders.toList())
         val refusal =
             assertFailsWith<ConflictException> {
                 rules({ _, _ -> false }, { _, member -> member == giver })

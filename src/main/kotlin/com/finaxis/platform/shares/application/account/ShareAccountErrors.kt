@@ -71,6 +71,9 @@ object ShareAccountErrors {
     /** The person to receive the shares is not, or not yet, an active member (409). */
     const val TRANSFEREE_NOT_ACTIVE = "shares.transferee_not_active"
 
+    /** Only a member whose death is recorded has shares to divide among nominees (409). */
+    const val MEMBER_NOT_DECEASED = "shares.member_not_deceased"
+
     /** The committee's minute reference or date is missing or not admissible (422). */
     const val COMMITTEE_MINUTE_INVALID = "shares.committee_minute_invalid"
 

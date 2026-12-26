@@ -249,7 +249,7 @@ switched off there; `row_version` required); the send path (`MemberMessaging`,
 **Partly built:** the `shares` module (epic #551, E3). The design is
 `docs/adr/0064-member-share-capital-and-dividends.md` (Accepted; its refresh of 2026-12-25 is
 proposed until merged) and `docs/database/shares-erd.md`, which every E3 migration transcribes.
-Kenyan law forbids refunding shares (its S1). #553 built the descriptor, `V101` and the share
+Shares are never refunded, in either market (its S1). #553 built the descriptor, `V101` and the share
 products with their versioned terms (`/api/v1/tenant/share-products`,
 `/api/v1/tenant/share-product-versions`; `ShareProductService`, `ShareProductVersionService`): a
 proposer and a second approver, checked at proposal and at approval by `ShareTermsPolicyChecks`
@@ -337,6 +337,11 @@ target-aware), the reason `SHARE_BUILDUP_OVERDUE` through `member`'s port
 `MemberStandingContributor` (a module's own reason on a member's standing) and the job
 `share-buildup-daily`, which writes to a member once for each milestone. `AdmittedMembers`
 (`member`) pages the admitted members without a name.
+#561 built what a member's exit asks of shares, with no migration: `ShareExitClearance` (product
+`shares`) holds the exit while a share, an undecided request or an unposted opening line is left and
+closes the empty accounts with it; `GET /api/v1/share-accounts/{id}/nominee-parts` works out what
+each nominee of a dead member receives (`NomineeParts`). `member`'s port `MemberExits` tells of the
+open exit and the nominees, ids and percentages only.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it

@@ -225,6 +225,8 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.SHARE_PRODUCT_VERSION to
                     Locator("share_product_version", "id", "organisation_id"),
                 ResourceKind.SHARE_ACCOUNT to Locator("share_account", "id", "organisation_id"),
+                ResourceKind.DECEASED_SHARE_ACCOUNT to
+                    Locator("share_account", "id", "organisation_id"),
                 ResourceKind.SHARE_MOVEMENT to Locator("share_movement", "id", "organisation_id"),
                 ResourceKind.SHARE_REVERSAL to Locator("share_reversal", "id", "organisation_id"),
                 ResourceKind.SHARE_TRANSFER to Locator("share_transfer", "id", "organisation_id"),
@@ -242,6 +244,7 @@ class SegregationSeederIntegrationTests(
                     Locator("kyc_review", "id", "organisation_id"),
                 ResourceKind.SUSPENDING_MEMBER to Locator("member", "id", "organisation_id"),
                 ResourceKind.EXITING_MEMBER to Locator("member", "id", "organisation_id"),
+                ResourceKind.DECEASED_MEMBER to Locator("member", "id", "organisation_id"),
                 ResourceKind.MEMBER_EXIT to Locator("member_exit", "id", "organisation_id"),
                 ResourceKind.MEMBER_STATUS_REQUEST to
                     Locator("member_status_request", "id", "organisation_id"),

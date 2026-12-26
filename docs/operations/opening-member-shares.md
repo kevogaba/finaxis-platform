@@ -27,7 +27,6 @@ not post an ordinary journal or a manual one, until every step below is done.
    | `SHARE_OFFSET_INTEREST` | Every product | `SHARE_CAPITAL` | `INTEREST_RECEIVABLE` |
    | `SHARE_OFFSET_FEES` | Every product | `SHARE_CAPITAL` | `FEES_RECEIVABLE` |
    | `SHARE_TRANSFER` | One whose shares may be transferred | `SHARE_CAPITAL` | `SHARE_CAPITAL` |
-   | `SHARE_REFUND` | One whose shares are refunded at exit | `SHARE_CAPITAL` | `MEMBER_PAYABLE` |
 
 5. **The share product exists and its terms are approved** (`/api/v1/tenant/share-products`). The
    opening needs the product only, so its terms may start later than the opening date.

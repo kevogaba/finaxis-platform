@@ -31,4 +31,10 @@ interface OpeningBatchDrafts {
         actorId: UUID,
         batchId: UUID,
     )
+
+    /**
+     * The batch of [organisationId] that has neither posted nor ended, or null; a tenant has at
+     * most one. A module whose record a batch still names asks before it closes that record.
+     */
+    fun unposted(organisationId: UUID): UUID?
 }

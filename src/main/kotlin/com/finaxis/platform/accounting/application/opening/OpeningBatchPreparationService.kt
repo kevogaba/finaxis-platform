@@ -92,6 +92,19 @@ class OpeningBatchPreparationService(
             )
     }
 
+    @Transactional(readOnly = true)
+    override fun unposted(organisationId: UUID): UUID? =
+        listOf(OpeningBatchStatus.DRAFT, OpeningBatchStatus.PENDING_APPROVAL)
+            .firstNotNullOfOrNull {
+                batches
+                    .list(
+                        organisationId,
+                        it,
+                        offset = 0,
+                        limit = 1,
+                    ).firstOrNull()
+            }?.id
+
     /**
      * Creates a draft. A null [openingDate] is the business date less one day. Refused once any
      * journal other than an opening exists, and while another open batch is held.

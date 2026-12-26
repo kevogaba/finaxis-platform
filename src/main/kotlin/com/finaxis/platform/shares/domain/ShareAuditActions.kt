@@ -104,6 +104,9 @@ object ShareAuditActions {
     /** Where an account's dividends go was changed. */
     const val PAYOUT_ROUTE_SET = "share_account.set_payout_route"
 
+    /** The empty account of a member who left was closed. */
+    const val ACCOUNT_CLOSE = "share_account.close"
+
     /** A posted dividend was reversed whole. */
     const val DIVIDEND_REVERSE = "dividend.reverse"
 

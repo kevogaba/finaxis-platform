@@ -13,7 +13,7 @@ answer `409 regulatory.parameter_missing`. Publishing is a platform act by two p
 
    | Key | `KE-SASRA-DT` | `KE-SASRA-NWDT` | Tanzania | Citation |
    | --- | --- | --- | --- | --- |
-   | `share_refund_allowed` | `false` | `false` | `true` | KE LN 95 reg 21(3), LN 82 reg 22(2); TZ Act s.76(2) |
+   | `share_refund_allowed` | `false` | `false` | `false` | KE LN 95 reg 21(3), LN 82 reg 22(2); TZ owner decision 26-12-2026 |
    | `compulsory_shares_seizable` | `false` | `false` | `false` | owner decision 23-12-2026 |
    | `share_terms_increase_requires_approval` | `false` | `true` | `false` | LN 82 reg 21(2); others owner decision 23-12-2026 |
    | `max_share_ownership_percent` | `20` | `20` | `20` | KE Act s.15; TZ Act s.45(1) |

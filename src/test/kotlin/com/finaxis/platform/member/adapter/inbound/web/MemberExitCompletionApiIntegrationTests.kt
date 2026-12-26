@@ -88,26 +88,27 @@ class MemberExitCompletionApiIntegrationTests
             assertCode("member.exit_notice_not_ended", complete(checker, member, exit), 409)
             dateOnly(society.tenant.id, TODAY.plusDays(NOTICE))
             product("loans").blocks(member, "loans.outstanding")
-            product("shares").blocks(member, "shares.held")
+            product("savings").blocks(member, "savings.held")
             val blocked = complete(checker, member, exit).expect(409)
             assertEquals("member.exit_not_cleared", blocked.text("code"))
             assertTrue("loans: loans.outstanding" in blocked.text("detail"))
-            assertTrue("shares: shares.held" in blocked.text("detail"))
+            assertTrue("savings: savings.held" in blocked.text("detail"))
             val waiting = list(society.officer, member).single()
             assertEquals(false, waiting.required("ready_to_complete").asBoolean())
-            assertEquals(2, waiting.required("clearance").size())
+            // The two here and the shares module's own.
+            assertEquals(3, waiting.required("clearance").size())
             assertCode("member.exit_checker_is_requester", complete(officer, member, exit), 403)
             assertEquals(1, denials(society, "member.exit_complete"))
 
             product("loans").blocks(member)
-            product("shares").blocks(member)
+            product("savings").blocks(member)
             val done = complete(checker, member, exit).expect(200)
 
             assertEquals("COMPLETED", done.text("status"))
             assertEquals("EXITED", status(member))
             assertEquals(TODAY.plusDays(NOTICE), exitedOn(member))
             assertEquals(0, liveIdentifiers(member))
-            assertEquals(listOf("loans", "shares"), products.flatMap { it.settled(member) })
+            assertEquals(listOf("loans", "savings"), products.flatMap { it.settled(member) })
             assertEquals(1, successes(society.tenant.id, "member.exit_complete"))
             // One message by SMS and one by email.
             assertTrue(dispatches(member, MemberEvents.EXITED) > 0)
@@ -121,7 +122,7 @@ class MemberExitCompletionApiIntegrationTests
                     .fetch(KYC_REVIEW.STATUS),
             )
             val held = list(society.officer, member).single()
-            assertEquals(2, held.required("clearance").size())
+            assertEquals(3, held.required("clearance").size())
             assertCode("member.exit_not_pending", complete(checker, member, exit), 409)
         }
 
@@ -131,10 +132,10 @@ class MemberExitCompletionApiIntegrationTests
             val member = admitted(society)
             val exit = ask(leaver(society), member, "VOLUNTARY").expect(201).text("id")
             dateOnly(society.tenant.id, TODAY.plusDays(NOTICE))
-            product("shares").failsToSettle(member)
+            product("savings").failsToSettle(member)
 
             val checker = society.holder(MemberPermissions.EXIT_APPROVE)
-            assertCode("shares.settlement_refused", complete(checker, member, exit), 409)
+            assertCode("savings.settlement_refused", complete(checker, member, exit), 409)
 
             assertEquals("EXITING", status(member))
             assertEquals(0, successes(society.tenant.id, "member.exit_complete"))
@@ -450,7 +451,7 @@ class MemberExitCompletionApiIntegrationTests
             fun loansClearance() = FakeProduct("loans")
 
             @Bean
-            fun sharesClearance() = FakeProduct("shares")
+            fun savingsClearance() = FakeProduct("savings")
 
             /** For [MemberDormancyIntegrationTests], which shares this context. */
             @Bean

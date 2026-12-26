@@ -408,7 +408,7 @@ class SegregationSeeder(
         )
     }
 
-    /** Admitted members with a due review, a pending suspension and an open exit. */
+    /** Admitted members with a due review, a pending suspension, an open exit and a death. */
     private fun seedLaterStates(
         organisation: UUID,
         admin: UUID,
@@ -416,9 +416,11 @@ class SegregationSeeder(
         marker: String,
     ): Map<ResourceKind, UUID> {
         val leaver = admit(seedMember(organisation, admin, seeded, marker), "$marker-X")
+        val deceased = admit(seedMember(organisation, admin, seeded, marker), "$marker-D")
         return seedKycReview(organisation, admin, seeded, marker) +
             seedStatusRequest(organisation, admin, seeded, marker) +
-            dsl.seedExit(organisation, admin, leaver, marker)
+            dsl.seedExit(organisation, admin, leaver, marker) +
+            dsl.seedDeath(organisation, admin, deceased)
     }
 
     /** An admitted member with one due review; no pack of the seeder states an interval. */

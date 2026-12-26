@@ -239,7 +239,8 @@ updated_at, updated_by, row_version)`, so neither changes whose it is.
   `regulatory.parameter_missing`, so a payment is never let through for want of a value.
 - Only a `CONTRIBUTION` is reversible here, once, while the account still holds that much. #556 to
   #562 bring their own reversals.
-- An account's `CLOSED` status has no act yet; #561 closes one at exit.
+- An account becomes `CLOSED` only when its member's exit is completed (#561,
+  `ShareExitClearance.settle`), and only empty. Nothing reopens one.
 - Erasure replaces the typed reasons with a fixed text and keeps the figures (S18); the access export
   lists the accounts and movements (`JooqSharePersonalData`).
 
@@ -285,6 +286,9 @@ requiring `share_account.view` and held by the administrators only (`V23`'s rule
 - The minimum kept is, for a compulsory product, the higher of the product's and the by-laws'; for a
   voluntary one the product's, or nothing. An `EXITING` member may give everything away.
 - `MemberIndebtedness` is the port a lender implements (E6). Until one exists nobody is indebted.
+- A member whose exit is under way may transfer a product that is not transferable, and one who has
+  died is not held to the pack's months (#561). Both are read from the member's open exit
+  (`MemberExits`).
 - A transfer has no reversal: another transfer, with its own minute, gives the shares back.
 
 **Limits.** A transfer is seen and decided at the branch of the giver's account. The platform does

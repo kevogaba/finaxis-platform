@@ -1926,6 +1926,8 @@ approve, return, reject, withdraw, admit; #543).
 
 The member's exit list also shows `clearance` (live while `REQUESTED`, as settled afterwards),
 `ready_to_complete` and, for a completed death, `nominees_to_call`.
+Shares answer the clearance as `shares` (#561): `shares_not_transferred`, `share_request_pending`
+and `share_opening_pending` each hold the exit.
 
 **Confirming with a code** (#548b). A request texts the member a six-digit code when it is made,
 if the deployment has an SMS provider and the member a phone number. Staff type it in:
@@ -2616,6 +2618,7 @@ balance is an amount; `full_shares` is that amount in whole shares at the par va
 | `GET /api/v1/share-accounts/{share_account_id}` | `share_account.view` | `200` |
 | `GET /api/v1/share-accounts/{share_account_id}/movements?page&size` | `share_account.view` | `200` page, newest first |
 | `PUT /api/v1/share-accounts/{share_account_id}/dividend-payout-route` `{route}` | `share_movement.post` at the account's branch | `200` the route, null for the by-laws' default (#564); `409` `shares.account_closed` |
+| `GET /api/v1/share-accounts/{share_account_id}/nominee-parts` | `share_account.view` at the account's branch | `200` `{share_account_id, member_id, currency_code, total_amount, transferred_amount, remaining_amount, undivided_amount, nominees: [{related_party_id, percent, amount}]}` (#561), what each nominee of a member who died is to receive; `409` `shares.member_not_deceased` unless an exit because of their death is under way |
 | `GET /api/v1/share-accounts/{share_account_id}/statement?from&to&cursor&size` | `share_account.view` | `200` a statement page, oldest first (#439) |
 | `POST /api/v1/share-movements/{share_movement_id}/reversals` `{reason}` | `share_movement.reverse` | `201` the reversal |
 | `GET /api/v1/share-reversals?status&page&size` | `share_account.view` | `200` page |

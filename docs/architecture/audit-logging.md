@@ -712,6 +712,8 @@ another module took it (#555).
   shares writes `share_movement.reinvest`, as any movement.
 - `share_account.set_payout_route` (#564), resource type `SHARE_ACCOUNT`: the member's id and the
   route, `BYLAW_DEFAULT` for none.
+- `share_account.close` (#561), resource type `SHARE_ACCOUNT`, one for each empty account that a
+  completed exit closes: the member's id and the exit's.
 
 ## Regulatory pack versions (#509)
 
