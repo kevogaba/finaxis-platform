@@ -179,6 +179,8 @@ class DeniedAccessAuditor(
                 "shares.version_not_proposer",
                 "shares.reversal_self_decision",
                 "shares.reversal_not_proposer",
+                "shares.transfer_self_decision",
+                "shares.transfer_not_requester",
             )
         const val UNMATCHED_ROUTE = "unmatched"
     }

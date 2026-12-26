@@ -12,12 +12,14 @@ import com.finaxis.platform.shares.application.account.ShareAccountReader
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.account.ShareReversalStore
+import com.finaxis.platform.shares.application.account.ShareTransfer
+import com.finaxis.platform.shares.application.account.ShareTransferStore
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.application.product.ShareProductVersionStore
 import com.finaxis.platform.shares.application.unseen
 import com.finaxis.platform.shares.domain.ShareAmounts
 import com.finaxis.platform.shares.domain.SharePermissions
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -35,9 +37,9 @@ data class ShareMovementPage(
     val movements: SharePage<ShareMovement>,
 )
 
-/** A page of reversal requests to read. */
-data class ShareReversalQuery(
-    val status: ShareReversalStatus?,
+/** A page of requests to read, reversals or transfers. */
+data class ShareRequestQuery(
+    val status: ShareRequestStatus?,
     val page: Int,
     val size: Int,
 )
@@ -53,6 +55,7 @@ class ShareAccountQueryService(
     private val guard: SharePermissionGuard,
     private val reader: ShareAccountReader,
     private val reversals: ShareReversalStore,
+    private val transfers: ShareTransferStore,
     private val versions: ShareProductVersionStore,
     private val tenants: ShareTenantLookup,
 ) {
@@ -118,11 +121,41 @@ class ShareAccountQueryService(
     @GatedRead
     fun reversals(
         actor: ShareActor,
-        query: ShareReversalQuery,
+        query: ShareRequestQuery,
     ): SharePage<ShareReversal> {
         val visibility = requireView(actor)
         requireValidPage(query.page, query.size)
         return reader.reversals(
+            actor.organisationId,
+            query.status,
+            visibility.restriction,
+            query.page,
+            query.size,
+        )
+    }
+
+    /** One transfer, by the branch of the account the shares leave. */
+    @GatedRead
+    fun transfer(
+        actor: ShareActor,
+        transferId: UUID,
+    ): ShareTransfer {
+        val visibility = requireView(actor)
+        return transfers
+            .find(actor.organisationId, transferId)
+            ?.takeIf { visibility.covers(it.branchId) }
+            ?: throw unseen(visibility)
+    }
+
+    /** A page of transfers, newest first. */
+    @GatedRead
+    fun transfers(
+        actor: ShareActor,
+        query: ShareRequestQuery,
+    ): SharePage<ShareTransfer> {
+        val visibility = requireView(actor)
+        requireValidPage(query.page, query.size)
+        return transfers.page(
             actor.organisationId,
             query.status,
             visibility.restriction,

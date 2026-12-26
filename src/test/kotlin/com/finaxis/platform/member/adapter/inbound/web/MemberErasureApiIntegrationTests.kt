@@ -198,6 +198,7 @@ class MemberErasureApiIntegrationTests
                     "member_exit",
                     "member_exit_dropped_cancellation",
                     "member_acknowledgement",
+                    "share_transfer",
                 )
             // What a person typed about shares is on the account's movements and reversals.
             val nothingPersonal =

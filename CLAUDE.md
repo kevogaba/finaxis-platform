@@ -278,7 +278,15 @@ reversal and `/api/v1/share-reversals/{id}/{approve,reject,withdraw}` decides it
 `require_maker_checker_for_share_reversals`, and never by the person who posted the payment, whose
 reversal accounting refuses. No typed text reaches the ledger or an audit row. `member`'s base
 package offers `MemberDataEraser`, `MemberHoldings` (the access export) and `MemberRegisterLookup`
-to a module that keeps accounts for members. No transfers, offsets or dividends yet.
+to a module that keeps accounts for members.
+#556 built the transfers (`V103`; `/api/v1/share-transfers`, `ShareTransferService`): asked by one
+person, approved by a second (unless the tenant stores `false` for
+`require_maker_checker_for_share_transfers`) with the committee's minute, which moves the shares in
+one posting (facts `SHARE_CAPITAL_OUT` and `SHARE_CAPITAL_IN`, each in its account's branch). Its
+rules (`ShareTransferRules`: the pack's `share_transfer_allowed` and
+`share_transfer_min_holding_months`, in no pack version yet, the terms, the minimum kept, the cap)
+are judged when asked and again when approved; an applicant may be named and is admitted first. A
+module that lends implements `MemberIndebtedness`. No offsets or dividends yet.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
@@ -300,7 +308,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 32 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 34 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -1773,6 +1781,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `share_movement.post` and `share_movement.reverse` (`HIGH`, `…005`, `…006`, requiring the view),
   `TENANT` scope, held by the administrators only. The catalogue is now 159 codes, 158 `ACTIVE`.
   `ShareAccountPermissionMigrationTests` re-runs the permission section.
+- `V103__share_transfers.sql` — **one table, two permissions, no trigger** (#556, ADR 0064 D8, S16,
+  S17, S19, S20): `share_transfer` (a request to give shares to another member and its decision; the
+  receiving account and the committee's minute exactly when `APPROVED`; the decision rules are
+  CHECKs). The application role holds `SELECT, INSERT` and a column-level `UPDATE` on the decision
+  and on `request_reason`, which erasure overwrites. `share_transfer.request` (`MEDIUM`,
+  `44000000-…-007`) and `share_transfer.approve` (`HIGH`, `…008`), requiring `share_account.view`,
+  `TENANT` scope, held by the administrators only. The catalogue is now 161 codes, 160 `ACTIVE`.
+  `ShareTransferPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1885,6 +1901,7 @@ on a line, two settlement flags).
 `V100` is the Kenyan packs' member values (data only).
 `V101` is the share products and their versioned terms (two tables, three permissions).
 `V102` is the share accounts, movements and reversals (five tables, three permissions).
+`V103` is the share transfers (one table, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

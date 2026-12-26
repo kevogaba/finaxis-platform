@@ -9,6 +9,9 @@ enum class ShareApprovalAct {
 
     /** The reversal of a share movement; off until a tenant switches it on. */
     MOVEMENT_REVERSAL,
+
+    /** The transfer of shares to another member. */
+    TRANSFER,
 }
 
 /**

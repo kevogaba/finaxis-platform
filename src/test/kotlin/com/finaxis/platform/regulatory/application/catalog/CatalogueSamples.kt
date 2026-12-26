@@ -252,6 +252,13 @@ object CatalogueSamples {
                 citation = INSTRUMENT_NWDT,
                 sample = "20",
             ),
+            flag(RegulatoryParameterCatalog.SHARE_TRANSFER_ALLOWED, OWNER_DECISION),
+            KeySample(
+                RegulatoryParameterCatalog.SHARE_TRANSFER_MIN_HOLDING_MONTHS,
+                OWNER_DECISION,
+                accepted = listOf("24", "0", "1200"),
+                refused = listOf("-1", "1201", "\"24\"", "1.5"),
+            ),
         )
 
     /**

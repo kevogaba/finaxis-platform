@@ -81,6 +81,9 @@ internal class ShareProductFixture(
         val increaseNeedsApproval: Boolean? = false,
         /** The ownership cap (#554), a decimal string. */
         val maxOwnership: String? = null,
+        /** Whether shares may be transferred, and after how many months (#556). */
+        val transferAllowed: Boolean? = null,
+        val minHoldingMonths: Int? = null,
     )
 
     /** A tenant with the by-law [minimum] (null: not stated), bound to a pack of [flags]. */
@@ -173,6 +176,8 @@ internal class ShareProductFixture(
                 "share_refund_allowed" to flags.refundAllowed,
                 "compulsory_shares_seizable" to flags.seizable,
                 "share_terms_increase_requires_approval" to flags.increaseNeedsApproval,
+                "share_transfer_allowed" to flags.transferAllowed,
+                "share_transfer_min_holding_months" to flags.minHoldingMonths,
             )
         packs.approved(
             tenants.createPlatformOperator("share-pack-maker"),
@@ -265,15 +270,23 @@ internal class ShareProductFixture(
                     ),
                 )
             }
+        // A transfer states what leaves and what arrives; every other event states one amount.
+        val (debit, credit) =
+            if (event == SharePostingEvent.SHARE_TRANSFER) {
+                "${SHARES_FACT}_OUT" to "${SHARES_FACT}_IN"
+            } else {
+                SHARES_FACT to SHARES_FACT
+            }
         val legs =
             listOf(
-                roleLeg(1, PostingSide.DEBIT, event.debits.single()),
+                roleLeg(1, PostingSide.DEBIT, event.debits.single()).copy(amountSource = debit),
                 // One credit is enough here: an offset's rule may also split interest and fees.
-                roleLeg(2, PostingSide.CREDIT, event.credits.first()),
-            ).map { it.copy(amountSource = SHARES_FACT) }
+                roleLeg(2, PostingSide.CREDIT, event.credits.first()).copy(amountSource = credit),
+            )
         val version = rules.draftVersion(tenant, BUSINESS_DATE, rule = rule.id, versionLegs = legs)
-        val sample = FinancialFact(SHARES_FACT, MonetaryAmount(BigDecimal("100"), "KES"))
-        rules.submit(tenant, version, listOf(sample))
+        val samples =
+            setOf(debit, credit).map { FinancialFact(it, MonetaryAmount(BigDecimal("100"), "KES")) }
+        rules.submit(tenant, version, samples)
         withRequestContext {
             ruleService.approve(rules.transition(tenant, version.id, tenant.checker))
         }

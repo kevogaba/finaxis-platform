@@ -15,11 +15,15 @@ data class MemberHoldingEntry(
     override fun toString(): String = "MemberHoldingEntry(date=$date, type=$type)"
 }
 
-/** One account a member holds in another module, with everything entered on it. */
+/**
+ * One account a member holds in another module, with everything entered on it, or something asked
+ * for the member that opened no account.
+ */
 data class MemberHolding(
     /** What is held, such as `SHARES`. */
     val kind: String,
-    val accountNumber: String,
+    /** Null for what has no account. */
+    val accountNumber: String?,
     val openedOn: LocalDate,
     val closedOn: LocalDate?,
     val currencyCode: String,
@@ -38,7 +42,10 @@ data class MemberHolding(
  * account out. It asks no permission and joins the caller's snapshot.
  */
 fun interface MemberHoldings {
-    /** Every account of [memberId], open or closed, oldest first. */
+    /**
+     * Every account of [memberId], open or closed, oldest first, then what was asked for them and
+     * touched no account. It never names another member.
+     */
     fun of(
         organisationId: UUID,
         memberId: UUID,

@@ -2,7 +2,7 @@ package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.domain.ShareAccountStatus
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import java.util.UUID
 
 /** Which share accounts to list; a null filter leaves it open. */
@@ -51,7 +51,7 @@ interface ShareAccountReader {
     /** A page of reversal requests, newest first. */
     fun reversals(
         organisationId: UUID,
-        status: ShareReversalStatus?,
+        status: ShareRequestStatus?,
         visibleBranchIds: Set<UUID>?,
         page: Int,
         size: Int,

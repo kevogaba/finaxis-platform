@@ -5,6 +5,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_BALANCE
 import com.finaxis.platform.jooq.tables.references.SHARE_CAPITAL_TOTAL
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_REVERSAL
+import com.finaxis.platform.jooq.tables.references.SHARE_TRANSFER
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -12,9 +13,9 @@ import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * Plants a tenant's share account with one contribution and a PENDING reversal of it (#554) as
- * rows, for the reason [ShareResourceSeeder] gives. The contribution borrows the tenant's seeded
- * journal, which is all its foreign key asks.
+ * Plants a tenant's share account with one contribution, a PENDING reversal of it (#554) and
+ * a PENDING transfer (#556) as rows, for the reason [ShareResourceSeeder] gives. The contribution
+ * borrows the tenant's seeded journal, which is all its foreign key asks.
  */
 internal class ShareAccountSeeder(
     private val dsl: DSLContext,
@@ -25,6 +26,7 @@ internal class ShareAccountSeeder(
         val admin: UUID,
         val marker: String,
         val member: UUID,
+        val receiver: UUID,
         val branch: UUID,
         val journal: UUID,
     )
@@ -32,7 +34,7 @@ internal class ShareAccountSeeder(
     private val now: OffsetDateTime = OffsetDateTime.now()
     private val today: LocalDate = LocalDate.now()
 
-    /** The account of [holder] in [product], its movement and the request. */
+    /** The account of [holder] in [product], its movement and the requests. */
     fun seed(
         holder: Holder,
         product: UUID,
@@ -44,6 +46,7 @@ internal class ShareAccountSeeder(
             ResourceKind.SHARE_ACCOUNT to account,
             ResourceKind.SHARE_MOVEMENT to movement,
             ResourceKind.SHARE_REVERSAL to reversal(holder, movement),
+            ResourceKind.SHARE_TRANSFER to transfer(holder, account),
         )
     }
 
@@ -129,6 +132,28 @@ internal class ShareAccountSeeder(
             .set(SHARE_REVERSAL.UPDATED_AT, now)
             .set(SHARE_REVERSAL.UPDATED_BY, holder.admin)
             .returning(SHARE_REVERSAL.ID)
+            .fetchSingle()
+            .id!!
+
+    private fun transfer(
+        holder: Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(SHARE_TRANSFER)
+            .set(SHARE_TRANSFER.ORGANISATION_ID, holder.organisation)
+            .set(SHARE_TRANSFER.FROM_ACCOUNT_ID, account)
+            .set(SHARE_TRANSFER.TO_MEMBER_ID, holder.receiver)
+            .set(SHARE_TRANSFER.AMOUNT, AMOUNT)
+            .set(SHARE_TRANSFER.STATUS, "PENDING")
+            .set(SHARE_TRANSFER.REQUEST_REASON, "Segregation ${holder.marker}")
+            .set(SHARE_TRANSFER.PROPOSED_BY, holder.admin)
+            .set(SHARE_TRANSFER.PROPOSED_AT, now)
+            .set(SHARE_TRANSFER.CREATED_AT, now)
+            .set(SHARE_TRANSFER.CREATED_BY, holder.admin)
+            .set(SHARE_TRANSFER.UPDATED_AT, now)
+            .set(SHARE_TRANSFER.UPDATED_BY, holder.admin)
+            .returning(SHARE_TRANSFER.ID)
             .fetchSingle()
             .id!!
 

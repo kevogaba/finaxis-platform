@@ -41,6 +41,45 @@ object ShareAccountErrors {
     /** Only the person who asked may withdraw it (403). */
     const val REVERSAL_NOT_PROPOSER = "shares.reversal_not_proposer"
 
-    /** The reference names a payment that has been reversed. */
+    /** The reference names a payment that has been reversed (409). */
     const val CONTRIBUTION_REVERSED = "shares.contribution_reversed"
+
+    /** The regulatory pack does not let members transfer shares (409). */
+    const val TRANSFER_NOT_ALLOWED = "shares.transfer_not_allowed"
+
+    /** The product's terms do not let its shares be transferred (409). */
+    const val PRODUCT_NOT_TRANSFERABLE = "shares.product_not_transferable"
+
+    /** The member owes the society (409). */
+    const val MEMBER_INDEBTED = "shares.member_indebted"
+
+    /** The account does not hold that much (409). */
+    const val TRANSFER_EXCEEDS_BALANCE = "shares.transfer_exceeds_balance"
+
+    /** Part of the amount was not held for the period the regulatory pack asks (409). */
+    const val TRANSFER_HELD_TOO_SHORT = "shares.transfer_held_too_short"
+
+    /** The member would keep less than the required shares (409). */
+    const val TRANSFER_BELOW_MINIMUM = "shares.transfer_below_minimum"
+
+    /** Shares are transferred to somebody else (422). */
+    const val TRANSFER_TO_SELF = "shares.transfer_to_self"
+
+    /** No member or applicant has the id of the person to receive the shares (422). */
+    const val TRANSFEREE_UNKNOWN = "shares.transferee_unknown"
+
+    /** The person to receive the shares is not, or not yet, an active member (409). */
+    const val TRANSFEREE_NOT_ACTIVE = "shares.transferee_not_active"
+
+    /** The committee's minute reference or date is missing or not admissible (422). */
+    const val COMMITTEE_MINUTE_INVALID = "shares.committee_minute_invalid"
+
+    /** The transfer is not pending (409). */
+    const val TRANSFER_NOT_PENDING = "shares.transfer_not_pending"
+
+    /** The person who asked may not decide it (403). */
+    const val TRANSFER_SELF_DECISION = "shares.transfer_self_decision"
+
+    /** Only the person who asked may withdraw it (403). */
+    const val TRANSFER_NOT_REQUESTER = "shares.transfer_not_requester"
 }

@@ -7,7 +7,7 @@ import com.finaxis.platform.shares.application.query.ShareAccountView
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.ShareMovementType
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
@@ -115,7 +115,7 @@ data class ShareReversalResponse(
     val memberId: UUID,
     val branchId: UUID,
     @field:Schema(description = "APPROVED means that the movement is reversed.")
-    val status: ShareReversalStatus,
+    val status: ShareRequestStatus,
     val requestReason: String,
     val proposedBy: UUID,
     val proposedAt: OffsetDateTime,

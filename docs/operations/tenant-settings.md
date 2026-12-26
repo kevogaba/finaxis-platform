@@ -144,6 +144,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_member_exit_completion` | Completing a member's exit (#547c) |
 | `require_maker_checker_for_member_import_verification` | Verifying the identity numbers of members one's own import brought in, by a check or a member change (#549c, #550); off, the uploader or approver may, if they hold `member_identity.verify` |
 | `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
+| `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
 
 They differ from the three switches above:
 
@@ -159,6 +160,10 @@ They differ from the three switches above:
 product's terms may approve them if they hold `share_product.approve`; the `share_product.approve`
 row (`HIGH`) then carries `selfApproved = true` and the version is stored as self-approved. A
 proposer never rejects their own terms, whatever the switch says: they withdraw them.
+
+`require_maker_checker_for_share_transfers`: off, the person who asked for a transfer may approve it
+if they hold `share_transfer.approve`, marked `selfApproved` and audited `HIGH`. Either way the
+approval names the committee's minute (ADR 0064 S20).
 
 ## Platform route and retired rows
 

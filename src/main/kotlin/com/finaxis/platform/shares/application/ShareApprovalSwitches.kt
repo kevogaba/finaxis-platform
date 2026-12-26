@@ -27,3 +27,17 @@ class ShareProductSwitch :
                 "them. Turning it off lets them, if they may approve; each such approval " +
                 "is audited as high severity.",
     )
+
+/** The switch of the approval of a share transfer. */
+@Component
+class ShareTransferSwitch :
+    ShareApprovalSwitch(
+        act = ShareApprovalAct.TRANSFER,
+        key = "require_maker_checker_for_share_transfers",
+        label = "Require a second person to approve a share transfer",
+        description =
+            "When on, the person who asked for a transfer cannot approve it. When off, " +
+                "they may if they hold the approval permission, and the approval is " +
+                "audited as high severity. Either way the approval names the committee's " +
+                "minute.",
+    )

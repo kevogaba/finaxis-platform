@@ -1,6 +1,6 @@
 package com.finaxis.platform.shares.domain
 
-/** The permission codes of the shares module (`V101`, `V102`). */
+/** The permission codes of the shares module (`V101` to `V103`). */
 object SharePermissions {
     /** Read share products and their versions. */
     const val PRODUCT_VIEW = "share_product.view"
@@ -19,4 +19,10 @@ object SharePermissions {
 
     /** Ask for a reversal, and decide one another person asked for. */
     const val MOVEMENT_REVERSE = "share_movement.reverse"
+
+    /** Ask for a transfer of shares, and withdraw one's own request. */
+    const val TRANSFER_REQUEST = "share_transfer.request"
+
+    /** Approve or reject a transfer. */
+    const val TRANSFER_APPROVE = "share_transfer.approve"
 }

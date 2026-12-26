@@ -34,4 +34,19 @@ object ShareAuditActions {
 
     /** A reversal request was withdrawn, or a withdrawal was refused. */
     const val REVERSAL_WITHDRAW = "share_reversal.withdraw"
+
+    /** Shares left or reached an account by a transfer; one row for each. */
+    const val MOVEMENT_TRANSFER = "share_movement.transfer"
+
+    /** A transfer was asked for. */
+    const val TRANSFER_REQUEST = "share_transfer.request"
+
+    /** A transfer was approved, or an approval was refused. */
+    const val TRANSFER_APPROVE = "share_transfer.approve"
+
+    /** A transfer was rejected, or a rejection was refused. */
+    const val TRANSFER_REJECT = "share_transfer.reject"
+
+    /** A transfer request was withdrawn, or a withdrawal was refused. */
+    const val TRANSFER_WITHDRAW = "share_transfer.withdraw"
 }

@@ -442,6 +442,7 @@ class HighRiskOperationAuditCoverageTests(
                 "share_product.approve" to "share_product.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
+                "share_transfer.approve" to "share_transfer.approve",
                 "audit.export" to "audit.export",
                 "authority_limit.approve" to "authority_limit.approve",
                 "authority_limit.propose" to "authority_limit.propose",

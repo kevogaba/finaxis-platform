@@ -183,6 +183,13 @@ reversing one also post, so the actor's session is on the account's branch, and 
 `journal.reverse` too. Whoever posted a payment never reverses it (`accounting.journal_self_reversal`),
 whatever the tenant's switch says. The catalogue is now 159 codes, 158 `ACTIVE`.
 
+`V103__share_transfers.sql` (#556) adds `share_transfer.request` (`…007`, `MUTATION`, `MEDIUM`) and
+`share_transfer.approve` (`…008`, `MUTATION`, `HIGH`), both requiring `share_account.view` and held
+by the same administrators only. They are target-aware at the branch of the account the shares
+leave. An approval posts, so the session is on that branch, and accounts of two branches also need
+`journal.post_inter_branch`. The person who asked approves only while the tenant's switch is off.
+The catalogue is now 161 codes, 160 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

@@ -490,10 +490,13 @@ data class MemberDataExportResponse(
     val holdings: List<ExportedHoldingResponse>,
 )
 
-/** One account of the member in the export; the amounts are decimal strings of the currency. */
+/**
+ * One account of the member in the export, or a request for them that opened none (then without an
+ * account number); the amounts are decimal strings of the currency.
+ */
 data class ExportedHoldingResponse(
     val kind: String,
-    val accountNumber: String,
+    val accountNumber: String?,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     val openedOn: LocalDate,
     @field:JsonFormat(pattern = "dd-MM-yyyy")

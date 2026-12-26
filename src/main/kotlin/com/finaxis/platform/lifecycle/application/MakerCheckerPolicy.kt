@@ -48,7 +48,7 @@ class MakerCheckerPolicy(
 
     /**
      * Whether a fiscal-period close needs a second person (#379, ADR 0048): **on only while the
-     * tenant stores the literal `true`**, the opposite of the two segregation switches above,
+     * tenant stores the literal `true`**, the opposite of the segregation switches above,
      * because this one adds a control rather than relaxing one. The caller reads it under the
      * organisation lock the setting's writer conflicts with.
      */

@@ -265,6 +265,32 @@ INSERT`, `UPDATE (status, to_account_id, request_reason, committee_minute_refere
 committee_met_on, decided_by, decided_at, decision_reason, self_approved, updated_at, updated_by,
 row_version)`; `request_reason` is written again by erasure alone (S18).
 
+### As built (#556)
+
+`V103__share_transfers.sql` transcribes the table, with `share_transfer.request` (`MUTATION`,
+`MEDIUM`, `44000000-…-007`) and `share_transfer.approve` (`MUTATION`, `HIGH`, `…008`), both
+requiring `share_account.view` and held by the administrators only (`V23`'s rule).
+
+- `ShareTransferService` asks and decides; `ShareMovementService` stays the one writer of a balance.
+  The locks are both people in ascending id, the request, the tenant's total, then the accounts in
+  ascending id.
+- The event `SHARE_TRANSFER` takes two facts, `SHARE_CAPITAL_OUT` (what the tenant's rule debits)
+  and `SHARE_CAPITAL_IN` (what it credits), each in its own account's branch. Accounts of one branch
+  share one journal; two branches get one each, linked by the `INTER_BRANCH` account (S17).
+- Both movements carry the source reference `transfer:<id>`. The tenant's total does not change.
+- Every rule is judged at the request and again at the approval: the pack allows transfers, the
+  terms in force are transferable, the member owes nothing, the account holds the amount and has
+  held it for the pack's months, what stays is the required minimum, and the receiver stays inside
+  the ownership cap. Only an applicant's admission may be missing at the request.
+- The minimum kept is, for a compulsory product, the higher of the product's and the by-laws'; for a
+  voluntary one the product's, or nothing. An `EXITING` member may give everything away.
+- `MemberIndebtedness` is the port a lender implements (E6). Until one exists nobody is indebted.
+- A transfer has no reversal: another transfer, with its own minute, gives the shares back.
+
+**Limits.** A transfer is seen and decided at the branch of the giver's account. The platform does
+not know which staff user is also a member, so it cannot refuse an approver who is a party; the
+committee's minute is that control.
+
 ## Offsets (#558)
 
 ### `share_offset`

@@ -11,6 +11,7 @@ import com.finaxis.platform.shares.application.product.ShareProduct
 import com.finaxis.platform.shares.application.product.ShareProductStore
 import com.finaxis.platform.shares.application.product.ShareProductVersion
 import com.finaxis.platform.shares.application.product.ShareProductVersionStore
+import com.finaxis.platform.shares.application.product.ShareTerms
 import com.finaxis.platform.shares.application.query.ShareActor
 import com.finaxis.platform.shares.application.unseen
 import com.finaxis.platform.shares.domain.ShareAccountStatus
@@ -51,6 +52,23 @@ data class RecordedContribution(
     val receipt: PostingReceipt,
 )
 
+/** A transfer to make or to check: what the request says, and the people it holds locked. */
+data class TransferSharesCommand(
+    val actorId: UUID,
+    val from: ShareAccount,
+    val transfereeId: UUID,
+    val amount: BigDecimal,
+    val parties: TransferParties,
+)
+
+/** A transfer that every rule but the transferee's admission lets happen, its accounts locked. */
+data class ReadyTransfer(
+    val from: ShareAccount,
+    /** The transferee's account of the product, or null until the transfer opens it. */
+    val to: ShareAccount?,
+    val terms: ShareTerms,
+)
+
 /**
  * The one writer of a share balance (ADR 0064 S12, S17): every movement is a posted journal, a
  * movement row, the account's balance and the tenant's total, together or not at all. Each method
@@ -68,6 +86,7 @@ class ShareMovementService(
     private val positions: SharePositionStore,
     private val ledger: ShareLedgerPosting,
     private val cap: ShareOwnershipCap,
+    private val transferRules: ShareTransferRules,
     private val auditService: AuditService,
 ) {
     /**
@@ -106,7 +125,10 @@ class ShareMovementService(
             products.find(organisation, command.shareProductId) ?: throw unseen(visibility)
         requireValid(command, product)
         val total = positions.lockTotal(organisation, product.currencyCode, command.actorId)
-        val existingAccount = positions.lockAccountOf(organisation, command.memberId, product.id)
+        val existingAccount =
+            positions
+                .lockAccountsOf(organisation, product.id, setOf(command.memberId))
+                .singleOrNull()
         val branch = existingAccount?.branchId ?: member.registered.homeBranchId
         if (!visibility.covers(branch)) throw unseen(visibility)
         val earlier =
@@ -218,6 +240,102 @@ class ShareMovementService(
         )
     }
 
+    /**
+     * Locks the accounts of a transfer and requires that it may happen today (ADR 0064 D8, S20).
+     * The caller has locked both people and authorised the act on the giver's account.
+     */
+    fun lockForTransfer(command: TransferSharesCommand): ReadyTransfer {
+        val organisation = command.from.organisationId
+        val product = checkNotNull(products.find(organisation, command.from.shareProductId))
+        requireAmount(command.amount, product)
+        val total = positions.lockTotal(organisation, product.currencyCode, command.actorId)
+        val accounts =
+            positions.lockAccountsOf(
+                organisation,
+                product.id,
+                setOf(command.from.memberId, command.transfereeId),
+            )
+        val from = accounts.single { it.id == command.from.id }
+        val to = accounts.find { it.memberId == command.transfereeId }
+        accounts.forEach(::requireOpen)
+        val today = command.parties.businessDate
+        val terms = termsOn(product, today).terms
+        val months = transferRules.requireAllowed(from, terms, today)
+        if (from.paidAmount < command.amount) {
+            conflict(
+                ShareAccountErrors.TRANSFER_EXCEEDS_BALANCE,
+                "The account does not hold that much.",
+            )
+        }
+        if (positions.heldThroughout(from, today.minusMonths(months)) < command.amount) {
+            conflict(
+                ShareAccountErrors.TRANSFER_HELD_TOO_SHORT,
+                "The member has not held that much for as long as the regulatory pack asks.",
+            )
+        }
+        val status = command.parties.transferor
+        transferRules.requireMinimumKept(from, status, terms, command.amount, today)
+        val held = positions.heldBy(organisation, command.transfereeId, product.currencyCode)
+        // The capital as a whole does not change, so the cap is judged on today's total.
+        cap.require(organisation, held, command.amount, total - command.amount, today)
+        return ReadyTransfer(from, to, terms)
+    }
+
+    /**
+     * Makes the transfer [transferId] that [lockForTransfer] found [ready], opening the
+     * transferee's account in their home branch if they have none, and returns that account. Both
+     * movements belong to one posting, each naming the journal of its own branch (S17).
+     */
+    fun transfer(
+        transferId: UUID,
+        command: TransferSharesCommand,
+        ready: ReadyTransfer,
+    ): ShareAccount {
+        val from = ready.from
+        val today = command.parties.businessDate
+        val to =
+            ready.to ?: positions.open(
+                NewShareAccount(
+                    organisationId = from.organisationId,
+                    memberId = command.transfereeId,
+                    shareProductId = from.shareProductId,
+                    registered = checkNotNull(command.parties.receiver),
+                    productCode = from.productCode,
+                    openedOn = today,
+                    openedBy = command.actorId,
+                ),
+            )
+        val receipt =
+            ledger.transfer(
+                transferId,
+                from,
+                to,
+                command.amount,
+                ready.terms.mappingSetId,
+                command.actorId,
+            )
+        check(!receipt.replayed) { "The ledger holds a transfer that has no movement." }
+        listOf(
+            Triple(from, ShareMovementType.TRANSFER_OUT, command.amount.negate()),
+            Triple(to, ShareMovementType.TRANSFER_IN, command.amount),
+        ).forEach { (account, type, amount) ->
+            record(
+                ShareAuditActions.MOVEMENT_TRANSFER,
+                account,
+                NewShareMovement(
+                    type = type,
+                    amount = amount,
+                    valueDate = receipt.businessDate,
+                    sourceReference = "$TRANSFER_REFERENCE$transferId",
+                    journalEntryId =
+                        receipt.journals.single { it.branchId == account.branchId }.journalEntryId,
+                    actorId = command.actorId,
+                ),
+            )
+        }
+        return to
+    }
+
     private fun record(
         action: String,
         account: ShareAccount,
@@ -236,8 +354,8 @@ class ShareMovementService(
         organisationId = command.organisationId,
         memberId = command.memberId,
         shareProductId = product.id,
-        branchId = member.registered.homeBranchId,
-        accountNumber = "${member.registered.memberNumber}-${product.code}",
+        registered = member.registered,
+        productCode = product.code,
         openedOn = member.businessDate,
         openedBy = command.actorId,
     )
@@ -246,13 +364,7 @@ class ShareMovementService(
         command: ContributeSharesCommand,
         product: ShareProduct,
     ) {
-        val fits = ShareAmounts.fits(command.amount, product.currencyCode)
-        if (command.amount.signum() <= 0 || !fits) {
-            invalid(
-                ShareAccountErrors.AMOUNT_INVALID,
-                "The amount must be positive and fit the currency.",
-            )
-        }
+        requireAmount(command.amount, product)
         val reference = command.sourceReference
         if (reference.isBlank() || reference.length > MAX_SOURCE_REFERENCE ||
             RESERVED_REFERENCES.any(reference::startsWith)
@@ -265,6 +377,18 @@ class ShareMovementService(
         }
     }
 
+    private fun requireAmount(
+        amount: BigDecimal,
+        product: ShareProduct,
+    ) {
+        if (amount.signum() <= 0 || !ShareAmounts.fits(amount, product.currencyCode)) {
+            invalid(
+                ShareAccountErrors.AMOUNT_INVALID,
+                "The amount must be positive and fit the currency.",
+            )
+        }
+    }
+
     /**
      * The terms of a payment taken on [today], or those [earlier], the same payment, was taken
      * under: a version approved since must not turn a retry into a conflict.
@@ -272,7 +396,7 @@ class ShareMovementService(
     private fun termsOn(
         product: ShareProduct,
         today: LocalDate,
-        earlier: ShareMovement?,
+        earlier: ShareMovement? = null,
     ): ShareProductVersion =
         if (earlier == null) {
             versions.inForce(product.organisationId, setOf(product.id), today)[product.id]
@@ -311,9 +435,10 @@ class ShareMovementService(
         const val OFFICER_SOURCE = "officer"
 
         private const val REVERSAL_REFERENCE = "reversal:"
+        private const val TRANSFER_REFERENCE = "transfer:"
 
         /** The references of the module's own movements, which no payment may take. */
-        val RESERVED_REFERENCES = setOf(REVERSAL_REFERENCE)
+        val RESERVED_REFERENCES = setOf(REVERSAL_REFERENCE, TRANSFER_REFERENCE)
 
         /** Leaves room for the account id in the ledger's own 200-character key. */
         private const val MAX_SOURCE_REFERENCE = 150

@@ -386,6 +386,26 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V103 (#556): the parties and the amount of a transfer are never rewritten; its reason
+            // only by erasure.
+            "share_transfer" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "to_account_id",
+                            "request_reason",
+                            "committee_minute_reference",
+                            "committee_met_on",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V63 (#508): a limit's subject, class, currency, amount and start are never rewritten;
             // a change is a successor. Its decision, its supersession and its window's end are the
             // only columns the application role moves.

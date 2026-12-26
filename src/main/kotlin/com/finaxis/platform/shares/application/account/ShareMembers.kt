@@ -1,5 +1,6 @@
 package com.finaxis.platform.shares.application.account
 
+import com.finaxis.platform.common.persistence.UuidLockOrder
 import com.finaxis.platform.member.MemberRegisterLookup
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberStandings
@@ -7,6 +8,7 @@ import com.finaxis.platform.member.RegisteredMember
 import com.finaxis.platform.shares.ShareBranchVisibility
 import com.finaxis.platform.shares.ShareTenantLookup
 import com.finaxis.platform.shares.application.conflict
+import com.finaxis.platform.shares.application.invalid
 import com.finaxis.platform.shares.application.product.ShareProductErrors
 import com.finaxis.platform.shares.application.unseen
 import org.springframework.stereotype.Component
@@ -17,6 +19,15 @@ import java.util.UUID
 data class LockedMember(
     val registered: RegisteredMember,
     val status: MemberStandingStatus,
+    val businessDate: LocalDate,
+)
+
+/** The two people of a transfer, held as [LockedMember] is. */
+data class TransferParties(
+    val transferor: MemberStandingStatus,
+    val transferee: MemberStandingStatus,
+    /** How the register knows the transferee; null while they are an applicant. */
+    val receiver: RegisteredMember?,
     val businessDate: LocalDate,
 )
 
@@ -45,12 +56,38 @@ class ShareMembers(
                 "Only an admitted member who is not leaving may add shares.",
             )
         }
-        val today =
-            tenants.lockCurrentBusinessDate(organisationId)
-                ?: conflict(
-                    ShareProductErrors.BUSINESS_DATE_MISSING,
-                    "The organisation has no business date.",
-                )
-        return LockedMember(registered, standing.status, today)
+        return LockedMember(registered, standing.status, businessDate(organisationId))
     }
+
+    /**
+     * Locks the member who gives shares and the member or applicant who is to receive them, in
+     * ascending id (ADR 0064 S12). The caller has authorised the act on the giver's account.
+     */
+    fun lockParties(
+        organisationId: UUID,
+        transferorId: UUID,
+        transfereeId: UUID,
+    ): TransferParties {
+        val standing =
+            UuidLockOrder
+                .sorted(listOf(transferorId, transfereeId))
+                .associateWith { standings.lockForAct(organisationId, it)?.status }
+        return TransferParties(
+            transferor = checkNotNull(standing[transferorId]) { "An account has a member." },
+            transferee =
+                standing[transfereeId] ?: invalid(
+                    ShareAccountErrors.TRANSFEREE_UNKNOWN,
+                    "No member or applicant has this id.",
+                ),
+            receiver = register.find(organisationId, transfereeId),
+            businessDate = businessDate(organisationId),
+        )
+    }
+
+    private fun businessDate(organisationId: UUID): LocalDate =
+        tenants.lockCurrentBusinessDate(organisationId)
+            ?: conflict(
+                ShareProductErrors.BUSINESS_DATE_MISSING,
+                "The organisation has no business date.",
+            )
 }

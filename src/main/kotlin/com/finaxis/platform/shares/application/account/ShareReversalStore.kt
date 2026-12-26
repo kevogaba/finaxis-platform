@@ -1,6 +1,6 @@
 package com.finaxis.platform.shares.application.account
 
-import com.finaxis.platform.shares.domain.ShareReversalStatus
+import com.finaxis.platform.shares.domain.ShareRequestStatus
 import java.time.Instant
 import java.util.UUID
 
@@ -16,7 +16,7 @@ data class ShareReversal(
     val accountNumber: String,
     val memberId: UUID,
     val branchId: UUID,
-    val status: ShareReversalStatus,
+    val status: ShareRequestStatus,
     val requestReason: String,
     val proposedBy: UUID,
     val proposedAt: Instant,
@@ -60,7 +60,7 @@ interface ShareReversalStore {
     /** Moves a PENDING request to [to]; false when it is no longer pending. */
     fun decide(
         reversal: ShareReversal,
-        to: ShareReversalStatus,
+        to: ShareRequestStatus,
         actorId: UUID,
         reason: String?,
     ): Boolean

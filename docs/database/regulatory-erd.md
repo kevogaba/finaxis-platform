@@ -887,7 +887,7 @@ the #509 implementation plan (A to Q):
   present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
   never to an audit or change row.
 - **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
-  amend (32 keys today).
+  amend (34 keys today).
 - **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
   propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
   comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
@@ -1498,6 +1498,10 @@ definition byte for byte and names no figure.
   Not published yet
 - `max_share_ownership_percent`: GAP
   Not published yet
+- `share_transfer_allowed`: GAP
+  Not published yet
+- `share_transfer_min_holding_months`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1543,6 +1547,10 @@ definition byte for byte and names no figure.
   Not published yet
 - `max_share_ownership_percent`: GAP
   Not published yet
+- `share_transfer_allowed`: GAP
+  Not published yet
+- `share_transfer_min_holding_months`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1587,6 +1595,10 @@ definition byte for byte and names no figure.
 - `share_terms_increase_requires_approval`: GAP
   Not published yet
 - `max_share_ownership_percent`: GAP
+  Not published yet
+- `share_transfer_allowed`: GAP
+  Not published yet
+- `share_transfer_min_holding_months`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
@@ -1646,6 +1658,10 @@ definition byte for byte and names no figure.
 - `share_terms_increase_requires_approval`: GAP
   Not published yet
 - `max_share_ownership_percent`: GAP
+  Not published yet
+- `share_transfer_allowed`: GAP
+  Not published yet
+- `share_transfer_min_holding_months`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
@@ -2727,7 +2743,7 @@ amount in the market currency (`TZS`, `KES`). "TZ A" is `TZ-TCDC-TIER3A`, "TZ B"
 `TZ-TCDC-TIER3B` (Q10), "DT" is `KE-SASRA-DT`, "NWDT" is `KE-SASRA-NWDT`. Owning epic is E0 for
 every key here except `required_classification_schemes` and `reserve_transfer_min_of_surplus`,
 which are E1's (D7), and `identity_verification_source` and the six
-keys after it, which are E2's, and the last four, which are E3's (#553, #554). The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
+keys after it, which are E2's, and the last six, which are E3's (#553, #554, #556). The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
 46(1), 48(1) and 51(3) bind every SACCOS whatever its category.
 
 | Key | Type | Unit | TZ A | TZ B | DT | NWDT |
@@ -2764,6 +2780,8 @@ keys after it, which are E2's, and the last four, which are E3's (#553, #554). T
 | `compulsory_shares_seizable` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
 | `share_terms_increase_requires_approval` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
 | `max_share_ownership_percent` | `PERCENT` | % | GAP | GAP | GAP | GAP |
+| `share_transfer_allowed` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
+| `share_transfer_min_holding_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -2807,6 +2825,9 @@ pack version carries a key, a product version whose terms need it is refused.
 `max_share_ownership_percent` (#554, ADR 0064 S2) is the most of the paid-up share capital one
 member may hold, cited to an instrument only. Until a version carries it, a contribution that takes
 a member above the by-law minimum is refused.
+`share_transfer_allowed` and `share_transfer_min_holding_months` (0 to 1200, a sanity limit; 0 asks
+for no holding) are #556's (ADR 0064 S20): whether a member may give shares to another, and how long
+the shares are held first. Until a version carries both, every transfer is refused.
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the

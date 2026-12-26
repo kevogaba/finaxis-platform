@@ -2642,6 +2642,51 @@ the actor holds `journal.reverse` too. Those routes are `SERIALIZABLE`.
 | `409` | `shares.account_closed` | The account is closed |
 | `422` | `shares.movement_not_reversible` | The movement is not a contribution |
 
+### Share transfers (#556)
+
+**Shares given to another member** (ADR 0064 D8, S16, S17, S19, S20). One person asks, and the
+approval, with the committee's minute, moves the shares at once.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/share-transfers` `{from_account_id, to_member_id, amount, reason}` | `share_transfer.request` | `201`, `PENDING` |
+| `GET /api/v1/share-transfers?status&page&size` | `share_account.view` | `200` page, newest first |
+| `GET /api/v1/share-transfers/{share_transfer_id}` | `share_account.view` | `200` |
+| `POST /api/v1/share-transfers/{share_transfer_id}/approve` `{committee_minute_reference, committee_met_on}` | `share_transfer.approve`; not the person who asked while the second person is required | `200`, the shares have moved |
+| `POST /api/v1/share-transfers/{share_transfer_id}/reject` `{reason}` | `share_transfer.approve`; not the person who asked | `200` |
+| `POST /api/v1/share-transfers/{share_transfer_id}/withdraw` | `share_transfer.request`; the person who asked only | `200` |
+
+Every route is target-aware at the branch of the account the shares leave. The approval posts, so
+the session is on that branch, and accounts of two branches also need `journal.post_inter_branch`.
+The receiver may be an applicant when asked, and is an `ACTIVE` member when approved; their account
+opens in their home branch if they have none. Every rule is checked when asked and again when
+approved. The setting `require_maker_checker_for_share_transfers` is on unless the tenant stores
+`false`. The mutations are `SERIALIZABLE`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A blank or long reason or minute reference, or an amount that is not a decimal string |
+| `403` | `forbidden` | The permission is missing (named), or the row is unknown or not visible to a branch holder (unnamed) |
+| `403` | `shares.transfer_self_decision` | The person who asked approves while a second person is required, or rejects; audited `DENIED` |
+| `403` | `shares.transfer_not_requester` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | No such account or transfer in the tenant, to a tenant-wide holder |
+| `409` | `shares.transfer_not_allowed` | The regulatory pack does not allow transfers |
+| `409` | `regulatory.parameter_missing` | The pack does not say whether, or after how long, shares are transferred |
+| `409` | `shares.product_not_transferable` | The product's terms do not allow it |
+| `409` | `shares.member_indebted` | The giver owes the society |
+| `409` | `shares.transfer_exceeds_balance` | The account does not hold that much |
+| `409` | `shares.transfer_held_too_short` | The account has not held that much for the pack's months |
+| `409` | `shares.transfer_below_minimum` | The giver would keep less than the required shares |
+| `409` | `shares.member_not_eligible` | The giver has left the society |
+| `409` | `shares.transferee_not_active` | The receiver is not an active member (nor, when asked, an applicant) |
+| `409` | `shares.account_closed` | One of the accounts is closed |
+| `409` | `shares.transfer_not_pending` | The transfer is decided |
+| `422` | `shares.transfer_to_self` | The receiver is the giver |
+| `422` | `shares.transferee_unknown` | No member or applicant has the id |
+| `422` | `shares.amount_invalid` | The amount is zero or does not fit the currency |
+| `422` | `shares.ownership_cap_exceeded` | The receiver would hold more than the pack's cap |
+| `422` | `shares.committee_minute_invalid` | The minute's date is after the business date |
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is
