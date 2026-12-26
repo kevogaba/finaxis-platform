@@ -7,4 +7,7 @@ object MakerCheckerSwitchPermissions {
 
     /** Read the requests. */
     const val VIEW = "settings.view"
+
+    /** Read which decisions need a second person: held by every active member (ADR 0065). */
+    const val READ_STATES = "iam.profile.read"
 }

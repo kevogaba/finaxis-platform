@@ -251,8 +251,21 @@ class MemberExitApiIntegrationTests
 
             val expelled = ask(officer, member, "EXPELLED").expect(201).text("id")
             assertEquals(listOf("RESOLUTION_REFERENCE"), missing(society, member))
-            resolve(officer, member, expelled).expect(200)
+            val secretary = society.holder(MemberPermissions.STATUS_CHANGE)
+            resolve(secretary, member, expelled).expect(200)
             assertEquals(emptyList(), missing(society, member))
+            // Each of them had a hand in it, so neither may complete it, and the read says so.
+            val open = list(society.officer, member).first()
+            val makers = setOf(officer.userId(), secretary.userId())
+            assertEquals(
+                makers,
+                open
+                    .required("maker_ids")
+                    .toList()
+                    .map { UUID.fromString(it.asString()) }
+                    .toSet(),
+            )
+            assertEquals(makers, open.people().toSet())
             assertNotNull(list(society.officer, member).first().get("resolution_reference"))
         }
 

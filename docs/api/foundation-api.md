@@ -1758,6 +1758,11 @@ same code.
 | `POST /{switch_request_id}/reject` | `maker_checker_switch.disable` | `{reason}` | `200`, `REJECTED` |
 | `POST /{switch_request_id}/withdraw` | `maker_checker_switch.disable`, the requester only | none | `200`, `WITHDRAWN` |
 
+`GET /api/v1/tenant/maker-checker-switches` answers `{"switches": [{setting,
+second_person_required}]}`: every switch, stored or not, and whether the decision behind it needs a
+second person now. Every active member may read it (`iam.profile.read`, no `settings.view`), so an
+officer learns before they act whether they may decide on what they asked for.
+
 A request answers `id`, `setting` (the setting's key), `status`, `request_reason`, `requested_by`, `requested_at`,
 `decided_by`, `decided_at` and `decision_reason`, and on a read `people` (`[{id, display_name}]`: who
 asked and who decided). Errors, all prefixed `lifecycle.`:
@@ -2101,6 +2106,10 @@ need no `branch.view`.
 **An erased member.** Every row and the record have `erased_at`, set once the member's personal data
 was erased (the name then reads `[erased]`). The list leaves such a member out unless
 `include_erased=true`; the search by member number still finds them, and their record still opens.
+
+**Who may complete an exit.** An open exit's `maker_ids` are whoever recorded it, stated its
+resolution or added its evidence. While `require_maker_checker_for_member_exit_completion` is on
+(see `GET /api/v1/tenant/maker-checker-switches`), none of them may complete it.
 
 **What waits on a member, and where they came from.** The record holds `pending_change_id`,
 `pending_status_request_id` and `open_exit_id` (each `null` when nothing waits), and

@@ -147,6 +147,29 @@ class MakerCheckerSwitchIntegrationTests
         }
 
         @Test
+        fun `any member reads which decisions need a second person`() {
+            val scene = scene("states")
+            switchOff(scene)
+
+            fun states(tenant: UUID) =
+                mockMvc
+                    .get(ApiPaths.MAKER_CHECKER_SWITCHES) {
+                        val member = person(tenant, "states-member", "iam.profile.read")
+                        with(authentication(member.token))
+                    }.expect(200)
+                    .required("switches")
+                    .associate {
+                        it.text("setting") to it.required("second_person_required").asBoolean()
+                    }
+            val own = states(scene.tenant)
+            assertEquals(false, own[switch.key])
+            // Never stored: on, except period close, which a tenant turns on.
+            assertEquals(true, own["require_maker_checker_for_user_invites"])
+            assertEquals(false, own["require_maker_checker_for_period_close"])
+            assertEquals(true, states(scene("states-other").tenant)[switch.key])
+        }
+
+        @Test
         fun `deleting the setting turns the switch on again`() {
             val scene = scene("delete")
             switchOff(scene)

@@ -181,6 +181,13 @@ data class MemberExitResponse(
             "Nominees of a completed death exit whom no SMS or email can reach, for staff to call.",
     )
     val nomineesToCall: List<NomineeToCallResponse>,
+    @field:Schema(
+        description =
+            "Who recorded an open exit, stated its resolution or added its evidence. While " +
+                "`require_maker_checker_for_member_exit_completion` is on, none of them may " +
+                "complete it. Empty once the exit is over.",
+    )
+    val makerIds: List<UUID>,
     val withdrawal: MemberExitWithdrawalResponse?,
     @field:Schema(description = "The newest cancellations rejected or taken back, at most 10.")
     val droppedCancellations: List<DroppedExitCancellationResponse>,
@@ -193,7 +200,7 @@ data class MemberExitResponse(
     val people: List<ActorRefResponse>? = null,
 ) : NamesPeople<MemberExitResponse> {
     override fun personIds() =
-        listOf(requestedBy, withdrawal?.requestedBy, decidedBy) +
+        listOf(requestedBy, withdrawal?.requestedBy, decidedBy) + makerIds +
             droppedCancellations.flatMap { listOf(it.requestedBy, it.decidedBy) }
 
     override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
@@ -253,6 +260,7 @@ fun MemberExitView.toResponse() =
             nomineesToCall.map {
                 NomineeToCallResponse(it.relatedPartyId, it.fullName, it.contact)
             },
+        makerIds = makers,
         withdrawal =
             exit.withdrawal?.let {
                 MemberExitWithdrawalResponse(it.requestedBy, it.requestedAt.utc(), it.reason)
