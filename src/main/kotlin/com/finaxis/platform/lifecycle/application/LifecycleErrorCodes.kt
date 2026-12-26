@@ -14,7 +14,7 @@ import com.finaxis.platform.lifecycle.domain.FoundationLifecycleDefinitions
  * same method raises when someone else got there first.
  */
 object LifecycleErrorCodes {
-    /** A maker-checker switch of ADR 0065 was to be turned off without a switch request. */
+    /** A maker-checker switch of ADR 0066 was to be turned off without a switch request. */
     const val MAKER_CHECKER_SWITCH_NEEDS_APPROVAL = "lifecycle.maker_checker_switch_needs_approval"
 
     /** The setting named is not a maker-checker switch a request may turn off. */

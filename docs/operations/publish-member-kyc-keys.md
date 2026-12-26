@@ -62,8 +62,9 @@ The `local` profile makes both identities platform super administrators. A membe
 people: capture and submit as `local.admin`, verify, approve and admit as `local.checker`, because
 whoever captured or submitted may do none of the three.
 
-To let the tenant's only person invite the second, the script creates the tenant with
-`require_maker_checker_for_user_invites` off and turns it on again once `local.checker` is in. That
-is a development shortcut: do not copy it to a shared or production environment.
+To let the tenant's only person invite the second, the script writes
+`require_maker_checker_for_user_invites` `false` straight into the compose database and turns it on
+again once `local.checker` is in. No API can do this for one person (ADR 0066). It is a development
+shortcut: do not copy it to a shared or production environment.
 
 `FINAXIS-LOCAL` is left as it is, on its own pack version and business date.

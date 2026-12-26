@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.application
 
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
@@ -216,7 +217,7 @@ interface OrganisationSettingsStore {
 
     /**
      * The value currently stored for [key], or null when unset, read `FOR SHARE` in the caller's
-     * transaction: the row cannot change until it ends (ADR 0065). For non-sensitive keys.
+     * transaction: the row cannot change until it ends (ADR 0066). For non-sensitive keys.
      */
     fun sharedSettingValue(
         organisationId: UUID,
@@ -289,9 +290,11 @@ data class StoredSetting(
         ): StoredSetting {
             val definition = TenantSettingCatalog.require(key)
             requireNotSensitive(definition)
+            val value = TenantSettingCatalog.canonicalize(key, rawValue)
+            requireNotSwitchedOff(definition, value)
             return StoredSetting(
                 key = definition.key,
-                value = TenantSettingCatalog.canonicalize(key, rawValue),
+                value = value,
                 valueType = definition.valueType.name,
                 sensitive = definition.sensitive,
             )
@@ -306,6 +309,24 @@ data class StoredSetting(
         internal fun requireNotSensitive(definition: TenantSettingDefinition) {
             if (definition.sensitive) {
                 throw InvalidOperationException(safeDetail = SENSITIVE_AT_DRAFT_DETAIL)
+            }
+        }
+
+        /**
+         * A draft has one author, so it cannot turn off a switch that is on by default: that
+         * needs a second person (ADR 0066), after approval.
+         */
+        private fun requireNotSwitchedOff(
+            definition: TenantSettingDefinition,
+            value: String,
+        ) {
+            if (definition.guardedSwitch && definition.isOn(null) && !definition.isOn(value)) {
+                throw ConflictException(
+                    code = LifecycleErrorCodes.MAKER_CHECKER_SWITCH_NEEDS_APPROVAL,
+                    safeDetail =
+                        "A draft cannot turn a maker-checker switch off; after approval, a " +
+                            "switch request that a second person approves does.",
+                )
             }
         }
 

@@ -5,7 +5,7 @@ import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** The switch of the identity checks of imported members (ADR 0065). */
+/** The switch of the identity checks of imported members (ADR 0066). */
 @Component
 class MemberImportVerificationSwitch :
     MakerCheckerSwitch(

@@ -4,8 +4,9 @@
 #   2. creates a tenant bound to it, with local.admin and local.checker as its administrators;
 #   3. approves the tenant's by-laws with an entrance fee of zero.
 # Needs the application running with SPRING_PROFILES_ACTIVE=local, which makes both identities
-# platform administrators. Never run it against a shared or production environment: it uses the
-# seeded demo identities, and it lets one tenant administrator approve their own invitation.
+# platform administrators, and the compose PostgreSQL. Never run it against a shared or production
+# environment: it uses the seeded demo identities, and it writes to the database to let one tenant
+# administrator approve their own invitation.
 # See docs/operations/publish-member-kyc-keys.md.
 set -euo pipefail
 
@@ -167,8 +168,6 @@ fi
 
 echo "== 2. Creating tenant $TENANT_CODE on $EFFECTIVE =="
 platform
-# The maker-checker setting for invitations is off only until local.checker is in: the tenant has
-# one person, who would otherwise have nobody to approve the invitation.
 DRAFT="$(
   python3 -c '
 import json, os
@@ -181,7 +180,6 @@ print(json.dumps({
     "base_currency_code": "KES",
     "timezone": "Africa/Nairobi",
     "business_date": os.environ["EFFECTIVE"],
-    "initial_settings": {"require_maker_checker_for_user_invites": "false"},
     "admin": {
         "email": "admin@finaxis.local",
         "username": "local.admin",
@@ -210,6 +208,19 @@ for attempt in {1..90}; do
   [[ "$attempt" == 90 ]] && fail "the tenant is not ready: $TENANT"
   sleep 2
 done
+
+# The tenant has one person, and the invitee is the only other identity, so nobody could approve
+# the invitation. The API cannot turn the control off for one person (a draft may not, and a switch
+# request needs two), so this LOCAL shortcut writes the setting into the compose database. It is
+# turned on again below, as soon as local.checker is in.
+docker compose exec -T postgres psql -q -U finaxis -d platform \
+  -v ON_ERROR_STOP=1 -v tenant="$TENANT_ID" <<'SQL'
+INSERT INTO public.organisation_setting (
+  organisation_id, setting_key, setting_value, value_type, effective_from, created_at, updated_at
+) VALUES (
+  :'tenant', 'require_maker_checker_for_user_invites', '"false"', 'BOOLEAN', NOW(), NOW(), NOW()
+);
+SQL
 
 ADMIN_CONTEXT="$(select_organisation "$ADMIN_TOKEN" "$TENANT_ID")"
 BRANCH_ID="$(

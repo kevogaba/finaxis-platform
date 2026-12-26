@@ -612,7 +612,7 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
-            // V92 (ADR 0065): who asked for which switch to go off, and why, is never rewritten.
+            // V92 (ADR 0066): who asked for which switch to go off, and why, is never rewritten.
             "maker_checker_switch_request" to
                 appendOnly.copy(
                     updatableColumns =

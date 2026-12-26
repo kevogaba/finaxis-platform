@@ -112,7 +112,7 @@ object ApiPaths {
         const val AUTHORITY_LIMITS = "$TENANT/authority-limits"
         const val BYLAWS = "$TENANT/bylaws"
 
-        /** Requests to turn a maker-checker switch off (ADR 0065). */
+        /** Requests to turn a maker-checker switch off (ADR 0066). */
         const val MAKER_CHECKER_SWITCH_REQUESTS = "$TENANT/maker-checker-switch-requests"
 
         /** The tenant's employer register (#540). */
@@ -308,7 +308,7 @@ object ApiPaths {
     const val AUTHORITY_LIMITS = "$API_V1${Routes.AUTHORITY_LIMITS}"
     const val BYLAWS = "$API_V1${Routes.BYLAWS}"
 
-    /** Requests to turn a maker-checker switch off (ADR 0065). */
+    /** Requests to turn a maker-checker switch off (ADR 0066). */
     const val MAKER_CHECKER_SWITCH_REQUESTS = "$API_V1${Routes.MAKER_CHECKER_SWITCH_REQUESTS}"
 
     /** The tenant's employer register (#540). */

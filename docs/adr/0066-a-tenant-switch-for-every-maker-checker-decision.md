@@ -1,8 +1,9 @@
-# ADR 0065: A Tenant Switch For Every Maker-Checker Decision
+# ADR 0066: A Tenant Switch For Every Maker-Checker Decision
 
 ## Status
 
-Accepted and implemented as a foundation (part of #550). Owner decisions of 2026-12-25.
+Accepted and implemented as a foundation (part of #550). Owner decisions of 2026-12-25 and
+2026-12-26. Numbered 0065 until another ADR 0065 reached `main`.
 
 Date: 2026-12-25
 
@@ -33,9 +34,10 @@ every other second-person rule is unconditional, and each new flow decided for i
    administrator roles hold the permission by default (V23's rule), with the platform super
    administrator; no other seeded bundle does.
 5. **Turning a switch on is immediate**, through the ordinary tenant settings routes
-   (`settings.update`): storing `true` or deleting the setting. Those routes refuse to store
-   `false` (`lifecycle.maker_checker_switch_needs_approval`), and a tenant draft cannot name a
-   switch at all.
+   (`settings.update`): storing `true` or deleting the setting. No ordinary write moves a switch
+   from on to off (`lifecycle.maker_checker_switch_needs_approval`): not `PUT` `false`, and not
+   the deletion of a stored `true` of a switch that is off by default. A tenant draft cannot name
+   a declared switch, and cannot store a value that turns a catalogue one off.
 6. **Serialised with the acts it governs.** A change takes the organisation row
    `FOR NO KEY UPDATE`; a deciding act takes it `FOR SHARE` and reads the setting row `FOR SHARE`.
    A change waits for an act that has read the switch, and an act under an older `SERIALIZABLE`
@@ -73,12 +75,12 @@ every other second-person rule is unconditional, and each new flow decided for i
 
 ## Consequences
 
-- No flow declares a switch yet. The three older switches keep their behaviour, including their
-  direct `false` write and period close's opposite default; #550 moves them and E2's merged flows
-  onto this rule. A `false` a tenant stored for one of them before that move was never approved by
-  a second person, and #550 must decide what it means.
+- The three older switches follow this rule (#550). Period close keeps its opposite default: it
+  is on only for a stored `true`, because it adds a control. A `false` stored for user invitations
+  or branch creation before the move was never approved by a second person, so `V101` retired it
+  (owner decision): the control is on again until two people turn it off. #550 moves E2's merged
+  flows onto switches.
 - Approvals made in the platform organisation have no tenant and are unchanged.
 - A choice about evidence, such as whether an exit needs a signed letter, is not a maker-checker.
 - **Limit.** Two holders means two accounts. An administrator who can create and authorise a second
-  account can act as both. The older user-invitation switch can still be turned off by one
-  `settings.update` holder, which shortens that path until #550 guards it.
+  account can act as both.
