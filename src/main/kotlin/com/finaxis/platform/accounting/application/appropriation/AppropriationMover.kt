@@ -110,3 +110,13 @@ internal fun requireTransition(
         )
     }
 }
+
+/** Refuses an act on an appropriation that changed since the caller read it, if they said which. */
+internal fun SurplusAppropriation.requireAsRead(expectedRowVersion: Long?) {
+    if (expectedRowVersion != null && rowVersion != expectedRowVersion) {
+        throw ConflictException(
+            code = PostingErrorCodes.APPROPRIATION_STALE,
+            safeDetail = "The appropriation changed since it was read.",
+        )
+    }
+}

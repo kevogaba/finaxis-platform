@@ -78,8 +78,8 @@ class ExchangeRateService(
                     code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
                     safeDetail = "The organisation has no functional currency.",
                 )
-        return validated(command, functionalCurrency).map { new ->
-            val rate = translatingPending { rates.insert(new) }
+        return validated(command, functionalCurrency).mapIndexed { index, new ->
+            val rate = aboutRate(index) { translatingPending { rates.insert(new) } }
             auditService.recordSuccess(
                 attempt.copy(resourceId = rate.id),
                 AuditSeverity.MEDIUM,
@@ -239,11 +239,15 @@ class ExchangeRateService(
         if (command.rates.isEmpty() || command.rates.size > ExchangeRateRefusals.MAX_BATCH) {
             throw ExchangeRateRefusals.batchInvalid()
         }
-        val proposed = command.rates.map { rate -> newRow(command, rate, functionalCurrency) }
-        if (proposed.distinctBy { Triple(it.currencyCode, it.rateType, it.rateDate) }.size !=
-            proposed.size
-        ) {
-            throw ExchangeRateRefusals.batchInvalid()
+        val proposed =
+            command.rates.mapIndexed { index, rate ->
+                aboutRate(index) { newRow(command, rate, functionalCurrency) }
+            }
+        val keys = HashSet<Triple<String, ExchangeRateType, LocalDate>>()
+        proposed.forEachIndexed { index, rate ->
+            if (!keys.add(Triple(rate.currencyCode, rate.rateType, rate.rateDate))) {
+                aboutRate(index) { throw ExchangeRateRefusals.batchInvalid() }
+            }
         }
         return proposed
     }
@@ -286,6 +290,19 @@ class ExchangeRateService(
     ): ExchangeRateSnapshot =
         rates.decide(rate, ExchangeRateDecision(status, actorId, reason))
             ?: throw ExchangeRateRefusals.notPending()
+
+    /** Names the rate of the batch a refusal is about, as `rates[n]`, and never its value. */
+    private fun <T> aboutRate(
+        index: Int,
+        block: () -> T,
+    ): T =
+        try {
+            block()
+        } catch (ex: InvalidOperationException) {
+            throw InvalidOperationException(ex.code, ex.safeDetail, "rates[$index]", ex)
+        } catch (ex: ConflictException) {
+            throw ConflictException(ex.code, ex.safeDetail, ex, "rates[$index]")
+        }
 
     /** The second pending proposal of a key is the unique index's refusal; state it as a 409. */
     private fun <T> translatingPending(block: () -> T): T =

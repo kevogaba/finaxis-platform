@@ -86,6 +86,7 @@ class AppropriationPostingService(
         context: AccountingContext,
         appropriationId: UUID,
         reason: String?,
+        expectedRowVersion: Long? = null,
     ): AppropriationPosting {
         controls.reconcile(context.actorId, context.organisationId)
         permissions.requireTenantPermission(
@@ -99,6 +100,7 @@ class AppropriationPostingService(
         val pending = lockForApproval(context, appropriationId)
         requireTransition(pending.status, AppropriationTransition.APPROVE)
         requireNotTheMaker(attempt, pending)
+        pending.requireAsRead(expectedRowVersion)
         val input = pending.toInput()
         val judged = validator.judge(context.organisationId, input)
         if (judged.netSurplus.compareTo(pending.netSurplus) != 0) {
@@ -151,6 +153,7 @@ class AppropriationPostingService(
         context: AccountingContext,
         appropriationId: UUID,
         reason: String,
+        expectedRowVersion: Long? = null,
     ): SurplusAppropriation {
         controls.reconcile(context.actorId, context.organisationId)
         permissions.requireTenantPermission(
@@ -164,6 +167,7 @@ class AppropriationPostingService(
         val pending = lock(context, appropriationId)
         requireTransition(pending.status, AppropriationTransition.REJECT)
         requireNotTheMaker(attempt, pending)
+        pending.requireAsRead(expectedRowVersion)
         val now = Instant.now(clock)
         val rejected =
             mover.move(context, pending, AppropriationTransition.REJECT, reason) {

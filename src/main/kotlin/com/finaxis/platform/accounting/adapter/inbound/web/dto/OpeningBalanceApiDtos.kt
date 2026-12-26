@@ -102,6 +102,8 @@ data class ImportOpeningCsvRequest(
  */
 data class OpeningBalanceReasonRequest(
     val reason: String? = null,
+    @field:Schema(description = READ_VERSION_NOTE)
+    val rowVersion: Long? = null,
 )
 
 /**

@@ -12,6 +12,8 @@ internal object OpeningBodySamples {
     val SAMPLES: Map<String, String> =
         mapOf(
             "CreateOpeningBatchRequest" to """{"description": "Segregation probe opening"}""",
+            // The version read is optional, and a probe that states none reaches the lookup.
+            "RecordVersionRequest" to "{}",
             "AmendOpeningBatchRequest" to
                 """
                 {

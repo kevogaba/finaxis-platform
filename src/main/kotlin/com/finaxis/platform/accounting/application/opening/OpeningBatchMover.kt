@@ -101,3 +101,13 @@ internal fun requireTransition(
         )
     }
 }
+
+/** Refuses an act on a batch that changed since the caller read it, when they said which one. */
+internal fun OpeningBatch.requireAsRead(expectedRowVersion: Long?) {
+    if (expectedRowVersion != null && rowVersion != expectedRowVersion) {
+        throw ConflictException(
+            code = PostingErrorCodes.OPENING_BATCH_STALE,
+            safeDetail = "The opening batch changed since it was read.",
+        )
+    }
+}

@@ -111,6 +111,22 @@ class SurplusAppropriationApiIntegrationTests(
         )
     }
 
+    @Test
+    fun `a decision that names an older version of the draft is refused`() {
+        val s = fx.closedYear("saapi-stale")
+        val id =
+            send(s, s.maker, HttpMethod.POST, BASE, body(s, "1000", "400")).body().text("id")
+        val path = "$BASE/$id"
+        send(s, s.maker, HttpMethod.POST, "$path/submit", null).andExpect { status { isOk() } }
+        listOf("approve", "reject").forEach { act ->
+            val stale = """{"reason":"Read earlier","row_version":0}"""
+            send(s, s.checker, HttpMethod.POST, "$path/$act", stale).andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("accounting.appropriation_stale") }
+            }
+        }
+    }
+
     /** The third person reverses, and a replay of the same key posts nothing more. */
     private fun reverseTwice(
         s: AppropriationFixture.Scenario,

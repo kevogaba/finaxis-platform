@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.AmendSurplusAppro
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.AppropriationReasonRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.CreateSurplusAppropriationRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.PostedJournalResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.RecordVersionRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ReverseSurplusAppropriationRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.SurplusAppropriationResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.accounts
@@ -286,9 +287,10 @@ class SurplusAppropriationController(
     )
     fun submit(
         @PathVariable id: UUID,
+        @RequestBody(required = false) request: RecordVersionRequest?,
     ): SurplusAppropriationResponse {
         val context = contexts.requireTenantContext()
-        return preparation.submit(context, id).toResponse()
+        return preparation.submit(context, id, request?.rowVersion).toResponse()
     }
 
     /** Withdraws a draft. Only its maker may. */
@@ -391,7 +393,7 @@ class SurplusAppropriationController(
         @RequestBody(required = false) request: AppropriationReasonRequest?,
     ): SurplusAppropriationResponse {
         val context = contexts.requireTenantContext()
-        val result = posting.approve(context, id, request?.reason)
+        val result = posting.approve(context, id, request?.reason, request?.rowVersion)
         return result.appropriation.toResponse(journal = journalOf(result.receipt))
     }
 
@@ -444,7 +446,9 @@ class SurplusAppropriationController(
         @RequestBody(required = false) request: AppropriationReasonRequest?,
     ): SurplusAppropriationResponse {
         val context = contexts.requireTenantContext()
-        return posting.reject(context, id, request?.reason.orEmpty()).toResponse()
+        return posting
+            .reject(context, id, request?.reason.orEmpty(), request?.rowVersion)
+            .toResponse()
     }
 
     /** Reverses a posted appropriation. */

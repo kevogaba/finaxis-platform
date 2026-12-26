@@ -303,9 +303,10 @@ class OpeningBatchPreparationService(
     fun submit(
         context: AccountingContext,
         batchId: UUID,
+        expectedRowVersion: Long? = null,
     ): OpeningBatch {
         val attempt = prepared(context, AccountingAuditActions.OPENING_BALANCE_SUBMIT, batchId)
-        val batch = lockOwnDraft(attempt, context, batchId, expectedRowVersion = null)
+        val batch = lockOwnDraft(attempt, context, batchId, expectedRowVersion)
         validator.requirePostable(batch, lines.linesOf(context.organisationId, batchId))
         val now = Instant.now(clock)
         val moved =
@@ -416,12 +417,7 @@ class OpeningBatchPreparationService(
                 safeDetail = "Only a draft opening batch can change.",
             )
         }
-        if (expectedRowVersion != null && batch.rowVersion != expectedRowVersion) {
-            throw ConflictException(
-                code = PostingErrorCodes.OPENING_BATCH_STALE,
-                safeDetail = "The opening batch changed since it was read.",
-            )
-        }
+        batch.requireAsRead(expectedRowVersion)
         return batch
     }
 

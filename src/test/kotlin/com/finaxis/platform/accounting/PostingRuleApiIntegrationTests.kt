@@ -153,6 +153,13 @@ class PostingRuleApiIntegrationTests(
                 jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_NOT_THE_MAKER) }
             }
 
+        val stale = """{"reason":"Read earlier","row_version":0}"""
+        action(tenant, tenant.maker, versionId, "cancel", stale)
+            .andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_VERSION_STALE) }
+            }
+
         assertEquals("One", snapshot(versionId)?.get(2))
         assertEquals(1L, snapshot(versionId)?.get(1))
     }

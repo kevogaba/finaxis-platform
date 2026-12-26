@@ -87,6 +87,7 @@ class OpeningBatchPostingService(
         context: AccountingContext,
         batchId: UUID,
         reason: String?,
+        expectedRowVersion: Long? = null,
     ): OpeningBatchPosting {
         controls.reconcile(context.actorId, context.organisationId)
         permissions.requireTenantPermission(
@@ -100,6 +101,7 @@ class OpeningBatchPostingService(
         val batch = lockBatch(context, batchId)
         requireTransition(batch.status, OpeningBatchTransition.APPROVE)
         requireNotTheMaker(attempt, batch)
+        batch.requireAsRead(expectedRowVersion)
         val lines = lines.linesOf(context.organisationId, batch.id)
         validator.requirePostable(batch, lines)
         val accountsById =
@@ -146,6 +148,7 @@ class OpeningBatchPostingService(
         context: AccountingContext,
         batchId: UUID,
         reason: String,
+        expectedRowVersion: Long? = null,
     ): OpeningBatch {
         controls.reconcile(context.actorId, context.organisationId)
         permissions.requireTenantPermission(
@@ -159,6 +162,7 @@ class OpeningBatchPostingService(
         val batch = lockBatch(context, batchId)
         requireTransition(batch.status, OpeningBatchTransition.REJECT)
         requireNotTheMaker(attempt, batch)
+        batch.requireAsRead(expectedRowVersion)
         val now = Instant.now(clock)
         val rejected =
             mover.move(context, batch, OpeningBatchTransition.REJECT, reason) {

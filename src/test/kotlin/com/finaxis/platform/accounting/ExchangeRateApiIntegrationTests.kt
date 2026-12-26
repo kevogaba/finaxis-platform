@@ -190,10 +190,12 @@ class ExchangeRateApiIntegrationTests(
         post(tenant, tenant.operator, RATES, batch(rate("2", currency = "KES"))).andExpect {
             status { isUnprocessableContent() }
             jsonPath("$.code") { value("accounting.exchange_rate_currency_functional") }
+            jsonPath("$.violations[0].field") { value("rates[0]") }
         }
         post(tenant, tenant.operator, RATES, batch(rate("2"), rate("3"))).andExpect {
             status { isUnprocessableContent() }
             jsonPath("$.code") { value("accounting.exchange_rate_batch_invalid") }
+            jsonPath("$.violations[0].field") { value("rates[1]") }
         }
         assertEquals(0, rateCount(tenant.organisationId))
 
@@ -201,6 +203,7 @@ class ExchangeRateApiIntegrationTests(
         post(tenant, tenant.operator, RATES, batch(rate("2"))).andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("accounting.exchange_rate_pending") }
+            jsonPath("$.violations[0].field") { value("rates[0]") }
         }
         assertEquals(1, rateCount(tenant.organisationId))
     }

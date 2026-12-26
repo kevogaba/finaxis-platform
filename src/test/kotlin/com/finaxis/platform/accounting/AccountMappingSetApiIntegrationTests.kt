@@ -163,6 +163,15 @@ class AccountMappingSetApiIntegrationTests(
         post(tenant, tenant.operator, "$SETS/$returned/submit", null).andExpect {
             status { isOk() }
         }
+        listOf(
+            "approve" to """{"row_version":0}""",
+            "return" to """{"row_version":0,"reason":"Read earlier"}""",
+        ).forEach { (act, stale) ->
+            post(tenant, tenant.approver, "$SETS/$returned/$act", stale).andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("accounting.mapping_set_stale") }
+            }
+        }
         post(tenant, tenant.approver, "$SETS/$returned/return", reason("Needs a second look"))
             .andExpect {
                 status { isOk() }
