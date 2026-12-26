@@ -1,8 +1,6 @@
 package com.finaxis.platform.member.application
 
-import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.member.MemberBranchVisibility
-import com.finaxis.platform.member.application.imports.MemberImportStore
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberStatus
@@ -32,8 +30,7 @@ data class LockedForVerification(
 @Component
 class IdentityVerificationLock(
     private val applications: MemberApplicationLock,
-    private val batches: MemberImportStore,
-    private val secondPerson: MemberImportVerificationSecondPerson,
+    private val importers: MemberImporterExclusion,
 ) {
     /**
      * Locks the member row. The authorised combined lookup (ADR 0030 point 6): [visibility],
@@ -45,8 +42,7 @@ class IdentityVerificationLock(
         target: MemberToVerify,
     ): LockedForVerification {
         val member = applications.lock(actor, visibility, target.memberId)
-        val batchId = member.importBatchId
-        if (batchId == null) {
+        if (member.importBatchId == null) {
             applications.requireSecondPerson(
                 actor,
                 member,
@@ -64,7 +60,10 @@ class IdentityVerificationLock(
             )
             return LockedForVerification(member, selfApproved = false)
         }
-        val selfApproved = requireNotImporter(actor, member, batchId)
+        val selfApproved =
+            importers.requireNotImporter(actor.actorId, member) {
+                deny(actor.actorId, member, MemberErrors.VERIFIER_IS_MAKER)
+            }
         applications.requireState(
             member,
             ExpectedState(
@@ -88,21 +87,5 @@ class IdentityVerificationLock(
         facts: Map<String, Any> = emptyMap(),
     ) {
         applications.deny(MemberAuditActions.IDENTIFIER_VERIFY, actorId, member, code, facts)
-    }
-
-    /** Whether the actor checks their own import, which only a switched-off tenant allows. */
-    private fun requireNotImporter(
-        actor: MemberActor,
-        member: MemberRecord,
-        batchId: UUID,
-    ): Boolean {
-        val batch = checkNotNull(batches.find(member.organisationId, batchId))
-        if (actor.actorId != batch.proposedBy && actor.actorId != batch.decidedBy) return false
-        if (!secondPerson.requiredBy(member.organisationId)) return true
-        deny(actor.actorId, member, MemberErrors.VERIFIER_IS_MAKER)
-        throw ForbiddenOperationException(
-            code = MemberErrors.VERIFIER_IS_MAKER,
-            safeDetail = "Whoever uploaded or approved the import cannot verify its members.",
-        )
     }
 }
