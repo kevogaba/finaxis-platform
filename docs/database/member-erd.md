@@ -16,7 +16,7 @@ changes to an admitted member (`V88`); #546a the standing port and read (no tabl
 reviews (`V89`) and #546c their daily job and reminders; `V90` added each transition's reason. #547
 has built status requests and exits up to their completion (`V93`, `V97`); dormancy is not built.
 #548a has built the acknowledgements and guarantor eligibility (`V94`), #548b the SMS code, and
-#549a the legacy import up to its decision (`V96`); applying an import is not built.
+#549 the legacy import (`V96`, `V98`).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -844,6 +844,7 @@ Owner `member`. #542. APP, TENANT. Append-only: no `created_*`, `updated_*` or `
 | `method` | `TEXT` | no | `SIGNED_FORM`, `IN_PERSON`, `SMS` |
 | `wording_version` | `TEXT` | no | 1-40 of letters, digits, `.`, `_`, `-` |
 | `recorded_at`, `recorded_by` | `TIMESTAMPTZ`, `UUID` | no | The latest row is in force |
+| `given_on` | `DATE` | yes | The date a legacy import states (`V98`) |
 
 Index `(organisation_id, member_id, purpose, recorded_at DESC, id DESC)`.
 Privileges: `SELECT, INSERT`.
@@ -1039,10 +1040,10 @@ Owner `member`. #549. STD, TENANT. As built in #549a (`V96`).
 | `proposed_by` | `UUID` | no | |
 | `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Set for a decision or withdrawal |
 | `decision_reason` | `TEXT` | yes | Why it was rejected; staff text |
-| `applied_at`, `failure_code` | `TIMESTAMPTZ`, `TEXT` | yes | Written by #549b |
+| `applied_at`, `failure_code` | `TIMESTAMPTZ`, `TEXT` | yes | When applied; why it `FAILED` |
 
 One open batch (`VALIDATING`, `PENDING`, `APPROVED`) per tenant, by a partial unique index.
-`member.import_batch_id` names the batch that brought a member in (#549b writes it). Who decides is
+`member.import_batch_id` names the batch that brought a member in (written when it is applied). Who decides is
 the service's rule under the tenant switch, not a `CHECK` (ADR 0065).
 
 Privileges: `SELECT, INSERT`, `UPDATE` of the status, count, report, decision, outcome and stamp
@@ -1050,7 +1051,7 @@ columns; no `DELETE`.
 
 **Retention.** The row holds no member data, so it has no eraser and no export entry and is kept as
 the record of the import. The file holds member data and is destroyed (key first, P2) when the
-batch turns `INVALID`, `REJECTED` or `WITHDRAWN`, and by #549b when it is applied or fails.
+batch turns `INVALID`, `REJECTED`, `WITHDRAWN`, `APPLIED` or `FAILED`.
 
 ## Erasure
 

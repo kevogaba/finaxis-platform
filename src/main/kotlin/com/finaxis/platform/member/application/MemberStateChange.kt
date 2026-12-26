@@ -24,6 +24,8 @@ data class MemberMove(
     val event: String? = null,
     val metadata: Map<String, String> = emptyMap(),
     val reason: String? = null,
+    /** Where the change log rows go, when not the module's own: an approval's names it. */
+    val changeLog: MemberChangeRecorder? = null,
 ) {
     override fun toString(): String = "MemberMove(transition=$transition)"
 }
@@ -76,7 +78,7 @@ class MemberStateChange(
                 },
             ),
         )
-        changes.statusChanged(actorId, before, saved)
+        (move.changeLog ?: changes).statusChanged(actorId, before, saved)
         move.event?.let { event ->
             messaging.request(
                 MemberMessage(

@@ -205,7 +205,9 @@ sent to a member recorded as dead.**
 #549a built the legacy import up to its decision (`V96`, `member_import_batch`;
 `/api/v1/member-imports`; `MemberImportService`, `MemberImportDryRun`, `MemberImportValidation`,
 which #549b runs again when it applies): the CSV is stored encrypted and destroyed once the batch
-is `INVALID`, `REJECTED` or `WITHDRAWN`, and a report holds lines, columns and codes only.
+is closed, and a report holds lines, columns and codes only. #549b built approval and applying
+(`.../approve`, `MemberImportApply` in a job, `MemberImportWriter`, `V98`): one transaction for
+the whole file, rechecked first; the `IMPORT_*` transitions are that writer's alone.
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 
@@ -1679,6 +1681,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   exit's `resolution_recorded_by` is backfilled from its `member.exit_resolution` audit event. The
   catalogue is now 153 codes, 152 `ACTIVE`. `MemberExitPermissionMigrationTests` re-runs the
   permission section.
+- `V98__member_consent_given_on.sql` — **one column, no grant, no trigger** (#549): the date a
+  legacy import states for a consent.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1786,6 +1790,7 @@ on a line, two settlement flags).
 `V95` is the dropped cancellations of an exit (one table).
 `V96` is the legacy member import batch (one table, one column, two permissions).
 `V97` is the exit completion (a column, one permission).
+`V98` is a legacy consent's stated date (one column).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

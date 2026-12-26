@@ -107,6 +107,7 @@ class JooqMemberEmploymentStore(
         memberId: UUID,
         employment: NewMemberEmployment,
         actorId: UUID,
+        ended: Boolean,
     ): UUID {
         // The id is needed before the insert: the envelope's context binds it.
         val id = uuidV7()
@@ -129,6 +130,7 @@ class JooqMemberEmploymentStore(
             ).set(MEMBER_EMPLOYMENT.PAYROLL_BLIND_INDEX, employment.payrollIndex)
             .set(MEMBER_EMPLOYMENT.FROM_DATE, employment.fromDate)
             .set(MEMBER_EMPLOYMENT.TO_DATE, employment.toDate)
+            .set(MEMBER_EMPLOYMENT.ENDED_AT, now.takeIf { ended })
             .set(MEMBER_EMPLOYMENT.CREATED_AT, now)
             .set(MEMBER_EMPLOYMENT.CREATED_BY, actorId)
             .set(MEMBER_EMPLOYMENT.UPDATED_AT, now)

@@ -105,6 +105,15 @@ enum class MemberTransition {
 
     /** Every product has cleared and a checker completes. */
     COMPLETE_EXIT,
+
+    /** A legacy import brings in an active member; only the import's applier takes it (#549). */
+    IMPORT_ACTIVE,
+
+    /** As [IMPORT_ACTIVE], a dormant member. */
+    IMPORT_DORMANT,
+
+    /** As [IMPORT_ACTIVE], a member who has left. */
+    IMPORT_EXITED,
 }
 
 /** A member as the transition executor sees it; the tenant travels in the command. */
@@ -236,6 +245,21 @@ object MemberLifecycle {
                 definition(
                     MemberTransition.COMPLETE_EXIT,
                     MemberStatus.EXITING,
+                    MemberStatus.EXITED,
+                ),
+                definition(
+                    MemberTransition.IMPORT_ACTIVE,
+                    MemberStatus.DRAFT,
+                    MemberStatus.ACTIVE,
+                ),
+                definition(
+                    MemberTransition.IMPORT_DORMANT,
+                    MemberStatus.DRAFT,
+                    MemberStatus.DORMANT,
+                ),
+                definition(
+                    MemberTransition.IMPORT_EXITED,
+                    MemberStatus.DRAFT,
                     MemberStatus.EXITED,
                 ),
             ),

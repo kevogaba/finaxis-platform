@@ -15,6 +15,7 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.application.requireStatedReason
 import com.finaxis.platform.member.domain.ImportBatchStatus
 import com.finaxis.platform.member.domain.MemberAuditActions
+import com.finaxis.platform.member.domain.MemberImportApproved
 import com.finaxis.platform.member.domain.MemberImportUploaded
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.springframework.stereotype.Component
@@ -76,6 +77,10 @@ class MemberImportFiles(
     fun uploaded(batch: MemberImportBatch) =
         events.publish(MemberImportUploaded(batch.organisationId, batch.id))
 
+    /** Asks for the batch to be applied, after the commit. */
+    fun approved(batch: MemberImportBatch) =
+        events.publish(MemberImportApproved(batch.organisationId, batch.id))
+
     /** Destroys the file's key in the caller's transaction. */
     fun destroy(
         batch: MemberImportBatch,
@@ -84,9 +89,10 @@ class MemberImportFiles(
 }
 
 /**
- * Uploads a legacy member file and takes it back or refuses it (#549). `member.import` uploads and
- * withdraws, `member.import_approve` rejects, both tenant-wide, because a file names any branch.
- * The file is destroyed as soon as the batch leaves its open states.
+ * Uploads a legacy member file and takes it back, approves it or refuses it (#549).
+ * `member.import` uploads and withdraws, `member.import_approve` approves and rejects, both
+ * tenant-wide, because a file names any branch. The file is destroyed as soon as the batch leaves
+ * its open states. An approved file is applied by [MemberImportApply], in a job.
  */
 @Service
 class MemberImportService(
@@ -115,12 +121,21 @@ class MemberImportService(
         return batch
     }
 
-    /** Takes back an import that waits for its dry run or its decision, by its author. */
+    /**
+     * Takes back an open import, by its author. An approved one too, so that a batch whose apply
+     * keeps failing does not block the next; one being applied makes this wait, then refuse.
+     */
     @Transactional
     fun withdraw(command: MemberImportActCommand): MemberImportBatch {
         val actor = command.actor
         require(actor, MemberPermissions.IMPORT)
-        val batch = hold(command, ImportBatchStatus.VALIDATING, ImportBatchStatus.PENDING)
+        val batch =
+            hold(
+                command,
+                ImportBatchStatus.VALIDATING,
+                ImportBatchStatus.PENDING,
+                ImportBatchStatus.APPROVED,
+            )
         if (batch.proposedBy != actor.actorId) {
             deny(
                 MemberAuditActions.IMPORT_WITHDRAW,
@@ -136,6 +151,30 @@ class MemberImportService(
     }
 
     /**
+     * Approves an import that passed its dry run, by a second person unless the tenant's switch
+     * is off, and asks for it to be applied.
+     */
+    @Transactional
+    fun approve(command: MemberImportActCommand): MemberImportBatch {
+        val actor = command.actor
+        require(actor, MemberPermissions.IMPORT_APPROVE)
+        val batch = hold(command, ImportBatchStatus.PENDING)
+        requireSecondPerson(MemberAuditActions.IMPORT_APPROVE, actor, batch)
+        val approved =
+            batches.update(
+                batch.copy(
+                    status = ImportBatchStatus.APPROVED,
+                    decidedBy = actor.actorId,
+                    decidedAt = Instant.now(),
+                ),
+                actor.actorId,
+            )
+        files.approved(approved)
+        record(MemberAuditActions.IMPORT_APPROVE, actor, approved, selfApproval(approved, actor))
+        return approved
+    }
+
+    /**
      * Refuses an import that passed its dry run, with a reason, by a second person unless the
      * tenant's switch is off.
      */
@@ -144,25 +183,40 @@ class MemberImportService(
         val actor = command.act.actor
         require(actor, MemberPermissions.IMPORT_APPROVE)
         val batch = hold(command.act, ImportBatchStatus.PENDING)
-        val own = batch.proposedBy == actor.actorId
-        if (own && secondPerson.requiredBy(actor.organisationId)) {
+        requireSecondPerson(MemberAuditActions.IMPORT_REJECT, actor, batch)
+        val rejected = close(batch, ImportBatchStatus.REJECTED, actor, command.reason)
+        val facts =
+            selfApproval(rejected, actor) +
+                (MemberAuditCommands.REASON_LENGTH to command.reason.length)
+        record(MemberAuditActions.IMPORT_REJECT, actor, rejected, facts)
+        return rejected
+    }
+
+    private fun requireSecondPerson(
+        action: String,
+        actor: MemberActor,
+        batch: MemberImportBatch,
+    ) {
+        if (batch.proposedBy == actor.actorId && secondPerson.requiredBy(actor.organisationId)) {
             deny(
-                MemberAuditActions.IMPORT_REJECT,
+                action,
                 actor,
                 batch,
                 MemberErrors.IMPORT_CHECKER_IS_AUTHOR,
                 "An import is decided by a second person.",
             )
         }
-        val rejected = close(batch, ImportBatchStatus.REJECTED, actor, command.reason)
-        val facts =
-            buildMap<String, Any> {
-                put(MemberAuditCommands.REASON_LENGTH, command.reason.length)
-                if (own) put(MemberAuditCommands.SELF_APPROVED, true)
-            }
-        record(MemberAuditActions.IMPORT_REJECT, actor, rejected, facts)
-        return rejected
     }
+
+    private fun selfApproval(
+        batch: MemberImportBatch,
+        actor: MemberActor,
+    ): Map<String, Any> =
+        if (batch.proposedBy == actor.actorId) {
+            mapOf(MemberAuditCommands.SELF_APPROVED to true)
+        } else {
+            emptyMap()
+        }
 
     private fun require(
         actor: MemberActor,

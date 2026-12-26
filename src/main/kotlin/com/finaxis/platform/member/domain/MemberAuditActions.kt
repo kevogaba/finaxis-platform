@@ -14,6 +14,12 @@ object MemberAuditActions {
     /** An import was refused by a checker. */
     const val IMPORT_REJECT = "member.import_reject"
 
+    /** An import was approved by a checker. */
+    const val IMPORT_APPROVE = "member.import_approve"
+
+    /** An approved import was applied to the register, or refused by its last check. */
+    const val IMPORT_APPLY = "member.import_apply"
+
     /** A draft member was amended, or an amendment by another person was refused. */
     const val AMEND = "member.amend"
 

@@ -23,7 +23,18 @@ class ImportValidation(
     val rowCount: Int,
     val memberCount: Int,
     val highestLegacyNumber: Long?,
-)
+) {
+    /** The counts a batch keeps of this result. */
+    fun outcome() =
+        ImportOutcome(
+            rowCount = rowCount,
+            memberCount = memberCount,
+            errorCount = issues.errorCount,
+            warningCount = issues.warningCount,
+            flaggedCount = issues.flaggedCount,
+            highestLegacyNumber = highestLegacyNumber,
+        )
+}
 
 /** What a file's lines are read against besides the file: branches, country, employers, pack. */
 @Component

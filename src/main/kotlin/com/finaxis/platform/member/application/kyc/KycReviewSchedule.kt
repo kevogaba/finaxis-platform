@@ -42,6 +42,25 @@ class KycReviewSchedule(
     }
 
     /**
+     * Opens a review for each of [memberIds], who were just imported with nothing verified: at
+     * least 90 days out and spread over up to twelve months (decision 50), whether or not the
+     * pack states a review interval.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun openImported(
+        organisationId: UUID,
+        memberIds: List<UUID>,
+        today: LocalDate,
+        actorId: UUID,
+    ) {
+        val months = intervalMonths(organisationId, today) ?: IMPORT_SPREAD_MONTHS
+        memberIds.forEach {
+            val dueOn = KycDueDates.spread(it, months, today)
+            reviews.open(NewKycReview(organisationId, it, dueOn, actorId))
+        }
+    }
+
+    /**
      * Opens reviews for up to [KYC_OPEN_BATCH] admitted members who have none, as happens when an
      * interval is first published, and answers how many; a full batch means there may be more.
      * It asks no permission: [KycReviewDaily] is its one caller, with [actorId] the system actor.
@@ -72,6 +91,8 @@ class KycReviewSchedule(
         }
 
     private companion object {
+        const val IMPORT_SPREAD_MONTHS = 12L
+
         val ABSENT =
             setOf(RegulatoryPolicyErrors.BINDING_MISSING, RegulatoryPolicyErrors.PARAMETER_MISSING)
     }

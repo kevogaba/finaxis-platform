@@ -5,9 +5,12 @@ import com.finaxis.platform.architecture.fixtures.memberboundary.MemberPortConsu
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberRecordWriter
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberStoreConsumer
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberTableReader
+import com.finaxis.platform.member.application.imports.MemberImportApply
 import com.finaxis.platform.member.application.kyc.KycReviewSchedule
+import com.finaxis.platform.member.domain.MemberTransition
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.domain.JavaFieldAccess
 import com.tngtech.archunit.core.domain.JavaMethodCall
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.lang.ArchRule
@@ -55,6 +58,25 @@ class MemberBoundaryRuleTests {
             .haveNameNotMatching(".*\\.KycReviewDaily(\\$.*)?")
             .should()
             .callMethodWhere(opensMissingReviews)
+            .check(ProductionClasses.all)
+    }
+
+    /** Neither checks a permission: the job's authority is the approval it applies. */
+    @Test
+    fun `only the apply job applies an import, and only the import takes its transitions`() {
+        noClasses()
+            .that()
+            .haveNameNotMatching(".*\\.ApplyMemberImportJob.*|.*\\.MemberImportApply(\\$.*)?")
+            .should()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName(MemberImportApply::class.java.name)
+            .check(ProductionClasses.all)
+        noClasses()
+            .that()
+            .haveNameNotMatching(
+                ".*\\.(MemberImportWriter|MemberLifecycle|MemberTransition)(\\$.*)?",
+            ).should()
+            .accessFieldWhere(anImportTransition)
             .check(ProductionClasses.all)
     }
 
@@ -141,6 +163,13 @@ class MemberBoundaryRuleTests {
             override fun test(input: JavaMethodCall) =
                 input.target.name == "openMissing" &&
                     input.target.owner.name == KycReviewSchedule::class.java.name
+        }
+
+    private val anImportTransition =
+        object : DescribedPredicate<JavaFieldAccess>("an import transition") {
+            override fun test(input: JavaFieldAccess) =
+                input.target.owner.name == MemberTransition::class.java.name &&
+                    input.target.name.startsWith("IMPORT_")
         }
 
     private val returnsAMemberTable =

@@ -57,6 +57,23 @@ class MemberImportValidationIntegrationTests
         }
 
         @Test
+        fun `an exited member is not flagged for a signatory who is no longer active`() {
+            val found =
+                findings(
+                    """
+                    MEMBER,M-1,INDIVIDUAL,DORMANT,{branch},01-02-2020,,Asha,,Juma
+                    MEMBER,G-1,GROUP,EXITED,{branch},01-02-2021,31-03-2024,,,,Umoja,,,,,,,,ANY_ONE
+                    SIGNATORY,G-1,M-1,CHAIRPERSON
+                    SIGNATORY,G-1,M-9,SECRETARY
+                    """.trimIndent(),
+                )
+
+            assertEquals(0, found.count { it.second == ImportCode.SIGNATORY_NOT_ACTIVE }, "$found")
+            // The reference is still checked.
+            assertEquals(1, found.count { it == 4 to ImportCode.SIGNATORY_NOT_ELIGIBLE }, "$found")
+        }
+
+        @Test
         fun `a group lacks the tax number its pack asks for`() {
             val found =
                 findings("MEMBER,G-1,GROUP,ACTIVE,{branch},01-02-2021,,,,,Umoja Group")

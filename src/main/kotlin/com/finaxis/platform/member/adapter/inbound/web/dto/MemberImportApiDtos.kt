@@ -58,6 +58,10 @@ data class MemberImportResponse(
     val decidedAt: OffsetDateTime?,
     @field:Schema(description = "Why it was rejected.")
     val decisionReason: String?,
+    @field:Schema(description = "When its members were written.")
+    val appliedAt: OffsetDateTime?,
+    @field:Schema(description = "Why a FAILED import wrote nothing.")
+    val failureCode: String?,
     val rowVersion: Long,
 ) {
     override fun toString(): String = "MemberImportResponse(id=$id, status=$status)"
@@ -92,6 +96,8 @@ fun MemberImportBatch.toResponse() =
         decidedBy = decidedBy,
         decidedAt = decidedAt?.utc(),
         decisionReason = decisionReason,
+        appliedAt = appliedAt?.utc(),
+        failureCode = failureCode,
         rowVersion = rowVersion,
     )
 

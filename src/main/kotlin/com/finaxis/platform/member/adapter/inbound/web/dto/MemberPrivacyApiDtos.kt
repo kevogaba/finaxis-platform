@@ -80,6 +80,9 @@ data class MemberConsentResponse(
     val wordingVersion: String,
     val recordedAt: Instant,
     val recordedBy: UUID,
+    /** When the member gave it, where a legacy import states that. */
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val givenOn: LocalDate?,
 )
 
 /** A member's latest entry per purpose and channel, and a page of the history. */
@@ -495,6 +498,7 @@ fun MemberConsent.toResponse() =
         wordingVersion,
         recordedAt,
         recordedBy,
+        givenOn,
     )
 
 /** The answer of a mutation of this request. */
