@@ -221,8 +221,25 @@ Only #544 posts to the ledger; the E0 sign-off condition applies before producti
 
 A by-law version is proposed whole, then approved, rejected or withdrawn, and superseded by the
 next, as `V53` and `V63` do; no draft, submit or parameter revision. Its values are unchangeable by
-grant. The "pack bounds a value" check is deferred: no such pack key exists. `SocietyPolicy` and
-the tables live in `member`, in their own package behind a named interface.
+grant. `SocietyPolicy` and the tables live in `member`, in their own package behind a named
+interface.
+
+**The pack bounds a value (amended, owner decision 25-12-2026; first deferred).** A by-law may be
+stricter than its market's law, never looser. The limits are pack keys, so a change of law is a new
+pack version, not code: `max_exit_notice_days` and `min_dormancy_months`, with no pack value meaning
+no limit.
+
+- A proposal beyond the limit in force on its start date is refused
+  (`422 member.bylaw_beyond_legal_limit`), and is checked again at approval.
+- A version the law overtakes later **keeps the text the society adopted** and is flagged in
+  `legal_limit_breaches` until the society amends it. Meanwhile `SocietyPolicy.forTenant` returns
+  the legal limit in force on the date asked for, so an earlier date is never recalculated.
+- `SocietyPolicy.version` returns the values as adopted: a version alone names no date.
+- The entrance fee and the member types have no limit key. No text read caps the fee. Both markets
+  let a company or a group join only with a permission (Tanzania's Registrar, Act s.49(1); a general
+  meeting in Kenya, Cap. 490 s.16), which belongs to one applicant and is not a by-law value; the
+  platform does not record it.
+- `share_buildup_months` joins the list with epic #551.
 
 ### P14. Module boundaries
 

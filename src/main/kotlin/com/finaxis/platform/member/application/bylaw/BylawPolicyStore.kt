@@ -22,6 +22,18 @@ data class BylawPolicyVersion(
     val parameters: Map<BylawParameterKey, Any>,
 )
 
+/** A version and those of its values that are looser than the law, whose limits apply instead. */
+data class FlaggedBylawVersion(
+    val version: BylawPolicyVersion,
+    val breaches: List<BylawLimitBreach>,
+)
+
+/** One page of versions as a reader sees them, and the total of all matches. */
+data class FlaggedBylawPage(
+    val items: List<FlaggedBylawVersion>,
+    val totalItems: Long,
+)
+
 /** What a proposal is stored with; the id, status and timestamps are the database's. */
 data class NewBylawPolicyVersion(
     val organisationId: UUID,

@@ -6,6 +6,7 @@ import com.finaxis.platform.regulatory.application.catalog.CatalogueSamples
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog
 import com.finaxis.platform.regulatory.application.catalog.ValidatedParameter
 import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.BylawLimitsPolicy
 import com.finaxis.platform.regulatory.application.policy.IdentityPolicy
 import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
@@ -239,10 +240,10 @@ class PolicySnapshotTests {
             val withoutKey = snapshot(full.filter { it.parameterKey != key })
 
             val target: Any =
-                if (accessor.declaringClass == IdentityPolicy::class.java) {
-                    withoutKey.identity
-                } else {
-                    withoutKey
+                when (accessor.declaringClass) {
+                    IdentityPolicy::class.java -> withoutKey.identity
+                    BylawLimitsPolicy::class.java -> withoutKey.bylaws
+                    else -> withoutKey
                 }
             val invocation =
                 assertFailsWith<InvocationTargetException> { accessor.invoke(target) }
@@ -365,7 +366,12 @@ class PolicySnapshotTests {
     }
 
     /** The snapshot and its grouped views, which hold the accessors. */
-    private val views = listOf(PolicySnapshot::class.java, IdentityPolicy::class.java)
+    private val views =
+        listOf(
+            PolicySnapshot::class.java,
+            IdentityPolicy::class.java,
+            BylawLimitsPolicy::class.java,
+        )
 
     private fun camel(key: String): String =
         key

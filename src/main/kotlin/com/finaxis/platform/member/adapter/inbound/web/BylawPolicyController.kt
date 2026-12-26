@@ -55,7 +55,9 @@ class BylawPolicyController(
     @GetMapping
     @Operation(
         summary = "List by-law versions",
-        description = "Lists the versions by number, newest first. Requires `bylaw.view`.",
+        description =
+            "Lists the versions by number, newest first, each with the values that are looser " +
+                "than the law. Requires `bylaw.view`.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "By-law version page"),
@@ -82,7 +84,9 @@ class BylawPolicyController(
     @GetMapping("/{bylaw_version_id}")
     @Operation(
         summary = "Read a by-law version",
-        description = "Returns one version with its values. Requires `bylaw.view`.",
+        description =
+            "Returns one version with its values and those looser than the law. Requires " +
+                "`bylaw.view`.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "The by-law version"),
@@ -123,9 +127,9 @@ class BylawPolicyController(
         ApiResponse(
             responseCode = "422",
             description =
-                "A key is unknown, repeated or missing, a value is not admissible, the currency " +
-                    "is not the functional one, or the start is before the business date or not " +
-                    "after the approved version",
+                "A key is unknown, repeated or missing, a value is not admissible or is looser " +
+                    "than the law allows, the currency is not the functional one, or the start " +
+                    "is before the business date or not after the approved version",
         ),
     )
     fun propose(
@@ -175,7 +179,7 @@ class BylawPolicyController(
             responseCode = "422",
             description =
                 "The start is now before the business date or not after the approved version, or " +
-                    "a value is no longer admissible",
+                    "a value is no longer admissible or is now looser than the law allows",
         ),
     )
     fun approve(

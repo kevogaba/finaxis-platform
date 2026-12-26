@@ -886,7 +886,7 @@ the #509 implementation plan (A to Q):
   present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
   never to an audit or change row.
 - **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
-  amend (26 keys today).
+  amend (28 keys today).
 - **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
   propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
   comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
@@ -1485,6 +1485,10 @@ definition byte for byte and names no figure.
   No value is sourced
 - `data_subject_response_days`: GAP
   No value is sourced
+- `max_exit_notice_days`: GAP
+  No pack version publishes it yet
+- `min_dormancy_months`: GAP
+  No pack version publishes it yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1518,6 +1522,10 @@ definition byte for byte and names no figure.
   No value is sourced
 - `data_subject_response_days`: GAP
   No value is sourced
+- `max_exit_notice_days`: GAP
+  No pack version publishes it yet
+- `min_dormancy_months`: GAP
+  No pack version publishes it yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1551,6 +1559,10 @@ definition byte for byte and names no figure.
   No value is sourced
 - `data_subject_response_days`: GAP
   No value is sourced
+- `max_exit_notice_days`: GAP
+  No pack version publishes it yet
+- `min_dormancy_months`: GAP
+  No pack version publishes it yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
 - `min_core_capital_amount`: UNVERIFIED
@@ -1598,6 +1610,10 @@ definition byte for byte and names no figure.
   No value is sourced
 - `data_subject_response_days`: GAP
   No value is sourced
+- `max_exit_notice_days`: GAP
+  No pack version publishes it yet
+- `min_dormancy_months`: GAP
+  No pack version publishes it yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
   with a year-end date, which suggests but does not state it
@@ -2680,6 +2696,8 @@ keys after it, which are E2's. The two Tanzanian columns differ only in `min_cor
 | `entity_required_identifiers` | `ENUM` list | | GAP | GAP | GAP | GAP |
 | `kyc_refresh_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
 | `data_subject_response_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
+| `max_exit_notice_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
+| `min_dormancy_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -2710,6 +2728,9 @@ instrument or a decision citation.
 - `kyc_refresh_months` (1 to 1200) and `data_subject_response_days` (1 to 3650): no value is
   sourced. Absent, there are no due dates, and the officer sets the date. The bounds are sanity
   limits, not regulatory figures.
+- `max_exit_notice_days` (1 to 365) and `min_dormancy_months` (1 to 120): the furthest a society's
+  by-laws may go (ADR 0062 P13), cited to an instrument only. Absent, the by-laws choose freely.
+  The values to publish are in `docs/operations/publish-bylaw-limits.md`.
 
 A consumer refuses a submission when a pack lacks the identity, tax or document keys.
 

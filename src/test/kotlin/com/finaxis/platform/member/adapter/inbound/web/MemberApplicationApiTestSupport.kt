@@ -132,11 +132,15 @@ open class MemberApplicationApiTestSupport(
         return Society(tenant, rules, branch(organisation))
     }
 
-    /** Publishes a pack of [rules] and binds the tenant to it on a date it is in force. */
+    /**
+     * Publishes a pack of [rules], with any by-law [limits], and binds the tenant to it on a date
+     * it is in force.
+     */
     protected fun bind(
         organisation: UUID,
         rules: Rules,
         refreshMonths: Long? = null,
+        limits: List<ProposedParameter> = emptyList(),
     ) {
         val owner = database.ownerDsl
         val licenceClass = TestLicenceClasses.next()
@@ -153,7 +157,7 @@ open class MemberApplicationApiTestSupport(
             PackVersionTestSupport.everyClassSet(licenceClass).filterNot {
                 it.parameterKey in
                     kyc(rules, refreshMonths).map(ProposedParameter::parameterKey)
-            } + kyc(rules, refreshMonths)
+            } + kyc(rules, refreshMonths) + limits
         val maker = fixture.createPlatformOperator("pack-maker")
         val checker = fixture.createPlatformOperator("pack-checker")
         val draft =

@@ -136,6 +136,12 @@ object RegulatoryParameterCatalog {
     /** The days to answer a data-subject request; the officer sets the date when absent. */
     const val DATA_SUBJECT_RESPONSE_DAYS = "data_subject_response_days"
 
+    /** The most days a by-law may make a voluntary exit wait (ADR 0062 P13). */
+    const val MAX_EXIT_NOTICE_DAYS = "max_exit_notice_days"
+
+    /** The fewest months a by-law may set before a member is dormant (ADR 0062 P13). */
+    const val MIN_DORMANCY_MONTHS = "min_dormancy_months"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

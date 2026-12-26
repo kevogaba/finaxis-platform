@@ -1,7 +1,9 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.member.application.bylaw.BylawLimitBreach
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
+import com.finaxis.platform.member.application.bylaw.FlaggedBylawVersion
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
@@ -45,6 +47,21 @@ data class BylawReasonRequest(
     val reason: String?,
 )
 
+/** A by-law value looser than the law; the platform applies [legalLimit] in its place. */
+data class BylawLimitBreachResponse(
+    @field:Schema(example = "exit_notice_days")
+    val parameter: String,
+    @field:Schema(example = "90")
+    val stated: Int,
+    @field:Schema(example = "60")
+    val legalLimit: Int,
+    @field:Schema(
+        description = "MAXIMUM: the by-law may not state more. MINIMUM: it may not state less.",
+        allowableValues = ["MAXIMUM", "MINIMUM"],
+    )
+    val limitKind: String,
+)
+
 /**
  * A by-law version as the API shows it; the tenant is the caller's own and is left out. The values
  * are an object by parameter name, not a list of `parameter_key` pairs, since a replayed
@@ -64,6 +81,12 @@ data class BylawPolicyResponse(
         description = "The values by parameter name, for example {\"exit_notice_days\": 60}.",
     )
     val parameters: Map<String, Any>,
+    @field:Schema(
+        description =
+            "The values looser than the law, for the society to amend. Until it does, the legal " +
+                "limit applies. Empty for a version that no longer applies.",
+    )
+    val legalLimitBreaches: List<BylawLimitBreachResponse>,
     val proposedBy: UUID,
     val proposedAt: OffsetDateTime,
     val decidedBy: UUID?,
@@ -72,8 +95,11 @@ data class BylawPolicyResponse(
     val rowVersion: Long,
 )
 
-/** The response of one by-law version. */
-internal fun BylawPolicyVersion.toResponse() =
+/** The response of a by-law version as read, with the values the law overrides. */
+internal fun FlaggedBylawVersion.toResponse() = version.toResponse(breaches)
+
+/** The response of a mutation: a proposed or approved version has passed the limits. */
+internal fun BylawPolicyVersion.toResponse(breaches: List<BylawLimitBreach> = emptyList()) =
     BylawPolicyResponse(
         id = id,
         versionNumber = versionNumber,
@@ -81,6 +107,15 @@ internal fun BylawPolicyVersion.toResponse() =
         effectiveFrom = effectiveFrom,
         effectiveTo = effectiveTo,
         parameters = parameters.entries.associate { (key, value) -> key.key to value },
+        legalLimitBreaches =
+            breaches.map {
+                BylawLimitBreachResponse(
+                    parameter = it.limit.key.key,
+                    stated = it.stated,
+                    legalLimit = it.limit.value,
+                    limitKind = it.limit.kind.name,
+                )
+            },
         proposedBy = proposedBy,
         proposedAt = OffsetDateTime.ofInstant(proposedAt, ZoneOffset.UTC),
         decidedBy = decidedBy,

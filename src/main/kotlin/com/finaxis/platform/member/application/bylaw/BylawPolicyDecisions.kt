@@ -25,8 +25,8 @@ class BylawPolicyDecisions(
 ) {
     /**
      * Approves [versionId], superseding the approved version it follows. The lock order is the
-     * pending row, then the approved version, then the business date `FOR SHARE`; the start and
-     * the values are checked again, since both may have gone stale since the proposal.
+     * pending row, then the approved version, then the business date `FOR SHARE`; the start,
+     * values and legal limits are checked again: each may have changed since the proposal.
      */
     fun approve(
         actor: MemberActor,
@@ -42,6 +42,7 @@ class BylawPolicyDecisions(
             pending.parameters.map { BylawParameterInput(it.key.key, it.value) },
             checks.functionalCurrency(organisation),
         )
+        checks.requireWithinLaw(organisation, pending.effectiveFrom, pending.parameters)
         checks.requireAfter(predecessor, pending.effectiveFrom)
         predecessor?.let { supersede(actor, it, pending) }
         decide(actor, pending, BylawStatus.APPROVED, null)

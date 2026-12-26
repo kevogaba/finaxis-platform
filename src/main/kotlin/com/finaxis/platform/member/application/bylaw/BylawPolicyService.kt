@@ -56,6 +56,12 @@ class BylawPolicyService(
             store.latestApproved(organisation, forUpdate = false),
             command.effectiveFrom,
         )
+        checks.requireWithinLaw(
+            organisation,
+            command.effectiveFrom,
+            parameters,
+            command.parameters,
+        )
         val version = insert(command, parameters)
         auditService.record(
             MemberAuditCommands.bylaw(
@@ -122,27 +128,30 @@ class BylawPolicyService(
         reason: String?,
     ): BylawPolicyVersion = decisions.reject(actor, versionId, reason)
 
-    /** A page of the tenant's versions, highest number first. */
+    /** A page of the tenant's versions, highest number first, each with its legal breaches. */
     @GatedRead
     @Transactional(readOnly = true)
     fun search(
         actor: MemberActor,
         filter: BylawPolicyFilter,
-    ): BylawPolicyPage {
+    ): FlaggedBylawPage {
         require(actor, MemberPermissions.BYLAW_VIEW)
         requireValidPage(filter.page, filter.size)
-        return store.search(actor.organisationId, filter)
+        val page = store.search(actor.organisationId, filter)
+        return FlaggedBylawPage(page.items.map(checks::flagged), page.totalItems)
     }
 
-    /** One version of any status; another tenant's is not found. */
+    /** One version of any status, with its legal breaches; another tenant's is not found. */
     @GatedRead
     @Transactional(readOnly = true)
     fun get(
         actor: MemberActor,
         versionId: UUID,
-    ): BylawPolicyVersion {
+    ): FlaggedBylawVersion {
         require(actor, MemberPermissions.BYLAW_VIEW)
-        return store.find(actor.organisationId, versionId) ?: throw ResourceNotFoundException()
+        val version =
+            store.find(actor.organisationId, versionId) ?: throw ResourceNotFoundException()
+        return checks.flagged(version)
     }
 
     private fun require(

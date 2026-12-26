@@ -17,6 +17,7 @@ import java.util.UUID
 @Component
 class BylawSocietyPolicy(
     private val store: BylawPolicyStore,
+    private val limits: BylawLegalLimits,
 ) : SocietyPolicy {
     // A consumer may catch a missing version; that must not spoil its own transaction.
     @Transactional(readOnly = true, noRollbackFor = [ConflictException::class])
@@ -27,7 +28,8 @@ class BylawSocietyPolicy(
         val version =
             store.inForce(organisationId, date)
                 ?: missing("No by-laws are in force on the date.")
-        return snapshot(version)
+        val applied = limits.on(organisationId, date).appliedTo(version.parameters)
+        return snapshot(version.copy(parameters = applied))
     }
 
     @Transactional(readOnly = true, noRollbackFor = [ConflictException::class])

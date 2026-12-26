@@ -470,6 +470,10 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.identity.kycRefreshMonths() },
                 RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS to
                     { s: PolicySnapshot -> s.identity.dataSubjectResponseDays() },
+                RegulatoryParameterCatalog.MAX_EXIT_NOTICE_DAYS to
+                    { s: PolicySnapshot -> s.bylaws.maxExitNoticeDays() },
+                RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS to
+                    { s: PolicySnapshot -> s.bylaws.minDormancyMonths() },
                 RegulatoryParameterCatalog.FINANCIAL_YEAR_START to
                     { s: PolicySnapshot -> s.financialYearStart() },
                 RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT to
