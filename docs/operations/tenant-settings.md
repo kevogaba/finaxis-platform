@@ -37,6 +37,8 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_member_status` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_member_import` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_member_import_verification` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_bylaws` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_employers` | `BOOLEAN` | no | no | `true` |
 | `member_exited_retention_years` | `INT` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
 | `member_fee_mapping_set_id` | `STRING` | no | no | none |
@@ -154,6 +156,8 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
 | `require_maker_checker_for_share_offsets` | Approving an offset of shares against a loan (#558) |
 | `require_maker_checker_for_dividends` | Approving a dividend, and reversing it (#562) |
+| `require_maker_checker_for_bylaws` | Approving or rejecting a by-law version (#550); off, the proposer may, if they hold `bylaw.approve` |
+| `require_maker_checker_for_employers` | Approving or rejecting an employer registration, change, deactivation or reactivation (#550); off, the proposer may, if they hold `employer.approve` |
 
 The user-invite, branch-creation and period-close switches above work the same way (#550):
 

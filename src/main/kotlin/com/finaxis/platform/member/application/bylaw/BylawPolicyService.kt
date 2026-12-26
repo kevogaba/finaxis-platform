@@ -26,9 +26,9 @@ data class ProposeBylawCommand(
 
 /**
  * The tenant's by-law versions (ADR 0062 D6, P13; #534): a proposer proposes and may withdraw, and
- * a second person approves or rejects. Every act checks its permission first, and writes its audit
- * row and change-log rows in the same transaction. Reads need `bylaw.view`, tenant-wide, since
- * by-laws carry no branch.
+ * a second person approves or rejects (the proposer too while the tenant's switch is off). Every
+ * act checks its permission first, and writes its audit row and change-log rows in the same
+ * transaction. Reads need `bylaw.view`, tenant-wide, since by-laws carry no branch.
  */
 @Service
 class BylawPolicyService(

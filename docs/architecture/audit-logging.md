@@ -640,12 +640,16 @@ The employer register (#540) uses the same builder with resource type `EMPLOYER`
 `employer.change`, `employer.deactivate`, `employer.reactivate`, `employer.approve`,
 `employer.reject` and `employer.withdraw`, a `DENIED` `employer.approve` or `employer.reject` row
 for a self-decision, and a `DENIED` `employer.withdraw` row for anyone but the proposer.
+With `require_maker_checker_for_employers` off (#550), a proposer's own approval or rejection is
+accepted and adds `selfApproved`.
 No row holds a name, code or reason.
 
 By-laws (#534) use the same builder with resource type `BYLAW_POLICY_VERSION` and the facts
 `versionNumber`, `status`, `effectiveFrom`, `effectiveTo` and `refusalCode`, at severity `HIGH`:
 `bylaw.propose`, `bylaw.approve`, `bylaw.reject` and `bylaw.withdraw`, one row per successful act,
 and one `DENIED` row for a self-decision or a withdrawal by another person, written independently.
+With `require_maker_checker_for_bylaws` off (#550), a proposer's own approval or rejection is
+accepted and adds `selfApproved`.
 The rejection reason stays on the version. The change log records one `ADD` per value with the
 start and status, then `MODIFY` rows for each later act (entity type `BYLAW_POLICY_VERSION`,
 `approved_by` on an approval and its supersession).

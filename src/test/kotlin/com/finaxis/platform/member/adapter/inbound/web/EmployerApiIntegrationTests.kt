@@ -82,6 +82,56 @@ class EmployerApiIntegrationTests
         }
 
         @Test
+        fun `with the switch off the proposer approves and rejects, audited as their own`() {
+            val tenant = registry()
+            dsl.switchSecondPersonOff(tenant.id, SWITCH)
+            val id = create(tenant.maker, "E-1", "Mlima", null).expect(201).id()
+            assertEquals(
+                "ACTIVE",
+                decide(tenant.maker, id, "approve", 0).expect(200).text("status"),
+            )
+            change(tenant.maker, id, 1, "Changed", null).expect(200)
+            val rejected = decide(tenant.maker, id, "reject", 2, "No").expect(200)
+            assertEquals("Mlima", rejected.text("name"))
+            assertFalse(rejected.required("proposal_withdrawn").asBoolean())
+
+            listOf("employer.approve", "employer.reject").forEach { action ->
+                assertEquals(listOf("HIGH" to true), dsl.selfApprovals(tenant.id, action))
+            }
+        }
+
+        @Test
+        fun `with the switch off a proposer without the approve permission is still refused`() {
+            val tenant = registry()
+            dsl.switchSecondPersonOff(tenant.id, SWITCH)
+            val user = seedUser("employer-proposer-only")
+            fixture.grantTenantPermissionsWithViews(
+                tenant.id,
+                user,
+                MemberPermissions.EMPLOYER_MANAGE,
+            )
+            // The token passes the route gate; the service reads the grants.
+            val proposer =
+                token(
+                    tenant.id,
+                    user,
+                    setOf(
+                        MemberPermissions.EMPLOYER_VIEW,
+                        MemberPermissions.EMPLOYER_MANAGE,
+                        MemberPermissions.EMPLOYER_APPROVE,
+                    ),
+                )
+            val id = create(proposer, "E-1", "Mlima", null).expect(201).id()
+
+            decide(proposer, id, "approve", 0).expect(403)
+            decide(proposer, id, "reject", 0, "No").expect(403)
+            assertEquals(
+                "PENDING_APPROVAL",
+                read(tenant.maker, id).expect(200).text("status"),
+            )
+        }
+
+        @Test
         fun `a rejection needs a reason and leaves the approved employer as it was`() {
             val tenant = registry()
             val id = approved(tenant, "E-1", "Mlima", "CO-1")
@@ -483,4 +533,8 @@ class EmployerApiIntegrationTests
                         "JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid " +
                         "WHERE NOT l.granted AND a.datname = pg_catalog.current_database()",
                 ).get(0, Int::class.java)
+
+        private companion object {
+            const val SWITCH = "require_maker_checker_for_employers"
+        }
     }
