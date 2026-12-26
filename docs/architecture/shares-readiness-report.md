@@ -10,20 +10,21 @@ deposits (E5) and loans (E6) copy. It mirrors
 
 ## Decision
 
-**Waiting for the owner.** E3 is built and matches its design. It becomes **GO for product work**
-when both conditions hold:
+**GO for product work**, since 2026-12-26. E3 is built and matches its design, and both conditions
+hold:
 
-1. The stack is merged and `./gradlew qualityGate` passes on `main`.
-2. The owner signs the epic off, with the waivers and limits below.
+1. The stack is merged, and the quality gate passed on the files `main` held then
+   ([criterion 9](#9-gradlew-qualitygate-passes-on-main)).
+2. The owner signed the epic off on 2026-12-26, with the waivers and limits below.
 
-It would not be a go-live approval. The go-live conditions are listed below.
+**It is not a go-live approval.** The go-live conditions are listed below and stay open.
 
 | Verified at | |
 | --- | --- |
 | Date | 2026-12-26 |
 | Migrations | `V101` to `V108`; #439, #555, #561, #563, #564 and this report add none |
-| Base | `main` at `e0b26e48`, which has #552 to #560, #562 and #439, with #564, #561 and #563 on it |
-| Owner sign-off | Open |
+| Base | `main` at `b108b93e`, which has #552 to #565 and #439 |
+| Owner sign-off | 2026-12-26 |
 
 ## How it was verified
 
@@ -134,8 +135,9 @@ of its own (O29).
 
 ### 9. `./gradlew qualityGate` passes on `main`
 
-**Status: OPEN.** Nothing of the stack is on `main` before the owner merges it. Each pull request
-has to pass the whole gate in CI first.
+**Status: MET.** CI runs the gate on branches, never on `main` itself. The last pull request of the
+stack (#846) passed it at `c3165818`, and `main` at `b108b93e`, its merge, has the same tree
+(`d1ec2032`), so the gate ran on exactly the files that `main` held then. It was not run again there.
 
 ## The pattern for a product write path (E5 and E6)
 
@@ -207,5 +209,5 @@ an exit waits for them.
 ## Acceptance criteria of #565
 
 - [x] Every completion criterion has its evidence and its limits.
-- [ ] `./gradlew qualityGate` passes on `main`.
-- [ ] The owner signs off the epic.
+- [x] `./gradlew qualityGate` passes on `main` (in CI, on the same tree).
+- [x] The owner signs off the epic (2026-12-26).
