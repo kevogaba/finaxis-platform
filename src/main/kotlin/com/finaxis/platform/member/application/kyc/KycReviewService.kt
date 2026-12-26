@@ -5,6 +5,7 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberApplicationRequirements
+import com.finaxis.platform.member.application.MemberApprovalGate
 import com.finaxis.platform.member.application.MemberAuditCommands
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberRecord
@@ -176,7 +177,8 @@ class KycReviewProgress(
 /**
  * Submits, withdraws, approves and returns a member's KYC review (ADR 0062 W4). Submission needs
  * `member.capture` and a second person with `member_change.approve` decides, each at the home
- * branch. Every act holds the member row, then the review row.
+ * branch. Every act holds the member row, then the review row. A member a legacy import brought in
+ * (#549) is approved only once every identity number a document proves is verified.
  */
 @Service
 class KycReviewService(
@@ -184,6 +186,7 @@ class KycReviewService(
     private val locks: KycReviewLock,
     private val checks: KycReviewRequirements,
     private val progress: KycReviewProgress,
+    private val gate: MemberApprovalGate,
     private val auditService: AuditService,
 ) {
     /** States that the member's details are still right. */
@@ -223,6 +226,8 @@ class KycReviewService(
         val actorId = command.actor.actorId
         locks.requireSecondPerson(actorId, hand, MemberAuditActions.KYC_REVIEW_APPROVE)
         val today = checks.require(hand.member)
+        // Nobody saw an imported member's documents; an application's numbers were checked.
+        if (hand.member.importBatchId != null) gate.requireVerified(hand.member)
         val completed = progress.complete(hand.review, today, actorId)
         record(
             MemberAuditActions.KYC_REVIEW_APPROVE,

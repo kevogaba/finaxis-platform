@@ -628,6 +628,23 @@ Columns in the [member ERD](../database/member-erd.md), "`member_import_batch`".
   with wording version `legacy-import`; the stated date is `member_consent.given_on` (`V98`).
 - Related parties are written as stated, without the capture rules: a nominee's gaps are warnings.
 
+### As built (#549c): verifying imported members
+
+No migration.
+
+- The identity check of #538 also takes an **imported** member who is `ACTIVE`, `DORMANT` or
+  `SUSPENDED`, for a current number that is not yet `VERIFIED`; a verified number changes only by
+  a member change, whose approver retypes it. A captured member's check is unchanged
+  (`SUBMITTED` only).
+- Neither the file's uploader nor its approver verifies what it brought in
+  (`member.verifier_is_maker`, audited `DENIED`), under
+  `require_maker_checker_for_member_import_verification` (ADR 0065, on by default): off, they may,
+  with `member_identity.verify`, audited `HIGH` as a self-approval.
+- A KYC review of an imported member is **approved** only when every current number a document
+  proves is `VERIFIED` (`member.identifier_not_verified`), the rule an application meets. The
+  pack's required identifiers and documents are checked as for any review; missing ones are added
+  by a member change.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

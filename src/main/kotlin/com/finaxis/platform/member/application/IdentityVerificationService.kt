@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.application
 
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.member.MemberPermissionGuard
@@ -7,6 +8,7 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.VerificationOutcome
+import com.finaxis.platform.member.domain.VerificationStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -29,10 +31,11 @@ data class VerifyIdentifierCommand(
 }
 
 /**
- * Records the check of a `SUBMITTED` member's identifier (ADR 0062 D8), under the member row lock,
- * with `member_identity.verify` at the home branch. `VERIFIED` needs the number typed from the
- * document to match the stored one, compared by blind index so that nothing stored is opened; no
- * refusal, audit row or log line holds the number.
+ * Records the check of a member's identifier (ADR 0062 D8), under the member row lock, with
+ * `member_identity.verify` at the home branch: of a `SUBMITTED` application, or of an admitted
+ * imported member (#549), whose already verified numbers are not checked again. `VERIFIED` needs
+ * the number typed from the document to match the stored one, compared by blind index so that
+ * nothing stored is opened; no refusal, audit row or log line holds the number.
  */
 @Service
 class IdentityVerificationService(
@@ -53,12 +56,13 @@ class IdentityVerificationService(
                 command.actor.organisationId,
                 MemberPermissions.IDENTITY_VERIFY,
             )
-        val member =
+        val locked =
             lock.lock(
                 command.actor,
                 visibility,
                 MemberToVerify(command.memberId, command.rowVersion),
             )
+        val member = locked.member
         val identifier =
             identifiers
                 .currentIndexes(member.organisationId, member.id)
@@ -70,6 +74,7 @@ class IdentityVerificationService(
                 safeDetail = "A phone number or an email address has no document to check.",
             )
         }
+        requireOpenToCheck(member, identifier)
         requireProvingDocument(command, identifier)
         if (command.outcome == VerificationOutcome.VERIFIED) {
             requireMatch(command, member, identifier)
@@ -88,7 +93,22 @@ class IdentityVerificationService(
                 fallbackReason = source.fallback,
                 verifiedBy = actorId,
             ),
+            selfApproved = locked.selfApproved,
         )
+    }
+
+    private fun requireOpenToCheck(
+        member: MemberRecord,
+        identifier: StoredIdentifierIndex,
+    ) {
+        if (member.importBatchId != null &&
+            identifier.verificationStatus == VerificationStatus.VERIFIED
+        ) {
+            throw ConflictException(
+                code = MemberErrors.IDENTIFIER_ALREADY_VERIFIED,
+                safeDetail = "This number is already verified.",
+            )
+        }
     }
 
     private fun requireProvingDocument(

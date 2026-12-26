@@ -206,6 +206,12 @@ object MemberErrors {
     /** Only a draft or approved application is withdrawn. */
     const val NOT_WITHDRAWABLE = "member.not_withdrawable"
 
+    /** An imported member who is leaving or has left is not verified (#549). */
+    const val VERIFICATION_NOT_OPEN = "member.verification_not_open"
+
+    /** An imported member's verified number is changed by a member change, not checked again. */
+    const val IDENTIFIER_ALREADY_VERIFIED = "member.identifier_already_verified"
+
     /** An identifier a document proves is not verified. */
     const val IDENTIFIER_NOT_VERIFIED = "member.identifier_not_verified"
 

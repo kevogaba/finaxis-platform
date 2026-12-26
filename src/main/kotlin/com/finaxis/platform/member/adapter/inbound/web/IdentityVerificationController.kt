@@ -57,11 +57,14 @@ class IdentityVerificationController(
     @Operation(
         summary = "Record an identity verification",
         description =
-            "Records the check of a SUBMITTED member's current identifier (not a phone number " +
-                "or email address) against a document. To verify, type the number from the " +
-                "document: it is normalised and must match the recorded one. Whoever captured " +
-                "or submitted the application cannot verify it. Requires " +
-                "`member_identity.verify` at the home branch.",
+            "Records the check of a member's current identifier (not a phone number or email " +
+                "address) against a document: of a SUBMITTED application, or of an ACTIVE, " +
+                "DORMANT or SUSPENDED imported member whose number is not yet verified. To " +
+                "verify, type the number from the document: it is normalised and must match " +
+                "the recorded one. Whoever captured or submitted the application cannot verify " +
+                "it, nor can whoever uploaded or approved an imported member's file unless the " +
+                "tenant switched that second person off. Requires `member_identity.verify` at " +
+                "the home branch.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -86,8 +89,9 @@ class IdentityVerificationController(
         ApiResponse(
             responseCode = "409",
             description =
-                "The member is not submitted, `row_version` is stale, there is no business " +
-                    "date, or no data key is usable (`data_keys.unavailable`)",
+                "The member is not open to the check, an imported member's number is already " +
+                    "verified, `row_version` is stale, there is no business date, or no data " +
+                    "key is usable (`data_keys.unavailable`)",
         ),
         ApiResponse(
             responseCode = "422",

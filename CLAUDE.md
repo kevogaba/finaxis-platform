@@ -207,7 +207,10 @@ sent to a member recorded as dead.**
 which #549b runs again when it applies): the CSV is stored encrypted and destroyed once the batch
 is closed, and a report holds lines, columns and codes only. #549b built approval and applying
 (`.../approve`, `MemberImportApply` in a job, `MemberImportWriter`, `V98`): one transaction for
-the whole file, rechecked first; the `IMPORT_*` transitions are that writer's alone.
+the whole file, rechecked first; the `IMPORT_*` transitions are that writer's alone. #549c opened
+the identity check to admitted imported members (`member.import_batch_id`; not the file's uploader
+or approver, under `require_maker_checker_for_member_import_verification`), and their KYC review is
+approved only once every number a document proves is verified.
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 

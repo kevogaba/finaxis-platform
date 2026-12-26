@@ -347,6 +347,7 @@ class JooqMemberStore(
             statusReason = row.statusReason,
             admittedOn = row.admittedOn,
             exitedOn = row.exitedOn,
+            importBatchId = row.importBatchId,
         )
     }
 
