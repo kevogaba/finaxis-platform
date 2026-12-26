@@ -297,6 +297,9 @@ object AccountingAuditActions {
     /** The maker withdrew a draft appropriation (#524). `HIGH`. */
     const val APPROPRIATION_CANCEL = "appropriation.cancel"
 
+    /** An administrator cancelled a draft appropriation whose maker can no longer act. */
+    const val APPROPRIATION_CANCEL_STRANDED = "appropriation.cancel_stranded"
+
     /** A second person approved an appropriation, and its journal posted (#524). `CRITICAL`. */
     const val APPROPRIATION_APPROVE = "appropriation.approve"
 
@@ -411,6 +414,7 @@ object AccountingAuditActions {
             APPROPRIATION_AMEND,
             APPROPRIATION_SUBMIT,
             APPROPRIATION_CANCEL,
+            APPROPRIATION_CANCEL_STRANDED,
             APPROPRIATION_APPROVE,
             APPROPRIATION_REJECT,
             APPROPRIATION_REVERSE,

@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
 import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.appropriation.AppropriationInput
+import com.finaxis.platform.accounting.application.appropriation.AppropriationLimits
 import com.finaxis.platform.accounting.application.appropriation.AppropriationPolicy
 import com.finaxis.platform.accounting.application.appropriation.AppropriationTransfer
 import com.finaxis.platform.accounting.domain.AppropriationLine
@@ -124,6 +125,26 @@ data class AppropriationLineResponse(
     val accountName: String? = null,
 )
 
+/** What an appropriation is measured against before it is posted, as things stand now. */
+data class AppropriationLimitsResponse(
+    @field:Schema(type = "string", example = "20", nullable = true)
+    val minimumPercent: String?,
+    @field:Schema(
+        type = "string",
+        example = "1000.00",
+        nullable = true,
+        description = "The least the statutory reserve must take; null when the pack sets none.",
+    )
+    val minimumReserve: String?,
+    @field:Schema(
+        type = "string",
+        example = "5000.00",
+        nullable = true,
+        description = "What retained earnings holds, the most all lines may take together.",
+    )
+    val retainedEarnings: String?,
+)
+
 /**
  * One appropriation. The lines are present on a detail read and on a write's answer, not in the
  * list; the journal its approval posted is present on a detail read, and the answer of an approval
@@ -158,6 +179,8 @@ data class SurplusAppropriationResponse(
     val rowVersion: Long,
     val lines: List<AppropriationLineResponse>?,
     val journal: PostedJournalResponse?,
+    @field:Schema(description = "Present on a detail read of a draft or a pending one.")
+    val limits: AppropriationLimitsResponse? = null,
     @field:Schema(description = PEOPLE_NOTE)
     val people: List<ActorRefResponse>? = null,
 )
@@ -168,6 +191,7 @@ fun SurplusAppropriation.toResponse(
     journal: PostedJournalResponse? = null,
     people: Map<UUID, ActorRef>? = null,
     accounts: Map<UUID, GlAccountName> = emptyMap(),
+    limits: AppropriationLimits? = null,
 ) = SurplusAppropriationResponse(
     id = id,
     yearEndDate = yearEndDate,
@@ -194,12 +218,20 @@ fun SurplusAppropriation.toResponse(
     rowVersion = rowVersion,
     lines = lines.takeIf { withLines }?.map { it.toResponse(accounts) },
     journal = journal,
+    limits = limits?.toResponse(),
     people = people?.namesOf(personIds()),
 )
 
 /** Whom this record names by id. */
 internal fun SurplusAppropriation.personIds() =
     listOf(createdBy, submittedBy, decidedBy, reversedBy)
+
+private fun AppropriationLimits.toResponse() =
+    AppropriationLimitsResponse(
+        minimumPercent = minimumPercent?.stripTrailingZeros()?.toPlainString(),
+        minimumReserve = minimumReserve?.toPlainString(),
+        retainedEarnings = retainedEarnings?.toPlainString(),
+    )
 
 private fun AppropriationLine.toResponse(accounts: Map<UUID, GlAccountName>) =
     AppropriationLineResponse(

@@ -65,6 +65,9 @@ office.
 
 ## Correcting and reopening
 
+A draft whose maker has left is cancelled by a holder of `accounting_draft.cancel` and
+`appropriation.view`, with a reason (`POST .../{id}/cancel-stranded`).
+
 A wrong appropriation is reversed (`journal.reverse` and `appropriation.view`, a reason, a third person who is not
 its maker, submitter or approver) and prepared again. A year with a posted appropriation cannot be
 reopened: reverse it first. An appropriation with a declared dividend is not reversed either

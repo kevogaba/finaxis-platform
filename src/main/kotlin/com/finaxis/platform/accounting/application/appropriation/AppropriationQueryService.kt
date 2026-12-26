@@ -19,6 +19,7 @@ import java.util.UUID
 class AppropriationQueryService(
     private val appropriations: SurplusAppropriationStore,
     private val permissions: AccountingPermissionGuard,
+    private val validator: AppropriationValidator,
     private val snapshots: SnapshotIsolationGuard,
     private val pagination: PaginationProperties,
 ) {
@@ -65,5 +66,27 @@ class AppropriationQueryService(
         )
         return appropriations.find(organisationId, appropriationId)
             ?: throw appropriationNotFound()
+    }
+
+    /**
+     * What [appropriation], which the caller has read, is measured against before it is posted;
+     * null once it is posted or cancelled, when the figures would describe another day.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
+    fun limits(
+        actorId: UUID,
+        appropriation: SurplusAppropriation,
+    ): AppropriationLimits? {
+        permissions.requireTenantPermission(
+            actorId,
+            appropriation.organisationId,
+            AccountingPermissions.APPROPRIATION_VIEW,
+        )
+        return appropriation.takeIf { it.status in OPEN }?.let(validator::limitsOf)
+    }
+
+    private companion object {
+        val OPEN = setOf(AppropriationStatus.DRAFT, AppropriationStatus.PENDING_APPROVAL)
     }
 }

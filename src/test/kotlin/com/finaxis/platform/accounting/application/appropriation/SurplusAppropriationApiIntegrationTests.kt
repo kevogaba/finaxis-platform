@@ -4,6 +4,7 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
@@ -27,6 +28,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.request
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -67,6 +69,10 @@ class SurplusAppropriationApiIntegrationTests(
                     jsonPath("$.minimum_percent") { value(null as Any?) }
                 }.body()
         val path = "$BASE/${created.text("id")}"
+        val limits = get(s, s.maker, path).get("limits")
+        assertEquals("20", limits.text("minimum_percent"))
+        assertEquals(0, BigDecimal("1000").compareTo(BigDecimal(limits.text("minimum_reserve"))))
+        assertEquals(0, BigDecimal("5000").compareTo(BigDecimal(limits.text("retained_earnings"))))
         send(s, s.maker, HttpMethod.PUT, path, body(s, "1000", "500", version = 0))
             .andExpect { status { isOk() } }
         send(s, s.maker, HttpMethod.POST, "$path/submit", null).andExpect {
@@ -96,6 +102,7 @@ class SurplusAppropriationApiIntegrationTests(
 
         val posted = get(s, s.maker, path)
         assertTrue(posted.get("journal").text("journal_entry_id").isNotBlank())
+        assertTrue(posted.get("limits").isNull, "a posted one is measured against nothing")
         assertTrue(posted.get("lines").toList().all { it.text("account_code").isNotBlank() })
 
         reverseTwice(s, path)
@@ -169,6 +176,50 @@ class SurplusAppropriationApiIntegrationTests(
         send(s, s.maker, HttpMethod.GET, "$BASE/${uuidV7()}", null).andExpect {
             status { isNotFound() }
             jsonPath("$.code") { value(PostingErrorCodes.APPROPRIATION_NOT_FOUND) }
+        }
+    }
+
+    @Test
+    fun `a draft its maker left is cancelled by an administrator, with a reason`() {
+        val s = fx.closedYear("saapi-stranded")
+        val id =
+            send(s, s.maker, HttpMethod.POST, BASE, body(s, "1000", "400")).body().text("id")
+        val path = "$BASE/$id/cancel-stranded"
+        val why = """{"reason":"The maker left"}"""
+        val administrator = setOf(AccountingPermissions.ACCOUNTING_DRAFT_CANCEL)
+        send(s, s.checker, HttpMethod.POST, path, why).andExpect { status { isForbidden() } }
+        send(s, s.checker, HttpMethod.POST, path, "{}", authorities = administrator)
+            .andExpect { status { isUnprocessableContent() } }
+        send(s, s.checker, HttpMethod.POST, path, why, authorities = administrator).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("CANCELLED") }
+            jsonPath("$.status_reason") { value("The maker left") }
+        }
+        send(s, s.checker, HttpMethod.POST, path, why, authorities = administrator).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") {
+                value(PostingErrorCodes.APPROPRIATION_TRANSITION_NOT_ALLOWED)
+            }
+        }
+    }
+
+    @Test
+    fun `a draft's least transfer follows the ledger when its year is closed again`() {
+        val s = fx.closedYear("saapi-reclosed")
+        val id =
+            send(s, s.maker, HttpMethod.POST, BASE, body(s, "1000", "400")).body().text("id")
+        fx.reopen(s)
+        fx.post(s, s.income, PostingSide.CREDIT, "100")
+        fx.close(s)
+
+        val draft = get(s, s.maker, "$BASE/$id")
+
+        assertEquals(0, BigDecimal("5000").compareTo(BigDecimal(draft.text("net_surplus"))))
+        val least = draft.get("limits").text("minimum_reserve")
+        assertEquals(0, BigDecimal("1020").compareTo(BigDecimal(least)))
+        send(s, s.maker, HttpMethod.POST, "$BASE/$id/submit", null).andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value(PostingErrorCodes.RESERVE_TRANSFER_BELOW_MINIMUM) }
         }
     }
 

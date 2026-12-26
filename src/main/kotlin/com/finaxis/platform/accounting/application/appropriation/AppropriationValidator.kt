@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.accounting.domain.OpeningBatchStatus
 import com.finaxis.platform.accounting.domain.SurplusAppropriation
 import com.finaxis.platform.accounting.domain.SurplusSource
+import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
@@ -159,6 +160,54 @@ class AppropriationValidator(
         requireWithinRetainedEarnings(organisationId, judged)
         return required
     }
+
+    /**
+     * What an appropriation that is not posted yet is measured against as things stand: the least
+     * the statutory reserve must take of the surplus the ledger now holds, and what retained
+     * earnings holds. A figure nobody can give now (no value in the pack, no designated account,
+     * no business date) is null rather than a refusal, because this is a reading and submission
+     * still refuses.
+     */
+    fun limitsOf(appropriation: SurplusAppropriation): AppropriationLimits {
+        val currency = appropriation.functionalCurrencyCode
+        val percent =
+            orNull { minimum.on(appropriation.organisationId, appropriation.postingDate) }?.percent
+        val netSurplus = orNull { surplusNow(appropriation) }
+        return AppropriationLimits(
+            minimumPercent = percent,
+            minimumReserve =
+                if (percent == null || netSurplus == null) {
+                    null
+                } else {
+                    AppropriationPolicy.minimumTransfer(
+                        netSurplus,
+                        percent,
+                        fractionDigits(currency),
+                    )
+                },
+            retainedEarnings =
+                orNull { retainedEarningsHeld(appropriation.organisationId, currency) },
+        )
+    }
+
+    /** What submission would judge by: the ledger's figure may have moved since the last save. */
+    private fun surplusNow(appropriation: SurplusAppropriation): BigDecimal =
+        when (appropriation.surplusSource) {
+            SurplusSource.LEDGER -> {
+                ledgerSurplus(appropriation.organisationId, appropriation.yearEndDate)
+            }
+
+            SurplusSource.DECLARED -> {
+                appropriation.netSurplus
+            }
+        }
+
+    private fun <T> orNull(read: () -> T): T? =
+        try {
+            read()
+        } catch (_: ApplicationException) {
+            null
+        }
 
     private fun judgeLines(
         organisationId: UUID,
