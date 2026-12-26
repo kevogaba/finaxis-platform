@@ -9,6 +9,7 @@ import com.finaxis.platform.lifecycle.application.DeactivateTenantSettingCommand
 import com.finaxis.platform.lifecycle.application.GetTenantSettingQuery
 import com.finaxis.platform.lifecycle.application.ListTenantSettingsQuery
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.lifecycle.application.TenantSettingDefinitions
 import com.finaxis.platform.lifecycle.application.TenantSettingsService
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import org.jooq.DSLContext
@@ -29,6 +30,7 @@ class TenantSettingQueryIntegrationTests(
     organisationProvisioningService: OrganisationProvisioningService,
     private val tenantSettingsService: TenantSettingsService,
     private val dsl: DSLContext,
+    private val definitions: TenantSettingDefinitions,
 ) {
     private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 
@@ -54,7 +56,7 @@ class TenantSettingQueryIntegrationTests(
         val catalogKeys = TenantSettingCatalog.keys()
         val catalogSettings = settings.filter { it.key in catalogKeys }
         assertEquals(catalogKeys, catalogSettings.map { it.key }.toSet())
-        assertEquals(13, catalogSettings.size)
+        assertEquals(14, catalogSettings.size)
 
         val listedBaseCurrency = catalogSettings.single { it.key == "base_currency" }
         assertEquals("KES", listedBaseCurrency.value)
@@ -125,7 +127,7 @@ class TenantSettingQueryIntegrationTests(
             withRequestContext {
                 tenantSettingsService.list(ListTenantSettingsQuery(organisationId, LOCAL_USER_ID))
             }
-        assertEquals(TenantSettingCatalog.keys().size.toLong(), page.totalItems)
+        assertEquals(definitions.all.size.toLong(), page.totalItems)
         assertFalse(page.items.any { it.key == "settings.operational" })
 
         assertFailsWith<InvalidOperationException> {

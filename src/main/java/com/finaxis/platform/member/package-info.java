@@ -33,6 +33,7 @@
       "common::data-keys",
       "common::documents",
       "common::id",
+      "common::maker-checker",
       "common::messaging",
       "common::persistence",
       "common::transitions",

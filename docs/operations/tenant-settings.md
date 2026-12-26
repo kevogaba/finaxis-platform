@@ -32,6 +32,8 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `member_number_prefix` | `STRING` | no | no | none |
 | `member_number_padding` | `INT` | no | no | `6` |
 | `member_number_includes_branch_code` | `BOOLEAN` | no | no | `false` |
+| `member_exit_signed_request_required` | `BOOLEAN` | no | no | `false` |
+| `require_maker_checker_for_member_status` | `BOOLEAN` | no | no | `true` |
 | `member_exited_retention_years` | `INT` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
 | `member_fee_mapping_set_id` | `STRING` | no | no | none |
@@ -98,6 +100,9 @@ numbers never change.
 
 `member_exited_retention_years` (#542, 7 to 100) is how long a former member's records are kept.
 Until it is stated, no former member is listed as expired or can be erased.
+
+`member_exit_signed_request_required` (#547) makes the completion of a voluntary exit need the
+member's signed request attached. Off unless stored `true`. No code reads it until #547c.
 
 `member_contact_change_notice_enabled` (#545) sends an SMS to the number a member held before when
 an approved change replaces or removes their phone number. It is on unless stored `false`, and is

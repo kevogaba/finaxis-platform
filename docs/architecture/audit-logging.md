@@ -557,8 +557,8 @@ no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `st
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
 `identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount`,
 `employmentCount`, `proposal`, `signatoryCount`, `mandateRule`, `changeId`, `changeSections`,
-`changeStatus`, `documentCount`, `reusedPaymentReferenceCount`, `reviewId`, `reviewStatus`, `dueOn`
-and `refusalCode`, with the data-request and reason-length keys below (ADR 0062 P11).
+`changeStatus`, `documentCount`, `reusedPaymentReferenceCount`, `reviewId`, `reviewStatus`, `dueOn`,
+`selfApproved` and `refusalCode`, with the data-request and reason-length keys below (ADR 0062 P11).
 Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
@@ -576,6 +576,10 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   act with `reviewId`, `reviewStatus` and `dueOn`; approval adds `outcomeCode`, a return adds
   `reasonLength`, never the reason. A refused second-person act, or a withdrawal by anyone but the
   submitter, is a `DENIED` row. The review that admission or an approval opens has no row of its own.
+- `member.status_request`, `_withdraw`, `_reject` and `_approve` (#547), one row per accepted act
+  with `requestId`, `requestKind` and `outcomeCode`; a request and a rejection add `reasonLength`.
+  A decision by the requester, allowed with the tenant's switch off, carries `selfApproved` and is
+  `HIGH`; refused, it is a `DENIED` row, as a withdrawal by anyone else is.
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`

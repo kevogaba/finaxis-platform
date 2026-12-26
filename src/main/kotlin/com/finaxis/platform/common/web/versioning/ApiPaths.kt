@@ -125,6 +125,7 @@ object ApiPaths {
         const val MEMBERS = "/members"
         const val MEMBER_CHANGES = "/member-changes"
         const val KYC_REVIEWS = "/kyc-reviews"
+        const val MEMBER_STATUS_REQUESTS = "/member-status-requests"
 
         /** Data-subject requests of the people whose data is held (#542). */
         const val DATA_SUBJECT_REQUESTS = "/data-subject-requests"
@@ -315,6 +316,7 @@ object ApiPaths {
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"
     const val MEMBER_CHANGES = "$API_V1${Routes.MEMBER_CHANGES}"
     const val KYC_REVIEWS = "$API_V1${Routes.KYC_REVIEWS}"
+    const val MEMBER_STATUS_REQUESTS = "$API_V1${Routes.MEMBER_STATUS_REQUESTS}"
 
     /** Data-subject requests of the people whose data is held (#542). */
     const val DATA_SUBJECT_REQUESTS = "$API_V1${Routes.DATA_SUBJECT_REQUESTS}"

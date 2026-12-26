@@ -11,6 +11,8 @@ import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberRevisionStatus
+import com.finaxis.platform.member.domain.MemberStatusChangeKind
+import com.finaxis.platform.member.domain.MemberStatusRequestStatus
 import com.finaxis.platform.member.domain.RelatedParty
 import java.time.Instant
 import java.time.LocalDate
@@ -96,6 +98,33 @@ data class HeldKycReview(
     override fun toString(): String = "HeldKycReview(status=$status)"
 }
 
+/** A suspension, lifting or reactivation asked for, whatever became of it. */
+data class HeldStatusRequest(
+    val kind: MemberStatusChangeKind,
+    val status: MemberStatusRequestStatus,
+    val reason: String,
+    val requestedAt: Instant,
+    val decidedAt: Instant?,
+    val decisionReason: String?,
+) {
+    override fun toString(): String = "HeldStatusRequest(kind=$kind, status=$status)"
+}
+
+/** An exit, whatever became of it. The clearance's codes and the documents are elsewhere. */
+data class HeldExit(
+    val kind: String,
+    val status: String,
+    val noticeGivenOn: LocalDate,
+    val effectiveOn: LocalDate,
+    val previousStatus: String,
+    val resolutionReference: String?,
+    val withdrawalReason: String?,
+    val requestedAt: Instant,
+    val decidedAt: Instant?,
+) {
+    override fun toString(): String = "HeldExit(kind=$kind, status=$status)"
+}
+
 /** A signing relation with [memberId], the other side of it. */
 data class HeldSigning(
     val memberId: UUID,
@@ -148,6 +177,8 @@ data class HeldRecords(
     /** What changes to other members say of this one's signing. */
     val signatoryChanges: List<HeldSignatoryChange> = emptyList(),
     val kycReviews: List<HeldKycReview> = emptyList(),
+    val statusRequests: List<HeldStatusRequest> = emptyList(),
+    val exits: List<HeldExit> = emptyList(),
 ) {
     override fun toString(): String = "HeldRecords([redacted])"
 }

@@ -7,10 +7,12 @@ import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
+import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
+import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.member.application.privacy.MemberDataEraser
 import com.finaxis.platform.member.domain.ERASED_TEXT
@@ -51,6 +53,8 @@ class JooqMemberRegisterEraser(
         requestReasons(write)
         reviewReasons(write)
         historyReasons(write)
+        statusRequestReasons(write)
+        exitTexts(write)
     }
 
     private data class Write(
@@ -59,6 +63,36 @@ class JooqMemberRegisterEraser(
         val actorId: UUID,
         val now: OffsetDateTime,
     )
+
+    private fun statusRequestReasons(write: Write) {
+        dsl
+            .update(MEMBER_STATUS_REQUEST)
+            .set(MEMBER_STATUS_REQUEST.REASON, ERASED_TEXT)
+            .set(
+                MEMBER_STATUS_REQUEST.DECISION_REASON,
+                DSL
+                    .`when`(MEMBER_STATUS_REQUEST.DECISION_REASON.isNotNull, ERASED_TEXT),
+            ).set(MEMBER_STATUS_REQUEST.UPDATED_AT, write.now)
+            .set(MEMBER_STATUS_REQUEST.UPDATED_BY, write.actorId)
+            .where(MEMBER_STATUS_REQUEST.ORGANISATION_ID.eq(write.organisationId))
+            .and(MEMBER_STATUS_REQUEST.MEMBER_ID.eq(write.memberId))
+            .execute()
+    }
+
+    /** A completed expulsion keeps a constant, which its `CHECK` requires. */
+    private fun exitTexts(write: Write) {
+        dsl
+            .update(MEMBER_EXIT)
+            .set(
+                MEMBER_EXIT.RESOLUTION_REFERENCE,
+                DSL.`when`(MEMBER_EXIT.RESOLUTION_REFERENCE.isNotNull, ERASED_TEXT),
+            ).setNull(MEMBER_EXIT.WITHDRAWAL_REASON)
+            .set(MEMBER_EXIT.UPDATED_AT, write.now)
+            .set(MEMBER_EXIT.UPDATED_BY, write.actorId)
+            .where(MEMBER_EXIT.ORGANISATION_ID.eq(write.organisationId))
+            .and(MEMBER_EXIT.MEMBER_ID.eq(write.memberId))
+            .execute()
+    }
 
     private fun reviewReasons(write: Write) {
         dsl

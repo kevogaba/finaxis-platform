@@ -1875,6 +1875,11 @@ approve, return, reject, withdraw, admit; #543).
 | `GET /api/v1/kyc-reviews?status&due_before&overdue&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, earliest due first |
 | `POST .../kyc-reviews/{review_id}/submit`, `/withdraw` | `member.capture` at the home branch | `200` `{id, member_id, status, row_version}` |
 | `POST .../kyc-reviews/{review_id}/approve`, `/return` | `member_change.approve` at the home branch | `200`, the same |
+| `POST /api/v1/members/{member_id}/status-requests` | `member_status.change` at the home branch | `201` `{id, member_id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/status-requests?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
+| `GET /api/v1/member-status-requests?status&kind&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, oldest first |
+| `POST .../status-requests/{request_id}/approve`, `/reject` | `member_status.approve`; not the requester | `200` `{id, member_id, status, row_version}` |
+| `POST .../status-requests/{request_id}/withdraw` | `member_status.change`; the requester only | `200`, the same |
 | `POST /api/v1/members/{member_id}/changes` | `member.capture` at the home branch, and the new one | `201` `{id, member_id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/changes?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/members/{member_id}/changes/{change_id}` | `member.view`, tenant-wide or at the home branch | `200`, old and new values |
@@ -2062,6 +2067,15 @@ registration or mandate document expires, from the day after an open KYC review 
 there is no business date. `kyc_due_on` (`dd-MM-yyyy`) is the open review's date, null while no
 review is scheduled. `mandate` is null for an individual, else
 `mandate_rule`, `required_signatories`, `counted_signatories` and `mandate_satisfied`.
+
+**Member status changes** (#547). Suspending, lifting a suspension and reactivating are each
+requested with a `reason` and the member's `row_version` (`kind` `SUSPEND`, `LIFT` or
+`REACTIVATE`) and applied when a second person approves (the requester may, with the tenant's
+switch `require_maker_checker_for_member_status` off); an act on a request sends the request's
+`row_version`. Refusals: `member.status_request_not_allowed`, `member.status_request_pending`,
+`member.status_request_not_pending`, `member.status_request_stale` (409),
+`member.status_checker_is_requester`, `member.status_request_not_requester` (403),
+`member.reason_required` (422).
 
 **KYC reviews** (#546). The pack's `kyc_refresh_months` sets the dates; with none there is no
 review. `row_version` in a review act is the review's; `/return` also takes a `reason` (1-500).

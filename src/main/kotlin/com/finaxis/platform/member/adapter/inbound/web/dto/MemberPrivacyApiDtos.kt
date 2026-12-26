@@ -7,11 +7,13 @@ import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.ExpiredRecord
 import com.finaxis.platform.member.application.privacy.HeldDocument
+import com.finaxis.platform.member.application.privacy.HeldExit
 import com.finaxis.platform.member.application.privacy.HeldKycReview
 import com.finaxis.platform.member.application.privacy.HeldRelatedParty
 import com.finaxis.platform.member.application.privacy.HeldSignatoryChange
 import com.finaxis.platform.member.application.privacy.HeldSigning
 import com.finaxis.platform.member.application.privacy.HeldStatusChange
+import com.finaxis.platform.member.application.privacy.HeldStatusRequest
 import com.finaxis.platform.member.application.privacy.MemberConsent
 import com.finaxis.platform.member.application.query.DataSubjectRequestView
 import com.finaxis.platform.member.application.query.ExportedChange
@@ -28,6 +30,8 @@ import com.finaxis.platform.member.domain.KycReviewStatus
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberRevisionStatus
+import com.finaxis.platform.member.domain.MemberStatusChangeKind
+import com.finaxis.platform.member.domain.MemberStatusRequestStatus
 import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationStatus
 import io.swagger.v3.oas.annotations.media.Schema
@@ -353,6 +357,64 @@ data class ExportedKycReviewResponse(
     }
 }
 
+/** A suspension, lifting or reactivation asked for of the member. */
+data class ExportedStatusRequestResponse(
+    val kind: MemberStatusChangeKind,
+    val status: MemberStatusRequestStatus,
+    val reason: String,
+    val requestedAt: Instant,
+    val decidedAt: Instant?,
+    val decisionReason: String?,
+) {
+    /** Builds the entry. */
+    companion object {
+        /** This request as served. */
+        fun of(held: HeldStatusRequest) =
+            ExportedStatusRequestResponse(
+                held.kind,
+                held.status,
+                held.reason,
+                held.requestedAt,
+                held.decidedAt,
+                held.decisionReason,
+            )
+    }
+}
+
+/** An exit of the member. */
+data class ExportedExitResponse(
+    val kind: String,
+    val status: String,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(type = "string", description = "dd-MM-yyyy")
+    val noticeGivenOn: LocalDate,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(type = "string", description = "dd-MM-yyyy")
+    val effectiveOn: LocalDate,
+    val previousStatus: String,
+    val resolutionReference: String?,
+    val withdrawalReason: String?,
+    val requestedAt: Instant,
+    val decidedAt: Instant?,
+) {
+    /** Builds the entry. */
+    companion object {
+        /** This exit as served. */
+        fun of(held: HeldExit) =
+            ExportedExitResponse(
+                held.kind,
+                held.status,
+                held.noticeGivenOn,
+                held.effectiveOn,
+                held.previousStatus,
+                held.resolutionReference,
+                held.withdrawalReason,
+                held.requestedAt,
+                held.decidedAt,
+            )
+    }
+}
+
 /** Everything held of the member, answering one access request. */
 data class MemberDataExportResponse(
     val member: ExportedMemberResponse,
@@ -370,6 +432,8 @@ data class MemberDataExportResponse(
     val changes: List<ExportedChangeResponse>,
     val signatoryChanges: List<ExportedSignatoryChangeResponse>,
     val kycReviews: List<ExportedKycReviewResponse>,
+    val statusRequests: List<ExportedStatusRequestResponse>,
+    val exits: List<ExportedExitResponse>,
 )
 
 /** This entry as served. */
@@ -472,6 +536,8 @@ fun MemberDataExport.toResponse() =
         changes = changes.map { it.toResponse() },
         signatoryChanges = held.signatoryChanges.map(ExportedSignatoryChangeResponse::of),
         kycReviews = held.kycReviews.map(ExportedKycReviewResponse::of),
+        statusRequests = held.statusRequests.map(ExportedStatusRequestResponse::of),
+        exits = held.exits.map(ExportedExitResponse::of),
     )
 
 private fun MemberDataExport.exportedMember(): ExportedMemberResponse =

@@ -109,6 +109,12 @@ object TenantSettingCatalog {
      */
     const val MEMBER_FEE_MAPPING_SET_KEY = "member_fee_mapping_set_id"
 
+    /**
+     * Whether a voluntary exit completes only with the member's signed request attached (#547,
+     * decision 45). Off unless stored `true`; read by the completion of an exit (#547c).
+     */
+    const val MEMBER_EXIT_SIGNED_REQUEST_KEY = "member_exit_signed_request_required"
+
     private const val UUID_PATTERN =
         "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 
@@ -288,6 +294,18 @@ object TenantSettingCatalog {
                 description =
                     "When on, a member whose phone number is changed is told by SMS at the " +
                         "number they held before.",
+                group = GROUP_MEMBERS,
+            ),
+            TenantSettingDefinition(
+                key = MEMBER_EXIT_SIGNED_REQUEST_KEY,
+                valueType = TenantSettingValueType.BOOLEAN,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "false",
+                label = "Require a signed request to leave",
+                description =
+                    "When on, a voluntary exit is completed only once the member's signed " +
+                        "request is attached.",
                 group = GROUP_MEMBERS,
             ),
             TenantSettingDefinition(
