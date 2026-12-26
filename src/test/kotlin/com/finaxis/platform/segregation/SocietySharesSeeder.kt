@@ -42,7 +42,16 @@ internal class SocietySharesSeeder(
                 today = today,
             )
         val product = products.getValue(ResourceKind.SHARE_PRODUCT)
-        val shares = ShareAccountSeeder(dsl).seed(holder, product)
+        val accounts = ShareAccountSeeder(dsl)
+        val shares = accounts.seed(holder, product)
+        val deceased =
+            accounts.seedEmpty(
+                holder.copy(
+                    member = seeded.getValue(ResourceKind.DECEASED_MEMBER),
+                    marker = "$marker-D",
+                ),
+                product,
+            )
         val dividend =
             DividendSeeder(dsl).seed(
                 holder,
@@ -59,6 +68,10 @@ internal class SocietySharesSeeder(
                 "application/pdf",
             )
         }
-        return products + shares + (ResourceKind.DIVIDEND_DECLARATION to dividend)
+        return products + shares +
+            mapOf(
+                ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
+                ResourceKind.DIVIDEND_DECLARATION to dividend,
+            )
     }
 }

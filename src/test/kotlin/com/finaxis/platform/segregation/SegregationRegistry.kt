@@ -36,7 +36,10 @@ enum class ResourceKind {
     /** The share account of [CHANGED_MEMBER] in that product (#554). */
     SHARE_ACCOUNT,
 
-    /** The contribution that opened that account (#554). */
+    /** The empty share account of [DECEASED_MEMBER] in that product (#561). */
+    DECEASED_SHARE_ACCOUNT,
+
+    /** The contribution that opened [SHARE_ACCOUNT] (#554). */
     SHARE_MOVEMENT,
 
     /** The PENDING request to reverse that contribution (#554). */
@@ -104,6 +107,9 @@ enum class ResourceKind {
 
     /** The open exit of [EXITING_MEMBER]. */
     MEMBER_EXIT,
+
+    /** An EXITING member whose death is recorded (#561). */
+    DECEASED_MEMBER,
 
     /** An ACTIVE member with a request whose signed form waits (#548). */
     ACKNOWLEDGED_MEMBER,
@@ -307,6 +313,10 @@ object SegregationRegistry {
             "POST /api/{version}/members/{member_id}" +
                 "/status-requests/{request_id}/withdraw|{member_id}" to
                 resource(ResourceKind.SUSPENDING_MEMBER),
+            // Shares are divided among nominees only once a death is recorded (#561).
+            "GET /api/{version}/share-accounts/{share_account_id}" +
+                "/nominee-parts|{share_account_id}" to
+                resource(ResourceKind.DECEASED_SHARE_ACCOUNT),
             // An exit is of an admitted member (#547).
             "GET /api/{version}/members/{member_id}/exits|{member_id}" to
                 resource(ResourceKind.EXITING_MEMBER),

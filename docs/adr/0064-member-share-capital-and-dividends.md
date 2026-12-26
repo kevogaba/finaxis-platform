@@ -37,7 +37,7 @@ two markets, and that law was read for this record (see [Market facts](#market-f
 | D2 | The amount paid is the record; full shares are the amount divided by the par value, rounded down. Part-payments are allowed. | |
 | D3 | Product terms are effective-dated versions approved by maker-checker. The pack bounds them; by-laws set the minimum. | S3, S4 |
 | D4 | Every movement is a ledger posting in the same transaction as the sub-ledger write, with a unique source reference. | |
-| D5 | There is no withdrawal. Shares leave only by exit refund, transfer, offset or seizure, or by reversing an error. Each needs maker-checker and a reason. | S1, S19 |
+| D5 | There is no withdrawal and, since S1, no refund at exit. Shares leave only by transfer, offset or seizure, or by reversing an error. Each needs maker-checker and a reason. | S1, S19 |
 | D6 | The ownership cap is checked under a lock. A refusal names the rule, never the amounts. | S2 |
 | D7 | Build-up is monitored, not enforced at payment. | S8, S15 |
 | D8 | A transfer needs an active transferee (or an approved applicant), a transferor who is not indebted, and a checker. Both legs post in one journal. | S16, S17, S20 |
@@ -106,29 +106,35 @@ where the by-laws say so (s.71(1)(e)).
 
 ## Design points
 
-### S1. Shares are never refunded in Kenya (amends D5, W4, #561)
+### S1. Shares are never refunded (amends D5, W4, #561)
 
 W4 refunds shares at exit in both markets. Kenyan regulation forbids it, and Tanzania allows it only
-from a share transfer fund.
+from a share transfer fund. The owner decided on 2026-12-26 that no society refunds shares at exit,
+in either market, so the share transfer fund is not built.
 
-- A pack key, `share_refund_allowed`, says whether a refund exists at all.
-- Where it is `false`, a product version's refund rule must be `NEVER`. At exit, shares leave by
-  offset (S5) or transfer. `MemberExitClearance` reports the blocker `SHARES_NOT_TRANSFERRED` while
-  a balance remains. On death, they transfer to the nominee, who must be a member or an approved
-  applicant (Kenya Act s.39).
-- Where it is `true`, `share_refund_requires_fund` says whether refunds draw on a share transfer
-  fund. Then each refund is checked against that fund's balance, except on death. #561 designs the
-  fund's account and entries and amends this record first.
-- For Tanzania, #561 also applies the rest of s.76(2) and s.64: the fund never passes
-  `share_transfer_fund_max_percent` of the share capital; it never pays a member who left without
-  the Board's consent; a refund may be less than par, never more; and on death the shares go to the
-  nominee or heir if that person qualifies as a member, or their value is paid out.
+- A pack key, `share_refund_allowed`, says whether a refund exists at all; it is `false` in both
+  markets, so a product version's refund rule must be `NEVER`. The key and the rule stay for a
+  market that decides otherwise; no act refunds a share today.
+- Shares leave a departing member by transfer (S20) or offset (S5), and **the exit waits until none
+  is left**. `ShareExitClearance` (`MemberExitClearance`, product `shares`) names the blockers:
+  `shares_not_transferred` while an account holds anything, `share_request_pending` while a
+  transfer, an offset or a reversal waits for a decision, and `share_opening_pending` while opening
+  balances that are not posted state shares for the member. Completing the exit closes the empty
+  accounts. A dividend declared but not paid out does not hold the exit: it stays payable.
+- **Two transfer rules give way**, or some exits could never finish: a member whose exit is under
+  way may transfer a product whose terms say it is not transferable, and the pack's holding months
+  do not apply once the member has died (Tanzania's Act s.45(2)(a) binds a member who chooses to
+  sell).
+- **On death** the shares go to the nominees by one ordinary transfer each, each with its minute
+  and its own checker. `GET /api/v1/share-accounts/{share_account_id}/nominee-parts` works out what
+  each is to receive: what the account held when the death was recorded, by the percentages the
+  member named, each rounded down to the currency's smallest unit. What the rounding leaves goes to
+  the largest part, the first of equals; what no nominee is named for is shown as undivided. The
+  parts do not change while the transfers are made. A nominee must be a member, or an applicant admitted before the approval (Kenya Act s.39).
 
-- A refund uses the fund up (O24): in the refund's posting its amount moves from the fund to the
-  general reserves, so what the society loses in shares it keeps in capital.
-
-Not taken: one rule for both markets (illegal in Kenya); leaving the choice to by-laws (a by-law
-cannot override the regulation).
+Not taken: a refund from a share transfer fund in Tanzania (allowed by s.76(2), but the owner
+prefers one rule); one approval that moves everything to every nominee; leaving the choice to
+by-laws (a by-law cannot override the regulation).
 
 ### S2. The cap needs a tenant-wide lock (amends D6)
 
@@ -294,7 +300,8 @@ event and posting (#558).
 
 The rules are tenant data: each tenant approves its own posting rules and mapping set. A product
 version is refused until its set covers the events its terms allow
-(`AccountMappingSets.requireCovers`). `SHARE_REFUND` is needed only for `AT_EXIT`, and
+(`AccountMappingSets.requireCovers`). `SHARE_REFUND` is needed only for `AT_EXIT`, which no pack
+allows and no act posts (S1), and
 the three offset events for every product, because any share may be set off at exit.
 `DIVIDEND_DECLARATION` and `DIVIDEND_TAX` are checked when a dividend is submitted and approved, not
 here. The declaration debits `DIVIDEND_RESERVE` and credits `MEMBER_PAYABLE`; the tax debits
@@ -424,7 +431,6 @@ for the whole platform; for now only this epic applies it.
 | `require_maker_checker_for_share_reversals` | The reversal of a movement | **off** | #554 |
 | `require_maker_checker_for_share_transfers` | A transfer | on | #556 |
 | `require_maker_checker_for_share_offsets` | An offset or a seizure | on | #558 |
-| `require_maker_checker_for_share_refunds` | A refund at exit | on | #561 |
 | `require_maker_checker_for_dividends` | A declaration, and its reversal | on | #562 |
 
 **The reversal differs.** On, it is a request that a second person approves. Off, it is one step
@@ -498,7 +504,7 @@ pack version (ADR 0060). A key without a value refuses the act that needs it.
 
 | Key | Type | Tanzania | Kenya | Added by |
 | --- | --- | --- | --- | --- |
-| `share_refund_allowed` | `BOOLEAN` | `true` (Act s.76(2)) | `false` (LN 95 reg 21(3); LN 82 reg 22(2)) | #553 |
+| `share_refund_allowed` | `BOOLEAN` | `false` (owner decision 26-12-2026; Act s.76(2) would allow it from a fund) | `false` (LN 95 reg 21(3); LN 82 reg 22(2)) | #553 |
 | `compulsory_shares_seizable` | `BOOLEAN` | `false` (owner decision, epic) | `false` (owner decision, epic) | #553 |
 | `share_terms_increase_requires_approval` | `BOOLEAN` | `false` (owner decision, O8) | Non-deposit-taking `true` (LN 82 reg 21(2)); deposit-taking `false` (owner decision, O8) | #553 |
 | `max_share_ownership_percent` | `PERCENT` | `20` (Act s.45(1)) | `20` (Act s.15) | #554 |
@@ -508,8 +514,6 @@ pack version (ADR 0060). A key without a value refuses the act that needs it.
 | `dividend_allowed_bases` | `ENUM` list | `YEAR_END_BALANCE`, `WEIGHTED_AVERAGE` (owner decision, O8) | The same (owner decision, O8) | #559 |
 | `share_buildup_initial_percent` | `PERCENT` | `50` (Act s.41(1)) | none | #560 |
 | `share_buildup_months` | `INTEGER` | `24` (Act s.41(2)) | none | #560 |
-| `share_refund_requires_fund` | `BOOLEAN` | `true` (Act s.76(2)(d)) | not read: no refund | #561 |
-| `share_transfer_fund_max_percent` | `PERCENT` | `10` (Act s.76(2)(e)) | not read: no refund | #561 |
 | `dividend_requires_regulator_approval` | `BOOLEAN` | `true` (GN 675 reg 22(2)(d)) | `false`: no such rule found | #562 |
 | `dividend_withholding_tax_percent` | `PERCENT` | `10` (Cap. 332, First Schedule) | `5` (Cap. 470, Third Schedule) | #562 |
 
@@ -557,13 +561,12 @@ itself (#562), not with the draft. #557 and #563 reuse accounting's opening-batc
 | #562 | Its approval has a way back until the first payout (S21) |
 | #556 | An applicant's transfer waits for admission (S16); two branches need `journal.post_inter_branch` (S17); the minute, `share_transfer_allowed` and `share_transfer_min_holding_months` (S20) |
 | #560 | Two scalar keys, no stored flag (S8); counts from the first payment and adds two ports to `member` (S15) |
-| #561 | Also waits on #556, which adds `MemberIndebtedness` and the pending transfers it reports; no refund in Kenya (S1) |
+| #561 | No refund in either market: the exit waits for transfers and offsets, and the nominees' parts are worked out for staff (S1). Two waivers in the transfer's rules |
 
 With the cap in #554, #556 and #563 need no link to #555.
 
-**What can start** (2026-12-25): #546 is closed, so #553 and #554 have no blocker outside this epic.
-#561 still waits for #547 (exit), and #563 for #549 (member import), both open in E2; #565 waits for
-both.
+**What can start** (2026-12-26): #547 (exit) and #549 (member import) are merged, so nothing outside
+this epic blocks #561, #563 or #565.
 
 ## Owner decisions
 
@@ -577,7 +580,7 @@ Kenyan tenant uses such a transfer, and a tax adviser on O6, before the rates ar
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
 | O1 | Kenya forbids refunds. What happens to an exiting member's shares? | A: the exit waits until they are transferred or set off. B: the member exits and the shares stay in a holding account. C: refund anyway | A. B leaves a non-member owning capital; C breaks LN 95 and LN 82 |
-| O2 | Tanzania's refund must come from a share transfer fund | A: require it, designed in #561. B: refund from share capital directly | A: the Act requires it unless the Commission directs otherwise |
+| O2 | Tanzania's refund must come from a share transfer fund | A: require it, designed in #561. B: refund from share capital directly | A on 2026-12-23; replaced on 2026-12-26: no refund at all (S1) |
 | O3 | A new society cannot meet the 20% cap | A: a holding up to the by-law minimum never breaches. B: start the cap after a number of members. C: always enforce | A: it needs no extra setting, and stops as soon as members hold more than the minimum |
 | O4 | A member that is a co-operative society is exempt in law | A: apply the cap to everyone for now. B: add a society flag to the member register | A: stricter than the law, and safe. Revisit when a tenant has one |
 | O5 | Kenyan transfers by a member who is *not* leaving | A: allow with approval (Rules r.10). B: only at exit (the narrow reading of LN 95 reg 21(3)) | A, and ask SASRA to confirm |
@@ -602,9 +605,11 @@ Kenyan tenant uses such a transfer, and a tax adviser on O6, before the rates ar
 | O21 | Unpaid required shares? | The by-laws decide whether a dividend pays them (S21) |
 | O22 | Members who live abroad? | The resident rate, recorded as a limit (S21) |
 | O23 | How long is the build-up? | The by-laws, within the legal limit (S8) |
-| O24 | What does a refund do to Tanzania's fund? | Uses it up; the amount moves to the general reserves (S1) |
+| O24 | What does a refund do to Tanzania's fund? | Not applicable since 2026-12-26: there is no refund and no fund (S1) |
 | O25 | Who builds #547 and #549? | This epic's work does, when #561 and #563 need them |
 | O26 | Voluntary shares a member can withdraw (GN 496 reg 61(2))? | No (owner, 2026-12-25): shares are never withdrawn, in either market |
+| O27 | May shares be refunded at exit, in either market? | No (2026-12-26). They are transferred or set off; the exit waits (S1) |
+| O28 | How do a dead member's shares reach the nominees? | One ordinary transfer each; the system works out each part (S1) |
 
 ## Consequences
 

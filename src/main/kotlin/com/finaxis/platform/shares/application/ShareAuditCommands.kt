@@ -242,6 +242,28 @@ object ShareAuditCommands {
                 ),
         )
 
+    /** The closing of [account] when its member left by [exitId]. */
+    fun accountClosed(
+        actorId: UUID,
+        account: ShareAccount,
+        exitId: UUID,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = account.organisationId.toString(),
+            action = ShareAuditActions.ACCOUNT_CLOSE,
+            resourceType = "SHARE_ACCOUNT",
+            resourceId = account.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            branchId = account.branchId.toString(),
+            metadata =
+                mapOf(
+                    "memberId" to account.memberId.toString(),
+                    "memberExitId" to exitId.toString(),
+                ),
+        )
+
     /** An opening batch that moved the shares of [accounts] accounts, or took them back. */
     fun opening(
         action: String,
