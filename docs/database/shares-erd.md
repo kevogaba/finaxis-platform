@@ -327,6 +327,16 @@ Privileges: `SELECT, INSERT, DELETE`, and `UPDATE (updated_at, updated_by, row_v
 be deleted only while the batch is a draft (service rule). The `OPENING` movements are the lasting
 record.
 
+### As built (#557)
+
+`V104` creates the table as above. An `OPENING` movement's `source_reference` is `opening:<batch id>`
+and its `journal_entry_id` is the batch's journal of the account's branch; its reversal's is
+`reversal:<movement id>`. A member without an account of the product gets one, dated the opening
+date. Where the line says when the member first paid, the build-up (S15) and the time a transfer needs a
+share to have been held (S20) count from that day. The lines are stated through
+`/api/v1/share-openings`: a member's line is replaced on its own, and an account opened for a line
+that is then removed stays, empty.
+
 ## Dividends (#559, #562, #564)
 
 ### `dividend_declaration`

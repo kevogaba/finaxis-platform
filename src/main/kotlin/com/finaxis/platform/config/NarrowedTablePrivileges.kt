@@ -406,6 +406,12 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V104 (#557): a draft's opening lines are replaced whole, never rewritten in place.
+            "share_opening_line" to
+                Narrowed(
+                    setOf("SELECT", "INSERT", "DELETE"),
+                    setOf("updated_at", "updated_by", "row_version"),
+                ),
             // V63 (#508): a limit's subject, class, currency, amount and start are never rewritten;
             // a change is a successor. Its decision, its supersession and its window's end are the
             // only columns the application role moves.

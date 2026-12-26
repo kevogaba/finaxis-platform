@@ -89,7 +89,7 @@ internal class ShareAccountFixture(
         )
     }
 
-    /** The fiscal period of [tenant]'s business date, open, and its journal counter. */
+    /** The fiscal period of [tenant]'s business date and the one before, open, and the counter. */
     private fun openBooks(tenant: Tenant) {
         val today = tenant.today
         val now = OffsetDateTime.now()
@@ -106,18 +106,20 @@ internal class ShareAccountFixture(
                 .returning(ACCOUNTING_FISCAL_YEAR.ID)
                 .fetchSingle()
                 .id!!
-        dsl
-            .insertInto(ACCOUNTING_FISCAL_PERIOD)
-            .set(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID, tenant.id)
-            .set(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID, year)
-            .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, today.monthValue)
-            .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NAME, "Period ${today.monthValue}")
-            .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, today.withDayOfMonth(1))
-            .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, today.withDayOfMonth(today.lengthOfMonth()))
-            .set(ACCOUNTING_FISCAL_PERIOD.STATUS, "OPEN")
-            .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now)
-            .set(ACCOUNTING_FISCAL_PERIOD.UPDATED_AT, now)
-            .execute()
+        listOf(today.minusMonths(1), today).filter { it.year == today.year }.forEach { day ->
+            dsl
+                .insertInto(ACCOUNTING_FISCAL_PERIOD)
+                .set(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID, tenant.id)
+                .set(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID, year)
+                .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, day.monthValue)
+                .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NAME, "Period ${day.monthValue}")
+                .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, day.withDayOfMonth(1))
+                .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, day.withDayOfMonth(day.lengthOfMonth()))
+                .set(ACCOUNTING_FISCAL_PERIOD.STATUS, "OPEN")
+                .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now)
+                .set(ACCOUNTING_FISCAL_PERIOD.UPDATED_AT, now)
+                .execute()
+        }
         journals.insertJournalCounter(tenant.id, 1)
     }
 

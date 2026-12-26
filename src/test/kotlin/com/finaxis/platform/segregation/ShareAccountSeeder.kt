@@ -4,6 +4,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_BALANCE
 import com.finaxis.platform.jooq.tables.references.SHARE_CAPITAL_TOTAL
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.SHARE_OPENING_LINE
 import com.finaxis.platform.jooq.tables.references.SHARE_REVERSAL
 import com.finaxis.platform.jooq.tables.references.SHARE_TRANSFER
 import org.jooq.DSLContext
@@ -14,8 +15,9 @@ import java.util.UUID
 
 /**
  * Plants a tenant's share account with one contribution, a PENDING reversal of it (#554) and
- * a PENDING transfer (#556) as rows, for the reason [ShareResourceSeeder] gives. The contribution
- * borrows the tenant's seeded journal, which is all its foreign key asks.
+ * a PENDING transfer (#556) as rows, for the reason [ShareResourceSeeder] gives, and what the
+ * account opens with in the tenant's draft opening batch (#557). The contribution borrows the
+ * tenant's seeded journal, which is all its foreign key asks.
  */
 internal class ShareAccountSeeder(
     private val dsl: DSLContext,
@@ -29,6 +31,7 @@ internal class ShareAccountSeeder(
         val receiver: UUID,
         val branch: UUID,
         val journal: UUID,
+        val openingBatch: UUID,
     )
 
     private val now: OffsetDateTime = OffsetDateTime.now()
@@ -42,12 +45,31 @@ internal class ShareAccountSeeder(
         val account = account(holder, product)
         val movement = movement(holder, account)
         balances(holder, account, movement)
+        openingLine(holder, account)
         return mapOf(
             ResourceKind.SHARE_ACCOUNT to account,
             ResourceKind.SHARE_MOVEMENT to movement,
             ResourceKind.SHARE_REVERSAL to reversal(holder, movement),
             ResourceKind.SHARE_TRANSFER to transfer(holder, account),
         )
+    }
+
+    /** A line of the tenant's draft opening batch (#557). */
+    private fun openingLine(
+        holder: Holder,
+        account: UUID,
+    ) {
+        dsl
+            .insertInto(SHARE_OPENING_LINE)
+            .set(SHARE_OPENING_LINE.ORGANISATION_ID, holder.organisation)
+            .set(SHARE_OPENING_LINE.OPENING_BALANCE_BATCH_ID, holder.openingBatch)
+            .set(SHARE_OPENING_LINE.SHARE_ACCOUNT_ID, account)
+            .set(SHARE_OPENING_LINE.AMOUNT, AMOUNT)
+            .set(SHARE_OPENING_LINE.CREATED_AT, now)
+            .set(SHARE_OPENING_LINE.CREATED_BY, holder.admin)
+            .set(SHARE_OPENING_LINE.UPDATED_AT, now)
+            .set(SHARE_OPENING_LINE.UPDATED_BY, holder.admin)
+            .execute()
     }
 
     private fun account(

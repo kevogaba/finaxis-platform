@@ -16,6 +16,7 @@ auditor asks about **production data**, which a proof that lives only in a test 
 | [`sql/journal-header-vs-lines.sql`](sql/journal-header-vs-lines.sql) | Does every journal in this date range hold the lines its header says it does, and do they balance? |
 | [`sql/journal-numbering-counter.sql`](sql/journal-numbering-counter.sql) | Do the number of journals, the highest entry number and the `JOURNAL` counter agree for this tenant? |
 | [`sql/journal-numbering-gaps.sql`](sql/journal-numbering-gaps.sql) | Where, in this range of entry numbers, does the sequence stop being consecutive? |
+| [`sql/share-capital-positions.sql`](sql/share-capital-positions.sql) | Do the members' share balances agree with their movements, with the total kept beside them and with the `SHARE_CAPITAL` control account? (#557) |
 | [`sql/posting-rule-version-window.sql`](sql/posting-rule-version-window.sql) | Does every posting in this date range lie inside the window of the rule version it cites, and is that version approved? (#365) |
 
 Each returns **zero rows for a sound ledger** and one row per violation. An empty answer is the

@@ -41,13 +41,16 @@ enum class ScheduledProofOutcome {
  *
  * [projectionNotBuilt] is orthogonal to [outcome]: the tenant had no daily-balance projection, so
  * the projection proofs had nothing to check and the account went on to its reconciliation, which
- * then read the balance wholly from the journal (#392).
+ * then read the balance wholly from the journal (#392). [positionViolations] is orthogonal too: the
+ * owner's stored positions that disagree with its own movements (#557), counted whatever the
+ * reconciliation, which reads the movements, then finds.
  */
 data class ScheduledProof(
     val outcome: ScheduledProofOutcome,
     val driftRows: Int = 0,
     val openingChainBreaks: Int = 0,
     val projectionNotBuilt: Boolean = false,
+    val positionViolations: Int = 0,
 ) {
     /** Constants. */
     companion object {
@@ -151,6 +154,7 @@ class ControlAccountScheduledProof(
         val proved =
             if (providers.hasProviderFor(candidate.kind)) {
                 reconcile(candidate, businessDate)
+                    .copy(positionViolations = positionViolations(candidate))
             } else {
                 ScheduledProof(ScheduledProofOutcome.NO_PROVIDER)
             }
@@ -204,6 +208,22 @@ class ControlAccountScheduledProof(
             .currentBusinessDate(organisationId)
             ?.businessDate
             ?.takeIf { tenants.isOrganisationPostable(organisationId) }
+
+    /** The owner's stored positions its own movements contradict (#557), logged when any do. */
+    private fun positionViolations(candidate: SweepCandidate): Int {
+        val violations =
+            providers.providerFor(candidate.kind).positionViolations(candidate.organisationId)
+        if (violations > 0) {
+            log.warn(
+                "The {} sub-ledger of organisation {} holds {} position(s) that disagree with " +
+                    "their own movements.",
+                candidate.kind,
+                candidate.organisationId,
+                violations,
+            )
+        }
+        return violations
+    }
 
     private fun reconcile(
         candidate: SweepCandidate,

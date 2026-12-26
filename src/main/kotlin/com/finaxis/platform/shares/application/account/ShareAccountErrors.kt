@@ -82,4 +82,13 @@ object ShareAccountErrors {
 
     /** Only the person who asked may withdraw it (403). */
     const val TRANSFER_NOT_REQUESTER = "shares.transfer_not_requester"
+
+    /** A line of an opening names a product the society does not have (422). */
+    const val OPENING_PRODUCT_UNKNOWN = "shares.opening_product_unknown"
+
+    /** An opening has two lines for one member and product (422). */
+    const val OPENING_LINE_REPEATED = "shares.opening_line_repeated"
+
+    /** A line of an opening says the member first paid after the opening date (422). */
+    const val OPENING_FIRST_PAYMENT_INVALID = "shares.opening_first_payment_invalid"
 }

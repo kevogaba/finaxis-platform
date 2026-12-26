@@ -93,8 +93,8 @@ on `lifecycle` and no module depends on `iam`.
 | `AccountingBusinessDateLookup` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingBusinessDateAdapter` |
 | `AccountingTenantLookup` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingTenantAdapter` |
 | `AccountingCloseControls` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingCloseControlsAdapter` |
-| `SubledgerProofProvider` | future product modules | none yet - a test provider proves the seam |
-| `OpeningSubledgerDetail` (#520, ADR 0061 B5) | future product modules, one per control class | none yet - a test provider (`OpeningTestSubledgerDetail`) proves the seam |
+| `SubledgerProofProvider` | `shares` (`SHARE_CAPITAL`, #557), then each product module | `shares.adapter.outbound.persistence.JooqShareCapitalProof` |
+| `OpeningSubledgerDetail` (#520, ADR 0061 B5) | `shares` (`SHARE_CAPITAL`, #557), then each product module, one per control class | `shares.application.account.ShareOpeningDetail` |
 | `SubledgerStatementProvider` | future product modules | `accounting.adapter.outbound.persistence.JooqGeneralLedgerPositionStatements` implements it for the **general ledger's own** view of a position, which is the reconciliation drill-down and the contract's proof of implementability - never a substitute for the owning module's own statement |
 
 `AccountingTenantLookup` also answers the tenant's **functional currency**, read from
@@ -213,14 +213,18 @@ read of the one code. The port's signature is unchanged; only what `iam` does be
 
 A control account's opening line must agree with the owning product's ledger, which the product
 alone can state. `OpeningSubledgerDetail` is the port a product implements for its control class:
-`totals(organisationId, batchId)` answers, per account, branch and currency, the signed
-debit-positive amounts in the account and functional currencies and the sub-ledger item count. The
+`totals(organisationId, batchId)` answers, per branch and currency of that class, which name one
+control account, the signed debit-positive amounts in the account and functional currencies and the sub-ledger item count. The
 answer is read from the batch's own rows, because the owner is not yet in trading.
 `OpeningDetailRegistry` admits exactly one provider per `ControlSubledgerKind`, and
 `OpeningDetailCheck` refuses a batch that names a class with no provider
 (`accounting.opening_subledger_detail_unavailable`) or whose lines differ from the owner's totals
-(`accounting.opening_subledger_detail_mismatch`). Until a product provides one,
-no control account can open, which is ADR 0061 B5's rule. A product epic implements the port in its
+(`accounting.opening_subledger_detail_mismatch`). Once the engine has posted, the batch's own
+transaction calls every owner's `posted`, and a reversal its `reversed`, with the journal of each
+branch: the owner opens or takes back its positions there, or throws and the act rolls back (#557,
+ADR 0064 S7). An owner's detail belongs to a draft that accounting holds, so it asks
+`OpeningBatchDrafts` (implemented by accounting) to lock the draft and authorise the change. Until a
+product provides one, no control account of its class can open, which is ADR 0061 B5's rule. A product epic implements the port in its
 own module and lists `accounting` in its `allowedDependencies`; accounting never reads the product's
 persistence.
 

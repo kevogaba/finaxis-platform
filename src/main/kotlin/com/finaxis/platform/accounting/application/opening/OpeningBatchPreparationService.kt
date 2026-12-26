@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.opening
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.accounting.OpeningBatchDrafts
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
@@ -20,12 +21,14 @@ import com.finaxis.platform.accounting.domain.OpeningLine
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
@@ -59,7 +62,36 @@ class OpeningBatchPreparationService(
     private val mover: OpeningBatchMover,
     private val auditService: AuditService,
     private val clock: Clock,
-) {
+) : OpeningBatchDrafts {
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun lockOwnDraft(
+        context: AccountingContext,
+        batchId: UUID,
+    ): LocalDate {
+        val attempt =
+            prepared(context, AccountingAuditActions.OPENING_BALANCE_REPLACE_LINES, batchId)
+        return lockOwnDraft(attempt, context, batchId, expectedRowVersion = null).openingDate
+    }
+
+    @Transactional(readOnly = true)
+    @GatedRead
+    override fun requireReadable(
+        organisationId: UUID,
+        actorId: UUID,
+        batchId: UUID,
+    ) {
+        permissions.requireTenantPermission(
+            actorId,
+            organisationId,
+            AccountingPermissions.OPENING_BALANCE_VIEW,
+        )
+        batches.find(organisationId, batchId)
+            ?: throw ResourceNotFoundException(
+                code = PostingErrorCodes.OPENING_BATCH_NOT_FOUND,
+                safeDetail = "The opening batch does not exist.",
+            )
+    }
+
     /**
      * Creates a draft. A null [openingDate] is the business date less one day. Refused once any
      * journal other than an opening exists, and while another open batch is held.

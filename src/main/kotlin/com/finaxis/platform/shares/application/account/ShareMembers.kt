@@ -20,7 +20,13 @@ data class LockedMember(
     val registered: RegisteredMember,
     val status: MemberStandingStatus,
     val businessDate: LocalDate,
-)
+) {
+    /** Whether they may add shares: not while they leave (ADR 0064 S16). */
+    val mayHoldMore: Boolean =
+        status == MemberStandingStatus.ACTIVE ||
+            status == MemberStandingStatus.DORMANT ||
+            status == MemberStandingStatus.SUSPENDED
+}
 
 /** The two people of a transfer, held as [LockedMember] is. */
 data class TransferParties(
@@ -57,6 +63,28 @@ class ShareMembers(
             )
         }
         return LockedMember(registered, standing.status, businessDate(organisationId))
+    }
+
+    /**
+     * Locks [memberIds] in ascending id and answers those who were ever admitted. The caller has
+     * authorised the act for the whole tenant.
+     */
+    fun lockAdmitted(
+        organisationId: UUID,
+        memberIds: Collection<UUID>,
+    ): Map<UUID, LockedMember> {
+        val businessDate = businessDate(organisationId)
+        return UuidLockOrder
+            .sorted(memberIds.distinct())
+            .mapNotNull { id ->
+                val standing = standings.lockForAct(organisationId, id)
+                val registered = register.find(organisationId, id)
+                if (standing == null || registered == null) {
+                    null
+                } else {
+                    id to LockedMember(registered, standing.status, businessDate)
+                }
+            }.toMap()
     }
 
     /**

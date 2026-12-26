@@ -818,6 +818,8 @@ rules a set serves.
       val kind: ControlSubledgerKind
       fun totals(organisationId: UUID, batchId: UUID): List<OpeningDetailTotal>
   }
+  // Amended by #557 (ADR 0064 S7): the total names no account, since a class, branch and currency
+  // name one, and `posted` and `reversed` tell the owner what the batch's transaction did.
   // OpeningDetailTotal(glAccountId, branchId?, currencyCode, signedAmount,
   //                    signedFunctionalAmount, itemCount)
   ```

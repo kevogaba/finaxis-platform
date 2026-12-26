@@ -373,6 +373,12 @@ enum class SweepFindingKind(
 
     /** Tagged accounts whose balance could not be read. */
     BALANCE_WATCH_FAILED(ProofSweepRun::balanceWatchFailed),
+
+    /** Control accounts whose sub-ledger's positions disagree with its movements (#557). */
+    SUBLEDGER_POSITIONS_UNSOUND(ProofSweepRun::subledgerPositionsUnsound),
+
+    /** Sub-ledger positions that disagree with their own movements (#557). */
+    SUBLEDGER_POSITION_VIOLATIONS(ProofSweepRun::subledgerPositionViolations),
     ;
 
     /** The count of [run] that this kind names. */

@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.opening
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
@@ -56,7 +57,8 @@ data class OpeningBatchPosting(
  * The only caller of the engine with `OPENING`. Every method is `MANDATORY`: the route's
  * `SERIALIZABLE` boundary opens the transaction, so the engine's isolation guard sees it. The lock
  * order is the batch first, then the engine's own (organisation, branches, period, accounts,
- * counter); nothing else locks the batch. The lines are read and judged again under the lock, so an
+ * counter), then the owners' of the detail (`OpeningSubledgerDetail`); nothing else locks the batch
+ * but a change of that detail. The lines are read and judged again under the lock, so an
  * approval never posts what was judged at submission.
  */
 @Service
@@ -72,6 +74,7 @@ class OpeningBatchPostingService(
     private val controls: AccountingControls,
     private val validator: OpeningBatchValidator,
     private val mover: OpeningBatchMover,
+    private val details: OpeningDetailRegistry,
     private val auditService: AuditService,
     private val clock: Clock,
 ) {
@@ -108,6 +111,7 @@ class OpeningBatchPostingService(
             engine.post(approvalRequest(context, batch, lines)) {
                 ResolvedLegs(legsOf(batch, lines, accountsById), postingRuleVersionId = null)
             }
+        details.providers.forEach { it.posted(detailPosting(context, batch, receipt)) }
         val now = Instant.now(clock)
         val posted =
             mover.move(context, batch, OpeningBatchTransition.APPROVE, reason) {
@@ -203,6 +207,7 @@ class OpeningBatchPostingService(
             )
         }
         val posting = reverseGroup(context, batch, reason)
+        details.providers.forEach { it.reversed(detailPosting(context, batch, posting)) }
         val now = Instant.now(clock)
         val reversed =
             mover.move(context, batch, OpeningBatchTransition.REVERSE, reason) {
@@ -269,6 +274,18 @@ class OpeningBatchPostingService(
             )
         return engine.post(request) { ResolvedLegs(legs, postingRuleVersionId = null) }
     }
+
+    private fun detailPosting(
+        context: AccountingContext,
+        batch: OpeningBatch,
+        receipt: PostingReceipt,
+    ) = OpeningDetailPosting(
+        organisationId = context.organisationId,
+        batchId = batch.id,
+        openingDate = batch.openingDate,
+        actorId = context.actorId,
+        journalByBranch = receipt.journals.associate { it.branchId to it.journalEntryId },
+    )
 
     private fun approvalRequest(
         context: AccountingContext,

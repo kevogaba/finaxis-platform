@@ -148,6 +148,19 @@ class ControlAccountScheduledProofTests {
     }
 
     @Test
+    fun `the owner's wrong positions are carried whatever the reconciliation finds`() {
+        soundProjection()
+        matchedRun(difference = "0")
+        assertEquals(0, proof().prove(candidate()).positionViolations)
+
+        provider.violations = 2
+        val proved = proof().prove(candidate())
+
+        assertEquals(ScheduledProofOutcome.MATCHED, proved.outcome)
+        assertEquals(2, proved.positionViolations)
+    }
+
+    @Test
     fun `a foreign account's projection is proved over the window and never reconciled`() {
         soundProjection()
 
@@ -308,7 +321,11 @@ class ControlAccountScheduledProofTests {
 
         override fun supports(kind: ControlSubledgerKind) = kind == this.kind
 
+        var violations = 0
+
         override fun aggregate(query: SubledgerProofQuery): SubledgerAggregate? = error("not used")
+
+        override fun positionViolations(organisationId: UUID) = violations
     }
 
     private companion object {

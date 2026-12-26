@@ -2687,6 +2687,37 @@ approved. The setting `require_maker_checker_for_share_transfers` is on unless t
 | `422` | `shares.ownership_cap_exceeded` | The receiver would hold more than the pack's cap |
 | `422` | `shares.committee_minute_invalid` | The minute's date is after the business date |
 
+### Share openings (#557)
+
+**What members had paid for shares when the society moved to Finaxis** (ADR 0064 S7), stated behind
+a `DRAFT` opening-balance batch (#520). Nothing moves until the batch is approved, and the batch is
+submitted only when these totals equal its `SHARE_CAPITAL` line in each branch.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/share-openings/{opening_balance_batch_id}/lines?page&size` | `opening_balance.view` | `200` page, by account number |
+| `PUT /api/v1/share-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, share_product_id, amount, first_paid_on}]}` | `opening_balance.prepare`; the batch's maker only | `200` `{opening_balance_batch_id, totals: [{branch_id, currency_code, amount, accounts}]}` |
+
+A `PUT` states 1 to 500 members. A member stated before is replaced, `amount` `"0"` takes them out,
+and everyone else stays, so a large society sends several. One bad line refuses them all. The totals
+are the whole detail's. A member without an account of the product gets an empty one, dated the
+opening date. `first_paid_on` is optional, `dd-MM-yyyy`, and not after the opening date. It is an
+idempotent tenant mutation in a `SERIALIZABLE` transaction, and writes one `share_opening.state`
+audit row with a count.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `accounting.opening_batch_not_the_maker` | Another person made the batch; audited `DENIED` |
+| `404` | `accounting.opening_batch_not_found` | No batch has this id in the tenant |
+| `409` | `accounting.opening_batch_not_editable` | The batch is not a `DRAFT` |
+| `422` | `shares.member_not_eligible` | A line names nobody the society admitted, or one leaving |
+| `422` | `shares.opening_product_unknown` | A line names no share product of the tenant |
+| `422` | `shares.opening_line_repeated` | A member and product are stated twice |
+| `422` | `shares.amount_invalid` | An amount is negative or does not fit the currency |
+| `422` | `shares.opening_first_payment_invalid` | The first payment is after the opening date. Judged again when the batch is submitted and approved, because its date can change |
+
+A `422` names the line, such as `lines[1]`.
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is

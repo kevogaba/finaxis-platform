@@ -266,6 +266,19 @@ class ControlAccountProofSweep(
         }
         reportBalanceWatch(run)
         reportInterBranch(run)
+        reportSubledgerPositions(run)
+    }
+
+    /** One line for the owners' stored positions (#557): counts only, never an amount. */
+    private fun reportSubledgerPositions(run: ProofSweepRun) {
+        val format =
+            "Accounting proof sweep: sub-ledger positions: {} control account(s) unsound, " +
+                "{} position(s)"
+        if (run.subledgerPositionsUnsound > 0) {
+            log.warn(format, run.subledgerPositionsUnsound, run.subledgerPositionViolations)
+        } else {
+            log.info(format, 0, 0)
+        }
     }
 
     /** One line for the inter-branch net-zero step (#519): counts only, never an amount. */
@@ -303,11 +316,17 @@ class ControlAccountProofSweep(
         private var drift = 0
         private var chain = 0
         private var notBuilt = 0
+        private var positionsUnsound = 0
+        private var positionViolations = 0
 
         fun add(result: ScheduledProof) {
             counts.merge(result.outcome, 1, Int::plus)
             drift += result.driftRows
             chain += result.openingChainBreaks
+            positionViolations += result.positionViolations
+            if (result.positionViolations > 0) {
+                positionsUnsound++
+            }
             if (result.projectionNotBuilt) {
                 notBuilt++
             }
@@ -368,6 +387,8 @@ class ControlAccountProofSweep(
             suspenseOverThreshold = watch.suspenseOverThreshold,
             clearingOverThreshold = watch.clearingOverThreshold,
             balanceWatchFailed = watch.failed,
+            subledgerPositionsUnsound = positionsUnsound,
+            subledgerPositionViolations = positionViolations,
         )
 
         private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0

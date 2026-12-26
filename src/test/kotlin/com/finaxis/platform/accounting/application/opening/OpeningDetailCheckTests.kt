@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.opening
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.accounting.OpeningDetailTotal
 import com.finaxis.platform.accounting.OpeningSubledgerDetail
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -45,7 +46,7 @@ class OpeningDetailCheckTests {
 
     @Test
     fun `a control line agreeing with its total, in head office, passes`() {
-        val provider = provider(total(control.id, null, "-100", "-100", 2))
+        val provider = provider(total(null, "-100", "-100", 2))
         check(
             lines = listOf(credit(control, null, "100", 2)),
             registry = registryOf(provider),
@@ -55,7 +56,7 @@ class OpeningDetailCheckTests {
 
     @Test
     fun `a line agreeing on a branch and currency passes and its key is the branch`() {
-        val provider = provider(total(control.id, branch, "-50", "-50", 1))
+        val provider = provider(total(branch, "-50", "-50", 1))
         check(
             lines = listOf(credit(control, branch, "50", 1)),
             registry = registryOf(provider),
@@ -65,7 +66,7 @@ class OpeningDetailCheckTests {
 
     @Test
     fun `a total in a branch the line does not name is a mismatch`() {
-        val provider = provider(total(control.id, branch, "-50", "-50", 1))
+        val provider = provider(total(branch, "-50", "-50", 1))
         assertMismatch(
             lines = listOf(credit(control, null, "50", 1)),
             provider = provider,
@@ -75,37 +76,37 @@ class OpeningDetailCheckTests {
     @Test
     fun `a total in another currency is not the line's total`() {
         val provider =
-            provider(total(control.id, null, "-50", "-50", 1).copy(currencyCode = "USD"))
+            provider(total(null, "-50", "-50", 1).copy(currencyCode = "USD"))
         assertMismatch(lines = listOf(credit(control, null, "50", 1)), provider = provider)
     }
 
     @Test
     fun `a signed account amount that differs is a mismatch`() {
-        val provider = provider(total(control.id, null, "-99", "-100", 2))
+        val provider = provider(total(null, "-99", "-100", 2))
         assertMismatch(lines = listOf(credit(control, null, "100", 2)), provider = provider)
     }
 
     @Test
     fun `a signed functional amount that differs is a mismatch`() {
-        val provider = provider(total(control.id, null, "-100", "-99", 2))
+        val provider = provider(total(null, "-100", "-99", 2))
         assertMismatch(lines = listOf(credit(control, null, "100", 2)), provider = provider)
     }
 
     @Test
     fun `a sign flipped by side is a mismatch`() {
-        val provider = provider(total(control.id, null, "100", "100", 2))
+        val provider = provider(total(null, "100", "100", 2))
         assertMismatch(lines = listOf(credit(control, null, "100", 2)), provider = provider)
     }
 
     @Test
     fun `an item count the line states and the total does not match is a mismatch`() {
-        val provider = provider(total(control.id, null, "-100", "-100", 3))
+        val provider = provider(total(null, "-100", "-100", 3))
         assertMismatch(lines = listOf(credit(control, null, "100", 2)), provider = provider)
     }
 
     @Test
     fun `an item count the line omits is not compared`() {
-        val provider = provider(total(control.id, null, "-100", "-100", 7))
+        val provider = provider(total(null, "-100", "-100", 7))
         check(
             lines = listOf(credit(control, null, "100", null)),
             registry = registryOf(provider),
@@ -122,8 +123,8 @@ class OpeningDetailCheckTests {
     fun `an extra non-zero total with no line is a mismatch`() {
         val provider =
             provider(
-                total(control.id, null, "-100", "-100", 2),
-                total(control.id, branch, "-10", "-10", 1),
+                total(null, "-100", "-100", 2),
+                total(branch, "-10", "-10", 1),
             )
         assertMismatch(lines = listOf(credit(control, null, "100", 2)), provider = provider)
     }
@@ -132,8 +133,8 @@ class OpeningDetailCheckTests {
     fun `an extra total whose amounts are both zero passes`() {
         val provider =
             provider(
-                total(control.id, null, "-100", "-100", 2),
-                total(control.id, branch, "0", "0", 4),
+                total(null, "-100", "-100", 2),
+                total(branch, "0", "0", 4),
             )
         check(
             lines = listOf(credit(control, null, "100", 2)),
@@ -146,18 +147,18 @@ class OpeningDetailCheckTests {
     fun `a repeated total key is a mismatch`() {
         val provider =
             provider(
-                total(control.id, null, "-100", "-100", 2),
-                total(control.id, null, "-100", "-100", 2),
+                total(null, "-100", "-100", 2),
+                total(null, "-100", "-100", 2),
             )
         assertMismatch(lines = listOf(credit(control, null, "100", 2)), provider = provider)
     }
 
     @Test
-    fun `a total repeated across two providers is a mismatch`() {
-        val first = provider(total(control.id, null, "-100", "-100", 2))
+    fun `a second class's total with no line of its own is a mismatch`() {
+        val first = provider(total(null, "-100", "-100", 2))
         val second =
             provider(
-                total(control.id, null, "-100", "-100", 2),
+                total(null, "-100", "-100", 2),
                 kind = ControlSubledgerKind.LOAN_PRINCIPAL,
             )
         assertMismatch(
@@ -167,8 +168,8 @@ class OpeningDetailCheckTests {
     }
 
     @Test
-    fun `a non-zero total on a non-control account is a mismatch`() {
-        val provider = provider(total(cash.id, null, "-100", "-100", 1))
+    fun `a non-zero total with no control line is a mismatch`() {
+        val provider = provider(total(null, "-100", "-100", 1))
         assertMismatch(
             lines = listOf(credit(cash, null, "100", null)),
             provider = provider,
@@ -177,7 +178,7 @@ class OpeningDetailCheckTests {
 
     @Test
     fun `a refusal names the account code and never an amount`() {
-        val provider = provider(total(control.id, null, "-99", "-100", 2))
+        val provider = provider(total(null, "-99", "-100", 2))
         val refusal =
             assertFailsWith<ApplicationException> {
                 check(
@@ -203,8 +204,12 @@ class OpeningDetailCheckTests {
                     batchId: UUID,
                 ): List<OpeningDetailTotal> {
                     calls += organisationId to batchId
-                    return listOf(total(control.id, null, "-100", "-100", 2))
+                    return listOf(total(null, "-100", "-100", 2))
                 }
+
+                override fun posted(posting: OpeningDetailPosting) = Unit
+
+                override fun reversed(posting: OpeningDetailPosting) = Unit
             }
         check(
             lines = listOf(credit(control, null, "100", 2)),
@@ -266,16 +271,18 @@ class OpeningDetailCheckTests {
                 organisationId: UUID,
                 batchId: UUID,
             ): List<OpeningDetailTotal> = totals.toList()
+
+            override fun posted(posting: OpeningDetailPosting) = Unit
+
+            override fun reversed(posting: OpeningDetailPosting) = Unit
         }
 
     private fun total(
-        accountId: UUID,
         branchId: UUID?,
         signed: String,
         signedFunctional: String,
         items: Long,
     ) = OpeningDetailTotal(
-        glAccountId = accountId,
         branchId = branchId,
         currencyCode = "KES",
         signedAmount = BigDecimal(signed),

@@ -121,7 +121,7 @@ interface SharePositionStore {
 
     /**
      * The least the locked [account] held at any time from the end of [since] until now, which is
-     * what it has held throughout.
+     * what it has held throughout. An opening counts from the day the member first paid, if known.
      */
     fun heldThroughout(
         account: ShareAccount,

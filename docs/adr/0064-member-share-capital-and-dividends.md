@@ -209,6 +209,13 @@ posted. So:
 - `OpeningSubledgerDetail` gains two callbacks, run inside the batch's own transaction: `posted`
   creates the `OPENING` movements, and `reversed` reverses them. #557 changes accounting for this
   and has one migration, not none.
+- As built: `PUT /api/v1/share-openings/{batch}/lines` states up to 500 members at a time, so a
+  society can open its books before the legacy import (#563), which uses the same
+  `ShareOpeningService`. Stating a member again replaces their line, zero removes it, and the rest
+  stay. It takes the batch's own permissions (`opening_balance.prepare`, `opening_balance.view`),
+  because the lines are that batch's evidence. Accounting decides who changes a draft's lines and when (`OpeningBatchDrafts`). The
+  ownership cap does not refuse an opening: what the member held before is history, not a new
+  breach (S2). A reversal is refused once a member holds less than the batch gave them.
 
 ### S8. Build-up is computed, not stored (amends D7, W3, #560)
 
