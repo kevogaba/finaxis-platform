@@ -115,6 +115,7 @@ class MemberImportApplyIntegrationTests
 
             val batch = read(society.checker, "/$id").required("batch")
             assertEquals("APPLIED", batch.text("status"), batch.toString())
+            assertEquals(listOf(society.maker.userId(), society.checker.userId()), batch.people())
             assertNotNull(batch.required("applied_at").asString())
             assertEquals(5, count(society, MEMBER))
             val active = member(society, "M-SECRET-1")
@@ -134,10 +135,7 @@ class MemberImportApplyIntegrationTests
             assertEquals(2, count(society, MEMBER_SIGNATORY))
             assertEquals("ANY_TWO", member(society, "M-SECRET-3").mandateRule)
             val employment =
-                dsl.fetchSingle(
-                    MEMBER_EMPLOYMENT,
-                    MEMBER_EMPLOYMENT.MEMBER_ID.eq(active.id),
-                )
+                dsl.fetchSingle(MEMBER_EMPLOYMENT, MEMBER_EMPLOYMENT.MEMBER_ID.eq(active.id))
             assertEquals(employer, employment.employerId)
             assertNull(employment.endedAt)
             val consent =

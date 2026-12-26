@@ -51,6 +51,17 @@ class JooqMemberExitStore(
             ?.toExit()
     }
 
+    override fun openId(
+        organisationId: UUID,
+        memberId: UUID,
+    ): UUID? =
+        dsl
+            .select(MEMBER_EXIT.ID)
+            .from(MEMBER_EXIT)
+            .where(ofMemberCondition(organisationId, memberId))
+            .and(MEMBER_EXIT.STATUS.eq(MemberExitStatus.REQUESTED.name))
+            .fetchOne(MEMBER_EXIT.ID)
+
     override fun find(
         organisationId: UUID,
         memberId: UUID,

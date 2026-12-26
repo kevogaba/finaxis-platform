@@ -7,6 +7,7 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.member.adapter.inbound.web.dto.QueuedMemberChangeResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.query.MemberChangeQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberRevisionStatus
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController
 @SecurityRequirement(name = "bearer-key")
 class MemberChangeQueueController(
     private val reads: MemberChangeQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists changes by status, oldest first. */
     @GetMapping
@@ -46,7 +48,7 @@ class MemberChangeQueueController(
     ): ApiPage<QueuedMemberChangeResponse> {
         val result = reads.queue(MemberCaller.tenant(), parseStatus(status), page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

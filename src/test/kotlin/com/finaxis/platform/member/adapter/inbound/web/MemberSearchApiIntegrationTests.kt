@@ -86,6 +86,7 @@ class MemberSearchApiIntegrationTests
                     "row_version",
                     "submitted_at",
                     "created_at",
+                    "erased_at",
                 ),
                 byName
                     .required("items")

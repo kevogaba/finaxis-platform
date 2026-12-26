@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.application.IdentityVerificationRecord
 import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.FallbackReason
@@ -41,7 +42,13 @@ data class IdentityVerificationResponse(
     val fallbackReason: FallbackReason?,
     val verifiedBy: UUID,
     val verifiedAt: Instant,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<IdentityVerificationResponse> {
+    override fun personIds() = listOf(verifiedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** The response of this record. */
 fun IdentityVerificationRecord.toResponse() =

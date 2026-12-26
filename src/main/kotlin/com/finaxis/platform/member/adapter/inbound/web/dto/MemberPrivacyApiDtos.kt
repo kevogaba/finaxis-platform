@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementPurpose
@@ -84,7 +85,13 @@ data class MemberConsentResponse(
     /** When the member gave it, where a legacy import states that. */
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     val givenOn: LocalDate?,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberConsentResponse> {
+    override fun personIds() = listOf(recordedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** A member's latest entry per purpose and channel, and a page of the history. */
 data class MemberConsentsResponse(
@@ -164,7 +171,13 @@ data class DataSubjectRequestResponse(
     val completedAt: Instant?,
     /** On the read of one erasure request only. */
     val subject: ErasureSubjectResponse? = null,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<DataSubjectRequestResponse> {
+    override fun personIds() = listOf(recordedBy, completedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** A member whose records are past the period they are kept for. */
 data class ExpiredRecordResponse(

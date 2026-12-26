@@ -104,6 +104,10 @@ class AcknowledgementApiIntegrationTests
                     .toString(),
                 row.text("confirmed_by"),
             )
+            assertEquals(
+                listOf(society.maker, both, society.approver).map { it.userId() },
+                row.people(),
+            )
             assertEquals(0, queue(society).size)
             assertCode(
                 "member.acknowledgement_not_pending",

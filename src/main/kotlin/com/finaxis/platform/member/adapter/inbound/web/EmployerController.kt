@@ -16,6 +16,7 @@ import com.finaxis.platform.member.application.employer.EmployerFilter
 import com.finaxis.platform.member.application.employer.EmployerService
 import com.finaxis.platform.member.application.employer.EmployerTarget
 import com.finaxis.platform.member.application.employer.RegisterEmployerCommand
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.EmployerStatus
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -54,6 +55,7 @@ import java.util.UUID
 @Validated
 class EmployerController(
     private val employers: EmployerService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists the tenant's employers, by code. */
     @GetMapping
@@ -85,7 +87,11 @@ class EmployerController(
         val filter = EmployerFilter(status, pending, q, page, size)
         val result = employers.search(MemberCaller.tenant(), filter)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items =
+                people.name(
+                    result.items.map { it.toResponse() },
+                    MemberPermissions.EMPLOYER_VIEW,
+                ),
             number = page,
             size = size,
             totalItems = result.totalItems,
@@ -104,7 +110,11 @@ class EmployerController(
     )
     fun get(
         @PathVariable("employer_id") employerId: UUID,
-    ): EmployerResponse = employers.get(MemberCaller.tenant(), employerId).toResponse()
+    ): EmployerResponse =
+        people.name(
+            employers.get(MemberCaller.tenant(), employerId).toResponse(),
+            MemberPermissions.EMPLOYER_VIEW,
+        )
 
     /** Register an employer. */
     @PostMapping

@@ -82,6 +82,12 @@ interface MemberStatusRequestStore {
         memberId: UUID,
     ): Boolean
 
+    /** The member's status change waiting for its second person, or null. */
+    fun pendingId(
+        organisationId: UUID,
+        memberId: UUID,
+    ): UUID?
+
     /** The member's request [requestId], locked `FOR UPDATE`, or null. */
     fun lock(
         organisationId: UUID,

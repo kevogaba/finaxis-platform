@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.adapter.outbound.persistence
 
+import com.finaxis.platform.common.persistence.ActorRefLookup
 import com.finaxis.platform.common.web.api.boundedPageOffset
 import com.finaxis.platform.jooq.tables.records.MakerCheckerSwitchRequestRecord
 import com.finaxis.platform.jooq.tables.references.MAKER_CHECKER_SWITCH_REQUEST
@@ -17,6 +18,8 @@ import java.util.UUID
 class JooqMakerCheckerSwitchRequestStore(
     private val dsl: DSLContext,
 ) : MakerCheckerSwitchRequestStore {
+    private val actors = ActorRefLookup(dsl)
+
     override fun insert(
         organisationId: UUID,
         settingKey: String,
@@ -60,7 +63,7 @@ class JooqMakerCheckerSwitchRequestStore(
             .selectFrom(MAKER_CHECKER_SWITCH_REQUEST)
             .where(one(organisationId, id))
             .fetchOne()
-            ?.let(::toRequest)
+            ?.let { named(organisationId, listOf(toRequest(it))).single() }
 
     override fun decide(
         request: MakerCheckerSwitchRequest,
@@ -108,6 +111,7 @@ class JooqMakerCheckerSwitchRequestStore(
                 .offset(offset)
                 .fetch()
                 .map(::toRequest)
+                .let { named(organisationId, it) }
         }
     }
 
@@ -122,6 +126,19 @@ class JooqMakerCheckerSwitchRequestStore(
             .fetchSingle()
             .value1()
             .toLong()
+
+    /** [requests] with the names of who asked and who decided, read in one statement. */
+    private fun named(
+        organisationId: UUID,
+        requests: List<MakerCheckerSwitchRequest>,
+    ): List<MakerCheckerSwitchRequest> {
+        val ids = requests.flatMap { listOf(it.requestedBy, it.decidedBy) }
+        val found = actors.find(organisationId, ids).filterValues { it.member }
+        return requests.map {
+            val own = listOfNotNull(it.requestedBy, it.decidedBy).distinct()
+            it.copy(people = own.mapNotNull(found::get))
+        }
+    }
 
     private fun one(
         organisationId: UUID,

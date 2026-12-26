@@ -117,6 +117,12 @@ class MakerCheckerSwitchIntegrationTests
             assertEquals("APPROVED", act(scene.checker, id, "approve").expect(200).text("status"))
 
             assertFalse(required(scene.tenant))
+            val read =
+                mockMvc.get("$ROUTE/$id") { with(authentication(scene.maker.token)) }.expect(200)
+            assertEquals(
+                listOf("${scene.maker.userId}", "${scene.checker.userId}"),
+                read.required("people").toList().map { it.text("id") },
+            )
             assertEquals(1, auditCount(id, MakerCheckerSwitchAuditActions.APPROVE, "SUCCESS"))
             assertEquals(
                 scene.checker.userId,

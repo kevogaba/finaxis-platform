@@ -292,6 +292,7 @@ class MemberErasureApiIntegrationTests
             employer: UUID,
         ) {
             assertNotNull(member(id).erasedAt)
+            assertErasedShownOnlyWhenAsked(tenant, id)
             assertNothingPersonalIn(id)
             assertIdentifiersAndJobsCleared(tenant, id, employer)
             assertFalse(consents.allows(tenant.id, id, ConsentPurpose.MARKETING, null))
@@ -314,6 +315,24 @@ class MemberErasureApiIntegrationTests
                         .fetch()
                         .formatJSON(),
             )
+        }
+
+        private fun assertErasedShownOnlyWhenAsked(
+            tenant: Registry,
+            id: UUID,
+        ) {
+            assertNotNull(
+                get(tenant.maker, "${ApiPaths.MEMBERS}/$id").expect(200).nullable("erased_at"),
+            )
+
+            fun listed(query: String) =
+                get(tenant.maker, "${ApiPaths.MEMBERS}$query")
+                    .expect(200)
+                    .required("items")
+                    .toList()
+                    .filter { it.text("id") == "$id" }
+            assertEquals(emptyList(), listed(""))
+            assertNotNull(listed("?include_erased=true").single().nullable("erased_at"))
         }
 
         private fun assertRequestsAndSigningClosed(

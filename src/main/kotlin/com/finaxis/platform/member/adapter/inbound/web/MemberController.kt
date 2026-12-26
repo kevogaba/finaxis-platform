@@ -20,6 +20,7 @@ import com.finaxis.platform.member.application.AmendMemberCommand
 import com.finaxis.platform.member.application.CaptureMemberCommand
 import com.finaxis.platform.member.application.MemberDraftService
 import com.finaxis.platform.member.application.query.MemberListFilter
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.application.query.MemberQueryService
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
@@ -62,6 +63,7 @@ import java.util.UUID
 class MemberController(
     private val drafts: MemberDraftService,
     private val members: MemberQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Captures a draft member. */
     @PostMapping
@@ -183,7 +185,8 @@ class MemberController(
         summary = "List members",
         description =
             "Lists members by name then id, filtered by home branch, status and member type; " +
-                "`captured_by_me=true` keeps the members the caller captured. A queue of " +
+                "`captured_by_me=true` keeps the members the caller captured. A member whose " +
+                "personal data was erased is left out unless `include_erased=true`. A queue of " +
                 "submitted, reviewed or approved applications is oldest submission first. There " +
                 "is no name filter; see `POST /members/search`. A branch-scoped holder sees its " +
                 "branches' members. Requires `member.view`, target-aware.",
@@ -206,6 +209,7 @@ class MemberController(
         @RequestParam(required = false) status: String?,
         @RequestParam(required = false, name = "member_type") memberType: MemberType?,
         @RequestParam(defaultValue = "false", name = "captured_by_me") capturedByMe: Boolean,
+        @RequestParam(defaultValue = "false", name = "include_erased") includeErased: Boolean,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<MemberSummaryResponse> {
@@ -219,6 +223,7 @@ class MemberController(
                     size,
                     memberType,
                     capturedByMe,
+                    includeErased,
                 ),
             )
         return apiPageOf(
@@ -290,7 +295,7 @@ class MemberController(
     )
     fun get(
         @PathVariable("member_id") memberId: UUID,
-    ): MemberResponse = members.get(MemberCaller.tenant(), memberId).toResponse()
+    ): MemberResponse = people.name(members.get(MemberCaller.tenant(), memberId).toResponse())
 
     private fun parseStatus(raw: String?): MemberStatus? {
         if (raw.isNullOrEmpty()) return null

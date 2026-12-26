@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.application.status.MemberStatusRequest
 import com.finaxis.platform.member.application.status.QueuedMemberStatusRequest
 import com.finaxis.platform.member.domain.MemberStatus
@@ -73,7 +74,13 @@ data class MemberStatusRequestResponse(
     @field:Schema(description = "Why it was rejected.")
     val decisionReason: String?,
     val rowVersion: Long,
-) {
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberStatusRequestResponse> {
+    override fun personIds() = listOf(requestedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+
     override fun toString(): String = "MemberStatusRequestResponse(id=$id, status=$status)"
 }
 
@@ -90,7 +97,13 @@ data class QueuedMemberStatusRequestResponse(
     val requestedBy: UUID,
     val requestedAt: OffsetDateTime,
     val rowVersion: Long,
-) {
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<QueuedMemberStatusRequestResponse> {
+    override fun personIds() = listOf(requestedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+
     override fun toString(): String = "QueuedMemberStatusRequestResponse(id=$id, status=$status)"
 }
 

@@ -83,6 +83,10 @@ data class MemberRecord(
     val decidedBy: UUID? = null,
     /** The change waiting for a second person; only a read fills it. */
     val pendingChangeId: UUID? = null,
+    /** The status change waiting for a second person; only a read fills it. */
+    val pendingStatusRequestId: UUID? = null,
+    /** The exit neither completed nor withdrawn; only a read fills it. */
+    val openExitId: UUID? = null,
     /** The legacy import that brought the member in (#549); null for one captured here. */
     val importBatchId: UUID? = null,
     /** The code of the home branch; only a read fills it. */
@@ -106,6 +110,8 @@ data class MemberSummary(
     val createdAt: Instant,
     val mandateRule: MandateRule? = null,
     val submittedAt: Instant? = null,
+    /** When the personal data was pseudonymised. */
+    val erasedAt: Instant? = null,
     /** The code of the home branch; only a list or search fills it. */
     val homeBranchCode: String? = null,
     /** The name of the home branch; only a list or search fills it. */
@@ -162,6 +168,8 @@ data class MemberSearch(
     val match: MemberMatch? = null,
     val memberType: MemberType? = null,
     val createdBy: UUID? = null,
+    /** False leaves out the members whose personal data was erased. */
+    val includeErased: Boolean = true,
 )
 
 /** One page of members and the total of all matches. */

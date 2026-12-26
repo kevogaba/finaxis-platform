@@ -82,6 +82,8 @@ class MemberExitApiIntegrationTests
             assertEquals(TODAY.plusDays(NOTICE).format(DATE), held.text("effective_on"))
             assertEquals(NOTICE, held.required("days_remaining").asLong())
             assertEquals("ACTIVE", held.text("previous_status"))
+            assertEquals(listOf(officer.userId()), held.people())
+            assertEquals(asked.text("id"), read(officer, "$member").text("open_exit_id"))
             assertEquals(0, held.required("missing_evidence").size())
             val queued = queue(society.officer).single()
             assertEquals(member(member).memberNumber, queued.text("member_number"))
@@ -92,6 +94,7 @@ class MemberExitApiIntegrationTests
             val withdrawn = step(other, member, asked.text("id"), "withdraw", "Stays").expect(200)
 
             assertEquals("WITHDRAWN", withdrawn.text("status"))
+            assertNull(read(officer, "$member").nullable("open_exit_id"))
             assertEquals("ACTIVE", status(member))
             assertEquals(1, audits(society.tenant.id, "member.exit_request"))
             assertEquals(1, audits(society.tenant.id, "member.exit_withdraw"))

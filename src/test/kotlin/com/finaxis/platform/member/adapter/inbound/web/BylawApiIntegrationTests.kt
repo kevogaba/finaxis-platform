@@ -82,6 +82,10 @@ class BylawApiIntegrationTests
 
             val predecessor = read(tenant.maker, firstId).expect(200)
             assertEquals("SUPERSEDED", predecessor.text("status"))
+            assertEquals(
+                listOf(tenant.maker.principal.userId, tenant.checker.principal.userId),
+                predecessor.required("people").toList().map { it.id() },
+            )
             assertEquals(format(start.minusDays(1)), predecessor.text("effective_to"))
 
             val before = policy.forTenant(tenant.id, start.minusDays(1))

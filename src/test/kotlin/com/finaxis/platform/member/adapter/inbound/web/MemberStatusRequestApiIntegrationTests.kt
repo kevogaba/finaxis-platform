@@ -73,11 +73,17 @@ class MemberStatusRequestApiIntegrationTests
             assertEquals(member(member).memberNumber, queued.text("member_number"))
             assertEquals("SUSPEND", queued.text("kind"))
             assertNull(queued.get("reason"))
+            assertEquals(listOf(proposer.userId()), queued.people())
+            val waiting = read(society.officer, "$member")
+            assertEquals(asked.text("id"), waiting.text("pending_status_request_id"))
 
             val approved = step(checker, member, asked.text("id"), "approve").expect(200)
 
             assertEquals("APPROVED", approved.text("status"))
             assertEquals("SUSPENDED", status(member))
+            val decided = list(society.officer, member).single()
+            assertEquals(listOf(proposer.userId(), checker.userId()), decided.people())
+            assertNull(read(society.officer, "$member").nullable("pending_status_request_id"))
             val standing = read(society.officer, "$member/standing")
             assertEquals("SUSPENDED", standing.text("status"))
             val restrictions = standing.required("restrictions").toList().map { it.asString() }

@@ -76,11 +76,13 @@ class MemberPrivacyApiIntegrationTests
             val entry = read.required("history").required("items")[0]
             assertEquals("IN_PERSON", entry.text("method"))
             assertEquals("v1.2", entry.text("wording_version"))
+            assertEquals(listOf(officer.userId()), entry.people())
 
             val cases = get(officer, ApiPaths.DATA_SUBJECT_REQUESTS).expect(200)
             assertEquals(1, cases.required("page").required("total_items").asInt())
             val case = cases.required("items")[0]
             assertEquals("CONSENT_WITHDRAWAL", case.text("kind"))
+            assertEquals(listOf(officer.userId()), case.people())
             // No pack states a response period, so the case has no invented deadline.
             assertTrue(case.required("due_on").isNull)
 

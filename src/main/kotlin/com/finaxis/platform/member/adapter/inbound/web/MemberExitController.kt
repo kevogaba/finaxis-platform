@@ -27,6 +27,7 @@ import com.finaxis.platform.member.application.exit.RejectExitCancellationComman
 import com.finaxis.platform.member.application.exit.RequestMemberExitCommand
 import com.finaxis.platform.member.application.exit.WithdrawMemberExitCommand
 import com.finaxis.platform.member.application.query.MemberExitQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -79,6 +80,7 @@ class MemberExitController(
     private val documents: MemberExitDocumentService,
     private val completions: MemberExitCompletionService,
     private val reads: MemberExitQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists a member's exits. */
     @GetMapping("/{member_id}/exits")
@@ -103,7 +105,7 @@ class MemberExitController(
     ): ApiPage<MemberExitResponse> {
         val result = reads.list(MemberCaller.tenant(), memberId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

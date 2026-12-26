@@ -56,6 +56,17 @@ class JooqMemberStatusRequestStore(
                 .and(MEMBER_STATUS_REQUEST.STATUS.eq(MemberStatusRequestStatus.PENDING.name)),
         )
 
+    override fun pendingId(
+        organisationId: UUID,
+        memberId: UUID,
+    ): UUID? =
+        dsl
+            .select(MEMBER_STATUS_REQUEST.ID)
+            .from(MEMBER_STATUS_REQUEST)
+            .where(ofMemberCondition(organisationId, memberId))
+            .and(MEMBER_STATUS_REQUEST.STATUS.eq(MemberStatusRequestStatus.PENDING.name))
+            .fetchOne(MEMBER_STATUS_REQUEST.ID)
+
     override fun lock(
         organisationId: UUID,
         memberId: UUID,

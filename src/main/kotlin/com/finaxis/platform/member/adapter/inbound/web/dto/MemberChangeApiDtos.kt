@@ -3,6 +3,7 @@ package com.finaxis.platform.member.adapter.inbound.web.dto
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.application.MemberDocument
 import com.finaxis.platform.member.application.change.ChangeConfirmation
@@ -171,7 +172,13 @@ data class MemberChangeSummaryResponse(
     val decidedBy: UUID?,
     val decidedAt: OffsetDateTime?,
     val rowVersion: Long,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberChangeSummaryResponse> {
+    override fun personIds() = listOf(proposedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** A change in the queue, with what names its member. */
 data class QueuedMemberChangeResponse(
@@ -184,7 +191,13 @@ data class QueuedMemberChangeResponse(
     val proposedBy: UUID,
     val proposedAt: OffsetDateTime,
     val rowVersion: Long,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<QueuedMemberChangeResponse> {
+    override fun personIds() = listOf(proposedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** One section: what the member held at proposal and what it is to be. */
 data class ChangeSectionResponse<T>(
@@ -348,7 +361,13 @@ data class MemberChangeDetailResponse(
     val values: MemberChangeSectionsResponse?,
     @field:Schema(description = "The files waiting with a pending change.")
     val documents: List<ChangeDocumentResponse>,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberChangeDetailResponse> {
+    override fun personIds() = listOf(proposedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** The mutation answer of this change. */
 fun MemberRevision.toMutationResponse() =
