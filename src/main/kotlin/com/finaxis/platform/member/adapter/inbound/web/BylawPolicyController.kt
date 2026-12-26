@@ -157,7 +157,8 @@ class BylawPolicyController(
         summary = "Approve a by-law version",
         description =
             "Approves a PENDING version, closing the approved one the day before it starts. The " +
-                "proposer may not approve it. Requires `bylaw.approve`.",
+                "proposer may not approve it unless the tenant's switch " +
+                "`require_maker_checker_for_bylaws` is off. Requires `bylaw.approve`.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -194,7 +195,8 @@ class BylawPolicyController(
         summary = "Reject a by-law version",
         description =
             "Rejects a PENDING version with a reason of 1 to 500 characters. The proposer may " +
-                "not reject it. Requires `bylaw.approve`.",
+                "not reject it unless the tenant's switch `require_maker_checker_for_bylaws` " +
+                "is off. Requires `bylaw.approve`.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",

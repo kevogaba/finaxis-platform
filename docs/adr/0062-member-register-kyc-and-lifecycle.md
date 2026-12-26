@@ -262,6 +262,9 @@ no limit.
   draft is withdrawn and recaptured.
 - Employer changes hold `proposed_name` and `proposed_check_off_code` until approved. A
   deactivation or reactivation also needs a second person and waits in `proposed_status` (#540).
+  Employer and by-law decisions have their own switches (ADR 0066, #550:
+  `require_maker_checker_for_employers` and `..._bylaws`, on by default): off, the proposer may
+  approve or reject if they hold the approve permission, audited `HIGH` as a self-approval.
   The proposer alone may withdraw what waits (`employer.withdraw`, another person refused and
   audited): the employer stays as it was, and a withdrawn registration is `WITHDRAWN`, which frees
   its code.

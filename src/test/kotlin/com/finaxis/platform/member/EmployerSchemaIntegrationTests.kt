@@ -92,12 +92,10 @@ class EmployerSchemaIntegrationTests(
 
     @Test
     fun `an employer is pending exactly while nobody has decided it, never by its proposer`() {
-        val maker = uuidV7()
         listOf(
             "chk_employer_pending" to Employer(status = "PENDING_APPROVAL", decidedBy = uuidV7()),
             "chk_employer_pending" to Employer(proposedName = "New"),
             "chk_employer_pending" to Employer(decidedBy = null),
-            "chk_employer_second_actor" to Employer(proposedBy = maker, decidedBy = maker),
             "chk_employer_status" to Employer(status = "ARCHIVED"),
             "chk_employer_rejected_reason" to Employer(status = "REJECTED"),
             "chk_employer_proposed_status" to
@@ -109,23 +107,26 @@ class EmployerSchemaIntegrationTests(
         employer(Employer(proposedStatus = "INACTIVE", decidedBy = null))
     }
 
+    /** `V102` moved the second person to the tenant's switch, enforced by the service. */
     @Test
-    fun `only the proposer's withdrawal is its own decision`() {
+    fun `the schema allows a proposer's own approval and rejection`() {
+        val maker = uuidV7()
+        employer(Employer(proposedBy = maker, decidedBy = maker))
+        employer(
+            Employer(status = "REJECTED", proposedBy = maker, decidedBy = maker, reason = "No"),
+        )
+    }
+
+    @Test
+    fun `a withdrawal is the proposer's own decision`() {
         val maker = uuidV7()
         listOf(
-            "chk_employer_second_actor" to Employer(withdrawn = true),
+            "chk_employer_withdrawn_by_proposer" to Employer(withdrawn = true),
             "chk_employer_withdrawn" to Employer(status = "WITHDRAWN"),
             "chk_employer_withdrawn" to
                 Employer(
                     status = "PENDING_APPROVAL",
                     withdrawn = true,
-                ),
-            "chk_employer_second_actor" to
-                Employer(
-                    status = "REJECTED",
-                    proposedBy = maker,
-                    decidedBy = maker,
-                    reason = "No",
                 ),
         ).forEach { (constraint, row) -> assertViolates(constraint) { employer(row) } }
         employer(

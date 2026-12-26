@@ -66,11 +66,8 @@ class BylawSchemaIntegrationTests(
     }
 
     @Test
-    fun `the decision, the second person, the withdrawal and the reason are checked`() {
+    fun `the decision, the withdrawal and the reason are checked`() {
         val org = organisation("decision")
-        assertRefused("chk_bylaw_policy_version_second_actor", CHECK_VIOLATION) {
-            insert(org, 1, Row(status = "APPROVED", decidedBy = proposer))
-        }
         assertRefused("chk_bylaw_policy_version_withdrawn", CHECK_VIOLATION) {
             insert(org, 1, Row(status = "WITHDRAWN", decidedBy = approver))
         }
@@ -93,6 +90,12 @@ class BylawSchemaIntegrationTests(
             insert(org, 1, Row(status = "APPROVED", to = FIRST.minusDays(1)))
         }
         assertRefused("chk_bylaw_policy_version_number", CHECK_VIOLATION) { insert(org, 0) }
+    }
+
+    /** `V102` moved the second person to the tenant's switch, enforced by the service. */
+    @Test
+    fun `the schema allows a proposer's own decision`() {
+        insert(organisation("self"), 1, Row(status = "APPROVED", decidedBy = proposer))
     }
 
     @Test

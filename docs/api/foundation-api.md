@@ -2393,8 +2393,8 @@ to list and read.
 | `POST /api/v1/tenant/employers` `{code, name, check_off_code}` | `employer.manage` | `201` `PENDING_APPROVAL` |
 | `PUT .../{employer_id}` `{row_version, name, check_off_code}` | `employer.manage` | `200` |
 | `POST .../{employer_id}/deactivate`, `/reactivate` `{row_version}` | `employer.manage` | `200` |
-| `POST .../{employer_id}/approve` `{row_version}` | `employer.approve`; not the proposer | `200` |
-| `POST .../{employer_id}/reject` `{row_version, reason}` | `employer.approve`; not the proposer | `200` |
+| `POST .../{employer_id}/approve` `{row_version}` | `employer.approve`; not the proposer unless `require_maker_checker_for_employers` is off | `200` |
+| `POST .../{employer_id}/reject` `{row_version, reason}` | `employer.approve`; not the proposer unless `require_maker_checker_for_employers` is off | `200` |
 | `POST .../{employer_id}/withdraw` `{row_version}` | `employer.manage`; the proposer only | `200` |
 
 `pending=true` lists every employer with a registration, change, deactivation or reactivation
@@ -2409,7 +2409,7 @@ proposer.
 
 | Status | Code | When |
 | --- | --- | --- |
-| `403` | `member.employer_self_decision` | The proposer decides; audited `DENIED` |
+| `403` | `member.employer_self_decision` | The proposer decides while the switch is on; audited `DENIED` |
 | `403` | `member.employer_not_proposer` | Another person withdraws; audited `DENIED` |
 | `404` | `resource_not_found` | No such employer in the tenant |
 | `409` | `member.employer_code_taken` | A live employer holds the code |
@@ -2433,8 +2433,8 @@ approved version the day before the new one starts.
 | `GET /api/v1/tenant/bylaws?status&page&size` | `bylaw.view` | `200` page, highest number first |
 | `GET /api/v1/tenant/bylaws/{bylaw_version_id}` | `bylaw.view` | `200` the version |
 | `POST /api/v1/tenant/bylaws` | `bylaw.propose` | `201` the `PENDING` version |
-| `POST .../{bylaw_version_id}/approve` | `bylaw.approve`; not the proposer | `200` |
-| `POST .../{bylaw_version_id}/reject` `{reason}` | `bylaw.approve`; not the proposer | `200` |
+| `POST .../{bylaw_version_id}/approve` | `bylaw.approve`; not the proposer unless `require_maker_checker_for_bylaws` is off | `200` |
+| `POST .../{bylaw_version_id}/reject` `{reason}` | `bylaw.approve`; not the proposer unless `require_maker_checker_for_bylaws` is off | `200` |
 | `POST .../{bylaw_version_id}/withdraw` | `bylaw.propose`; the proposer only | `200` |
 
 A version is returned with `parameters` as an object by parameter name. A proposal is
@@ -2458,7 +2458,7 @@ no longer applies.
 | Status | Code | When |
 | --- | --- | --- |
 | `403` | `forbidden` | The permission is missing (named) |
-| `403` | `member.bylaw_self_decision` | The proposer approves or rejects; audited `DENIED` |
+| `403` | `member.bylaw_self_decision` | The proposer approves or rejects while the switch is on; audited `DENIED` |
 | `403` | `member.bylaw_not_proposer` | Another person withdraws; audited `DENIED` |
 | `404` | `resource_not_found` | No version has this id in the tenant |
 | `409` | `member.bylaw_pending_exists` | A version already awaits a decision |
