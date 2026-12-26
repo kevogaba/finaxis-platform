@@ -4,6 +4,9 @@ import java.util.UUID
 
 /** The `SACCO_MEMBER` counter and the numbers already in use. */
 interface MemberNumberStore {
+    /** The value [takeNext] would give, without taking it or locking the counter. */
+    fun peekNext(organisationId: UUID): Long
+
     /** Takes the next counter value, holding the counter's row lock until commit. */
     fun takeNext(organisationId: UUID): Long
 

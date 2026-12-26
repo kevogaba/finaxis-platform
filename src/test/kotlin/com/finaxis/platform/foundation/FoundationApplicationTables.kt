@@ -86,6 +86,7 @@ val APPLICATION_TABLES =
         "member_exit",
         "member_exit_dropped_cancellation",
         "member_identifier",
+        "member_import_batch",
         "member_person",
         "member_related_party",
         "member_revision",

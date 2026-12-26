@@ -129,6 +129,9 @@ object ApiPaths {
         const val MEMBER_EXITS = "/member-exits"
         const val MEMBER_ACKNOWLEDGEMENTS = "/member-acknowledgements"
 
+        /** Imports of an old register into the member register (#549). */
+        const val MEMBER_IMPORTS = "/member-imports"
+
         /** Data-subject requests of the people whose data is held (#542). */
         const val DATA_SUBJECT_REQUESTS = "/data-subject-requests"
 
@@ -321,6 +324,7 @@ object ApiPaths {
     const val MEMBER_STATUS_REQUESTS = "$API_V1${Routes.MEMBER_STATUS_REQUESTS}"
     const val MEMBER_EXITS = "$API_V1${Routes.MEMBER_EXITS}"
     const val MEMBER_ACKNOWLEDGEMENTS = "$API_V1${Routes.MEMBER_ACKNOWLEDGEMENTS}"
+    const val MEMBER_IMPORTS = "$API_V1${Routes.MEMBER_IMPORTS}"
 
     /** Data-subject requests of the people whose data is held (#542). */
     const val DATA_SUBJECT_REQUESTS = "$API_V1${Routes.DATA_SUBJECT_REQUESTS}"

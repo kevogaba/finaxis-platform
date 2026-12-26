@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 150 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 152 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds 36 views, 3 context codes and 111 mutations`() {
+    fun `the catalogue holds 36 views, 3 context codes and 113 mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -284,12 +284,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 150
+        const val CATALOGUE_SIZE = 152
         const val VIEW_COUNT = 36
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 111
+        const val MUTATION_COUNT = 113
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 124
+        const val TENANT_SCOPE_COUNT = 126
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -398,6 +398,8 @@ class PermissionCatalogueMetadataTests(
                 "member_change.approve" to setOf("member.view"),
                 "member_status.change" to setOf("member.view"),
                 "member_status.approve" to setOf("member.view"),
+                "member.import" to setOf("member.view"),
+                "member.import_approve" to setOf("member.view"),
                 "employer.manage" to setOf("employer.view"),
                 "employer.approve" to setOf("employer.view"),
                 "member_consent.record" to setOf("member.view"),

@@ -68,6 +68,26 @@ class JooqEmployerStore(
             .map(::toEmployer)
             .associateBy { it.id }
 
+    override fun byCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): List<Employer> =
+        if (codes.isEmpty()) {
+            emptyList()
+        } else {
+            dsl
+                .selectFrom(EMPLOYER)
+                .where(EMPLOYER.ORGANISATION_ID.eq(organisationId))
+                .and(EMPLOYER.CODE.`in`(codes))
+                .and(
+                    EMPLOYER.STATUS.notIn(
+                        EmployerStatus.REJECTED.name,
+                        EmployerStatus.WITHDRAWN.name,
+                    ),
+                ).fetch()
+                .map(::toEmployer)
+        }
+
     override fun describe(
         organisationId: UUID,
         ids: Collection<UUID>,

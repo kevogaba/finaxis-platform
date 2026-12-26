@@ -15,6 +15,8 @@
  * <p>#544 posts the entrance fee at admission: one adapter, {@code LedgerMemberAdmissionFee}, calls
  * accounting's posting contract.
  *
+ * <p>#549 imports a legacy register from a file, dry run by a background job.
+ *
  * <p>A product learns what a member may do only through {@code MemberStandings} (#546); no class
  * outside this module reads its tables.
  *
@@ -33,6 +35,7 @@
       "common::data-keys",
       "common::documents",
       "common::id",
+      "common::jobs",
       "common::maker-checker",
       "common::messaging",
       "common::persistence",

@@ -34,6 +34,7 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `member_number_includes_branch_code` | `BOOLEAN` | no | no | `false` |
 | `member_exit_signed_request_required` | `BOOLEAN` | no | no | `false` |
 | `require_maker_checker_for_member_status` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_member_import` | `BOOLEAN` | no | no | `true` |
 | `member_exited_retention_years` | `INT` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
 | `member_fee_mapping_set_id` | `STRING` | no | no | none |

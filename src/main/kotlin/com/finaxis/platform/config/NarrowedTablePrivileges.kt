@@ -491,6 +491,29 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V96 (#549): whose batch it is, its file and who uploaded it are never rewritten.
+            "member_import_batch" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "row_count",
+                            "member_count",
+                            "error_count",
+                            "warning_count",
+                            "flagged_count",
+                            "highest_legacy_number",
+                            "report",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "applied_at",
+                            "failure_code",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "kyc_review" to
                 appendOnly.copy(
                     updatableColumns =

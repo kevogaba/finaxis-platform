@@ -52,8 +52,9 @@ class DocumentStoreService(
         content: ByteArray,
         contentType: String,
         actorId: UUID,
+        accepted: Set<DocumentContentType>,
     ): UUID {
-        requireAcceptable(content, contentType)
+        requireAcceptable(content, contentType, accepted)
         TenantDataScope.requireUsableFor(organisationId)
         if (!uploads.tryAcquire()) throw unavailable()
         return try {
@@ -209,16 +210,18 @@ class DocumentStoreService(
     private fun requireAcceptable(
         content: ByteArray,
         contentType: String,
+        accepted: Set<DocumentContentType>,
     ) {
-        val refusal = refusalOf(content, contentType)
+        val refusal = refusalOf(content, contentType, accepted)
         if (refusal != null) throw refusal
     }
 
     private fun refusalOf(
         content: ByteArray,
         contentType: String,
+        accepted: Set<DocumentContentType>,
     ): ApplicationException? {
-        val type = DocumentContentType.of(contentType)
+        val type = DocumentContentType.of(contentType)?.takeIf { it in accepted }
         return when {
             content.size > DocumentContentType.MAXIMUM_SIZE_BYTES -> {
                 RequestTooLargeException("document_store.too_large", "A document is at most 5 MiB.")

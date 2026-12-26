@@ -2,6 +2,7 @@ package com.finaxis.platform.common.documents
 
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ServiceUnavailableException
+import java.nio.ByteBuffer
 import java.util.UUID
 
 /** A document read back: the plaintext bytes and the content type they were stored as. */
@@ -20,8 +21,9 @@ class StoredDocument(
  */
 interface DocumentStore {
     /**
-     * Stores [content] for [organisationId] and returns the document id. JPEG, PNG and PDF only,
-     * 1 byte to 5 MiB, and the bytes must start as their declared [contentType] does.
+     * Stores [content] for [organisationId] and returns the document id: 1 byte to 5 MiB, of one
+     * of the [accepted] types, JPEG, PNG and PDF unless the caller says otherwise, and the bytes
+     * must be of their declared [contentType].
      *
      * **Call it first in the caller's transaction, before any row lock.** It requires a
      * transaction. The row is committed `PENDING` on a second connection, the bytes are written to
@@ -39,6 +41,7 @@ interface DocumentStore {
         content: ByteArray,
         contentType: String,
         actorId: UUID,
+        accepted: Set<DocumentContentType> = DocumentContentType.DOCUMENTS,
     ): UUID
 
     /**
@@ -71,30 +74,41 @@ interface DocumentStore {
     )
 }
 
-/** The closed list of content types a document may have, with the bytes each must start with. */
+/** The closed list of content types a document may have, with what the bytes of each must be. */
 enum class DocumentContentType(
     val mediaType: String,
-    magic: String,
+    magic: String?,
 ) {
     JPEG("image/jpeg", "\u00FF\u00D8\u00FF"),
     PNG("image/png", "\u0089PNG\r\n\u001A\n"),
     PDF("application/pdf", "%PDF-"),
+
+    /** UTF-8 text with no NUL byte; only the member import accepts it (#549). */
+    CSV("text/csv", null),
     ;
 
-    /** The leading bytes, one per character of [magic]. */
-    private val signature = magic.toByteArray(Charsets.ISO_8859_1)
+    /** The leading bytes, one per character of [magic]; none for a text type. */
+    private val signature = magic?.toByteArray(Charsets.ISO_8859_1)
 
-    /** Whether [content] starts with this type's magic bytes. */
+    /** Whether [content] starts with this type's magic bytes, or is text for a text type. */
     fun matches(content: ByteArray): Boolean =
-        content.size >= signature.size &&
-            signature.indices.all { content[it] == signature[it] }
+        signature?.let { magic ->
+            content.size >= magic.size && magic.indices.all { content[it] == magic[it] }
+        } ?: isText(content)
+
+    private fun isText(content: ByteArray): Boolean =
+        0.toByte() !in content &&
+            runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(content)) }.isSuccess
 
     /** The types by media type, and the size bounds every document keeps. */
     companion object {
         /** The largest document, in plaintext bytes (5 MiB), also a `CHECK` of `V78`. */
         const val MAXIMUM_SIZE_BYTES = 5 * 1024 * 1024
 
-        /** The type named [mediaType], or `null` when the store does not accept it. */
+        /** What an uploaded document may be: a picture or a PDF. */
+        val DOCUMENTS = setOf(JPEG, PNG, PDF)
+
+        /** The type named [mediaType], or `null` when the store does not know it. */
         fun of(mediaType: String): DocumentContentType? =
             entries.firstOrNull { it.mediaType == mediaType }
     }

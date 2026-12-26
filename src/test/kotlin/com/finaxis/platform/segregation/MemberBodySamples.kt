@@ -120,6 +120,9 @@ internal object MemberBodySamples {
             "AcknowledgementVersionRequest" to """{"row_version": 0}""",
             "ConfirmAcknowledgementRequest" to
                 """{"row_version": 0, "code": "000000"}""",
+            "MemberImportVersionRequest" to """{"row_version": 0}""",
+            "RejectMemberImportRequest" to
+                """{"row_version": 0, "reason": "Segregation probe reason."}""",
             "ReturnKycReviewRequest" to
                 """{"row_version": 0, "reason": "Segregation probe reason."}""",
             "MemberChangeVersionRequest" to """{"row_version": 0}""",

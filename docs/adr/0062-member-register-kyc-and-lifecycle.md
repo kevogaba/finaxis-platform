@@ -561,6 +561,26 @@ Details in the [member ERD](../database/member-erd.md), "`member_acknowledgement
   the code is the member's own proof.
 - With no SMS provider (#800) only signed forms work, and the reads say `sms_available: false`.
 
+### As built (#549a): the legacy import's upload and dry run
+
+Columns in the [member ERD](../database/member-erd.md), "`member_import_batch`".
+
+- One UTF-8 CSV of at most 5 MiB, 2,000 members and 20,000 lines. The first cell of a line names
+  its record (`MEMBER`, `IDENTIFIER`, `ADDRESS`, `RELATED_PARTY`, `EMPLOYMENT`, `SIGNATORY`);
+  lines starting `#` are notes. `GET /api/v1/member-imports/template` lists the columns.
+- The file is stored encrypted before anything reads it. The document store accepts CSV only where
+  a caller asks for it, so no other route does.
+- The dry run is a job asked for through the outbox. It writes nothing to the register: the batch
+  becomes `PENDING`, or `INVALID` with its file destroyed. One batch is open per society; one that
+  is stuck `VALIDATING` can be withdrawn.
+- A report holds line numbers, column names and closed codes, never a value of the file, so it can
+  carry neither an identifier nor a spreadsheet formula.
+- Missing non-core fields warn and flag the member; errors block (owner decision 49). A duplicate
+  live identifier, a taken member number and an individual under 18 are errors.
+- `require_maker_checker_for_member_import` (ADR 0065, on by default) arrives here, because
+  rejection is already a checker's act; #549b uses it for approval.
+- Approval and applying are #549b.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

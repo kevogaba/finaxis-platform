@@ -356,4 +356,22 @@ object MemberErrors {
 
     /** A request that does not expire in the future. */
     const val ACKNOWLEDGEMENT_EXPIRY_INVALID = "member.acknowledgement_expiry_invalid"
+
+    /** The society already has an import that is not finished. */
+    const val IMPORT_ALREADY_OPEN = "member.import_already_open"
+
+    /** The import was decided or written since it was read. */
+    const val IMPORT_STALE = "member.import_stale"
+
+    /** The import is not in a state the act starts from. */
+    const val IMPORT_NOT_OPEN = "member.import_not_open"
+
+    /** Only whoever uploaded the file may withdraw it. */
+    const val IMPORT_NOT_AUTHOR = "member.import_not_author"
+
+    /** Whoever uploaded the file may not decide on it. */
+    const val IMPORT_CHECKER_IS_AUTHOR = "member.import_checker_is_author"
+
+    /** The dry run has not finished, so there is no report yet. */
+    const val IMPORT_NOT_VALIDATED = "member.import_not_validated"
 }

@@ -5,6 +5,7 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.employer.Employer
+import com.finaxis.platform.member.application.imports.MemberImportBatch
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.domain.EmployerProposal
 import com.finaxis.platform.member.domain.IdentifierType
@@ -144,6 +145,12 @@ object MemberAuditCommands {
     /** Set when whoever asked also decided, the tenant's switch being off (ADR 0065). */
     const val SELF_APPROVED = "selfApproved"
 
+    /** The lines of an import file that state something (a count). */
+    const val ROW_COUNT = "rowCount"
+
+    /** The members an import file states (a count). */
+    const val MEMBER_COUNT = "memberCount"
+
     /** The stable error code of a refusal. */
     const val REFUSAL_CODE = "refusalCode"
 
@@ -193,9 +200,12 @@ object MemberAuditCommands {
             ACKNOWLEDGEMENT_STATUS,
             SUBJECT_ID,
             SELF_APPROVED,
+            ROW_COUNT,
+            MEMBER_COUNT,
         )
 
     private const val RESOURCE_TYPE = "MEMBER"
+    private const val IMPORT_RESOURCE_TYPE = "MEMBER_IMPORT_BATCH"
     private const val BYLAW_RESOURCE_TYPE = "BYLAW_POLICY_VERSION"
     private const val EMPLOYER_RESOURCE_TYPE = "EMPLOYER"
     private const val ACTOR_TYPE_USER = "USER"
@@ -364,6 +374,41 @@ object MemberAuditCommands {
             action = action,
             resourceType = BYLAW_RESOURCE_TYPE,
             resourceId = version.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            metadata = facts,
+        )
+    }
+
+    /**
+     * An act on an import [batch], `DENIED` when [refusalCode] is set. Counts and the state only:
+     * never a cell of the file or a rejection's reason.
+     */
+    fun importBatch(
+        action: String,
+        actorId: UUID,
+        batch: MemberImportBatch,
+        extra: Map<String, Any> = emptyMap(),
+        refusalCode: String? = null,
+    ): AuditCommand {
+        val facts =
+            buildMap {
+                put(STATUS, batch.status.name)
+                put(ROW_COUNT, batch.rowCount)
+                put(MEMBER_COUNT, batch.memberCount)
+                putAll(extra)
+                refusalCode?.let { put(REFUSAL_CODE, it) }
+            }
+        require(facts.keys.all(ALLOWED_FACT_KEYS::contains)) {
+            "A member audit row may carry only the keys $ALLOWED_FACT_KEYS."
+        }
+        return AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = batch.organisationId.toString(),
+            action = action,
+            resourceType = IMPORT_RESOURCE_TYPE,
+            resourceId = batch.id.toString(),
             outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
             severity = AuditSeverity.HIGH,
             metadata = facts,

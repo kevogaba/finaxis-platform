@@ -25,6 +25,12 @@ interface MemberBranchLookup {
         branchIds: Set<UUID>,
     ): Map<UUID, MemberBranch>
 
+    /** The id of each of [codes] that is a branch code of [organisationId]. */
+    fun byCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID>
+
     /**
      * [isActive] with the branch row held `FOR SHARE` to the end of the transaction, so that a
      * suspension committing meanwhile waits, or aborts a `SERIALIZABLE` caller that is to retry.

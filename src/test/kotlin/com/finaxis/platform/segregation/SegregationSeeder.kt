@@ -76,6 +76,8 @@ import com.finaxis.platform.member.application.change.UploadChangeDocumentComman
 import com.finaxis.platform.member.application.employer.Employer
 import com.finaxis.platform.member.application.employer.EmployerService
 import com.finaxis.platform.member.application.employer.RegisterEmployerCommand
+import com.finaxis.platform.member.application.imports.MemberImportService
+import com.finaxis.platform.member.application.imports.MemberImportStore
 import com.finaxis.platform.member.application.privacy.DataSubjectRequestService
 import com.finaxis.platform.member.application.privacy.MemberConsentService
 import com.finaxis.platform.member.application.privacy.OpenDataSubjectRequestCommand
@@ -106,6 +108,7 @@ import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSo
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.context.ApplicationContext
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -119,6 +122,9 @@ private const val MEMBER_NUMBER_LENGTH = 40
 data class SeedingServices(
     val acknowledgements: MemberAcknowledgements,
     val acknowledgementDesk: AcknowledgementDeskService,
+    val imports: MemberImportService,
+    val importStore: MemberImportStore,
+    val transactions: TransactionTemplate,
     val organisations: OrganisationProvisioningService,
     val branches: BranchProvisioningService,
     val closures: BusinessCalendarClosureService,
@@ -158,6 +164,9 @@ data class SeedingServices(
                 acknowledgements = context.getBean(MemberAcknowledgements::class.java),
                 acknowledgementDesk =
                     context.getBean(AcknowledgementDeskService::class.java),
+                imports = context.getBean(MemberImportService::class.java),
+                importStore = context.getBean(MemberImportStore::class.java),
+                transactions = context.getBean(TransactionTemplate::class.java),
                 organisations = context.getBean(OrganisationProvisioningService::class.java),
                 branches = context.getBean(BranchProvisioningService::class.java),
                 closures = context.getBean(BusinessCalendarClosureService::class.java),
@@ -370,6 +379,7 @@ class SegregationSeeder(
                 )
             }
         val signed = services.seedSignedForm(organisation, admin, admitted.id)
+        val imported = services.seedMemberImport(organisation, admin, marker)
         return SeededChanges(
             mapOf(
                 ResourceKind.CHANGED_MEMBER to changed.id,
@@ -377,14 +387,14 @@ class SegregationSeeder(
                 ResourceKind.MEMBER_CHANGE to attached.revision.id,
                 ResourceKind.MEMBER_CHANGE_DOCUMENT to attached.documentId,
             ) + seedLaterStates(organisation, admin, seeded, marker) +
-                signed.first,
+                signed.first + imported.first,
             mapOf(
                 "admitted_member_row_version" to admitted.rowVersion.toString(),
                 "member_change_row_version" to attached.revision.rowVersion.toString(),
                 "kyc_review_row_version" to "0",
                 "status_request_row_version" to "0",
                 "exit_row_version" to "0",
-            ) + signed.second,
+            ) + signed.second + imported.second,
         )
     }
 

@@ -107,6 +107,31 @@ class DocumentStoreIntegrationTests(
     }
 
     @Test
+    fun `text is kept only where the caller asks for it, and only as UTF-8 without a NUL`() {
+        val org = tenant()
+        val csv = "a,b\n".toByteArray()
+        val type = DocumentContentType.CSV.mediaType
+
+        assertThatThrownBy { stored(org, csv, type) }
+            .isInstanceOf(InvalidOperationException::class.java)
+        val accepted = setOf(DocumentContentType.CSV)
+        listOf(byteArrayOf(0x61, 0xC3.toByte()), byteArrayOf(0x61, 0)).forEach { bytes ->
+            assertThatThrownBy {
+                within(org) {
+                    transaction.execute { store.store(org, bytes, type, person, accepted) }
+                }
+            }.isInstanceOf(InvalidOperationException::class.java)
+        }
+        val id =
+            checkNotNull(
+                within(org) {
+                    transaction.execute { store.store(org, csv, type, person, accepted) }
+                },
+            )
+        assertThat(within(org) { store.read(org, id) }.content).isEqualTo(csv)
+    }
+
+    @Test
     fun `store needs a transaction and a usable tenant`() {
         val org = tenant()
         val other = tenant()

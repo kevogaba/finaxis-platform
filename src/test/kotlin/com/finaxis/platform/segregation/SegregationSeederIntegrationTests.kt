@@ -239,6 +239,8 @@ class SegregationSeederIntegrationTests(
                     Locator("member", "id", "organisation_id"),
                 ResourceKind.MEMBER_ACKNOWLEDGEMENT to
                     Locator("member_acknowledgement", "id", "organisation_id"),
+                ResourceKind.MEMBER_IMPORT to
+                    Locator("member_import_batch", "id", "organisation_id"),
                 ResourceKind.MEMBER_CHANGE to
                     Locator("member_revision", "id", "organisation_id"),
                 ResourceKind.MEMBER_CHANGE_DOCUMENT to
