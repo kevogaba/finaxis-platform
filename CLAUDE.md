@@ -246,6 +246,15 @@ being the one adapter.
 switched off there; `row_version` required); the send path (`MemberMessaging`,
 `notification_dispatch`, one job per message, `MemberMessageSender`) is built.
 
+**Designed, not built:** `shares` (epic #551, E3): share products, accounts, movements, transfers,
+offsets and dividends. The design is `docs/adr/0064-member-share-capital-and-dividends.md`
+(Accepted; its refresh of 2026-12-25 is proposed until merged) and `docs/database/shares-erd.md`,
+which every E3 migration transcribes. Kenyan law forbids refunding shares (its S1).
+**Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
+rule, ADR 0032's shape): off, the asker may approve if they hold the approval permission, and the
+audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
+outside this epic yet.
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
