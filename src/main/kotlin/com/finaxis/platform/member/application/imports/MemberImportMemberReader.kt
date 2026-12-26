@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.application.imports
 
 import com.finaxis.platform.member.MandateRule
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.domain.ConsentMethod
@@ -59,6 +60,7 @@ class MemberImportMemberReader(
         val branch = branch(line)
         val joined = date(line, "joined_on", required = true)
         val exited = exitDate(line, status, joined)
+        val exitReason = exitReason(line, status, type)
         val person = if (type == MemberType.INDIVIDUAL) person(line) else null
         val displayName = type?.let { displayName(line, it, person) }
         val language = language(line)
@@ -81,6 +83,7 @@ class MemberImportMemberReader(
                 person = person,
                 mandateRule = mandate,
                 consent = consent,
+                exitReason = exitReason,
             )
         }
     }
@@ -147,6 +150,28 @@ class MemberImportMemberReader(
             }
         }
         return exited.takeIf { status == MemberStatus.EXITED }
+    }
+
+    /** Only for a member who left; only an individual is recorded as dead, as at an exit. */
+    private fun exitReason(
+        line: ImportLine,
+        status: MemberStatus?,
+        type: MemberType?,
+    ): MemberExitKind? {
+        val reason = line.constant<MemberExitKind>("exit_reason") ?: return null
+        return when {
+            status != null && status != MemberStatus.EXITED -> {
+                line.refuse(ImportCode.EXIT_REASON_NOT_ALLOWED, "exit_reason")
+            }
+
+            reason == MemberExitKind.DECEASED && type != null && type != MemberType.INDIVIDUAL -> {
+                line.refuse(ImportCode.NOT_FOR_MEMBER_TYPE, "exit_reason")
+            }
+
+            else -> {
+                reason
+            }
+        }
     }
 
     private fun person(line: ImportLine): MemberPerson? {

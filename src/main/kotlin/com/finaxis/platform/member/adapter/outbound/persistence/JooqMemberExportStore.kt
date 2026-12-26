@@ -111,7 +111,14 @@ class JooqMemberExportStore(
             .where(MEMBER.ORGANISATION_ID.eq(own.organisationId))
             .and(MEMBER.ID.eq(own.memberId))
             .fetchSingle()
-            .let { HeldMemberFacts(it.statusReason, it.admittedOn, it.exitedOn) }
+            .let {
+                HeldMemberFacts(
+                    it.statusReason,
+                    it.admittedOn,
+                    it.exitedOn,
+                    it.importedExitReason,
+                )
+            }
 
     private fun identifiers(own: Subject): List<HeldIdentifier> =
         dsl

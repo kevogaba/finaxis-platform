@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.application.imports
 
 import com.finaxis.platform.member.MandateRule
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberPerson
@@ -65,6 +66,8 @@ data class ImportedMember(
     val person: MemberPerson?,
     val mandateRule: MandateRule?,
     val consent: ImportedConsent?,
+    /** Why an exited member left, as far as the file says; a blank cell is null. */
+    val exitReason: MemberExitKind? = null,
     val identifiers: List<ImportedIdentifier> = emptyList(),
     val addresses: List<MemberAddress> = emptyList(),
     val relatedParties: List<RelatedParty> = emptyList(),
