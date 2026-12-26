@@ -6,8 +6,10 @@
 decisions (option A each) were signed off by the owner on 2026-12-17 in the epic. They are recorded
 here unchanged, except where a design point below amends one and says so. The design points S1-S14
 come from reading the law and checking the epic against the code. The owner approved them, with the
-recommended option of every [owner decision](#owner-decisions) O1-O8, on 2026-12-23. Nothing is
-built.
+recommended option of every [owner decision](#owner-decisions) O1-O8, on 2026-12-23.
+
+**Built** by #553 to #564 (`V101` to `V108`). What the evidence proves, and where it stops, is in
+[the readiness report](../architecture/shares-readiness-report.md) (#565).
 
 **Refreshed on 2026-12-25** against the finished member work (epic #530, up to #546) and a second
 reading of the law. The owner decided O9 to O25 and the rule of S19 that day. S15, S18 and the other
