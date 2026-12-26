@@ -26,6 +26,7 @@ enum class ImportRecordType(
             "mandate_rule",
             "consent_date",
             "consent_method",
+            "exit_reason",
         ),
     ),
     IDENTIFIER(listOf("member_number", "identifier_type", "value", "expires_on")),

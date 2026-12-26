@@ -59,7 +59,9 @@ class JooqMemberRecipientDirectory(
             .and(MEMBER.ID.eq(recipientId))
             // Nothing is sent to an erased member.
             .and(MEMBER.ERASED_AT.isNull)
-            // Nor to one recorded as dead, unless that exit was cancelled.
+            // Nor to one a legacy import recorded as dead.
+            .and(MEMBER.IMPORTED_EXIT_REASON.isDistinctFrom(MemberExitKind.DECEASED.name))
+            // Nor to one an exit recorded as dead, unless that exit was cancelled.
             .andNotExists(
                 DSL
                     .selectOne()

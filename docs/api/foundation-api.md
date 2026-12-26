@@ -2124,7 +2124,9 @@ switch `require_maker_checker_for_member_status` off); an act on a request sends
 
 **Legacy import** (#549). Upload a UTF-8 CSV of at most 5 MiB and 2,000 members, then read the
 import until it leaves `VALIDATING`: `PENDING` waits for a decision, `INVALID` has errors and its
-file is destroyed. The report names lines, columns and codes only. `/approve` takes
+file is destroyed. The report names lines, columns and codes only. A `MEMBER` line may end with
+`exit_reason` (`VOLUNTARY`, `DECEASED` for an individual, `EXPELLED`), on an `EXITED` row only; a
+blank means not stated, and a member imported as `DECEASED` is never sent a message. `/approve` takes
 `row_version` and applies the file after the answer, all of it or nothing: read the import until it
 is `APPLIED` (`applied_at`) or `FAILED` (`failure_code`, with a new report). `/reject` takes a
 `reason` (1-500). With the tenant's switch `require_maker_checker_for_member_import` off the

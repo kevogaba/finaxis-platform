@@ -188,6 +188,7 @@ data class ExportedMemberResponse(
     val admittedOn: LocalDate?,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     val exitedOn: LocalDate?,
+    val importedExitReason: String?,
     val createdAt: Instant,
     val person: MemberPersonResponse?,
 )
@@ -606,6 +607,7 @@ private fun MemberDataExport.exportedMember(): ExportedMemberResponse =
         mandateRule = member.mandateRule?.name,
         admittedOn = held.facts.admittedOn,
         exitedOn = held.facts.exitedOn,
+        importedExitReason = held.facts.importedExitReason,
         createdAt = member.createdAt,
         person = member.person?.toResponse(),
     )

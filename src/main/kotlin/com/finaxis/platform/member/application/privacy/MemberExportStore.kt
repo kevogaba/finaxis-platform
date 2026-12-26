@@ -26,6 +26,8 @@ data class HeldMemberFacts(
     val statusReason: String?,
     val admittedOn: LocalDate?,
     val exitedOn: LocalDate?,
+    /** Why a member imported as exited left, if the file said. */
+    val importedExitReason: String?,
 )
 
 /** An identifier, current or replaced. */

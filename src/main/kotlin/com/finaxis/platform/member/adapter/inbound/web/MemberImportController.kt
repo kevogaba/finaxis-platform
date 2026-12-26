@@ -150,7 +150,8 @@ class MemberImportController(
         summary = "Download the member import layout",
         description =
             "One comment line per record type naming its columns in order. Dates are " +
-                "dd-MM-yyyy. $READ_NOTE",
+                "dd-MM-yyyy. The member line's `exit_reason` is optional, for an exited " +
+                "member only; one stated as DECEASED is never sent a message. $READ_NOTE",
     )
     @ApiResponses(ApiResponse(responseCode = "200", description = "The layout"))
     fun template(): ResponseEntity<String> =

@@ -110,6 +110,7 @@ Owner `member`. Created by #532 (`mandate_rule` added by #541). STD, TENANT.
 | `status_reason` | `TEXT` | yes | 1-500; return, reject, withdraw, suspend. Latest only (each entry's is in `member_transition_reason`); never copied to audit |
 | `admitted_on` | `DATE` | yes | Business date |
 | `exited_on` | `DATE` | yes | Business date |
+| `imported_exit_reason` | `TEXT` | yes | #550 (`V103`): `VOLUNTARY`, `DECEASED`, `EXPELLED`; why a member imported as `EXITED` had left, if the file said. An exit made here records its kind in `member_exit` |
 | `erased_at` | `TIMESTAMPTZ` | yes | Added by #542; set when pseudonymised ([Erasure](#erasure)) |
 
 | Constraint or index | Definition |
@@ -118,6 +119,7 @@ Owner `member`. Created by #532 (`mandate_rule` added by #541). STD, TENANT.
 | `chk_member_number_admitted` | Number set exactly when `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING`, `EXITED` |
 | `chk_member_admitted_on` | `admitted_on` set for the same states |
 | `chk_member_exited_on` | `exited_on` set exactly when `EXITED`, and `>= admitted_on` |
+| `chk_member_imported_exit_reason` | A value only on an `EXITED` member with an `import_batch_id` |
 | `chk_member_mandate` | (#541) `mandate_rule` null when `member_type = 'INDIVIDUAL'` |
 | `chk_member_submitted_pair` | `submitted_by` and `submitted_at` both or neither |
 | `chk_member_submitted_state` | `submitted_by` set for `SUBMITTED`, `UNDER_REVIEW`, `APPROVED` |
@@ -1052,7 +1054,9 @@ Owner `member`. #549. STD, TENANT. As built in #549a (`V96`).
 One open batch (`VALIDATING`, `PENDING`, `APPROVED`) per tenant, by a partial unique index.
 `member.import_batch_id` names the batch that brought a member in (written when it is applied). It
 opens the identity check to the admitted member, keeps the batch's uploader and approver from
-making it, and makes a KYC review wait for it (#549c). Who decides is
+making it, and makes a KYC review wait for it (#549c). A `MEMBER` line may end with `exit_reason`
+(#550), kept in `member.imported_exit_reason`: no message reaches a member recorded `DECEASED`,
+there or by a `member_exit`. Who decides is
 the service's rule under the tenant switch, not a `CHECK` (ADR 0066).
 
 Privileges: `SELECT, INSERT`, `UPDATE` of the status, count, report, decision, outcome and stamp
@@ -1069,7 +1073,7 @@ Built in #542; each later table adds its own eraser (P15). `member.erased_at` ma
 | Data | On erasure |
 | --- | --- |
 | `NOT NULL` names and other required text (`display_name`, `first_name`, `last_name`, `full_name`, `relationship`, `line_1`) | Overwritten with a constant |
-| Optional personal columns | Nulled; free text (reasons, references) blanked, or a constant where a `CHECK` requires text |
+| Optional personal columns, `member.imported_exit_reason` among them | Nulled; free text (reasons, references) blanked, or a constant where a `CHECK` requires text |
 | `member_identifier.value_enc`, `blind_index` | A sealed empty string; random bytes |
 | `payroll_number_enc`, `payroll_blind_index`, other optional envelopes | Nulled |
 | `member_employment.employer_id`, `from_date`, `to_date` | Retained (accepted) |
@@ -1128,7 +1132,7 @@ At most one migration each. Numbers are taken at merge and are not fixed here.
 | #547 | `member_status_request`, `member_exit`; status permissions, nominee templates (`V93`); `member_exit_dropped_cancellation` (`V95`); `member_exit.approve` (#547c's migration) | #532, #543 (via #546) |
 | #548 | `member_acknowledgement` | #532, #543 (via #546) |
 | #549 | `member_import_batch`; `member.import`, `member.import_approve` | #532, #535, #537 |
-| #550 | `V102`: the second-actor `CHECK`s of `V77`, `V84`, `V88` and `V89` relaxed | #534, #540, #545, #546 |
+| #550 | `V102`: the second-actor `CHECK`s of `V77`, `V84`, `V88` and `V89` relaxed; `V103`: `member.imported_exit_reason` | #534, #540, #545, #546, #549 |
 
 ## Open points
 

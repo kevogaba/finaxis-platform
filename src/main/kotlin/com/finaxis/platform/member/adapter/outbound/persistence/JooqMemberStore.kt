@@ -8,6 +8,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
 import com.finaxis.platform.member.MandateRule
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDetails
@@ -205,6 +206,7 @@ class JooqMemberStore(
                 .set(MEMBER.MEMBER_NUMBER, after.memberNumber)
                 .set(MEMBER.ADMITTED_ON, after.admittedOn)
                 .set(MEMBER.EXITED_ON, after.exitedOn)
+                .set(MEMBER.IMPORTED_EXIT_REASON, after.importedExitReason?.name)
                 .set(MEMBER.UPDATED_AT, OffsetDateTime.now())
                 .set(MEMBER.UPDATED_BY, actorId)
                 .set(MEMBER.ROW_VERSION, before.rowVersion + 1)
@@ -347,6 +349,7 @@ class JooqMemberStore(
             statusReason = row.statusReason,
             admittedOn = row.admittedOn,
             exitedOn = row.exitedOn,
+            importedExitReason = row.importedExitReason?.let(MemberExitKind::valueOf),
             importBatchId = row.importBatchId,
         )
     }
