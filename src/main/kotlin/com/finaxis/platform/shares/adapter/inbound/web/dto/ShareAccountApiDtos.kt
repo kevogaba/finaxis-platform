@@ -132,6 +132,27 @@ data class ShareReversalResponse(
     override fun toString(): String = "ShareReversalResponse(id=$id)"
 }
 
+/** What a change to a reversal answers: no typed reason, which only the reads show. */
+data class ShareReversalMutationResponse(
+    val id: UUID,
+    val shareMovementId: UUID,
+    val shareAccountId: UUID,
+    val accountNumber: String,
+    val memberId: UUID,
+    val branchId: UUID,
+    @field:Schema(description = "APPROVED means that the movement is reversed.")
+    val status: ShareRequestStatus,
+    val proposedBy: UUID,
+    val proposedAt: OffsetDateTime,
+    val decidedBy: UUID?,
+    val decidedAt: OffsetDateTime?,
+    @field:Schema(description = "True when the person who asked also approved.")
+    val selfApproved: Boolean,
+    val rowVersion: Long,
+) {
+    override fun toString(): String = "ShareReversalMutationResponse(id=$id)"
+}
+
 /** The response of one account. */
 internal fun ShareAccountView.toResponse() =
     ShareAccountResponse(
@@ -188,6 +209,24 @@ internal fun ShareReversal.toResponse() =
         decidedBy = decidedBy,
         decidedAt = decidedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
         decisionReason = decisionReason,
+        selfApproved = selfApproved,
+        rowVersion = rowVersion,
+    )
+
+/** The response of a change, without the typed reasons. */
+internal fun ShareReversal.toMutationResponse() =
+    ShareReversalMutationResponse(
+        id = id,
+        shareMovementId = shareMovementId,
+        shareAccountId = shareAccountId,
+        accountNumber = accountNumber,
+        memberId = memberId,
+        branchId = branchId,
+        status = status,
+        proposedBy = proposedBy,
+        proposedAt = OffsetDateTime.ofInstant(proposedAt, ZoneOffset.UTC),
+        decidedBy = decidedBy,
+        decidedAt = decidedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
         selfApproved = selfApproved,
         rowVersion = rowVersion,
     )

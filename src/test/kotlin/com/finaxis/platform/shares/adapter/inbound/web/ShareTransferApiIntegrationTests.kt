@@ -41,6 +41,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -72,6 +73,7 @@ class ShareTransferApiIntegrationTests
 
             val asked = request(asker, giver, receiver, "500", "Asked for by Asha").expect(201)
             assertEquals("PENDING", asked.text("status"))
+            assertNoTypedReason(asked)
             assertEquals("500.00", asked.text("amount"))
             assertEquals("1500.00", paid(giver))
             refused(403, "shares.transfer_self_decision") { approve(asker, asked.id()) }
@@ -81,6 +83,7 @@ class ShareTransferApiIntegrationTests
             val approved = approve(checker, asked.id(), key = key).expect(200)
 
             assertEquals("APPROVED", approved.text("status"))
+            assertNoTypedReason(approved)
             assertEquals("false", approved.text("self_approved"))
             assertEquals("MC/2026/11 item 4", approved.text("committee_minute_reference"))
             assertEquals(MET_ON, approved.text("committee_met_on"))
@@ -128,17 +131,20 @@ class ShareTransferApiIntegrationTests
 
             reject(checker, first, " ").expect(400)
             val rejected = reject(checker, first, "The committee said no").expect(200)
-            assertEquals("The committee said no", rejected.text("decision_reason"))
+            assertNoTypedReason(rejected)
             refused(403, "shares.transfer_not_requester") { withdraw(checker, second) }
-            assertEquals("WITHDRAWN", withdraw(asker, second).expect(200).text("status"))
+            val withdrawn = withdraw(asker, second).expect(200)
+            assertNoTypedReason(withdrawn)
+            assertEquals("WITHDRAWN", withdrawn.text("status"))
             refused(409, "shares.transfer_not_pending") { withdraw(asker, second) }
 
             assertEquals("1500.00", paid(giver))
             val page = get(asker, TRANSFERS).expect(200).items()
             assertEquals(listOf("WITHDRAWN", "REJECTED"), page.map { it.text("status") })
             val one = get(asker, "$TRANSFERS?status=REJECTED").expect(200).items().single()
-            assertEquals(rejected, one)
-            assertEquals(rejected, get(asker, "$TRANSFERS/$first").expect(200))
+            assertEquals(rejected.id(), one.id())
+            assertEquals("The committee said no", one.text("decision_reason"))
+            assertEquals(one, get(asker, "$TRANSFERS/$first").expect(200))
         }
 
         @Test
@@ -373,6 +379,11 @@ class ShareTransferApiIntegrationTests
         ) = personalData.of(society.id, member).single().notes
 
         /** A society that may transfer shares after [months], or may not. */
+        private fun assertNoTypedReason(answer: JsonNode) =
+            listOf("request_reason", "decision_reason").forEach {
+                assertFalse(answer.has(it), "$it in $answer")
+            }
+
         private fun society(
             cap: String = "100",
             allowed: Boolean = true,

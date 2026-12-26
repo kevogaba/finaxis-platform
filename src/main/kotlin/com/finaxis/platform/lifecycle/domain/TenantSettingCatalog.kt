@@ -158,12 +158,6 @@ object TenantSettingCatalog {
      */
     const val MAKER_CHECKER_PERIOD_CLOSE_KEY = "require_maker_checker_for_period_close"
 
-    /**
-     * Whether the reversal of a share movement is a request that a second person approves
-     * (ADR 0064 S19). Off unless a tenant stores `true`.
-     */
-    const val MAKER_CHECKER_SHARE_REVERSALS_KEY = "require_maker_checker_for_share_reversals"
-
     private val definitions0 =
         listOf(
             TenantSettingDefinition(
@@ -235,19 +229,6 @@ object TenantSettingCatalog {
                         "off needs a second person.",
                 group = GROUP_APPROVALS,
                 guardedSwitch = true,
-            ),
-            TenantSettingDefinition(
-                key = MAKER_CHECKER_SHARE_REVERSALS_KEY,
-                valueType = TenantSettingValueType.BOOLEAN,
-                sensitive = false,
-                platformAdminOnly = false,
-                defaultValue = "false",
-                label = "Require a second person to reverse a share movement",
-                description =
-                    "When on, a reversal is a request that a second person approves. Off, one " +
-                        "person reverses at once, audited as high severity. Either way the " +
-                        "person who posted the movement cannot reverse it.",
-                group = GROUP_APPROVALS,
             ),
             TenantSettingDefinition(
                 key = BUSINESS_DATE_AUTO_ADVANCE_KEY,
@@ -372,14 +353,6 @@ object TenantSettingCatalog {
                 pattern = Regex(UUID_PATTERN),
             ),
         )
-
-    /**
-     * Maker-checker switches that stay ordinary settings, unlike a
-     * [TenantSettingDefinition.guardedSwitch]:
-     * `settings.update` changes them either way (ADR 0064 S19). A change is still audited HIGH and
-     * serialised with the acts that read them.
-     */
-    val makerCheckerKeys: Set<String> = setOf(MAKER_CHECKER_SHARE_REVERSALS_KEY)
 
     /** All setting definitions in declaration order. */
     val definitions: List<TenantSettingDefinition> get() = definitions0

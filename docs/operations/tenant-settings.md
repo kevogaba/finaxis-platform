@@ -27,7 +27,6 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_user_invites` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_branch_creation` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_period_close` | `BOOLEAN` | no | no | `false` |
-| `require_maker_checker_for_share_reversals` | `BOOLEAN` | no | no | `false` |
 | `business_date_auto_advance_enabled` | `BOOLEAN` | no | no | `false` |
 | `audit_retention_days` | `INT` | no | yes | none |
 | `member_number_prefix` | `STRING` | no | no | none |
@@ -87,14 +86,6 @@ value leave it off.
   `settings.update` row, as for the other two.
 - A tenant with one administrator that switches it on cannot close a month alone until it is
   switched off again.
-
-`require_maker_checker_for_share_reversals` has the period close's polarity: it is on only for a
-stored `true`. Unlike that switch it is an ordinary setting, which `settings.update` changes either
-way (ADR 0064 S19). Off, a person holding `share_movement.reverse` reverses a share
-payment in one step, recorded as approved by the person who asked (`selfApproved`, `HIGH`). On, the
-request waits for another holder. Switching it off lets the asker approve what is pending. Whatever
-it says, the person who posted the payment cannot be the one whose approval reverses it: the ledger
-refuses that.
 
 Validation and canonicalization are catalog-owned:
 
@@ -160,6 +151,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_member_exit_completion` | Completing a member's exit (#547c) |
 | `require_maker_checker_for_member_import_verification` | Verifying the identity numbers of members one's own import brought in, by a check or a member change (#549c, #550); off, the uploader or approver may, if they hold `member_identity.verify` |
 | `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
+| `require_maker_checker_for_share_reversals` | Approving the reversal of a share movement (#554); off, the reversal is one step |
 | `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
 | `require_maker_checker_for_share_offsets` | Approving an offset of shares against a loan (#558) |
 | `require_maker_checker_for_dividends` | Approving a dividend, and reversing it (#562) |
@@ -190,6 +182,13 @@ The user-invite, branch-creation and period-close switches above work the same w
 product's terms may approve them if they hold `share_product.approve`; the `share_product.approve`
 row (`HIGH`) then carries `selfApproved = true` and the version is stored as self-approved. A
 proposer never rejects their own terms, whatever the switch says: they withdraw them.
+
+`require_maker_checker_for_share_reversals`: on, a reversal is a request that another holder of
+`share_movement.reverse` approves. Off, a holder reverses a share payment in one step, recorded as
+approved by the person who asked (`selfApproved`, `HIGH`), and may approve their own pending
+request. Whatever it says, the person who posted the payment cannot be the one whose approval
+reverses it: the ledger refuses that. **It was off by default until 2026-12-26**: a tenant that
+relied on the one step asks for the switch to be turned off.
 
 `require_maker_checker_for_share_transfers`: off, the person who asked for a transfer may approve it
 if they hold `share_transfer.approve`, marked `selfApproved` and audited `HIGH`. Either way the
@@ -389,7 +388,6 @@ is not writable through them (see above):
 - `require_maker_checker_for_user_invites`
 - `require_maker_checker_for_branch_creation`
 - `require_maker_checker_for_period_close`
-- `require_maker_checker_for_share_reversals`
 - `business_date_auto_advance_enabled`: storing `true` also needs `business_date.advance` (#277),
   since it hands that act to the platform; `false` and `DELETE` need only `settings.update`. The
   scheduled advance it switches on is described in

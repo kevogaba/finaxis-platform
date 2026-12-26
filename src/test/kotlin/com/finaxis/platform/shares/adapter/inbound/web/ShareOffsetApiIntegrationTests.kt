@@ -37,6 +37,7 @@ import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /**
  * Full-stack proof of `/api/v1/share-offsets` (#558, ADR 0064 S5, S17, S19): who reads an offset,
@@ -70,16 +71,19 @@ class ShareOffsetApiIntegrationTests
             reject(checker, first, " ").expect(400)
             refused(403, "shares.offset_self_decision") { reject(asker, first) }
             val rejected = reject(checker, first, "The member has paid").expect(200)
-            assertEquals("The member has paid", rejected.text("decision_reason"))
+            assertNoTypedReason(rejected)
             refused(403, "shares.offset_not_requester") { withdraw(checker, second) }
-            assertEquals("WITHDRAWN", withdraw(asker, second).expect(200).text("status"))
+            val withdrawn = withdraw(asker, second).expect(200)
+            assertNoTypedReason(withdrawn)
+            assertEquals("WITHDRAWN", withdrawn.text("status"))
             refused(409, "shares.offset_not_pending") { reject(checker, second) }
 
             val page = get(asker, OFFSETS).expect(200).items()
             assertEquals(listOf("WITHDRAWN", "REJECTED"), page.map { it.text("status") })
             val one = get(asker, "$OFFSETS?status=REJECTED").expect(200).items().single()
-            assertEquals(rejected, one)
-            assertEquals(rejected, get(asker, "$OFFSETS/$first").expect(200))
+            assertEquals(rejected.id(), one.id())
+            assertEquals("The member has paid", one.text("decision_reason"))
+            assertEquals(one, get(asker, "$OFFSETS/$first").expect(200))
             assertEquals("DEFAULT_SEIZURE", one.text("kind"))
             assertEquals("LOAN-1", one.text("loan_reference"))
             assertEquals("500.00", one.text("amount"))
@@ -117,6 +121,11 @@ class ShareOffsetApiIntegrationTests
             assertEquals(listOf("[erased]", "[erased]"), notes(society, member))
             assertEquals("500.00", get(asker, "$OFFSETS/$offset").expect(200).text("amount"))
         }
+
+        private fun assertNoTypedReason(answer: JsonNode) =
+            listOf("request_reason", "decision_reason").forEach {
+                assertFalse(answer.has(it), "$it in $answer")
+            }
 
         private fun notes(
             society: Society,

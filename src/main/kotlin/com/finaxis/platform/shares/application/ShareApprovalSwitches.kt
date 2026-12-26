@@ -28,6 +28,19 @@ class ShareProductSwitch :
                 "is audited as high severity.",
     )
 
+/** The switch of the second person on the reversal of a share movement. */
+@Component
+class ShareReversalSwitch :
+    ShareApprovalSwitch(
+        act = ShareApprovalAct.MOVEMENT_REVERSAL,
+        key = "require_maker_checker_for_share_reversals",
+        label = "Require a second person to reverse a share movement",
+        description =
+            "When on, a reversal is a request that a second person approves. When off, one " +
+                "person who may reverse does it at once, audited as high severity. Either " +
+                "way the person who posted the movement cannot reverse it.",
+    )
+
 /** The switch of the approval of a share transfer. */
 @Component
 class ShareTransferSwitch :

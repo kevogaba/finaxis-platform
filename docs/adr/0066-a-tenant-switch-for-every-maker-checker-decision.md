@@ -80,8 +80,9 @@ every other second-person rule is unconditional, and each new flow decided for i
   or branch creation before the move was never approved by a second person, so `V109` retired it
   (owner decision): the control is on again until two people turn it off. #550 moves E2's merged
   flows onto switches.
-- The share reversal's switch ([ADR 0064](0064-member-share-capital-and-dividends.md) S19), off by
-  default, stays an ordinary setting, as that ADR decided.
+- The share reversal's switch ([ADR 0064](0064-member-share-capital-and-dividends.md) S19) is a
+  declared switch like any other (owner decision of 2026-12-26). It was an ordinary setting, off by
+  default; `V112` retired a stored `false` as `V109` did.
 - Approvals made in the platform organisation have no tenant and are unchanged.
 - A choice about evidence, such as whether an exit needs a signed letter, is not a maker-checker.
 - **Limit.** Two holders means two accounts. An administrator who can create and authorise a second

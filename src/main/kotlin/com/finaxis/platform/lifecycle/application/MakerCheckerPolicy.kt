@@ -13,8 +13,7 @@ import java.util.UUID
  *
  * Segregation is on unless the tenant has stored the literal `false`: an unset setting, and any
  * other value, count as required, so a tenant never loses a control by accident. The period-close
- * and share-reversal switches are the exceptions, on only for a stored `true`
- * ([requiredForPeriodClose], [requiredForShareReversals]). Turning one off
+ * switch is the exception, on only for a stored `true` ([requiredForPeriodClose]). Turning one off
  * lifts only the segregation checks (who may approve); the approval step and its permission stay,
  * and an approval that relied on the lifted check is audited `HIGH`.
  */
@@ -54,13 +53,6 @@ class MakerCheckerPolicy(
      */
     fun requiredForPeriodClose(organisationId: UUID): Boolean =
         switchedOn(organisationId, TenantSettingCatalog.MAKER_CHECKER_PERIOD_CLOSE_KEY)
-
-    /**
-     * Whether the reversal of a share movement needs a second person (ADR 0064 S19): on only while
-     * the tenant stores the literal `true`, as the owner decided.
-     */
-    fun requiredForShareReversals(organisationId: UUID): Boolean =
-        switchedOn(organisationId, TenantSettingCatalog.MAKER_CHECKER_SHARE_REVERSALS_KEY)
 
     private fun switchedOn(
         organisationId: UUID,

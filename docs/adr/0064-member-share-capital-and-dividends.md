@@ -425,21 +425,22 @@ for the whole platform; for now only this epic applies it.
 
 - **On**, the person who asked may not approve. **Off**, they may, if they hold the approval
   permission. The approval step, its permission and every other check stay.
+- **Amended by the owner, 2026-12-26.** The reversal's switch is a declared switch like the others,
+  on by default; it was off by default and one person could change it. A stored `false`, which no
+  second person had approved, is closed by `V112`.
 - An approval that relied on a switch being off is a **self-approval**: its audit row is `HIGH` with
   `selfApproved = true`, and the row it decides stores `self_approved`, which a `CHECK` holds to the
   two actors. So the database still refuses a self-approval that does not say what it is.
 - A rejection is never the asker's own, whatever the switch says: they withdraw.
-- Each switch that is on by default is a declared switch of
+- Every switch here is a declared switch of
   [ADR 0066](0066-a-tenant-switch-for-every-maker-checker-decision.md): turning it off is a request
-  that a second person approves, and turning it on again is immediate. The reversal's is off by
-  default, so it is an ordinary setting: anyone with `settings.update` changes it. (The period
-  close's was one too until #550 guarded it, ADR 0066.) Every change is audited `HIGH` and takes the organisation row lock that an approval
-  reads the switch under.
+  that a second person approves, and turning it on again is immediate. Every change is audited
+  `HIGH` and takes the organisation row lock that an approval reads the switch under.
 
 | Setting | Act | Default | Added by |
 | --- | --- | --- | --- |
 | `require_maker_checker_for_share_products` | A product's terms | on | #553 |
-| `require_maker_checker_for_share_reversals` | The reversal of a movement | **off** | #554 |
+| `require_maker_checker_for_share_reversals` | The reversal of a movement | on | #554 |
 | `require_maker_checker_for_share_transfers` | A transfer | on | #556 |
 | `require_maker_checker_for_share_offsets` | An offset or a seizure | on | #558 |
 | `require_maker_checker_for_dividends` | A declaration, and its reversal | on | #562 |
@@ -604,7 +605,7 @@ Kenyan tenant uses such a transfer, and a tax adviser on O6, before the rates ar
 
 | # | Question | Decided |
 | --- | --- | --- |
-| O11 | How is a wrong movement reversed? | By request and approval where the tenant switched that on, else in one step, audited `HIGH` (S19) |
+| O11 | How is a wrong movement reversed? | By request and approval, or in one step, audited `HIGH`, where the tenant switched the second person off (S19, amended 2026-12-26) |
 | O12 | How is an account numbered? | Member number and product code (S22) |
 | O13 | What shows the committee's approval of a transfer? | A minute reference and date on every transfer (S20) |
 | O14 | Tanzanian transfers without the prescribed procedure? | Built from the published Act, as pack values (S20); the owner's later answer replaces "kept off" |

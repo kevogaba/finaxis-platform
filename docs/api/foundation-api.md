@@ -2645,9 +2645,11 @@ are positive. `next_cursor` is sealed for the caller, the account and the window
 `cursor` with the same dates; it is `null` on the last page. No balance is ever taken from the client.
 
 The reads and the acts are target-aware: a branch holder sees and acts on that branch's accounts. The
-request answers `APPROVED` with `self_approved` when the tenant has not switched
-`require_maker_checker_for_share_reversals` on, and the movement is then already reversed; otherwise
-`PENDING`. The act that reverses posts in the account's branch, so the session is on that branch and
+request answers `PENDING`; when the tenant has switched
+`require_maker_checker_for_share_reversals` off (it is on unless two people turned it off) it
+answers `APPROVED` with `self_approved`, and the movement is then already reversed. **The answer of
+every change to a reversal carries no `request_reason` and no `decision_reason`**; the list and the
+read do. The act that reverses posts in the account's branch, so the session is on that branch and
 the actor holds `journal.reverse` too. Those routes are `SERIALIZABLE`.
 
 | Status | Code | When |
@@ -2687,7 +2689,8 @@ Every route is target-aware at the branch of the account the shares leave. The a
 the session is on that branch, and accounts of two branches also need `journal.post_inter_branch`.
 The receiver may be an applicant when asked, and is an `ACTIVE` member when approved; their account
 opens in their home branch if they have none. Every rule is checked when asked and again when
-approved. The setting `require_maker_checker_for_share_transfers` is on unless the tenant stores
+approved. **The answer of a request, approval, refusal or withdrawal carries no `request_reason` and
+no `decision_reason`**; the list and the read do. The setting `require_maker_checker_for_share_transfers` is on unless the tenant stores
 `false`. The mutations are `SERIALIZABLE`.
 
 | Status | Code | When |
@@ -2768,6 +2771,8 @@ transaction that moves the loan, so no route does either. A person reads, reject
 | `POST /api/v1/share-offsets/{share_offset_id}/withdraw` | `share_offset.request`; the person who asked only | `200` |
 
 Every route is target-aware at the branch of the share account. The mutations are `SERIALIZABLE`.
+**The answer of a refusal or withdrawal carries no `request_reason` and no `decision_reason`**; the
+list and the read do.
 The codes marked "port" reach a caller through the lender's own route.
 
 | Status | Code | When |

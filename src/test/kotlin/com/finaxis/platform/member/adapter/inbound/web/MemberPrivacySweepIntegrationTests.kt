@@ -65,8 +65,7 @@ import kotlin.test.assertTrue
  * and the background jobs, then searched for in every table, the metrics and the logs.
  *
  * Two assertions. The permanent and operational records (audit, change log, transition log, outbox,
- * jobs, idempotency records, message dispatches, metrics, logs) hold none of them, with the one
- * exception in [KEPT_UNTIL_EXPIRY]. Every table
+ * jobs, idempotency records, message dispatches, metrics, logs) hold none of them. Every table
  * that does hold one as text is listed in [PLAINTEXT_BY_DESIGN] with what it holds, so a new
  * plaintext copy fails here. Encrypted columns are also searched for the bytes of a value.
  */
@@ -145,11 +144,7 @@ class MemberPrivacySweepIntegrationTests
             assertTrue(sent.allValues.any { FIRST in it.text }, "no message named the member")
 
             val found = sweep()
-            assertEquals(
-                KEPT_UNTIL_EXPIRY.mapValues { it.value.toSortedSet() },
-                found.filterKeys { it in NEVER },
-                "personal data is kept",
-            )
+            assertEquals(emptyMap(), found.filterKeys { it in NEVER }, "personal data is kept")
             assertEquals(
                 PLAINTEXT_BY_DESIGN.mapValues { it.value.toSortedSet() },
                 found.filterKeys { it !in NEVER },
@@ -615,18 +610,22 @@ class MemberPrivacySweepIntegrationTests
 
         /** Which markers each table, the metrics and the logs hold. */
         private fun sweep(): Map<String, Set<String>> {
+            val tables =
+                dsl
+                    .fetch(
+                        "SELECT schemaname || '.' || tablename FROM pg_catalog.pg_tables " +
+                            "WHERE schemaname IN ('public', 'platform_runtime')",
+                    ).map { it.get(0, String::class.java) }
             val places = sortedMapOf<String, String>()
             dsl
                 .fetch(
-                    "SELECT schemaname || '.' || tablename FROM pg_catalog.pg_tables " +
-                        "WHERE schemaname IN ('public', 'platform_runtime')",
-                ).map { it.get(0, String::class.java) }
-                .forEach { table ->
-                    places[table] =
-                        dsl
-                            .fetch("SELECT to_jsonb(t)::text FROM $table t")
-                            .joinToString("\n") { it.get(0, String::class.java) }
-                }
+                    tables.joinToString(" UNION ALL ") {
+                        "SELECT '$it', to_jsonb(t)::text FROM $it t"
+                    },
+                ).groupBy(
+                    { it.get(0, String::class.java) },
+                    { it.get(1, String::class.java) },
+                ).forEach { (table, rows) -> places[table] = rows.joinToString("\n") }
             places["metrics"] =
                 meters.meters.joinToString("\n") { meter ->
                     meter.id.name + meter.id.tags.joinToString { "${it.key}=${it.value}" }
@@ -791,25 +790,6 @@ class MemberPrivacySweepIntegrationTests
                     "platform_runtime.jobrunr_jobs",
                     "metrics",
                     "logs",
-                )
-
-            /**
-             * The known exception, pinned exactly: a share route answers with the reason typed, and
-             * the record that replays the answer keeps it until it expires (24 hours by default).
-             * Erasure does not reach it. A member route's answer holds no value at all.
-             */
-            val KEPT_UNTIL_EXPIRY: Map<String, List<String>> =
-                mapOf(
-                    "public.api_idempotency_record" to
-                        listOf(
-                            "share:offset",
-                            "share:offset-refused",
-                            "share:reversal",
-                            "share:reversal-refused",
-                            "share:reversed",
-                            "share:transfer",
-                            "share:transfer-refused",
-                        ),
                 )
 
             /**

@@ -16,8 +16,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * `V109` (ADR 0066) closes the current `false` of the user-invitation and branch-creation switches
- * and leaves every other row alone. Each case runs in a transaction that is rolled back.
+ * `V109` and `V112` (ADR 0066) close the current `false` of the switches they name (user
+ * invitations and branch creation, then share reversals) and leave every other row alone. Each case
+ * runs in a transaction that is rolled back.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -58,6 +59,28 @@ class RetireUnapprovedSwitchOffsMigrationTests(
         }
     }
 
+    @Test
+    fun `V112 closes only the current false of the share-reversal switch`() {
+        inRolledBackTransaction {
+            val off = seedOrganisation()
+            val reversalsOff = insertSetting(off, REVERSALS, "false", PAST)
+            val invitesOff = insertSetting(off, INVITES, "false", PAST)
+            val on = seedOrganisation()
+            val reversalsOn = insertSetting(on, REVERSALS, "true", PAST)
+
+            runMigration(SHARE_REVERSALS_MIGRATION)
+
+            val closed = effectiveTo(reversalsOff)
+            assertNotNull(closed)
+            assertNull(effectiveTo(invitesOff), "V109's to close")
+            assertNull(effectiveTo(reversalsOn))
+
+            runMigration(SHARE_REVERSALS_MIGRATION)
+
+            assertEquals(closed, effectiveTo(reversalsOff))
+        }
+    }
+
     private fun effectiveTo(id: UUID): Any? =
         jdbcTemplate.queryForObject(
             "SELECT effective_to FROM organisation_setting WHERE id = ?",
@@ -65,11 +88,11 @@ class RetireUnapprovedSwitchOffsMigrationTests(
             id,
         )
 
-    private fun runMigration() {
+    private fun runMigration(script: String = OLDER_SWITCHES_MIGRATION) {
         val sql =
-            ClassPathResource(
-                "db/migration/V109__retire_unapproved_maker_checker_switch_offs.sql",
-            ).inputStream.use { String(it.readAllBytes()) }
+            ClassPathResource("db/migration/$script")
+                .inputStream
+                .use { String(it.readAllBytes()) }
         jdbcTemplate.execute(sql)
     }
 
@@ -118,6 +141,11 @@ class RetireUnapprovedSwitchOffsMigrationTests(
         }
 
     private companion object {
+        const val OLDER_SWITCHES_MIGRATION =
+            "V109__retire_unapproved_maker_checker_switch_offs.sql"
+        const val SHARE_REVERSALS_MIGRATION =
+            "V112__retire_unapproved_share_reversal_switch_offs.sql"
+        const val REVERSALS = "require_maker_checker_for_share_reversals"
         const val PAST = "2026-01-01T00:00:00Z"
         const val FUTURE = "2999-01-01T00:00:00Z"
         const val INVITES = "require_maker_checker_for_user_invites"

@@ -88,6 +88,36 @@ data class ShareTransferResponse(
     override fun toString(): String = "ShareTransferResponse(id=$id)"
 }
 
+/** What a change to a transfer answers: no typed reason, which only the reads show. */
+data class ShareTransferMutationResponse(
+    val id: UUID,
+    val fromAccountId: UUID,
+    val fromAccountNumber: String,
+    val fromMemberId: UUID,
+    @field:Schema(description = "The branch of the account the shares leave.")
+    val branchId: UUID,
+    val toMemberId: UUID,
+    @field:Schema(description = "The account that received the shares; null until approved.")
+    val toAccountId: UUID?,
+    @field:Schema(example = "500.00")
+    val amount: String,
+    val currencyCode: String,
+    @field:Schema(description = "APPROVED means that the shares have moved.")
+    val status: ShareRequestStatus,
+    val committeeMinuteReference: String?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val committeeMetOn: LocalDate?,
+    val requestedBy: UUID,
+    val requestedAt: OffsetDateTime,
+    val decidedBy: UUID?,
+    val decidedAt: OffsetDateTime?,
+    @field:Schema(description = "True when the person who asked also approved.")
+    val selfApproved: Boolean,
+    val rowVersion: Long,
+) {
+    override fun toString(): String = "ShareTransferMutationResponse(id=$id)"
+}
+
 /** The response of one transfer. */
 internal fun ShareTransfer.toResponse() =
     ShareTransferResponse(
@@ -109,6 +139,29 @@ internal fun ShareTransfer.toResponse() =
         decidedBy = decidedBy,
         decidedAt = decidedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
         decisionReason = decisionReason,
+        selfApproved = selfApproved,
+        rowVersion = rowVersion,
+    )
+
+/** The response of a change, without the typed reasons. */
+internal fun ShareTransfer.toMutationResponse() =
+    ShareTransferMutationResponse(
+        id = id,
+        fromAccountId = fromAccountId,
+        fromAccountNumber = fromAccountNumber,
+        fromMemberId = fromMemberId,
+        branchId = branchId,
+        toMemberId = toMemberId,
+        toAccountId = toAccountId,
+        amount = amount.inCurrency(currencyCode),
+        currencyCode = currencyCode,
+        status = status,
+        committeeMinuteReference = minute?.reference,
+        committeeMetOn = minute?.metOn,
+        requestedBy = requestedBy,
+        requestedAt = OffsetDateTime.ofInstant(requestedAt, ZoneOffset.UTC),
+        decidedBy = decidedBy,
+        decidedAt = decidedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
         selfApproved = selfApproved,
         rowVersion = rowVersion,
     )

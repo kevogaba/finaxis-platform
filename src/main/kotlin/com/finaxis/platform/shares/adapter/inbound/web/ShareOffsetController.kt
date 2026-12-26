@@ -7,7 +7,9 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.shares.adapter.inbound.web.dto.RejectShareOffsetRequest
+import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareOffsetMutationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareOffsetResponse
+import com.finaxis.platform.shares.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.shares.application.account.ShareOffsetService
 import com.finaxis.platform.shares.application.query.ShareAccountQueryService
@@ -104,7 +106,8 @@ class ShareOffsetController(
         summary = "Reject a share offset",
         description =
             "Refuses the request; no share moves. Never the person who asked. Requires " +
-                "`share_offset.approve` at the account's branch.",
+                "`share_offset.approve` at the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -126,8 +129,8 @@ class ShareOffsetController(
     fun reject(
         @PathVariable("share_offset_id") offsetId: UUID,
         @RequestBody @Valid request: RejectShareOffsetRequest,
-    ): ShareOffsetResponse =
-        offsets.reject(ShareCaller.tenant(), offsetId, request.reason).toResponse()
+    ): ShareOffsetMutationResponse =
+        offsets.reject(ShareCaller.tenant(), offsetId, request.reason).toMutationResponse()
 
     /** Withdraws one's own request. */
     @PostMapping("/{share_offset_id}/withdraw")
@@ -140,7 +143,8 @@ class ShareOffsetController(
         summary = "Withdraw a share offset",
         description =
             "Gives the request up; only the person who asked may. Requires " +
-                "`share_offset.request` at the account's branch.",
+                "`share_offset.request` at the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -161,5 +165,6 @@ class ShareOffsetController(
     )
     fun withdraw(
         @PathVariable("share_offset_id") offsetId: UUID,
-    ): ShareOffsetResponse = offsets.withdraw(ShareCaller.tenant(), offsetId).toResponse()
+    ): ShareOffsetMutationResponse =
+        offsets.withdraw(ShareCaller.tenant(), offsetId).toMutationResponse()
 }

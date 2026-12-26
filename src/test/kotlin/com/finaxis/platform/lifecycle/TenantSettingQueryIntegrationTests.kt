@@ -59,7 +59,7 @@ class TenantSettingQueryIntegrationTests(
         val catalogKeys = TenantSettingCatalog.keys()
         val catalogSettings = settings.filter { it.key in catalogKeys }
         assertEquals(catalogKeys, catalogSettings.map { it.key }.toSet())
-        assertEquals(15, catalogSettings.size)
+        assertEquals(14, catalogSettings.size)
 
         val listedBaseCurrency = catalogSettings.single { it.key == "base_currency" }
         assertEquals("KES", listedBaseCurrency.value)
@@ -76,6 +76,10 @@ class TenantSettingQueryIntegrationTests(
         val periodClose =
             catalogSettings.single { it.key == "require_maker_checker_for_period_close" }
         assertEquals("false", periodClose.value, "unset means a single actor closes a period")
+
+        // A declared switch (ADR 0066), so listed beside the catalogue and on unless turned off.
+        val reversals = settings.single { it.key == "require_maker_checker_for_share_reversals" }
+        assertEquals("true", reversals.value, "unset means a second person reverses a payment")
     }
 
     @Test
