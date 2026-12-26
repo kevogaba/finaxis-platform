@@ -695,6 +695,21 @@ No migration.
   pack's required identifiers and documents are checked as for any review; missing ones are added
   by a member change.
 
+### As built (#550): the exit reason of an imported member
+
+Owner decision 60. Column in the [member ERD](../database/member-erd.md), "`member`" (`V103`).
+
+- A `MEMBER` line takes an optional last cell, `exit_reason`: `VOLUNTARY`, `DECEASED` or
+  `EXPELLED`. A file without it imports as before; blank means not stated, so not deceased.
+- It is for an `EXITED` row only (`exit_reason_not_allowed`), and only an individual is
+  `DECEASED` (`not_for_member_type`).
+- It is kept on `member`, not as a `member_exit` row: no exit was made here and there is no
+  evidence to hold.
+- No message reaches a member recorded `DECEASED`: the one recipient directory skips them, as it
+  does a member with a `DECEASED` exit. Nominees of an imported member are never told either,
+  since only a completed exit tells them.
+- It is in the data-subject export and nulled by erasure.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

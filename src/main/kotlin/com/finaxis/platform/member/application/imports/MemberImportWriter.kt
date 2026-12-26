@@ -112,6 +112,7 @@ class MemberImportWriter(
                         memberNumber = imported.memberNumber,
                         admittedOn = imported.joinedOn,
                         exitedOn = imported.exitedOn,
+                        importedExitReason = imported.exitReason,
                     ),
             ),
         )

@@ -138,6 +138,7 @@ class JooqMemberRegisterEraser(
             .update(MEMBER)
             .set(MEMBER.DISPLAY_NAME, ERASED_TEXT)
             .setNull(MEMBER.STATUS_REASON)
+            .setNull(MEMBER.IMPORTED_EXIT_REASON)
             .set(MEMBER.ERASED_AT, write.now)
             .set(MEMBER.UPDATED_AT, write.now)
             .set(MEMBER.UPDATED_BY, write.actorId)

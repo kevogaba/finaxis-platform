@@ -2,6 +2,7 @@ package com.finaxis.platform.member.application
 
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.member.MandateRule
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.Gender
@@ -76,6 +77,8 @@ data class MemberRecord(
     val admittedOn: LocalDate? = null,
     /** When the member left. */
     val exitedOn: LocalDate? = null,
+    /** Why a member imported as exited left, if the file said; an exit keeps its own. */
+    val importedExitReason: MemberExitKind? = null,
     /** Who took the latest decision since the latest submission; only a read fills it. */
     val decidedBy: UUID? = null,
     /** The change waiting for a second person; only a read fills it. */

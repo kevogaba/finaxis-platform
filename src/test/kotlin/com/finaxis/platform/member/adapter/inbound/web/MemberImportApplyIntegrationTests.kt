@@ -5,6 +5,9 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.messaging.RecipientDirectory
+import com.finaxis.platform.common.messaging.RecipientKind
+import com.finaxis.platform.common.messaging.RecipientQuery
 import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
@@ -27,15 +30,21 @@ import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.member.adapter.inbound.jobrunr.ApplyMemberImportJobRequest
 import com.finaxis.platform.member.adapter.inbound.jobrunr.ApplyMemberImportJobRequestHandler
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberRegisterEraser
 import com.finaxis.platform.member.application.dormancy.MemberDormancyStore
 import com.finaxis.platform.member.application.imports.MemberImportDryRun
+import com.finaxis.platform.member.application.privacy.MemberExportStore
+import com.finaxis.platform.member.domain.MemberEvents
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.Table
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
@@ -58,6 +67,7 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class, DocumentStorageTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension::class)
 class MemberImportApplyIntegrationTests
     @Autowired
     constructor(
@@ -71,6 +81,12 @@ class MemberImportApplyIntegrationTests
         @Autowired private lateinit var job: ApplyMemberImportJobRequestHandler
 
         @Autowired private lateinit var dormancy: MemberDormancyStore
+
+        @Autowired private lateinit var recipients: RecipientDirectory
+
+        @Autowired private lateinit var exports: MemberExportStore
+
+        @Autowired private lateinit var eraser: JooqMemberRegisterEraser
 
         @Autowired private lateinit var database: SharedTestContainers.IsolatedPostgresDatabase
 
@@ -342,6 +358,83 @@ class MemberImportApplyIntegrationTests
             validate(society, id)
 
             assertTrue("ERROR,payroll_number_taken" in report(society, id))
+        }
+
+        @Test
+        fun `a member imported as dead is never messaged, and nothing of them is logged`(
+            output: CapturedOutput,
+        ) {
+            val society = society()
+            val id = pending(society, exitedFile(society))
+            act(society.checker, id, "approve", version(id)).expect(200)
+
+            apply(society, id)
+
+            assertEquals("APPLIED", status(id), report(society, id))
+            val reasons =
+                mapOf(
+                    "004101" to "DECEASED",
+                    "004102" to "VOLUNTARY",
+                    "004103" to "EXPELLED",
+                    "004104" to null,
+                )
+            reasons.forEach { (number, reason) ->
+                val row = member(society, number)
+                assertEquals(reason, row.importedExitReason, number)
+                val recipient = recipient(society, row.id!!)
+                if (reason == "DECEASED") {
+                    assertNull(recipient)
+                } else {
+                    assertEquals(PHONE.dropLast(1) + number.last(), recipient?.phoneNumber, number)
+                }
+            }
+            // Numeric legacy numbers in the tenant's format are kept, and the counter moves past.
+            assertEquals(4104L, batchValue(id, MEMBER_IMPORT_BATCH.HIGHEST_LEGACY_NUMBER))
+            assertEquals(4105L, counter(society))
+            assertReasonIsExportedAndErased(society, member(society, "004101").id!!)
+            listOf("Zawadi", "Mollel", "1990013199887", "25571299988").forEach {
+                assertFalse(it in output.all, "$it is logged")
+            }
+        }
+
+        private fun assertReasonIsExportedAndErased(
+            society: Society,
+            memberId: UUID,
+        ) = TenantDataScope.within(society.tenant) {
+            assertEquals(
+                "DECEASED",
+                exports.records(society.tenant, memberId).facts.importedExitReason,
+            )
+            eraser.erase(society.tenant, memberId, society.checker.userId())
+            assertNull(
+                dsl.fetchSingle(MEMBER, MEMBER.ID.eq(memberId)).importedExitReason,
+            )
+        }
+
+        private fun recipient(
+            society: Society,
+            memberId: UUID,
+        ) = recipients.resolve(
+            RecipientQuery(
+                society.tenant,
+                RecipientKind.MEMBER,
+                memberId,
+                MemberEvents.EXITED,
+                null,
+            ),
+        )
+
+        /** Four members who left, each with a phone number, their legacy numbers all digits. */
+        private fun exitedFile(society: Society): String {
+            val exited = "INDIVIDUAL,EXITED,${society.branchCode},01-02-2018,31-03-2024"
+            return listOf("DECEASED", "VOLUNTARY", "EXPELLED", "")
+                .withIndex()
+                .joinToString("\n") { (index, reason) ->
+                    val n = index + 1
+                    "MEMBER,00410$n,$exited,Zawadi,,Mollel${",".repeat(12)}$reason\n" +
+                        "IDENTIFIER,00410$n,NATIONAL_ID,1990013199887$n\n" +
+                        "IDENTIFIER,00410$n,PHONE,${PHONE.dropLast(1)}$n"
+                }
         }
 
         private fun society(): Society {
