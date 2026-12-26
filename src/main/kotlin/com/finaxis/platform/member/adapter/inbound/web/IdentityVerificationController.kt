@@ -62,7 +62,9 @@ class IdentityVerificationController(
                 "DORMANT or SUSPENDED imported member whose number is not yet verified. To " +
                 "verify, type the number from the document: it is normalised and must match " +
                 "the recorded one. Whoever captured or submitted the application cannot verify " +
-                "it, nor can whoever uploaded or approved an imported member's file unless the " +
+                "it unless the tenant's switch " +
+                "`require_maker_checker_for_identity_verification` is off, nor can " +
+                "whoever uploaded or approved an imported member's file unless the " +
                 "tenant switched that second person off. Requires `member_identity.verify` at " +
                 "the home branch.",
         parameters = [

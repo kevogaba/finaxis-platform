@@ -60,7 +60,8 @@ scripts/local-member-kyc.sh
 
 The `local` profile makes both identities platform super administrators. A member then needs two
 people: capture and submit as `local.admin`, verify, approve and admit as `local.checker`, because
-whoever captured or submitted may do none of the three.
+whoever captured or submitted may do none of the three
+(unless the tenant turned the identity-verification and applications switches off).
 
 To let the tenant's only person invite the second, the script writes
 `require_maker_checker_for_user_invites` `false` straight into the compose database and turns it on

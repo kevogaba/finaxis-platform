@@ -7,8 +7,8 @@ import java.util.UUID
 
 /**
  * Writes one accepted check: the evidence, the identifier's state, the member's version, the audit
- * row and the change log, in the caller's transaction. A check an importer makes of their own
- * import, with the switch off, is audited `HIGH` (ADR 0066).
+ * row and the change log, in the caller's transaction. A check by the maker or an importer of the
+ * member, allowed by a switched-off setting, is audited `HIGH` (ADR 0066).
  */
 @Component
 class IdentityVerificationRecorder(
@@ -36,15 +36,13 @@ class IdentityVerificationRecorder(
             actorId,
         )
         val after = members.touch(member, actorId)
-        val selfApproval: Map<String, Any> =
-            if (selfApproved) mapOf(MemberAuditCommands.SELF_APPROVED to true) else emptyMap()
         auditService.record(
             MemberAuditCommands.success(
                 MemberAuditActions.IDENTIFIER_VERIFY,
                 actorId,
                 after,
                 identifierAuditFacts(identifier) +
-                    selfApproval +
+                    selfApprovalFacts(selfApproved) +
                     mapOf(
                         MemberAuditCommands.VERIFICATION_SOURCE to verification.source.name,
                         MemberAuditCommands.VERIFICATION_OUTCOME to outcome.name,

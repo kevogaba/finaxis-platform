@@ -29,6 +29,7 @@ class MemberApplicationLock(
     private val members: MemberStore,
     private val verifications: IdentityVerificationStore,
     private val auditService: AuditService,
+    private val secondPerson: ApplicationSecondPerson,
 ) {
     /**
      * Locks the member row. The authorised combined lookup (ADR 0030 point 6): [visibility],
@@ -47,22 +48,25 @@ class MemberApplicationLock(
     }
 
     /**
-     * Refuses whoever captured or ever submitted the application, recording a `DENIED` [action]
-     * row that outlives the rollback.
+     * False for a second person. Whoever captured or ever submitted the application is refused
+     * unless the tenant's switch of [decision] is off, recording a `DENIED` [action] row that
+     * outlives the rollback; with it off, true: a self-approval, audited `HIGH` by the caller.
+     * Call inside the act's write transaction.
      */
     fun requireSecondPerson(
         actor: MemberActor,
         member: MemberRecord,
         action: String,
-        code: String,
-    ) {
+        decision: ApplicationDecision,
+    ): Boolean {
         val ownApplication =
             member.createdBy == actor.actorId ||
                 verifications.hasSubmitted(actor.organisationId, member.id, actor.actorId)
-        if (!ownApplication) return
-        deny(action, actor.actorId, member, code)
+        if (!ownApplication) return false
+        if (!secondPerson.requiredBy(actor.organisationId, decision)) return true
+        deny(action, actor.actorId, member, decision.refusalCode)
         throw ForbiddenOperationException(
-            code = code,
+            code = decision.refusalCode,
             safeDetail = "Whoever captured or submitted the application cannot decide on it.",
         )
     }
