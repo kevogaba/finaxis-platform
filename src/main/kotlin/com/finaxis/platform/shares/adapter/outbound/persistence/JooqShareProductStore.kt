@@ -48,6 +48,17 @@ class JooqShareProductStore(
         return row?.let(::toProduct)
     }
 
+    override fun findByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, ShareProduct> =
+        dsl
+            .selectFrom(SHARE_PRODUCT)
+            .where(SHARE_PRODUCT.ORGANISATION_ID.eq(organisationId))
+            .and(SHARE_PRODUCT.CODE.`in`(codes))
+            .fetch(::toProduct)
+            .associateBy { it.code }
+
     override fun list(
         organisationId: UUID,
         page: Int,

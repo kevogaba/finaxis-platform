@@ -1,5 +1,7 @@
 package com.finaxis.platform.segregation
 
+import com.finaxis.platform.shares.domain.ShareOpeningCsv
+
 /** The share request bodies of the segregation suite (#553 to #562), added to the main map. */
 object ShareBodySamples {
     /** Request schema name to its JSON sample. */
@@ -53,6 +55,14 @@ object ShareBodySamples {
                       "amount": "100.00"
                     }
                   ]
+                }
+                """.trimIndent(),
+            // It names members by number, so it carries no id to probe with.
+            "ImportShareOpeningsRequest" to
+                """
+                {
+                  "check_only": true,
+                  "csv": "${ShareOpeningCsv.HEADER}\nSEG-UNKNOWN,SEG,1.00,\n"
                 }
                 """.trimIndent(),
             "RejectShareTransferRequest" to """{"reason": "Segregation"}""",

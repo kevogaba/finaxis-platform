@@ -8,6 +8,7 @@ import com.finaxis.platform.shares.application.account.ShareOpeningStore
 import com.finaxis.platform.shares.application.account.SharePositionStore
 import com.finaxis.platform.shares.application.dividend.DividendBatchPosting
 import com.finaxis.platform.shares.application.dividend.DividendReversalService
+import com.finaxis.platform.shares.application.imports.ShareOpeningImportService
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -34,7 +35,9 @@ class ShareLedgerRuleTests {
 
         assertEquals(dividends + movements, usersOf(ShareLedgerPosting::class.java))
         assertEquals(opening + movements, usersOf(SharePositionStore::class.java))
-        assertEquals(opening, usersOf(ShareOpeningStore::class.java))
+        // An import reads what the draft states and writes through the opening service.
+        val import = ShareOpeningImportService::class.java.name
+        assertEquals(opening + import, usersOf(ShareOpeningStore::class.java))
     }
 
     /** The classes that depend on [guarded], but for itself and what implements it. */

@@ -31,6 +31,14 @@ data class ShareOpeningTotal(
     val accounts: Long,
 )
 
+/** An account of a member, and what an opening batch states for it: nothing unless listed. */
+data class OpenableAccount(
+    val memberId: UUID,
+    val shareProductId: UUID,
+    val branchId: UUID,
+    val amount: BigDecimal,
+)
+
 /**
  * The opening detail of the share sub-ledger (`V104`) and the movements an opening batch makes, all
  * of them in a few statements however many members there are. Only [ShareOpeningDetail] moves
@@ -56,6 +64,13 @@ interface ShareOpeningStore {
         page: Int,
         size: Int,
     ): SharePage<StatedShareOpening>
+
+    /** Every account of [memberIds], with what [batchId] states for it. */
+    fun accountsOf(
+        organisationId: UUID,
+        batchId: UUID,
+        memberIds: Set<UUID>,
+    ): List<OpenableAccount>
 
     /** What the lines of [batchId] total, one for each branch and currency. */
     fun totals(

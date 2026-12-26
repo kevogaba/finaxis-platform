@@ -23,6 +23,7 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.regulatory.adapter.inbound.web.RegulatoryCaller
 import com.finaxis.platform.regulatory.application.query.RegulatoryActor
 import com.finaxis.platform.shares.adapter.inbound.web.ShareCaller
+import com.finaxis.platform.shares.application.imports.ShareOpeningImportService
 import com.finaxis.platform.shares.application.query.ShareActor
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.AccessTarget
@@ -77,7 +78,7 @@ internal object ReadGateRules {
      * Platform types a web adapter may depend on although they are interfaces, beans or services
      * that cannot authorise, each with why. A value type, a command, a result, an annotation and a
      * governed `*Service` (one that depends on a `*PermissionGuard` or declares a `@GatedRead`
-     * method) need no entry. Nine entries today, all found by running the rule on the real code.
+     * method) need no entry. Ten entries today, all found by running the rule on the real code.
      */
     val WEB_DEPENDENCY_ALLOWLIST: Set<String> =
         setOf(
@@ -109,6 +110,11 @@ internal object ReadGateRules {
             // null (`Unchanged` or `Set`). An interface only so the two cases share a type: it
             // has no behaviour, reads nothing and is no port.
             Patch::class.java.name,
+            // Loads a file into accounting's draft of the opening balances (#563). It asks before
+            // anything else, but through accounting's port: `OpeningBatchDrafts.lockOwnDraft`
+            // checks `opening_balance.prepare` and that the caller made the batch. A
+            // `SharePermissionGuard` beside it would hold no rule of its own.
+            ShareOpeningImportService::class.java.name,
         )
 
     private const val WEB_ADAPTERS = "..adapter.inbound.web.."

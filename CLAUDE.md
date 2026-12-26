@@ -342,6 +342,10 @@ target-aware), the reason `SHARE_BUILDUP_OVERDUE` through `member`'s port
 closes the empty accounts with it; `GET /api/v1/share-accounts/{id}/nominee-parts` works out what
 each nominee of a dead member receives (`NomineeParts`). `member`'s port `MemberExits` tells of the
 open exit and the nominees, ids and percentages only.
+#563 built the import, with no migration: `POST /api/v1/share-openings/{id}/import`
+(`ShareOpeningImportService`, `ShareOpeningCsv`) checks a CSV against the register and loads it into
+the draft opening batch, all or nothing, through `ShareOpeningService`; it has no approval of its
+own.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it

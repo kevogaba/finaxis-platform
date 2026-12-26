@@ -14,6 +14,7 @@ import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationTo
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.shares.ShareAccountFixture
 import com.finaxis.platform.shares.ShareAccountFixture.Society
+import com.finaxis.platform.shares.domain.ShareOpeningCsv
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -26,6 +27,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate
@@ -164,6 +166,151 @@ class ShareOpeningApiIntegrationTests
                 assertEquals("lines[1]", violation.text("field"))
             }
         }
+
+        @Test
+        fun `a file is checked, then loaded, and may be sent again`() {
+            val society = fixture.society(cap = null)
+            val maker = society.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+            val batch = draft(society, maker)
+            val first = fixture.member(society, "M-0001")
+            val second = fixture.member(society, "M-0002")
+            state(maker, batch, line(society, first, "250.00")).expect(200)
+            val file = "M-0001,ORD,900.00,\nM-0002,ORD,400.5,14-02-2019"
+
+            val checked = import(maker, batch, file, checkOnly = true).expect(200)
+
+            assertFalse(checked.required("loaded").asBoolean())
+            assertFalse(checked.required("cap_checked").asBoolean())
+            assertEquals(2, checked.required("row_count").asInt())
+            assertEquals("1300.50", checked.total().text("amount"))
+            assertEquals(2, checked.total().required("accounts").asInt())
+            assertEquals(mapOf(first to "250.00"), stated(maker, batch))
+            repeat(2) {
+                val loaded = import(maker, batch, file).expect(200)
+                assertEquals(true, loaded.required("loaded").asBoolean())
+                assertEquals(checked.required("totals"), loaded.required("totals"))
+                assertEquals(
+                    mapOf(first to "900.00", second to "400.50"),
+                    stated(maker, batch),
+                )
+            }
+            val without = import(maker, batch, "M-0002,ORD,0,").expect(200)
+            assertEquals("900.00", without.total().text("amount"))
+            assertEquals(mapOf(first to "900.00"), stated(maker, batch))
+        }
+
+        @Test
+        fun `a file with a row at fault loads nothing and names every one`() {
+            val society = fixture.society()
+            val maker = society.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+            val batch = draft(society, maker)
+            fixture.member(society, "M-0001")
+            fixture.member(society, "M-0002", "EXITING")
+            fixture.member(fixture.society(), "M-0777")
+            val file =
+                listOf(
+                    "M-0001,ORD,900.00,",
+                    "M-0001,ORD,10.00,",
+                    "M-0002,ORD,10.00,",
+                    "M-0777,ORD,10.00,",
+                    "M-0001,NONE,10.00,",
+                    "M-0001,ORD,10.001,",
+                    "M-0001,ORD,10.00,01-06-2093",
+                    "M-0001,ORD,ten,",
+                ).joinToString("\n")
+
+            val report = import(maker, batch, file).expect(200)
+
+            assertFalse(report.required("loaded").asBoolean())
+            assertEquals(8, report.required("row_count").asInt())
+            assertEquals(
+                listOf(
+                    3 to "row_repeated",
+                    4 to "member_unknown",
+                    5 to "member_unknown",
+                    6 to "product_unknown",
+                    7 to "amount_invalid",
+                    8 to "first_paid_after_opening",
+                    9 to "amount_invalid",
+                ),
+                report.required("problems").values().map {
+                    it.required("row").asInt() to it.text("code")
+                },
+            )
+            assertEquals(7, report.required("problem_count").asInt())
+            assertEquals(0, report.required("totals").size())
+            assertEquals(emptyMap(), stated(maker, batch))
+        }
+
+        @Test
+        fun `a holding above the cap is reported and loaded`() {
+            val society = fixture.society(cap = "20", minimum = "100")
+            val maker = society.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+            val batch = draft(society, maker)
+            val others = (1..8).joinToString("\n") { "M-000$it,ORD,100.00," }
+            (1..9).forEach { fixture.member(society, "M-000$it") }
+
+            val report = import(maker, batch, "$others\nM-0009,ORD,300.00,").expect(200)
+
+            assertEquals(true, report.required("loaded").asBoolean())
+            assertEquals(true, report.required("cap_checked").asBoolean())
+            assertEquals(1, report.required("over_cap_count").asInt())
+            assertEquals(
+                listOf(10),
+                report.required("over_cap_rows").values().map { it.asInt() },
+            )
+            assertEquals(9, stated(maker, batch).size)
+        }
+
+        @Test
+        fun `only the maker of the batch loads a file`() {
+            val society = fixture.society()
+            val maker = society.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+            val batch = draft(society, maker)
+            fixture.member(society, "M-0001")
+            val file = "M-0001,ORD,10.00,"
+            val another = society.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+            val reader = society.officer(AccountingPermissions.OPENING_BALANCE_VIEW)
+            val outsider =
+                fixture.society().officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+
+            listOf(true, false).forEach { checkOnly ->
+                import(another, batch, file, checkOnly).expect(403)
+                import(reader, batch, file, checkOnly).expect(403)
+                import(outsider, batch, file, checkOnly).expect(404)
+            }
+            assertEquals(emptyMap(), stated(maker, batch))
+        }
+
+        private fun import(
+            by: AppPrincipalAuthenticationToken,
+            batch: UUID,
+            rows: String,
+            checkOnly: Boolean = false,
+        ): ResultActionsDsl =
+            mockMvc.post("$OPENINGS/$batch/import") {
+                with(authentication(by))
+                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    apiJsonCodec.mapper.writeValueAsString(
+                        mapOf(
+                            "csv" to "${ShareOpeningCsv.HEADER}\n$rows",
+                            "check_only" to checkOnly,
+                        ),
+                    )
+            }
+
+        private fun JsonNode.total(): JsonNode = required("totals").values().single()
+
+        /** What the batch states, by member. */
+        private fun stated(
+            by: AppPrincipalAuthenticationToken,
+            batch: UUID,
+        ): Map<UUID, String> =
+            lines(by, batch, "?size=100").expect(200).required("items").values().associate {
+                UUID.fromString(it.text("member_id")) to it.text("amount")
+            }
 
         private fun draft(
             society: Society,
