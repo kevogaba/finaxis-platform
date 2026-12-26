@@ -296,7 +296,11 @@ Guardian names are plaintext, as other related-party names are (P11).
    stays possible. No stored value is opened, and reads stay masked. Not taken: showing the officer
    the stored number to compare by eye (every verifier would read every identifier).
 2. **The maker does not verify.** Whoever captured or submitted the application may not verify it
-   (refused and audited `DENIED`).
+   (refused and audited `DENIED`), unless the tenant switched that off
+   (`require_maker_checker_for_identity_verification`, ADR 0066, #550), when their check is
+   audited `HIGH` as a self-approval. Return, reject, approve and admit have their own switch,
+   `require_maker_checker_for_member_applications`. Both are on by default, and permissions,
+   states and checks are unchanged.
 3. **Only the matching document.** A national ID is checked against an ID card, a passport number
    against a passport, a tax number against a tax certificate and a registration number against a
    registration certificate; any other pair is refused (422 `member.document_not_matching`) before
@@ -735,7 +739,8 @@ stateDiagram-v2
 The diagram differs from the epic's: `SUBMITTED --> DRAFT` (a failed verification needs a way
 back), `APPROVED --> WITHDRAWN`, `SUSPENDED --> EXITING`, and a withdrawn exit returning to the
 previous status (O2). `APPROVED` to `ACTIVE` is a separate act because the fee posts with it. The
-checker of an approval, rejection or return is never the maker or submitter. Every transition
+checker of an approval, rejection or return is never the maker or submitter while the
+`require_maker_checker_for_member_applications` switch is on. Every transition
 writes a transition-log row and one audit row; notifications come from its events (ADR 0004).
 Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` counter (#544).
 

@@ -84,9 +84,12 @@ the application: `POST .../{member_id}/submit` (the author), `complete-verificat
 `MemberAdmissionService`,
 `MemberWithdrawalService`; `MemberStateChange` is the one write path of `member.status`), and the
 `capture-options`, `readiness` and `transitions` reads (`MemberApplicationQueryService`). The
-checker of a decision is never the captor or a submitter. Submission rules are functions over
+checker of a decision is never the captor or a submitter while its switch is on
+(`require_maker_checker_for_identity_verification` for verifying and completing the checks,
+`..._member_applications` for return, reject, approve and admit; off, their act is audited `HIGH`
+as a self-approval). Submission rules are functions over
 member data (`domain/ApplicationRequirements.kt`, `MemberApplicationRequirements`). Admission
-(`member.approve`, never the captor or a submitter) checks branch, consent, by-laws and signatories
+(`member.approve`, not the captor or a submitter while that switch is on) checks branch, consent, by-laws and signatories
 again, takes the number last (gapless) and charges the fee of the by-law version the application was
 submitted under, posted through `MemberAdmissionFee` (#544)
 (`scripts/local-member-kyc.sh` prepares a development tenant,
@@ -233,7 +236,7 @@ running for the tenant, or no `dormancy_months` in the by-laws, nothing happens.
 A submitted member's identifiers are verified by `POST` and listed by `GET
 /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,
 `IdentityVerificationService`): the officer types the number from the document and it is compared by
-blind index (`VERIFIED` refused on a mismatch), neither the captor nor a submitter may verify (both
+blind index (`VERIFIED` refused on a mismatch), neither the captor nor a submitter may verify while the identity-verification switch is on (both
 audited `DENIED`), phone and email are not verified, a national ID takes an ID card, a passport
 number a passport, a tax number a tax certificate and a registration number a registration
 certificate (`member.document_not_matching`), its `POST` has its own `member-verification`
@@ -1724,7 +1727,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   replaces the employer one (`V84`) by `chk_employer_withdrawn_by_proposer`. The services enforce
   the second person while the tenant's switch is on. Erasure's (`V86`) stays: it has no switch.
   `require_maker_checker_for_bylaws` and `..._employers` are declared; member changes and KYC
-  reviews keep refusing the proposer until their switches are.
+  reviews keep refusing the proposer until their switches are. `..._identity_verification` and
+  `..._member_applications` (no migration) govern the application's checks and decisions.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,

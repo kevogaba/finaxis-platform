@@ -14,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * The second person's acts on a submitted application (ADR 0062 W2): completing its identity
  * checks, returning, rejecting and approving it. Neither whoever captured it nor anyone who
- * submitted it may, and each refusal of that is recorded `DENIED`. Return, reject and approve need
+ * submitted it may while the decision's switch is on (identity verification for completing the
+ * checks, applications for the rest), and each refusal of that is recorded `DENIED`; with it off,
+ * their act is audited `HIGH` as a self-approval. Return, reject and approve need
  * `member.approve`, completing the checks `member_identity.verify`, at the home branch.
  */
 @Service
@@ -32,12 +34,12 @@ class MemberReviewService(
      */
     @Transactional
     fun completeVerification(command: MemberActCommand): MemberRecord {
-        val member =
+        val (member, selfApproved) =
             lockedFor(
                 command,
                 MemberPermissions.IDENTITY_VERIFY,
                 MemberAuditActions.COMPLETE_VERIFICATION,
-                MemberErrors.VERIFIER_IS_MAKER,
+                ApplicationDecision.IDENTITY,
                 ExpectedState(
                     command.rowVersion,
                     setOf(MemberStatus.SUBMITTED),
@@ -52,14 +54,14 @@ class MemberReviewService(
                 member,
                 MemberMove(MemberTransition.VERIFY, member),
             )
-        record(MemberAuditActions.COMPLETE_VERIFICATION, command, reviewed)
+        record(MemberAuditActions.COMPLETE_VERIFICATION, command, reviewed, selfApproved)
         return reviewed
     }
 
     /** Sends a `SUBMITTED` or `UNDER_REVIEW` application back to its author, with a reason. */
     @Transactional
     fun returnToDraft(command: MemberReasonCommand): MemberRecord {
-        val member =
+        val (member, selfApproved) =
             lockedFor(
                 command,
                 ExpectedState(
@@ -87,14 +89,15 @@ class MemberReviewService(
                     event = MemberEvents.APPLICATION_RETURNED,
                 ),
             )
-        record(MemberAuditActions.RETURN, command.actor, returned, command.reason)
+        record(MemberAuditActions.RETURN, command, returned, selfApproved)
         return returned
     }
 
     /** Refuses an application under review for good, with a reason. */
     @Transactional
     fun reject(command: MemberReasonCommand): MemberRecord {
-        val member = lockedFor(command, underReview(command.rowVersion), MemberAuditActions.REJECT)
+        val (member, selfApproved) =
+            lockedFor(command, underReview(command.rowVersion), MemberAuditActions.REJECT)
         release.closed(command.actor.actorId, member)
         val rejected =
             stateChange.apply(
@@ -107,7 +110,7 @@ class MemberReviewService(
                     event = MemberEvents.APPLICATION_REJECTED,
                 ),
             )
-        record(MemberAuditActions.REJECT, command.actor, rejected, command.reason)
+        record(MemberAuditActions.REJECT, command, rejected, selfApproved)
         return rejected
     }
 
@@ -117,12 +120,12 @@ class MemberReviewService(
      */
     @Transactional
     fun approve(command: MemberActCommand): MemberRecord {
-        val member =
+        val (member, selfApproved) =
             lockedFor(
                 command,
                 MemberPermissions.APPROVE,
                 MemberAuditActions.APPROVE,
-                MemberErrors.CHECKER_IS_MAKER,
+                ApplicationDecision.APPLICATION,
                 underReview(command.rowVersion),
             )
         gate.requireStillApprovable(member)
@@ -136,7 +139,7 @@ class MemberReviewService(
                     event = MemberEvents.APPLICATION_APPROVED,
                 ),
             )
-        record(MemberAuditActions.APPROVE, command, approved)
+        record(MemberAuditActions.APPROVE, command, approved, selfApproved)
         return approved
     }
 
@@ -152,53 +155,61 @@ class MemberReviewService(
         command: MemberReasonCommand,
         expected: ExpectedState,
         action: String,
-    ): MemberRecord =
+    ): Pair<MemberRecord, Boolean> =
         lockedFor(
             MemberActCommand(command.actor, command.memberId, command.rowVersion),
             MemberPermissions.APPROVE,
             action,
-            MemberErrors.CHECKER_IS_MAKER,
+            ApplicationDecision.APPLICATION,
             expected,
         )
 
+    /** The locked member, and whether its own maker is acting, the switch being off. */
     private fun lockedFor(
         command: MemberActCommand,
         permission: String,
         action: String,
-        makerCode: String,
+        decision: ApplicationDecision,
         expected: ExpectedState,
-    ): MemberRecord {
+    ): Pair<MemberRecord, Boolean> {
         val actor = command.actor
         val visibility =
             guard.mutationBranchVisibility(actor.actorId, actor.organisationId, permission)
         val member = applications.lock(actor, visibility, command.memberId)
-        applications.requireSecondPerson(actor, member, action, makerCode)
+        val selfApproved = applications.requireSecondPerson(actor, member, action, decision)
         applications.requireState(member, expected)
-        return member
+        return member to selfApproved
     }
 
     private fun record(
         action: String,
         command: MemberActCommand,
         member: MemberRecord,
+        selfApproved: Boolean,
     ) {
         auditService.record(
-            MemberAuditCommands.success(action, command.actor.actorId, member),
+            MemberAuditCommands.success(
+                action,
+                command.actor.actorId,
+                member,
+                selfApprovalFacts(selfApproved),
+            ),
         )
     }
 
     private fun record(
         action: String,
-        actor: MemberActor,
+        command: MemberReasonCommand,
         member: MemberRecord,
-        reason: String,
+        selfApproved: Boolean,
     ) {
         auditService.record(
             MemberAuditCommands.success(
                 action,
-                actor.actorId,
+                command.actor.actorId,
                 member,
-                mapOf(MemberAuditCommands.REASON_LENGTH to reason.length),
+                mapOf(MemberAuditCommands.REASON_LENGTH to command.reason.length) +
+                    selfApprovalFacts(selfApproved),
             ),
         )
     }

@@ -565,7 +565,9 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
 - `member.submit`, `member.complete_verification`, `member.return`, `member.reject`,
   `member.approve` and `member.withdraw` (#543), one row per accepted act; return, reject and
   withdraw add `reasonLength`, never the reason. A duplicate identity number at submission and a
-  second-person act by the captor or a submitter are `DENIED` rows with the refusal code. The
+  second-person act by the captor or a submitter are `DENIED` rows with the refusal code. With
+  the act's switch off (#550), their act is accepted, `HIGH` with `selfApproved`, as is their
+  admission or identifier verification. The
   change log records `member.status`; the transition log records the by-law version at submission.
 - `member.admit` (#543), one row per accepted admission, without the member number; the captor's
   or a submitter's is a `DENIED` row. When a fee was posted and other members' proofs of payment

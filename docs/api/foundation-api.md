@@ -1860,7 +1860,7 @@ approve, return, reject, withdraw, admit; #543).
 | `PUT /api/v1/members/{member_id}/identifiers` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/identifiers` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, identifiers}` |
 | `POST /api/v1/members/search` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
-| `POST /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` | `member_identity.verify`; not the captor, a submitter or an importer | `201` `{id, status, row_version}` |
+| `POST /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` | `member_identity.verify`; not the captor or a submitter (unless `require_maker_checker_for_identity_verification` is off), nor an importer | `201` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `PUT /api/v1/members/{member_id}/related-parties` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/related-parties` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, related_parties}` |
@@ -1920,11 +1920,11 @@ approve, return, reject, withdraw, admit; #543).
 | `GET /api/v1/members/{member_id}/readiness` | `member.capture`, tenant-wide or at the home branch | `200` `{member_id, row_version, requirements, warnings, blocked_by}` |
 | `GET /api/v1/members/{member_id}/transitions?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `POST /api/v1/members/{member_id}/submit` | `member.capture`; the author only | `200` `{id, status, row_version}` |
-| `POST /api/v1/members/{member_id}/complete-verification` | `member_identity.verify`; not the captor or a submitter | `200` the same |
-| `POST /api/v1/members/{member_id}/return` | `member.approve`; not the captor or a submitter | `200` the same |
-| `POST /api/v1/members/{member_id}/reject` | `member.approve`; not the captor or a submitter | `200` the same |
-| `POST /api/v1/members/{member_id}/approve` | `member.approve`; not the captor or a submitter | `200` the same |
-| `POST /api/v1/members/{member_id}/admit` | `member.approve`; not the captor or a submitter | `200` the same |
+| `POST /api/v1/members/{member_id}/complete-verification` | `member_identity.verify`; not the captor or a submitter unless `require_maker_checker_for_identity_verification` is off | `200` the same |
+| `POST /api/v1/members/{member_id}/return` | `member.approve`; not the captor or a submitter unless `require_maker_checker_for_member_applications` is off | `200` the same |
+| `POST /api/v1/members/{member_id}/reject` | `member.approve`; not the captor or a submitter unless `require_maker_checker_for_member_applications` is off | `200` the same |
+| `POST /api/v1/members/{member_id}/approve` | `member.approve`; not the captor or a submitter unless `require_maker_checker_for_member_applications` is off | `200` the same |
+| `POST /api/v1/members/{member_id}/admit` | `member.approve`; not the captor or a submitter unless `require_maker_checker_for_member_applications` is off | `200` the same |
 | `POST /api/v1/members/{member_id}/withdraw` | the author with `member.capture`, anyone else with `member.approve` | `200` the same |
 | `GET /api/v1/members/{member_id}/admission-fee` | `member.view`, tenant-wide or at the home branch | `200`, the entrance fee |
 
@@ -2025,7 +2025,8 @@ violation (`member.identifier_duplicate` included).
 `approve` re-checks only that the identity numbers are verified, nothing has expired and the home
 branch is active (`member.identifier_not_verified`, the two expiry codes). Other refusals:
 `403` `member.verifier_is_maker` (verification) or `member.checker_is_maker` (return, reject,
-approve); `409` `member.not_submitted`, `member.not_returnable`, `member.not_under_review`,
+approve), while the decision's maker-checker switch is on; `409` `member.not_submitted`,
+`member.not_returnable`, `member.not_under_review`,
 `member.not_withdrawable`, and `422` `member.reason_required` for a reason that shows nothing.
 Return releases the identity numbers and marks them unverified; reject and withdraw release them and
 end the employments (freeing the payroll numbers) and the signatories. The author withdraws
@@ -2034,7 +2035,8 @@ with `member.capture`; an author who no longer holds it needs `member.approve`.
 **Admission.** `admit` moves `APPROVED` to `ACTIVE`, takes `{"row_version"}` and gives the member
 their number; read the member for `member_number` and `admitted_on` (`dd-MM-yyyy`, the business
 date). Whoever approved may admit; the captor and the submitters may not
-(`403 member.checker_is_maker`, audited). It checks again, in this order: the business date
+(`403 member.checker_is_maker`, audited) unless the applications switch is off; a repeat by the
+admitter answers as the first did whatever the switch now says. It checks again, in this order: the business date
 (`409 member.business_date_missing`), the home branch (`422 member.home_branch_not_active`),
 `PROCESSING` consent (`422 member.consent_required`), the by-laws in force and that they admit the
 type (`409 member.bylaw_version_missing`, `422 member.member_type_not_allowed`), and for a joint,
@@ -2243,7 +2245,8 @@ number is needed, and a `document_number` sent with it is ignored). The document
 identifier, for either outcome: a `NATIONAL_ID` takes a `NATIONAL_ID_CARD`, a `PASSPORT` a
 `PASSPORT`, a `TAX_ID` a `TAX_CERTIFICATE` and a `REGISTRATION_NUMBER` a
 `REGISTRATION_CERTIFICATE`. A phone number or email address is not verified. Whoever captured or
-submitted the application cannot verify it, and whoever uploaded or approved a legacy file cannot
+submitted the application cannot verify it (unless `require_maker_checker_for_identity_verification`
+is off; then the check is audited `HIGH` as a self-approval), and whoever uploaded or approved a legacy file cannot
 verify the members it brought in (unless the tenant's switch
 `require_maker_checker_for_member_import_verification` is off; then the check is audited `HIGH` as
 a self-approval). Approving a member change that adds such a number to an imported member is
@@ -2297,7 +2300,7 @@ ones included) is a `403` too.
 | `400` | `invalid_parameter` | An unknown `status` filter, a page or size out of bounds, a search without exactly one criterion, or a name under 3 characters |
 | `403` | `forbidden` | The permission is missing (named), or the member is not visible |
 | `403` | `member.not_author` | Another person amends a draft; audited `DENIED` |
-| `403` | `member.verifier_is_maker` | The captor, a submitter or an importer verifies, or an importer approves a change that adds a number; audited `DENIED` |
+| `403` | `member.verifier_is_maker` | The captor, a submitter (identity switch on) or an importer verifies, or an importer approves a change that adds a number; audited `DENIED` |
 | `409` | `member.not_submitted` | A verification of a member that is not `SUBMITTED` (not imported) |
 | `409` | `member.verification_not_open` | An imported member who is leaving or has left |
 | `409` | `member.identifier_already_verified` | An imported member's number is already `VERIFIED` |

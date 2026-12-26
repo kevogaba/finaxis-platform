@@ -180,8 +180,9 @@ class MemberApplicationController(
         summary = "Complete the identity checks",
         description =
             "Moves SUBMITTED to UNDER_REVIEW once every national ID, passport, tax and " +
-                "registration number is verified. Neither the captor nor a submitter may. " +
-                "Requires `member_identity.verify` at the home branch.",
+                "registration number is verified. Neither the captor nor a submitter may unless " +
+                "the tenant's switch `require_maker_checker_for_identity_verification` is " +
+                "off. Requires `member_identity.verify` at the home branch.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Under review"),
@@ -211,8 +212,9 @@ class MemberApplicationController(
         summary = "Return an application",
         description =
             "Moves SUBMITTED or UNDER_REVIEW back to DRAFT with a reason; identity numbers are " +
-                "released and checked again. Neither the captor nor a submitter may. Requires " +
-                "`member.approve` at the home branch.",
+                "released and checked again. Neither the captor nor a submitter may unless the " +
+                "tenant's switch `require_maker_checker_for_member_applications` is off. " +
+                "Requires `member.approve` at the home branch.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Returned"),
@@ -241,8 +243,9 @@ class MemberApplicationController(
         summary = "Reject an application",
         description =
             "Moves UNDER_REVIEW to REJECTED with a reason; identity and payroll numbers are " +
-                "released. Neither the captor nor a submitter may. Requires `member.approve` " +
-                "at the home branch.",
+                "released. Neither the captor nor a submitter may unless the tenant's switch " +
+                "`require_maker_checker_for_member_applications` is off. Requires " +
+                "`member.approve` at the home branch.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Rejected"),
@@ -266,8 +269,9 @@ class MemberApplicationController(
         summary = "Approve an application",
         description =
             "Moves UNDER_REVIEW to APPROVED; admission is a later act. Neither the captor nor " +
-                "a submitter may; whoever verified may. Requires `member.approve` at the home " +
-                "branch.",
+                "a submitter may unless the tenant's switch " +
+                "`require_maker_checker_for_member_applications` is off; whoever verified " +
+                "may. Requires `member.approve` at the home branch.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Approved"),
@@ -301,7 +305,9 @@ class MemberApplicationController(
         description =
             "Moves APPROVED to ACTIVE, gives the member their number and sets `admitted_on` to " +
                 "the business date; read the member for both. Neither the captor nor a " +
-                "submitter may; whoever approved may. Consent, the home branch, the by-laws and " +
+                "submitter may unless the tenant's switch " +
+                "`require_maker_checker_for_member_applications` is off; whoever approved " +
+                "may. Consent, the home branch, the by-laws and " +
                 "the signatories are checked again. The entrance fee is the one of the by-laws " +
                 "the application was submitted under; above zero it is posted with the " +
                 "admission by the tenant's MEMBER_ENTRANCE_FEE posting rule, needs a payment " +
