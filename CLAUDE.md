@@ -231,6 +231,15 @@ gave the import file an optional `exit_reason` for exited members (`V103`); a me
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 
+**#550's maker-checker switches** (ADR 0066) govern the member decisions, each
+`require_maker_checker_for_<name>`, on unless stored `false`: `bylaws`, `employers`,
+`identity_verification`, `member_applications`, `member_changes`, `kyc_reviews`, `member_status`,
+`member_exit_cancellation`, `member_exit_completion`, `guarantor_forms`, `member_import` and
+`member_import_verification`. Erasure has none. Member changes being switchable carries a SASRA
+12.a warning. Migrations: #547 took three (`V93`, `V95`, `V97`), #549 two (`V96`, `V98`), and
+#550 `V92` and `V101`-`V103`. The E2 gate's report is
+`docs/architecture/member-readiness-report.md`; the owner has not signed it off.
+
 #547's dormancy (no migration; `docs/operations/member-dormancy.md`): the daily
 `member-dormancy-daily` job (`MemberDormancyDaily`, `ACTIVE` tenants) is the only thing that makes a
 member `DORMANT`, as the system actor. A product reports its members' own activity through
@@ -1731,10 +1740,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   the second-actor `CHECK` of by-laws (`V77`), member changes (`V88`) and KYC reviews (`V89`) and
   replaces the employer one (`V84`) by `chk_employer_withdrawn_by_proposer`. The services enforce
   the second person while the tenant's switch is on. Erasure's (`V86`) stays: it has no switch.
-  `require_maker_checker_for_bylaws` and `..._employers` are declared; member changes and KYC
-  reviews keep refusing the proposer until their switches are. `..._member_changes` and
-  `..._kyc_reviews` (no migration) govern those; erasure has none. `..._identity_verification` and
-  `..._member_applications` (no migration) govern the application's checks and decisions.
+  The switches are declared by their flows, with no migration: by-laws and employers, then
+  `..._identity_verification` and `..._member_applications` (the application's checks and
+  decisions), `..._member_changes` and `..._kyc_reviews`; erasure has none.
 - `V103__member_imported_exit_reason.sql` — **one column and one CHECK, no grant, no trigger**
   (#550): `member.imported_exit_reason`, why a member a legacy import brought in as `EXITED` had
   left. Personal data: exported, and nulled by erasure.
