@@ -25,7 +25,7 @@ data class RateLimitPathRule(
 
 // First match wins, and the two lists keep their order.
 private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
-    authAndPlatformRules() + tenantRules()
+    authAndPlatformRules() + tenantReadRules() + tenantWriteRules()
 
 private fun authAndPlatformRules(): List<RateLimitPathRule> =
     listOf(
@@ -51,7 +51,7 @@ private fun authAndPlatformRules(): List<RateLimitPathRule> =
         RateLimitPathRule("DELETE", "/api/v1/platform/**", RateLimitPolicyId.PLATFORM_COMMAND),
     )
 
-private fun tenantRules(): List<RateLimitPathRule> =
+private fun tenantReadRules(): List<RateLimitPathRule> =
     listOf(
         // First match wins: the export's own, tighter policy must precede the catch-all read.
         RateLimitPathRule(
@@ -95,6 +95,10 @@ private fun tenantRules(): List<RateLimitPathRule> =
             RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT,
         ),
         RateLimitPathRule("GET", "/api/v1/**", RateLimitPolicyId.TENANT_READ),
+    )
+
+private fun tenantWriteRules(): List<RateLimitPathRule> =
+    listOf(
         // A read sent as a POST (`@BodyCarriedRead`), so it precedes the command catch-all.
         RateLimitPathRule("POST", "/api/v1/members/search", RateLimitPolicyId.MEMBER_SEARCH),
         // A check compares a typed number with the stored one, so it has a cap of its own.
@@ -113,6 +117,11 @@ private fun tenantRules(): List<RateLimitPathRule> =
             "POST",
             "/api/v1/members/*/changes/*/approve",
             RateLimitPolicyId.MEMBER_VERIFICATION,
+        ),
+        RateLimitPathRule(
+            "POST",
+            "/api/v1/members/*/acknowledgements/*/confirm",
+            RateLimitPolicyId.MEMBER_ACKNOWLEDGEMENT_CODE,
         ),
         RateLimitPathRule("POST", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),
         RateLimitPathRule("PUT", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),

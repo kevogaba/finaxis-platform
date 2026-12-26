@@ -176,6 +176,9 @@ object MemberAuditActions {
     /** A signed form was uploaded for a request. */
     const val ACKNOWLEDGEMENT_FORM_RECORD = "member.acknowledgement_form_record"
 
+    /** Another confirmation code was asked for. */
+    const val ACKNOWLEDGEMENT_CODE_SEND = "member.acknowledgement_code_send"
+
     /** A member's agreement was confirmed, or a confirmation was refused. */
     const val ACKNOWLEDGEMENT_CONFIRM = "member.acknowledgement_confirm"
 

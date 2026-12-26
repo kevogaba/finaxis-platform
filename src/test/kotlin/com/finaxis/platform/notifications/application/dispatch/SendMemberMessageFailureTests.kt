@@ -9,6 +9,8 @@ import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.JobAttempt
 import com.finaxis.platform.common.jobs.JobFailureException
 import com.finaxis.platform.common.jobs.JobStepGuard
+import com.finaxis.platform.common.messaging.OneTimeValues
+import com.finaxis.platform.common.messaging.OneTimeValuesQuery
 import com.finaxis.platform.common.messaging.Recipient
 import com.finaxis.platform.common.messaging.RecipientDirectory
 import com.finaxis.platform.common.messaging.RecipientKind
@@ -121,7 +123,9 @@ class SendMemberMessageFailureTests {
     private val audit = mock<AuditService>()
     private val handler =
         SendMemberMessageJobRequestHandler(
-            MemberMessageSender(store, directory, resolver, sms, email) { channelOn },
+            MemberMessageSender(store, directory, resolver, sms, email, emptyList()) {
+                channelOn
+            },
             JobStepGuard { step, action ->
                 if (step !in completedSteps) {
                     action()
@@ -213,6 +217,58 @@ class SendMemberMessageFailureTests {
             outcomes.map { it.status to it.failureCode },
         )
         verifyNoInteractions(sms, email)
+    }
+
+    @Test
+    fun `a secret is made with each send attempt, and none once no longer wanted`() {
+        var minted = 0
+        var wanted = true
+        val secret =
+            object : OneTimeValues {
+                override val eventCode = NotificationEvent.MEMBER_ADMITTED.code
+                override val placeholders = setOf("code")
+
+                override fun mint(query: OneTimeValuesQuery): Map<String, String>? {
+                    assertEquals(subject, query.subjectId)
+                    return if (wanted) mapOf("code" to "00000${++minted}") else null
+                }
+            }
+        whenever(resolver.resolve(any(), any(), any(), anyOrNull())) doReturn
+            template.copy(body = "{code}")
+        val sent = mutableListOf<String>()
+        val gateway =
+            SmsGateway {
+                sent += it.text
+                if (sent.size == 1) {
+                    throw SmsDeliveryException(IntegrationFailureKind.UNAVAILABLE, "down")
+                }
+                SmsReceipt(null)
+            }
+        val sender =
+            MemberMessageSender(store, directory, resolver, gateway, email, listOf(secret)) {
+                true
+            }
+        val steps =
+            JobStepGuard { step, action ->
+                if (step !in completedSteps) {
+                    action()
+                    completedSteps += step
+                }
+            }
+
+        assertFailsWith<SmsDeliveryException> { sender.send(organisationId, dispatchId, steps) }
+        sender.send(organisationId, dispatchId, steps)
+
+        assertEquals(listOf("000001", "000002"), sent)
+
+        wanted = false
+        completedSteps.clear()
+        status = DispatchStatus.PENDING
+        sender.send(organisationId, dispatchId, steps)
+
+        assertEquals(2, sent.size)
+        assertEquals(DispatchStatus.SKIPPED, status)
+        assertEquals("SUPERSEDED", outcomes.last().failureCode)
     }
 
     private fun run() = handler.run(SendMemberMessageJobRequest(organisationId, dispatchId))

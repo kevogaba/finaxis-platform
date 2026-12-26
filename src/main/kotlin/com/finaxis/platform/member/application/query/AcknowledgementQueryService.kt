@@ -9,6 +9,7 @@ import com.finaxis.platform.member.MemberAcknowledgement
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberStore
+import com.finaxis.platform.member.application.acknowledgement.AcknowledgementCodes
 import com.finaxis.platform.member.application.acknowledgement.MemberAcknowledgementStore
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.springframework.stereotype.Service
@@ -21,6 +22,8 @@ import java.util.UUID
 data class MemberAcknowledgementList(
     val items: List<MemberAcknowledgement>,
     val totalItems: Long,
+    /** Whether a code can be texted to the member; false leaves the signed form. */
+    val smsAvailable: Boolean,
 )
 
 /** A form waiting for a second person, with what names its member. */
@@ -28,6 +31,7 @@ data class QueuedAcknowledgement(
     val acknowledgement: MemberAcknowledgement,
     val memberNumber: String?,
     val displayName: String,
+    val smsAvailable: Boolean,
 ) {
     override fun toString(): String = "QueuedAcknowledgement(id=${acknowledgement.id})"
 }
@@ -48,6 +52,7 @@ class AcknowledgementQueryService(
     private val members: MemberStore,
     private val store: MemberAcknowledgementStore,
     private val eligibility: GuarantorEligibility,
+    private val codes: AcknowledgementCodes,
     private val clock: Clock,
 ) {
     /** A page of the member's requests, newest first. */
@@ -63,7 +68,11 @@ class AcknowledgementQueryService(
         requireValidPage(page, size)
         val result = store.ofMember(actor.organisationId, id, page, size)
         val now = clock.instant()
-        return MemberAcknowledgementList(result.items.map { it.viewAt(now) }, result.totalItems)
+        return MemberAcknowledgementList(
+            result.items.map { it.viewAt(now) },
+            result.totalItems,
+            codes.canReach(actor.organisationId, id),
+        )
     }
 
     /** Whether the member may guarantee, and why not. */
@@ -96,6 +105,7 @@ class AcknowledgementQueryService(
                     it.acknowledgement.viewAt(now),
                     it.memberNumber,
                     it.displayName,
+                    codes.canReach(actor.organisationId, it.acknowledgement.memberId),
                 )
             },
             result.totalItems,

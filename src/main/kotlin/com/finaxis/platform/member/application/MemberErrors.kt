@@ -336,6 +336,24 @@ object MemberErrors {
     /** Whoever recorded the form confirms it. */
     const val ACKNOWLEDGEMENT_CHECKER_IS_RECORDER = "member.acknowledgement_checker_is_recorder"
 
+    /** No text message can reach the member, so a signed form is the way. */
+    const val ACKNOWLEDGEMENT_SMS_UNAVAILABLE = "member.acknowledgement_sms_unavailable"
+
+    /** Every code of the request has been sent. */
+    const val ACKNOWLEDGEMENT_CODE_LIMIT = "member.acknowledgement_code_limit"
+
+    /** No code waits to be typed in. */
+    const val ACKNOWLEDGEMENT_NO_CODE = "member.acknowledgement_no_code"
+
+    /** The code's 15 minutes have passed. */
+    const val ACKNOWLEDGEMENT_CODE_EXPIRED = "member.acknowledgement_code_expired"
+
+    /** The code takes no more tries. */
+    const val ACKNOWLEDGEMENT_CODE_EXHAUSTED = "member.acknowledgement_code_exhausted"
+
+    /** The code typed is not the one sent. */
+    const val ACKNOWLEDGEMENT_CODE_WRONG = "member.acknowledgement_code_wrong"
+
     /** A request that does not expire in the future. */
     const val ACKNOWLEDGEMENT_EXPIRY_INVALID = "member.acknowledgement_expiry_invalid"
 }

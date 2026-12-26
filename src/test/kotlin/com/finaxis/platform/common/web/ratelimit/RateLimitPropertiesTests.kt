@@ -176,6 +176,10 @@ class RateLimitPropertiesTests {
             "member-change-proposal",
             RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL.externalId,
         )
+        assertEquals(
+            "member-acknowledgement-code",
+            RateLimitPolicyId.MEMBER_ACKNOWLEDGEMENT_CODE.externalId,
+        )
         val routes =
             mapOf(
                 RateLimitPolicyId.MEMBER_SEARCH to listOf("/api/v1/members/search"),
@@ -186,6 +190,8 @@ class RateLimitPropertiesTests {
                         "/api/v1/members/*/changes/*/approve",
                     ),
                 RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL to listOf("/api/v1/members/*/changes"),
+                RateLimitPolicyId.MEMBER_ACKNOWLEDGEMENT_CODE to
+                    listOf("/api/v1/members/*/acknowledgements/*/confirm"),
             )
         listOf(bindApplicationYaml(), RateLimitProperties()).forEach { properties ->
             val rules = properties.paths.rules

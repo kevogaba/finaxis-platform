@@ -306,6 +306,12 @@ object SegregationRegistry {
                 "/acknowledgements/{acknowledgement_id}/signed-form/return|{member_id}" to
                 resource(ResourceKind.ACKNOWLEDGED_MEMBER),
             "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/resend|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/confirm|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
                 "/acknowledgements/{acknowledgement_id}/decline|{member_id}" to
                 resource(ResourceKind.ACKNOWLEDGED_MEMBER),
             "POST /api/{version}/members/{member_id}" +
@@ -454,6 +460,7 @@ object SegregationRegistry {
             "MemberExitVersionRequest" to "exit_row_version",
             "RejectMemberExitCancellationRequest" to "exit_row_version",
             "AcknowledgementVersionRequest" to "acknowledgement_row_version",
+            "ConfirmAcknowledgementRequest" to "acknowledgement_row_version",
             "MemberChangeVersionRequest" to "member_change_row_version",
             "RejectMemberChangeRequest" to "member_change_row_version",
             "ApproveMemberChangeRequest" to "member_change_row_version",

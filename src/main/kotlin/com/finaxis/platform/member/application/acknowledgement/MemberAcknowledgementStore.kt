@@ -62,6 +62,16 @@ data class AcknowledgementRecord(
     }
 }
 
+/** What a request holds about its SMS codes. */
+class AcknowledgementCodeState(
+    val hmac: ByteArray?,
+    val expiresAt: Instant?,
+    val codesSent: Int,
+) {
+    /** The MAC is never printed. */
+    override fun toString(): String = "AcknowledgementCodeState(codesSent=$codesSent)"
+}
+
 /** A page of requests. */
 data class AcknowledgementPage(
     val items: List<AcknowledgementRecord>,
@@ -115,6 +125,52 @@ interface MemberAcknowledgementStore {
         after: AcknowledgementRecord,
         actorId: UUID,
     ): AcknowledgementRecord
+
+    /** The request's SMS code, as the row holds it. */
+    fun codeState(
+        organisationId: UUID,
+        id: UUID,
+    ): AcknowledgementCodeState
+
+    /**
+     * Counts one more code asked for and clears the one held with its tries; returns the count.
+     * It does not bump the request's version.
+     */
+    fun startCode(
+        organisationId: UUID,
+        id: UUID,
+    ): Int
+
+    /** Holds the MAC of the code being sent, or clears it; the version is not bumped. */
+    fun holdCode(
+        organisationId: UUID,
+        id: UUID,
+        hmac: ByteArray?,
+        expiresAt: Instant?,
+    )
+
+    /**
+     * Takes one of the code's [limit] tries **in a transaction of its own**, so that it stays
+     * taken when the caller's rolls back. False when none is left or the request is not pending.
+     * Call it before the caller's transaction locks the row.
+     */
+    fun reserveAttempt(
+        organisationId: UUID,
+        id: UUID,
+        limit: Int,
+    ): Boolean
+
+    /** Gives a try back, for a code that matched. */
+    fun releaseAttempt(
+        organisationId: UUID,
+        id: UUID,
+    )
+
+    /** Whether the member holds a phone number to send a code to. */
+    fun hasPhone(
+        organisationId: UUID,
+        memberId: UUID,
+    ): Boolean
 
     /** A page of the member's requests, newest first. */
     fun ofMember(

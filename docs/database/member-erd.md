@@ -15,7 +15,7 @@ consent register and data-subject requests (`V86`) with erasure; #543a the membe
 changes to an admitted member (`V88`); #546a the standing port and read (no table), #546b the KYC
 reviews (`V89`) and #546c their daily job and reminders; `V90` added each transition's reason. Exit
 (#547) and import (#549) are not built. #548a has built the acknowledgements and guarantor
-eligibility (`V94`); the SMS code is #548b.
+eligibility (`V94`), and #548b the SMS code.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -980,7 +980,7 @@ product holds. **No amount column**: what a guarantee is worth is the product's.
 | `method` | `TEXT` | yes | `SMS_CODE`, `SIGNED_FORM`; set exactly when confirmed |
 | `code_hmac` | `BYTEA` | yes | 32-byte MAC of the SMS code, never the code (#548b) |
 | `code_expires_at` | `TIMESTAMPTZ` | yes | With `code_hmac` |
-| `codes_sent`, `failed_attempts` | `INTEGER` | no | For #548b |
+| `codes_sent`, `failed_attempts` | `INTEGER` | no | Codes asked for; tries taken on the code held |
 | `signed_form_document_id` | `UUID` | yes | FK(member_document), a `GUARANTOR_FORM` |
 | `recorded_by`, `recorded_at` | `UUID`, `TIMESTAMPTZ` | yes | Who uploaded the form |
 | `confirmed_by`, `confirmed_at` | `UUID`, `TIMESTAMPTZ` | yes | Who confirmed it |
@@ -1004,8 +1004,18 @@ As built (#548a):
   `require_maker_checker_for_guarantor_forms` (ADR 0065) on (the default) the confirmer is not the uploader;
   off, the uploader may confirm their own, audited `HIGH` with `selfApproved`. A returned, declined
   or cancelled request's form is removed and its file destroyed.
-- **SMS code** (#548b): the code is to be minted inside the send job, which gets it from `member`
-  in memory only; a retry mints a new one (P6). No further migration is needed.
+- **SMS code** (#548b, no migration). A request texts a code when it is made, if the deployment
+  has an SMS provider and the member a current phone number; `resend` texts another. `codes_sent`
+  counts the codes asked for (at most 5) and names each send, `acknowledgement-code:<id>:<n>`.
+  The six digits are made inside the send job's once-only step (the `OneTimeValues` port) and
+  exist in memory only: `code_hmac` is their MAC under the tenant's blind-index key, bound to the
+  row, and `code_expires_at` is 15 minutes on. Only the latest send may mint, so a job retried
+  after a `resend` ends `SKIPPED` (`SUPERSEDED`); a retry of the latest send mints a new code,
+  which ends the one before. `resend` clears the code and `failed_attempts`.
+  `failed_attempts` is taken (at most 5 a code) in a transaction of its own before the code is
+  compared, so a refusal cannot roll a try back and parallel guesses cannot exceed the limit; a
+  matching code gives its try back, and is cleared. Neither a mint nor a try moves `row_version`.
+  A confirmed row is `SMS_CODE`, with no `confirmed_by`: the code is the member's own proof.
 - **Erasure** cancels what is pending; the rows stay. The access export lists them.
 
 ### `member_import_batch`

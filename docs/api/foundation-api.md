@@ -1894,6 +1894,8 @@ approve, return, reject, withdraw, admit; #543).
 | `POST .../acknowledgements/{acknowledgement_id}/signed-form?row_version` | `member.capture` at the home branch | `200` `{id, member_id, status, awaiting_confirmation, row_version}`; the body is the file |
 | `POST .../acknowledgements/{acknowledgement_id}/signed-form/confirm`, `/return` | `member.approve` at the home branch | `200`, the same |
 | `POST .../acknowledgements/{acknowledgement_id}/decline`, `/cancel` | `member.capture` at the home branch | `200`, the same |
+| `POST .../acknowledgements/{acknowledgement_id}/resend` | `member.capture` at the home branch | `200`, the same; a new code is texted |
+| `POST .../acknowledgements/{acknowledgement_id}/confirm` | `member.capture` at the home branch | `200`, the same |
 | `POST /api/v1/members/{member_id}/changes` | `member.capture` at the home branch, and the new one | `201` `{id, member_id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/changes?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/members/{member_id}/changes/{change_id}` | `member.view`, tenant-wide or at the home branch | `200`, old and new values |
@@ -1915,6 +1917,18 @@ approve, return, reject, withdraw, admit; #543).
 | `POST /api/v1/members/{member_id}/admit` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/withdraw` | the author with `member.capture`, anyone else with `member.approve` | `200` the same |
 | `GET /api/v1/members/{member_id}/admission-fee` | `member.view`, tenant-wide or at the home branch | `200`, the entrance fee |
+
+**Confirming with a code** (#548b). A request texts the member a six-digit code when it is made,
+if the deployment has an SMS provider and the member a phone number. Staff type it in:
+`confirm` takes `{"row_version", "code"}`. A code lasts 15 minutes and takes 5 tries, every try
+counted; `resend` (`{"row_version"}`) ends it and texts another, up to 5 codes a request. `resend`
+moves `row_version`; sending a code and a wrong try do not. Both check eligibility again, and both
+are refused while a signed form waits. Each request in a list carries `sms_available`: `false`
+means no code can reach the member, so a signed form is the only way. **No SMS provider is built
+yet (#800), so in production, where `FINAXIS_SMS_PROVIDER` is `NONE`, only signed forms work.**
+Refusals: `409` `member.acknowledgement_sms_unavailable`, `_code_limit`, `_no_code`,
+`_code_expired`, `_code_exhausted`; `422` `member.acknowledgement_code_wrong`. `confirm` has its
+own rate limit, `member-acknowledgement-code`.
 
 **Approving a change** (#545) takes `{"row_version", "confirmations"}`; `row_version` is the
 change's, and each confirmation is `{"identifier_type", "value"}`. It applies the whole change in one

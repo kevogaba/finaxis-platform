@@ -10,6 +10,7 @@ import com.finaxis.platform.member.application.query.QueuedAcknowledgement
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Pattern
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -21,6 +22,19 @@ data class AcknowledgementVersionRequest(
     @field:Min(0)
     val rowVersion: Long?,
 )
+
+/** The code a member received, typed in by staff. */
+data class ConfirmAcknowledgementRequest(
+    @field:NotNull
+    @field:Min(0)
+    val rowVersion: Long?,
+    @field:NotNull
+    @field:Pattern(regexp = "[0-9]{6}")
+    val code: String?,
+) {
+    /** The code is never printed. */
+    override fun toString(): String = "ConfirmAcknowledgementRequest(rowVersion=$rowVersion)"
+}
 
 /** The answer of a request mutation: ids, states and version only (ADR 0062 P11). */
 data class AcknowledgementMutationResponse(
@@ -53,6 +67,12 @@ data class AcknowledgementResponse(
     val confirmedAt: OffsetDateTime?,
     val decidedAt: OffsetDateTime?,
     val rowVersion: Long,
+    @field:Schema(
+        description =
+            "Whether a code can be texted to the member. False with no SMS provider or no " +
+                "phone number: record a signed form.",
+    )
+    val smsAvailable: Boolean,
 )
 
 /** A form waiting for a second person, with what names its member. */
@@ -79,7 +99,7 @@ data class GuarantorEligibilityResponse(
 internal fun AcknowledgementRecord.toMutationResponse() =
     AcknowledgementMutationResponse(id, memberId, status, formWaiting, rowVersion)
 
-internal fun MemberAcknowledgement.toResponse() =
+internal fun MemberAcknowledgement.toResponse(smsAvailable: Boolean) =
     AcknowledgementResponse(
         id = id,
         memberId = memberId,
@@ -98,10 +118,15 @@ internal fun MemberAcknowledgement.toResponse() =
         confirmedAt = confirmedAt?.utc(),
         decidedAt = decidedAt?.utc(),
         rowVersion = rowVersion,
+        smsAvailable = smsAvailable,
     )
 
 internal fun QueuedAcknowledgement.toResponse() =
-    QueuedAcknowledgementResponse(memberNumber, displayName, acknowledgement.toResponse())
+    QueuedAcknowledgementResponse(
+        memberNumber,
+        displayName,
+        acknowledgement.toResponse(smsAvailable),
+    )
 
 internal fun GuarantorEligibilityResult.toResponse() =
     GuarantorEligibilityResponse(memberId, eligible, reasons.sorted())

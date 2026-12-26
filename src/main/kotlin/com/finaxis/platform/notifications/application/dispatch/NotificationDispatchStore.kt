@@ -42,6 +42,7 @@ data class NotificationDispatch(
     val recipientId: UUID,
     val status: DispatchStatus,
     val subjectId: UUID? = null,
+    val dedupeKey: String = "",
 )
 
 /** What one attempt left behind. [failureCode] is a closed code, never a message. */

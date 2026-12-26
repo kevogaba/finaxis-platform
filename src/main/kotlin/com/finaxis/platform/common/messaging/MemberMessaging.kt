@@ -35,6 +35,37 @@ fun interface MemberMessaging {
     fun request(message: MemberMessage): Boolean
 }
 
+/** Whether this deployment sends text messages at all. */
+fun interface SmsAvailability {
+    /** False when no SMS provider is configured, so no text message is ever sent. */
+    fun isSmsAvailable(): Boolean
+}
+
+/** The dispatch a secret value is made for; [dedupeKey] is the one its asker gave. */
+data class OneTimeValuesQuery(
+    val organisationId: UUID,
+    val recipientId: UUID,
+    val subjectId: UUID?,
+    val dedupeKey: String,
+)
+
+/**
+ * Secret values an event's text carries, such as a confirmation code. They are made inside the
+ * once-only send step, handed to the gateway and forgotten: never stored in plain text, logged or
+ * put in a job's arguments. A retried send makes new ones, so an implementation keeps only what
+ * checks the latest.
+ */
+interface OneTimeValues {
+    /** The one event these values belong to. */
+    val eventCode: String
+
+    /** The template placeholders [mint] fills. */
+    val placeholders: Set<String>
+
+    /** New values for this dispatch, or null when it must no longer be sent. */
+    fun mint(query: OneTimeValuesQuery): Map<String, String>?
+}
+
 /**
  * Where and how to reach a recipient, read at send time. [values] fill the template's
  * placeholders. Personal data: never stored or logged.
