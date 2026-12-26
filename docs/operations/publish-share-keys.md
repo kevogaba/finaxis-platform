@@ -19,6 +19,7 @@ answer `409 regulatory.parameter_missing`. Publishing is a platform act by two p
    | `max_share_ownership_percent` | `20` | `20` | `20` | KE Act s.15; TZ Act s.45(1) |
    | `share_transfer_allowed` | `true` | `true` | `true` | KE Rules r.10; TZ Act s.45(2) |
    | `share_transfer_min_holding_months` | `0` | `0` | `24` | KE no rule found, so `0`: the owner confirms it before it is published; TZ Act s.45(2)(a) |
+   | `share_offset_notice_days` | `14` | `14` | `14` | KE Rules r.30; TZ owner decision 23-12-2026 |
    | `dividend_allowed_bases` | both | both | both | owner decision 25-12-2026 |
    | `dividend_requires_regulator_approval` | `false` | `false` | `true` | KE no rule found, owner decision 25-12-2026; TZ GN 675 reg 22(2)(d) |
    | `dividend_withholding_tax_percent` | `5` | `5` | `10` | KE Cap. 470, Third Schedule; TZ Cap. 332 s.54(1)(a), First Schedule |

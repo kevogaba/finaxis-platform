@@ -299,7 +299,8 @@ committee's minute is that control.
 
 ### `share_offset`
 
-STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`.
+STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`. As built, the proposer's columns are
+`requested_by` and `requested_at`: a lending module asks, no person proposes.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
