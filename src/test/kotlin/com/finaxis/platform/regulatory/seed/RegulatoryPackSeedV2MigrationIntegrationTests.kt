@@ -61,9 +61,12 @@ class RegulatoryPackSeedV2MigrationIntegrationTests(
             assertEquals(approver, v1["updated_by"], seed.packCode)
 
             val v2 = versionRow(seed.packCode, RegulatoryPackSeedV2.VERSION_NUMBER)
-            assertEquals("APPROVED", v2["status"], seed.packCode)
             assertEquals("2027-01-01", v2["effective_from"], seed.packCode)
-            assertNull(v2["effective_to"], "${seed.packCode}: version 2 is open-ended")
+            // V100 supersedes the Kenyan ones.
+            if (seed.marketCode != "KE") {
+                assertEquals("APPROVED", v2["status"], seed.packCode)
+                assertNull(v2["effective_to"], "${seed.packCode}: version 2 is open-ended")
+            }
             assertEquals(1, v2["parameter_revision"], seed.packCode)
             assertEquals(seed.expectedDigest, v2["content_digest"], seed.packCode)
             assertEquals(author, v2["proposed_by"], seed.packCode)
@@ -135,7 +138,10 @@ class RegulatoryPackSeedV2MigrationIntegrationTests(
             val v2Id = versionRow(seed.packCode, 2)["id"] as String
 
             val log = transitionLog(v2Id)
-            assertEquals(listOf("PROPOSE", "SUBMIT", "APPROVE"), log.map { it["transition_name"] })
+            assertEquals(
+                listOf("PROPOSE", "SUBMIT", "APPROVE"),
+                log.map { it["transition_name"] } - "SUPERSEDE",
+            )
             val approve = log.single { it["transition_name"] == "APPROVE" }
             assertEquals(
                 mapper.readTree(
@@ -347,8 +353,8 @@ class RegulatoryPackSeedV2MigrationIntegrationTests(
     private fun seededCodes(): List<String> = RegulatoryPackSeedV1.packs.map { it.packCode }
 
     /**
-     * Deletes version 2 of each pack and reopens version 1, for the caller's rolled-back
-     * transaction, so the preconditions of `V66` see the state `V64` left.
+     * Deletes version 2 of each pack, and `V100`'s of the Kenyan ones, and reopens version 1, for
+     * the caller's rolled-back transaction, so the preconditions of `V66` see the state `V64` left.
      */
     private fun rollBackToVersionOneOnly() {
         // Scoped to the four seeded packs: the shared database holds other classes' versions.
@@ -363,21 +369,21 @@ class RegulatoryPackSeedV2MigrationIntegrationTests(
             DELETE FROM public.regulatory_pack_version_transition_log
             WHERE entity_id IN (SELECT v.id FROM ($seededVersions) v)
               AND (transition_name = 'SUPERSEDE' OR entity_id IN (
-                    SELECT w.id FROM public.regulatory_pack_version w WHERE w.version_number = 2))
+                    SELECT w.id FROM public.regulatory_pack_version w WHERE w.version_number > 1))
             """.trimIndent(),
         )
         owner.update(
             """
             DELETE FROM public.regulatory_parameter
             WHERE pack_version_id IN (
-                SELECT w.id FROM public.regulatory_pack_version w WHERE w.version_number = 2
+                SELECT w.id FROM public.regulatory_pack_version w WHERE w.version_number > 1
                   AND w.id IN (SELECT v.id FROM ($seededVersions) v))
             """.trimIndent(),
         )
         owner.update(
             """
             DELETE FROM public.regulatory_pack_version
-            WHERE version_number = 2 AND id IN (SELECT v.id FROM ($seededVersions) v)
+            WHERE version_number > 1 AND id IN (SELECT v.id FROM ($seededVersions) v)
             """.trimIndent(),
         )
         owner.update(

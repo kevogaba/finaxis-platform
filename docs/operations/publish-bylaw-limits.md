@@ -2,8 +2,13 @@
 
 A society's by-laws may be stricter than its market's law, never looser
 ([ADR 0062 P13](../adr/0062-member-register-kyc-and-lifecycle.md)). The limits are values of the
-tenant's regulatory pack. **No seeded pack version holds them**, so until a version that does is in
-force the platform refuses, flags and replaces nothing. Publishing is a platform act by two people.
+tenant's regulatory pack. **`V100` seeds them for the two Kenyan packs** (ADR 0060 Q19), from the day
+after the latest business date of any tenant bound to the pack, at the earliest 02-01-2027. A pack
+without them refuses, flags and replaces nothing. A later change is a platform act by two people.
+
+**After the upgrade, look for `V100 left` in the start-up log.** That `WARNING` names a pack that
+could not be extended: publish its values as below. A version already in preparation when the upgrade
+ran must hold the seeded values too, or it removes them: its comparison shows which.
 
 ## The values
 
@@ -12,7 +17,8 @@ force the platform refuses, flags and replaces nothing. Publishing is a platform
 | `max_exit_notice_days` | `60` (LN 95 of 2010, reg 22(3)) | `60` (LN 82 of 2020, reg 23(6)) | leave out |
 | `min_dormancy_months` | `6` (LN 95 of 2010, reg 27(1)) | `12` (LN 82 of 2020, reg 27(1)) | leave out |
 
-**Confirm each value against the current text before proposing it:**
+The owner approved the Kenyan values on 25-12-2026. What to check before changing one, or publishing
+one by hand:
 
 - The Kenyan regulations were read as first made, on public copies. Later amendments, among them the
   2022 revision, have not been checked.

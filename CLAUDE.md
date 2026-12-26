@@ -126,8 +126,8 @@ a proposer and a second approver) and the `SocietyPolicy` read port (`member::po
 consumer module depends on. A by-law may be stricter than the pack's `max_exit_notice_days` and
 `min_dormancy_months`, never looser (`BylawLegalLimits`; no pack value, no limit): a looser one is
 refused at proposal and approval, and one the law overtakes later is flagged on the reads
-(`legal_limit_breaches`) while `SocietyPolicy.forTenant` answers the legal limit. No pack version
-publishes either key yet (`docs/operations/publish-bylaw-limits.md`). **A new by-law the law bounds
+(`legal_limit_breaches`) while `SocietyPolicy.forTenant` answers the legal limit. `V100` seeds
+both for Kenya (`docs/operations/publish-bylaw-limits.md`). **A new by-law the law bounds
 is one more entry in that list, never a check of its own.** #540 built the employer
 register (`V84`; `/api/v1/tenant/employers`, `EmployerService`: every registration, change,
 deactivation and reactivation is approved by a second person, unless its proposer withdraws it;
@@ -1703,7 +1703,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   permission, no trigger** (owner decision): `chk_member_document_type` admits
   `ADMISSION_PERMISSION`, the permission that lets a group or company join (the Registrar's or the
   general meeting's). The pack's `entity_required_documents` says whether a market asks for it, at
-  submission only: a KYC review does not. No pack version publishes it yet.
+  submission only: a KYC review does not. `V100` publishes it for Kenya.
+- `V100__regulatory_seed_kenyan_member_limits.sql` — **data only: no table, grant, permission or
+  trigger** (ADR 0060 Q19, owner decision): the next version of the two Kenyan packs, with
+  `max_exit_notice_days`, `min_dormancy_months` and `entity_required_documents`
+  (`ADMISSION_PERMISSION`). It succeeds whatever version is open and keeps the values already
+  published. **Live tenants are included, never skipped**: it works out its start date when it runs,
+  the day after the latest business date of any bound tenant and at the earliest 2027-01-02, and so
+  computes the content digest in SQL. A pack whose stored digest it cannot reproduce is left alone
+  with a `WARNING`. Re-running writes nothing. **A later pack migration follows this pattern, not
+  `V66`'s fixed date.**
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1813,6 +1822,7 @@ on a line, two settlement flags).
 `V97` is the exit completion (a column, one permission).
 `V98` is a legacy consent's stated date (one column).
 `V99` is the admission permission document type (one CHECK).
+`V100` is the Kenyan packs' member values (data only).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
