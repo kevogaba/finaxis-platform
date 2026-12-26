@@ -23,6 +23,9 @@ object MemberEvents {
     /** A confirmation code for a request to agree (#548b). */
     const val ACKNOWLEDGEMENT_REQUESTED = "member.acknowledgement.requested"
 
+    /** The dormancy job made the member dormant. */
+    const val DORMANT = "member.dormant"
+
     /** A suspension was approved. */
     const val SUSPENDED = "member.suspended"
 

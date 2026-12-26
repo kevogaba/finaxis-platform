@@ -27,6 +27,7 @@ import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.member.adapter.inbound.jobrunr.ApplyMemberImportJobRequest
 import com.finaxis.platform.member.adapter.inbound.jobrunr.ApplyMemberImportJobRequestHandler
+import com.finaxis.platform.member.application.dormancy.MemberDormancyStore
 import com.finaxis.platform.member.application.imports.MemberImportDryRun
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.jooq.DSLContext
@@ -68,6 +69,8 @@ class MemberImportApplyIntegrationTests
         @Autowired private lateinit var dryRun: MemberImportDryRun
 
         @Autowired private lateinit var job: ApplyMemberImportJobRequestHandler
+
+        @Autowired private lateinit var dormancy: MemberDormancyStore
 
         @Autowired private lateinit var database: SharedTestContainers.IsolatedPostgresDatabase
 
@@ -138,11 +141,31 @@ class MemberImportApplyIntegrationTests
             due.values.forEach {
                 assertTrue(it!! >= today.plusDays(90) && it <= today.plusDays(90 + 366), "$it")
             }
-            assertEquals(5, count(society, MEMBER_TRANSITION_LOG))
+            assertDormancyClockStartsToday(society, active.id!!)
             assertTrue(fileStatus(id) != "STORED")
             assertEquals(1, audits(society, "member.import_approve"))
             assertEquals(1, audits(society, "member.import_apply"))
             assertNothingRepeated(society)
+        }
+
+        /** The dormancy clock starts at the import, not on the joining date in the file. */
+        private fun assertDormancyClockStartsToday(
+            society: Society,
+            memberId: UUID,
+        ) {
+            assertEquals(5, count(society, MEMBER_TRANSITION_LOG))
+            assertEquals(
+                mapOf(memberId to businessDate(society)),
+                dormancy.lastBecameActive(society.tenant, setOf(memberId)),
+            )
+            val metadata =
+                dsl
+                    .select(MEMBER_TRANSITION_LOG.METADATA_JSONB)
+                    .from(MEMBER_TRANSITION_LOG)
+                    .where(MEMBER_TRANSITION_LOG.ENTITY_ID.eq(memberId))
+                    .fetchSingle()
+                    .value1()
+            assertTrue("\"businessDate\"" in checkNotNull(metadata).data())
         }
 
         @Test

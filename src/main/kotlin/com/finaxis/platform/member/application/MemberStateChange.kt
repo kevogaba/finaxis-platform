@@ -3,10 +3,12 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.common.messaging.MemberMessage
 import com.finaxis.platform.common.messaging.MemberMessaging
 import com.finaxis.platform.common.messaging.RecipientKind
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
+import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.domain.MemberAggregate
 import com.finaxis.platform.member.domain.MemberLifecycle
 import com.finaxis.platform.member.domain.MemberTransition
@@ -41,6 +43,7 @@ class MemberStateChange(
     private val members: MemberStatusStore,
     private val changes: MemberChangeRecorder,
     private val messaging: MemberMessaging,
+    private val businessDates: MemberBusinessDateLookup,
 ) {
     /** The member after [move], at its new version. */
     fun apply(
@@ -61,9 +64,13 @@ class MemberStateChange(
                             mapOf(
                                 "organisationId" to before.organisationId.toString(),
                                 "branchId" to before.homeBranchId.toString(),
-                            ) + move.metadata,
+                            ) + becameActiveOn(before.organisationId, move) + move.metadata,
                     ),
-                actor = TransitionActor(type = "USER", id = actorId.toString()),
+                actor =
+                    TransitionActor(
+                        type = if (SystemActor.isSystemActor(actorId)) "SYSTEM" else "USER",
+                        id = actorId.toString(),
+                    ),
                 persist = { aggregate ->
                     saved =
                         members.changeStatus(
@@ -91,5 +98,27 @@ class MemberStateChange(
             )
         }
         return saved
+    }
+
+    /** The business date of a move into `ACTIVE`, which the dormancy clock restarts from. */
+    private fun becameActiveOn(
+        organisationId: UUID,
+        move: MemberMove,
+    ): Map<String, String> {
+        if (move.transition !in ENTERS_ACTIVE) return emptyMap()
+        val today = businessDates.currentBusinessDate(organisationId) ?: return emptyMap()
+        return mapOf("businessDate" to today.toString())
+    }
+
+    private companion object {
+        val ENTERS_ACTIVE =
+            setOf(
+                MemberTransition.ADMIT,
+                // An imported member's quiet period starts at the import, not when they joined.
+                MemberTransition.IMPORT_ACTIVE,
+                MemberTransition.REACTIVATE,
+                MemberTransition.LIFT_SUSPENSION,
+                MemberTransition.WITHDRAW_EXIT_TO_ACTIVE,
+            )
     }
 }

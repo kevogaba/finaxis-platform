@@ -699,7 +699,14 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 - **W4, KYC.** With `kyc_refresh_months` set, admission and each completed review set the next due
   date, and the job opens reviews for members admitted before the interval existed; a daily job
   reminds; overdue or an expired document is `KYC_EXPIRED` in `MemberStanding`.
-- **Dormancy** does nothing while no activity provider is registered.
+- **Dormancy** (#547) is set by the daily `member-dormancy-daily` job only, as the system actor, with
+  no second person and no route. Products report activity through `MemberActivity`, which also
+  says from which day its history is complete (`coversFrom`; null: it does not run for the
+  tenant). An `ACTIVE` member becomes `DORMANT` once the by-laws' `dormancy_months` have passed
+  since the latest of admission, their last becoming `ACTIVE` (reactivation, a lifted suspension
+  or a cancelled exit), their last activity and every product's `coversFrom`. With no product
+  running or no period stated, nothing happens. A member with a status change waiting for its
+  second person is left alone. A dormant member cannot guarantee.
 - **Home branch** changes are a revision section (`HOME_BRANCH`).
 - **W5, exit.** Voluntary exits wait out the by-law notice; deceased (with a death record) and
   expelled are immediate; every product clears through `MemberExitClearance`; a checker completes;

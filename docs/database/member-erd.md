@@ -14,9 +14,10 @@ consent register and data-subject requests (`V86`) with erasure; #543a the membe
 (`V87`); #543 has built the application and admission; #544 the entrance fee at admission; #545
 changes to an admitted member (`V88`); #546a the standing port and read (no table), #546b the KYC
 reviews (`V89`) and #546c their daily job and reminders; `V90` added each transition's reason. #547
-has built status requests and exits up to their completion (`V93`, `V97`); dormancy is not built.
-#548a has built the acknowledgements and guarantor eligibility (`V94`), #548b the SMS code, and
-#549 the legacy import (`V96`, `V98`).
+has built status requests and exits up to their completion (`V93`, `V97`) and the dormancy job
+(no table: it reads `member` and `member_transition_log`, and a move into `ACTIVE` records
+`businessDate` in that log's metadata). #548a has built the acknowledgements and guarantor
+eligibility (`V94`), #548b the SMS code, and #549 the legacy import (`V96`, `V98`).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
