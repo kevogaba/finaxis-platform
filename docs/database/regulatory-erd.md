@@ -49,6 +49,7 @@ migration per sub-issue (epic rule).
 | readiness follow-up 4 | `V67` (built) | Data only: one `ACTIVE` binding of `FINAXIS-LOCAL` to `KE-SASRA-NWDT` from its business date, by the migration sentinels (Q17) |
 | readiness follow-up 3 | `V66` (built) | Data only: version 2 of each of the four packs (`weekend_days` Saturday and Sunday, effective 2027-01-01), version 1 superseded (Q16). Fail-safe: skips with a `WARNING` and writes nothing when a pack holds another version or a bound tenant has reached 2027-01-01 (review F1) |
 | readiness follow-up 11 | `V68` (built) | The schema `regulatory_lifecycle` with two `SECURITY DEFINER` functions, and the application role's narrowed `UPDATE` and `EXECUTE` (Q18). No table, no trigger |
+| ADR 0060 Q19 | `V100` (built) | Data only: the next version of `KE-SASRA-DT` and `KE-SASRA-NWDT`, with the limits on by-laws and the permission document. The start date is worked out when it runs |
 | #506, #509, #510, #513, #514, #515 | none | Code only |
 
 ## Entity relationships
@@ -1478,7 +1479,7 @@ definition byte for byte and names no figure.
 - `individual_required_documents`: GAP
   No pack version publishes it yet
 - `entity_required_documents`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `entity_required_identifiers`: GAP
   No pack version publishes it yet
 - `kyc_refresh_months`: GAP
@@ -1486,9 +1487,9 @@ definition byte for byte and names no figure.
 - `data_subject_response_days`: GAP
   No value is sourced
 - `max_exit_notice_days`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `min_dormancy_months`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1515,7 +1516,7 @@ definition byte for byte and names no figure.
 - `individual_required_documents`: GAP
   No pack version publishes it yet
 - `entity_required_documents`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `entity_required_identifiers`: GAP
   No pack version publishes it yet
 - `kyc_refresh_months`: GAP
@@ -1523,9 +1524,9 @@ definition byte for byte and names no figure.
 - `data_subject_response_days`: GAP
   No value is sourced
 - `max_exit_notice_days`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `min_dormancy_months`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1552,7 +1553,7 @@ definition byte for byte and names no figure.
 - `individual_required_documents`: GAP
   No pack version publishes it yet
 - `entity_required_documents`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `entity_required_identifiers`: GAP
   No pack version publishes it yet
 - `kyc_refresh_months`: GAP
@@ -1560,9 +1561,9 @@ definition byte for byte and names no figure.
 - `data_subject_response_days`: GAP
   No value is sourced
 - `max_exit_notice_days`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `min_dormancy_months`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
 - `min_core_capital_amount`: UNVERIFIED
@@ -1603,7 +1604,7 @@ definition byte for byte and names no figure.
 - `individual_required_documents`: GAP
   No pack version publishes it yet
 - `entity_required_documents`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `entity_required_identifiers`: GAP
   No pack version publishes it yet
 - `kyc_refresh_months`: GAP
@@ -1611,9 +1612,9 @@ definition byte for byte and names no figure.
 - `data_subject_response_days`: GAP
   No value is sourced
 - `max_exit_notice_days`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `min_dormancy_months`: GAP
-  No pack version publishes it yet
+  A later version adds it for Kenya
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
   with a year-end date, which suggests but does not state it
@@ -2456,6 +2457,35 @@ from its binding (`TenantRegulatoryBindings.marketOf`), because `PolicySnapshot`
 (D6). An unbound tenant, or one with no business date, keeps the organisation's country with
 Saturday and Sunday, and the policy is not read.
 
+### The Kenyan member values (`V100`, Q19)
+
+`V100` is data only. For each Kenyan pack it supersedes the open approved version, whatever its
+number, and inserts the next one, in one transaction under `lock_timeout` 5 s.
+
+| Key | `KE-SASRA-DT` | `KE-SASRA-NWDT` |
+| --- | --- | --- |
+| `max_exit_notice_days` | `60`, `LN 95 of 2010, reg 22(3)` | `60`, `LN 82 of 2020, reg 23(6)` |
+| `min_dormancy_months` | `6`, `LN 95 of 2010, reg 27(1)` | `12`, `LN 82 of 2020, reg 27(1)` |
+| `entity_required_documents` | `["ADMISSION_PERMISSION"]`, `Co-operative Societies Act, Cap. 490, s.16` | same |
+
+- **Values already there stay.** The predecessor's parameters are copied unchanged, a limit it
+  states is kept, and `ADMISSION_PERMISSION` joins the end of a document list it states, with the
+  Act added to that citation. A pack that states all three is left alone, so a re-run writes
+  nothing.
+- **`effective_from`** is the latest of 2027-01-02, the day after the predecessor starts, the day
+  after the UTC date, and the day after the greatest business date of any tenant with an `ACTIVE`
+  or `ENDED` binding to the pack (Q2). `business_date` and the bindings are locked `IN SHARE MODE`
+  until the commit, so none moves meanwhile. On an installation with no later tenant the version is
+  3, from 2027-01-02.
+- **`content_digest`** covers the date, so the migration computes it, in SQL, over
+  `PackVersionDigest`'s canonical text. The same function must first reproduce the predecessor's
+  stored digest. Where it does not, or where a pack has no open approved version, that pack is left
+  as it is with a `WARNING`, and the values go through the platform routes instead.
+- **A version in preparation is left alone.** If it was proposed without these values its diff shows
+  them as removed: return it and add them. If it starts on or before `V100`'s version, its approval
+  is refused; propose a later date.
+- Sentinels, transition log and change rows have `V66`'s shape. There is no `audit_event` row.
+
 ### The bootstrap tenant's binding (`V67`, Q17)
 
 `V67` writes one `ACTIVE` initial binding of `FINAXIS-LOCAL` (`V3`, `KE`) to `KE-SASRA-NWDT`.
@@ -2730,7 +2760,7 @@ instrument or a decision citation.
   limits, not regulatory figures.
 - `max_exit_notice_days` (1 to 365) and `min_dormancy_months` (1 to 120): the furthest a society's
   by-laws may go (ADR 0062 P13), cited to an instrument only. Absent, the by-laws choose freely.
-  The values to publish are in `docs/operations/publish-bylaw-limits.md`.
+  `V100` seeds the Kenyan values (`docs/operations/publish-bylaw-limits.md`).
 
 A consumer refuses a submission when a pack lacks the identity, tax or document keys.
 

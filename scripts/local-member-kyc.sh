@@ -18,7 +18,8 @@ ADMIN_PASSWORD="${FINAXIS_LOCAL_PASSWORD:-local-admin}"
 CHECKER="${FINAXIS_LOCAL_CHECKER_USERNAME:-local.checker}"
 CHECKER_PASSWORD="${FINAXIS_LOCAL_CHECKER_PASSWORD:-local-checker}"
 PACK_CODE="KE-SASRA-NWDT"
-EFFECTIVE="${MEMBER_KYC_EFFECTIVE_FROM:-02-01-2027}"
+# When the keys start, dd-MM-yyyy; empty: the earliest date the pack in force allows (step 1).
+EFFECTIVE="${MEMBER_KYC_EFFECTIVE_FROM:-}"
 CITATION="${MEMBER_KYC_CITATION:-owner decision 23-12-2026}"
 TENANT_CODE="${MEMBER_DEV_TENANT_CODE:-member-dev-$(date +%s)}"
 PLATFORM_ID="00000000-0000-0000-0000-000000000000"
@@ -109,6 +110,20 @@ LATEST="$(
   call "$ADMIN_TOKEN" "$ADMIN_PLATFORM" GET \
     "/platform/regulatory-packs/$PACK_ID/versions/$LATEST_ID"
 )"
+# A version starts after the one before it, whose own start depends on when V100 ran, and never in
+# the past: a tenant bound to the pack may already have reached today.
+if [[ -z "$EFFECTIVE" ]]; then
+  EFFECTIVE="$(
+    python3 -c '
+import json, sys
+from datetime import datetime, timedelta, timezone
+
+latest = datetime.strptime(json.load(sys.stdin)["effective_from"], "%d-%m-%Y").date()
+start = max(latest, datetime.now(timezone.utc).date()) + timedelta(days=1)
+print(start.strftime("%d-%m-%Y"))
+' <<<"$LATEST"
+  )"
+fi
 if [[ "$(json 'any(p["parameter_key"] == "member_identity_document" for p in d["parameters"])' \
   <<<"$LATEST")" == True ]]; then
   echo "OK: the keys are already published"
@@ -128,6 +143,7 @@ keys = {
 kept = [
     {k: p[k] for k in ("parameter_key", "value", "source_citation")}
     for p in latest["parameters"]
+    if p["parameter_key"] not in keys
 ]
 added = [
     {"parameter_key": k, "value": v, "source_citation": os.environ["CITATION"]}

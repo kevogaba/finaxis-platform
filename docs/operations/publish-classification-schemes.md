@@ -41,7 +41,7 @@ a scheme applies to has a line, so step 2 below is needed for them in any case.
 2. Put `reserve_transfer_min_of_surplus` (ADR 0061 A9) **in the same version**, with the value and
    citation the owner has signed off. A pack holds one version in preparation at a time.
 3. **Choose the effective date.** It must be after the start of the latest version (version 2
-   starts on 2027-01-01) and after the business date of every tenant bound to the pack. If `V66`
+   starts on 2027-01-01; the Kenyan packs also have `V100`'s, from 2027-01-02 or later) and after the business date of every tenant bound to the pack. If `V66`
    skipped, the pack has no version 2: seed the weekend first
    (`docs/operations/regulatory-weekend-seed.md`), or include `weekend_days` in this version.
 4. **Submit** it (the maker), then **approve** it as a second platform person

@@ -65,6 +65,9 @@ only); and **Q18**, the pack-version lifecycle written only through two `SECURIT
 questions and their decisions", and the schema is in [the regulatory
 schema](../database/regulatory-erd.md), "As built (readiness follow-ups 3, 4 and 11)".
 
+**Amended (2026-12-25).** **Q19**: the platform ships the Kenyan legal values of the member module
+(`V100`), a one-time exception to the two-person route.
+
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
 
@@ -760,6 +763,20 @@ no legal figure (see "What could not be verified").
     - **Alternatives not chosen.** A `LIFECYCLE` detection reason in the digest check (the ERD's
       follow-up): it detects the reopen only after the fact, and the owner chose prevention. A
       refuse-only trigger, above.
+19. **The Kenyan member values (2026-12-25).** Owner decision, after reviewing the five values.
+    - **Decision: the platform ships them**, by migration (`V100`), as the next version of
+      `KE-SASRA-DT` and `KE-SASRA-NWDT`: `max_exit_notice_days` 60 in both, `min_dormancy_months` 6
+      and 12, and `entity_required_documents` with `ADMISSION_PERMISSION` in both. The owner's
+      sign-off stands in for the two platform people, once. This departs from D7, as `V66` did: a
+      later change is proposed and approved on the platform routes.
+    - **Tenants already live are included.** `V66` skipped where a bound tenant had passed its fixed
+      date. `V100` fixes no date: it starts the day after the latest business date of any bound
+      tenant, at the earliest 2027-01-02, so Q2 holds and no past date changes. The owner chose the
+      next day over a longer notice, because a by-law beyond the law is adjusted automatically (ADR
+      0062 P13).
+    - **It succeeds whatever version is open**, and keeps every value platform people published.
+    - **What it does not claim.** The regulations were read as first made, on public copies. The
+      check of later amendments stays a go-live condition (Q15).
 
 ### Open items for the owner
 

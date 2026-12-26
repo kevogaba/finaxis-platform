@@ -77,7 +77,7 @@ class BylawApiIntegrationTests
             assertEquals("500", approved.value("entrance_fee").required("amount").asString())
 
             val start = tenant.today.plusDays(10)
-            val secondId = propose(tenant, start, notice = 90).expect(201).id()
+            val secondId = propose(tenant, start, notice = 45).expect(201).id()
             act(tenant.checker, secondId, "approve").expect(200)
 
             val predecessor = read(tenant.maker, firstId).expect(200)
@@ -89,7 +89,7 @@ class BylawApiIntegrationTests
             assertEquals(30, before.exitNoticeDays)
             val after = policy.forTenant(tenant.id, start)
             assertEquals(secondId, after.policyVersionId)
-            assertEquals(90, after.exitNoticeDays)
+            assertEquals(45, after.exitNoticeDays)
             assertEquals(12, after.dormancyMonths)
             assertEquals(setOf(MemberType.INDIVIDUAL), after.allowedMemberTypes)
             assertEquals(0, BigDecimal(500).compareTo(after.entranceFee.amount))

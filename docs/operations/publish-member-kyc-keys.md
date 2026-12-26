@@ -2,8 +2,9 @@
 
 A member is submitted, and so admitted, only where the tenant's bound pack states the KYC keys of
 [ADR 0062 P3](../adr/0062-member-register-kyc-and-lifecycle.md). **No seeded pack version
-holds them**, so until a version that does is published, `submit` answers
-`409 regulatory.parameter_missing`. Publishing is a platform act by two people.
+holds all of them**, so until a version that does is published, `submit` answers
+`409 regulatory.parameter_missing`. Publishing is a platform act by two people. `V100` seeds one, for
+Kenya: `entity_required_documents` with `ADMISSION_PERMISSION` only. Replace it with the full list.
 
 ## Publishing, on any environment
 
@@ -29,9 +30,9 @@ holds them**, so until a version that does is published, `submit` answers
 
    `PROOF_OF_PAYMENT` in the list does not itself require anything: a proof of payment is asked for
    only when the by-law entrance fee is above zero.
-2. **Choose the effective date.** It must be after the start of the latest version (version 2
-   starts on 2027-01-01) and after the business date of every tenant bound to the pack, so
-   2027-01-02 at the earliest. If `V66` skipped, seed the weekend first
+2. **Choose the effective date.** It must be after the start of the latest version and after the
+   business date of every tenant bound to the pack. In Tanzania version 2 starts on 2027-01-01, so
+   2027-01-02 at the earliest. In Kenya read the start of `V100`'s version, 2027-01-02 or later. If `V66` skipped, seed the weekend first
    (`docs/operations/regulatory-weekend-seed.md`).
 3. **Submit** it (the maker), then **approve** it as a second platform person
    (`.../versions/{version_id}/submit` and `.../approve`).

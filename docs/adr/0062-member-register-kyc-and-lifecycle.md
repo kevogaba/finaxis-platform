@@ -247,6 +247,8 @@ no limit.
   let a company or a group join only with a permission (Tanzania's Registrar, Act s.49(1); a general
   meeting in Kenya, Cap. 490 s.16), which belongs to one applicant and is not a by-law value: it is
   the document `ADMISSION_PERMISSION` (P3).
+- `V100` seeds both limits, and `ADMISSION_PERMISSION`, for the two Kenyan packs (ADR 0060 Q19).
+  Tanzania leaves both limits to the by-laws.
 - `share_buildup_months` joins the list with epic #551.
 
 ### P14. Module boundaries

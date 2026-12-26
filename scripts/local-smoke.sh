@@ -105,9 +105,9 @@ echo
 
 echo "== Reading the tenant regulatory profile (200: V67 binds the bootstrap tenant) =="
 # The bootstrap tenant is bound to KE-SASRA-NWDT by V67 from its business date, so the profile must
-# answer 200 with that pack. Its in-force version is 1 until 31-12-2026 and 2 from 01-01-2027 (V66,
-# ADR 0060 Q16), so either is accepted: the run is not tied to the calendar date. Any other answer,
-# 409 included, fails the run.
+# answer 200 with that pack. Its in-force version is 1 until 31-12-2026, 2 from 01-01-2027 (V66,
+# ADR 0060 Q16) and then 3 (V100, Q19), so each is accepted: the run is not tied to the calendar
+# date. Any other answer, 409 included, fails the run.
 PROFILE_RESPONSE="$(
   curl -sS -w '\n%{http_code}' \
     "$APP_URL/api/v1/tenant/regulatory-profile" \
@@ -124,12 +124,12 @@ if ! python3 -c \
   'import json,sys
 d=json.load(sys.stdin)
 assert d["pack"]["code"] == "KE-SASRA-NWDT", d["pack"]
-assert d["version"]["version_number"] in (1, 2), d["version"]
+assert d["version"]["version_number"] in (1, 2, 3), d["version"]
 print("pack:", d["pack"]["code"], "version:", d["version"]["version_number"])
 print("default_language:", d["default_language"])
 print("supported_languages:", ", ".join(d["supported_languages"]))' \
   <<<"$PROFILE_BODY"; then
-  echo "FAIL: the profile is not KE-SASRA-NWDT version 1 or 2: $PROFILE_BODY" >&2
+  echo "FAIL: the profile is not KE-SASRA-NWDT version 1, 2 or 3: $PROFILE_BODY" >&2
   exit 1
 fi
 echo "OK: the tenant regulatory profile is in force"

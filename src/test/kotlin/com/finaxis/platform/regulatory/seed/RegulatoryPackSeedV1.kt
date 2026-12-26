@@ -280,7 +280,7 @@ internal object RegulatoryPackSeedV1 {
             OmittedKey(
                 key = "entity_required_documents",
                 erdStatus = ErdStatus.GAP,
-                reason = "No pack version publishes it yet",
+                reason = "A later version adds it for Kenya",
             ),
             OmittedKey(
                 key = "entity_required_identifiers",
@@ -300,12 +300,12 @@ internal object RegulatoryPackSeedV1 {
             OmittedKey(
                 key = "max_exit_notice_days",
                 erdStatus = ErdStatus.GAP,
-                reason = "No pack version publishes it yet",
+                reason = "A later version adds it for Kenya",
             ),
             OmittedKey(
                 key = "min_dormancy_months",
                 erdStatus = ErdStatus.GAP,
-                reason = "No pack version publishes it yet",
+                reason = "A later version adds it for Kenya",
             ),
         )
 
