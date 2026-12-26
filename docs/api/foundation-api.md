@@ -1880,6 +1880,12 @@ approve, return, reject, withdraw, admit; #543).
 | `GET /api/v1/member-status-requests?status&kind&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, oldest first |
 | `POST .../status-requests/{request_id}/approve`, `/reject` | `member_status.approve`; not the requester | `200` `{id, member_id, status, row_version}` |
 | `POST .../status-requests/{request_id}/withdraw` | `member_status.change`; the requester only | `200`, the same |
+| `GET /api/v1/members/{member_id}/acknowledgements?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
+| `GET /api/v1/members/{member_id}/guarantor-eligibility` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, eligible, reasons}` |
+| `GET /api/v1/member-acknowledgements?page&size` | `member.view`, tenant-wide or at the home branch | `200` page of signed forms waiting, oldest first |
+| `POST .../acknowledgements/{acknowledgement_id}/signed-form?row_version` | `member.capture` at the home branch | `200` `{id, member_id, status, awaiting_confirmation, row_version}`; the body is the file |
+| `POST .../acknowledgements/{acknowledgement_id}/signed-form/confirm`, `/return` | `member.approve` at the home branch | `200`, the same |
+| `POST .../acknowledgements/{acknowledgement_id}/decline`, `/cancel` | `member.capture` at the home branch | `200`, the same |
 | `POST /api/v1/members/{member_id}/changes` | `member.capture` at the home branch, and the new one | `201` `{id, member_id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/changes?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/members/{member_id}/changes/{change_id}` | `member.view`, tenant-wide or at the home branch | `200`, old and new values |

@@ -34,6 +34,7 @@ import com.finaxis.platform.lifecycle.application.makerchecker.MakerCheckerSwitc
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.MandateRule
+import com.finaxis.platform.member.MemberAcknowledgements
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqIdentityVerificationStore
@@ -62,6 +63,7 @@ import com.finaxis.platform.member.application.ReplaceMemberSignatoriesCommand
 import com.finaxis.platform.member.application.ReplaceRelatedPartiesCommand
 import com.finaxis.platform.member.application.UploadMemberDocumentCommand
 import com.finaxis.platform.member.application.UploadedFile
+import com.finaxis.platform.member.application.acknowledgement.AcknowledgementDeskService
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
@@ -116,6 +118,8 @@ private const val MEMBER_NUMBER_LENGTH = 40
  * so the seeders take one parameter for all of them; [of] reads them from the context.
  */
 data class SeedingServices(
+    val acknowledgements: MemberAcknowledgements,
+    val acknowledgementDesk: AcknowledgementDeskService,
     val organisations: OrganisationProvisioningService,
     val branches: BranchProvisioningService,
     val closures: BusinessCalendarClosureService,
@@ -152,6 +156,9 @@ data class SeedingServices(
         /** The services of [context]: each is the one bean the application wires. */
         fun of(context: ApplicationContext): SeedingServices =
             SeedingServices(
+                acknowledgements = context.getBean(MemberAcknowledgements::class.java),
+                acknowledgementDesk =
+                    context.getBean(AcknowledgementDeskService::class.java),
                 organisations = context.getBean(OrganisationProvisioningService::class.java),
                 branches = context.getBean(BranchProvisioningService::class.java),
                 closures = context.getBean(BusinessCalendarClosureService::class.java),
@@ -205,7 +212,7 @@ data class SeedingServices(
  * JVM, so a context that is closed and rebuilt over a new database seeds its own pair.
  */
 class SegregationSeeder(
-    services: SeedingServices,
+    private val services: SeedingServices,
     database: IsolatedPostgresDatabase,
 ) {
     private val dsl: DSLContext = database.ownerDsl
@@ -363,6 +370,7 @@ class SegregationSeeder(
                     ),
                 )
             }
+        val signed = services.seedSignedForm(organisation, admin, admitted.id)
         return SeededChanges(
             mapOf(
                 ResourceKind.CHANGED_MEMBER to changed.id,
@@ -370,13 +378,14 @@ class SegregationSeeder(
                 ResourceKind.MEMBER_CHANGE to attached.revision.id,
                 ResourceKind.MEMBER_CHANGE_DOCUMENT to attached.documentId,
             ) + seedKycReview(organisation, admin, seeded, marker) +
-                seedStatusRequest(organisation, admin, seeded, marker),
+                seedStatusRequest(organisation, admin, seeded, marker) +
+                signed.first,
             mapOf(
                 "admitted_member_row_version" to admitted.rowVersion.toString(),
                 "member_change_row_version" to attached.revision.rowVersion.toString(),
                 "kyc_review_row_version" to "0",
                 "status_request_row_version" to "0",
-            ),
+            ) + signed.second,
         )
     }
 

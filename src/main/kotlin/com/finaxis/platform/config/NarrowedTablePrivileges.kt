@@ -468,6 +468,29 @@ object NarrowedTablePrivileges {
                 ),
             // V89 (#546): whose review it is and when it was due are never rewritten, and no row
             // is deleted.
+            // V94 (#548): whose request it is, what it is for and when it ends are never
+            // rewritten, and no row is deleted.
+            "member_acknowledgement" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "method",
+                            "code_hmac",
+                            "code_expires_at",
+                            "codes_sent",
+                            "failed_attempts",
+                            "signed_form_document_id",
+                            "recorded_by",
+                            "recorded_at",
+                            "confirmed_by",
+                            "confirmed_at",
+                            "decided_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "kyc_review" to
                 appendOnly.copy(
                     updatableColumns =

@@ -119,7 +119,7 @@ class TenantSettingQueryIntegrationTests(
     }
 
     @Test
-    fun `the internal operational marker is not a setting, so list totals the catalogue alone`() {
+    fun `the internal operational marker is not a setting, so list totals the settings alone`() {
         // Approval writes `settings.operational`, so the tenant is past the point where it exists.
         val organisationId = fixture.createActiveOrganisation("setting-operational", LOCAL_USER_ID)
 

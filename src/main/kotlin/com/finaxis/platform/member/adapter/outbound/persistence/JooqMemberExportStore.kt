@@ -21,8 +21,10 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmployment
 import com.finaxis.platform.member.application.MemberIdentifier
+import com.finaxis.platform.member.application.acknowledgement.MemberAcknowledgementStore
 import com.finaxis.platform.member.application.change.MemberChangePayload
 import com.finaxis.platform.member.application.change.SignatoryValues
+import com.finaxis.platform.member.application.privacy.HeldAcknowledgement
 import com.finaxis.platform.member.application.privacy.HeldAddress
 import com.finaxis.platform.member.application.privacy.HeldChange
 import com.finaxis.platform.member.application.privacy.HeldDocument
@@ -64,6 +66,7 @@ class JooqMemberExportStore(
     private val dsl: DSLContext,
     private val cipher: TenantDataCipher,
     private val relatedParties: JooqMemberRelatedPartyStore,
+    private val acknowledgements: MemberAcknowledgementStore,
 ) : MemberExportStore {
     override fun records(
         organisationId: UUID,
@@ -86,6 +89,7 @@ class JooqMemberExportStore(
             kycReviews = kycReviews(own),
             statusRequests = statusRequests(own),
             exits = exits(own),
+            acknowledgements = acknowledgements(own),
         )
     }
 
@@ -314,6 +318,18 @@ class JooqMemberExportStore(
                 checkNotNull(row.payloadEnc),
             ).takeIf { it.isNotEmpty() }
             ?.let(MemberChangePayloadCodec::decode)
+
+    private fun acknowledgements(own: Subject): List<HeldAcknowledgement> =
+        acknowledgements.allOfMember(own.organisationId, own.memberId).map {
+            HeldAcknowledgement(
+                it.purpose,
+                it.status,
+                it.method,
+                it.requestedAt,
+                it.expiresAt,
+                it.decidedAt,
+            )
+        }
 
     private fun kycReviews(own: Subject): List<HeldKycReview> =
         dsl

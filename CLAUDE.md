@@ -158,6 +158,12 @@ opens a review at admission and after each approval, and an overdue one makes KY
 caller) and asks for `member.kyc.due` and `member.kyc.expired` 30 and 7 days before and once
 expired, for `DUE` reviews and for expiring identity numbers and documents
 (`kyc:<record id>:<stage>`); `RecipientDirectory` gets the subject id for `{due_date}`.
+#548a built acknowledgements (`V94`): the ports `GuarantorEligibility` (an individual with no
+standing restriction and no code from a product's `GuarantorCheck`) and `MemberAcknowledgements`
+(a product's request with an expiry, no amount), and staff routes that upload a signed
+`GUARANTOR_FORM`, confirm or return it (a second person unless the tenant switched
+`require_maker_checker_for_guarantor_forms` off), decline and cancel; `GET
+/api/v1/member-acknowledgements` lists the forms waiting. The SMS code is #548b.
 #545b built changes to admitted members (`V88`, `member_revision`; `MemberChangeService`,
 `MemberChangeDocumentService`, `MemberChangeQueryService`): propose, attach `PROPOSED` files, read
 with masked old and new values, withdraw and reject, one pending change per member. A proposal can confirm a guessed
@@ -1626,6 +1632,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`MEDIUM`, `43000000-…-020`) and `member_status.approve` (`HIGH`, `…021`), `TENANT` scope,
   administrators only (`member_exit.approve` is #547c's migration). The catalogue is now 150 codes,
   149 `ACTIVE`.
+- `V94__member_acknowledgement.sql` — **one table, a widened CHECK and two reworded default
+  messages, no permission, no trigger** (#548a): `member_acknowledgement` (`PENDING`, `CONFIRMED`,
+  `DECLINED`, `EXPIRED`, `CANCELLED`; one `PENDING` per member, purpose and subject; the `code_*`
+  columns are #548b's). `member_document` admits `GUARANTOR_FORM`. The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` of the progress columns, no `DELETE`.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1729,6 +1740,7 @@ on a line, two settlement flags).
 `V89` is the KYC reviews (one table).
 `V90` is the reason of each member history entry (one table).
 `V91` is the default message template permission (reference data).
+`V94` is the member acknowledgements (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

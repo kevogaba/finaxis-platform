@@ -75,6 +75,12 @@ enum class ResourceKind {
     /** The pending status change of [SUSPENDING_MEMBER]. */
     MEMBER_STATUS_REQUEST,
 
+    /** An ACTIVE member with a request whose signed form waits (#548). */
+    ACKNOWLEDGED_MEMBER,
+
+    /** The pending request of [ACKNOWLEDGED_MEMBER]. */
+    MEMBER_ACKNOWLEDGEMENT,
+
     /** The identity scan proposed with [MEMBER_CHANGE]. */
     MEMBER_CHANGE_DOCUMENT,
     GL_ACCOUNT,
@@ -193,6 +199,7 @@ object SegregationRegistry {
             "{change_id}" to resource(ResourceKind.MEMBER_CHANGE),
             "{review_id}" to resource(ResourceKind.MEMBER_KYC_REVIEW),
             "status-requests/{request_id}" to resource(ResourceKind.MEMBER_STATUS_REQUEST),
+            "{acknowledgement_id}" to resource(ResourceKind.MEMBER_ACKNOWLEDGEMENT),
             "{employer_id}" to resource(ResourceKind.EMPLOYER),
             "data-subject-requests/{request_id}" to resource(ResourceKind.DATA_SUBJECT_REQUEST),
             "{document_id}" to resource(ResourceKind.MEMBER_DOCUMENT),
@@ -256,6 +263,24 @@ object SegregationRegistry {
             "POST /api/{version}/members/{member_id}" +
                 "/status-requests/{request_id}/withdraw|{member_id}" to
                 resource(ResourceKind.SUSPENDING_MEMBER),
+            // A request is made of an admitted member (#548).
+            "GET /api/{version}/members/{member_id}/acknowledgements|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/signed-form|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/signed-form/confirm|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/signed-form/return|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/decline|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/cancel|{member_id}" to
+                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -393,6 +418,7 @@ object SegregationRegistry {
             "MemberStatusChangeRequest" to "admitted_member_row_version",
             "MemberStatusVersionRequest" to "status_request_row_version",
             "RejectMemberStatusRequest" to "status_request_row_version",
+            "AcknowledgementVersionRequest" to "acknowledgement_row_version",
             "MemberChangeVersionRequest" to "member_change_row_version",
             "RejectMemberChangeRequest" to "member_change_row_version",
             "ApproveMemberChangeRequest" to "member_change_row_version",
@@ -420,6 +446,9 @@ object SegregationRegistry {
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
             "POST /api/{version}/members/{member_id}/changes/{change_id}" +
                 "/documents/{document_type}" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
+            "POST /api/{version}/members/{member_id}" +
+                "/acknowledgements/{acknowledgement_id}/signed-form" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
         )
 
@@ -632,6 +661,9 @@ object SegregationRegistry {
             "GET /api/{version}/members/{member_id}/status-requests" to
                 ResourceKind.MEMBER_STATUS_REQUEST,
             "GET /api/{version}/member-status-requests" to ResourceKind.MEMBER_STATUS_REQUEST,
+            "GET /api/{version}/members/{member_id}/acknowledgements" to
+                ResourceKind.MEMBER_ACKNOWLEDGEMENT,
+            "GET /api/{version}/member-acknowledgements" to ResourceKind.MEMBER_ACKNOWLEDGEMENT,
             "GET /api/{version}/data-subject-requests" to ResourceKind.DATA_SUBJECT_REQUEST,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,

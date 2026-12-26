@@ -108,6 +108,7 @@ internal object MemberBodySamples {
             "MemberStatusVersionRequest" to """{"row_version": 0}""",
             "RejectMemberStatusRequest" to
                 """{"row_version": 0, "reason": "Segregation probe reason."}""",
+            "AcknowledgementVersionRequest" to """{"row_version": 0}""",
             "ReturnKycReviewRequest" to
                 """{"row_version": 0, "reason": "Segregation probe reason."}""",
             "MemberChangeVersionRequest" to """{"row_version": 0}""",

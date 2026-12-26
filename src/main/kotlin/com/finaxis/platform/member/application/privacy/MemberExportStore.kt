@@ -1,5 +1,8 @@
 package com.finaxis.platform.member.application.privacy
 
+import com.finaxis.platform.member.AcknowledgementMethod
+import com.finaxis.platform.member.AcknowledgementPurpose
+import com.finaxis.platform.member.AcknowledgementStatus
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmployment
 import com.finaxis.platform.member.application.MemberIdentifier
@@ -125,6 +128,16 @@ data class HeldExit(
     override fun toString(): String = "HeldExit(kind=$kind, status=$status)"
 }
 
+/** A request to agree to something, whatever became of it. */
+data class HeldAcknowledgement(
+    val purpose: AcknowledgementPurpose,
+    val status: AcknowledgementStatus,
+    val method: AcknowledgementMethod?,
+    val requestedAt: Instant,
+    val expiresAt: Instant,
+    val decidedAt: Instant?,
+)
+
 /** A signing relation with [memberId], the other side of it. */
 data class HeldSigning(
     val memberId: UUID,
@@ -179,6 +192,7 @@ data class HeldRecords(
     val kycReviews: List<HeldKycReview> = emptyList(),
     val statusRequests: List<HeldStatusRequest> = emptyList(),
     val exits: List<HeldExit> = emptyList(),
+    val acknowledgements: List<HeldAcknowledgement> = emptyList(),
 ) {
     override fun toString(): String = "HeldRecords([redacted])"
 }

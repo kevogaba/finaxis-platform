@@ -14,7 +14,8 @@ consent register and data-subject requests (`V86`) with erasure; #543a the membe
 (`V87`); #543 has built the application and admission; #544 the entrance fee at admission; #545
 changes to an admitted member (`V88`); #546a the standing port and read (no table), #546b the KYC
 reviews (`V89`) and #546c their daily job and reminders; `V90` added each transition's reason. Exit
-(#547), acknowledgements (#548) and import (#549) are not built.
+(#547) and import (#549) are not built. #548a has built the acknowledgements and guarantor
+eligibility (`V94`); the SMS code is #548b.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -942,26 +943,46 @@ withdrawal_reason, decided_by, decided_at, updated_at, updated_by, row_version)`
 
 ### `member_acknowledgement`
 
-Owner `member`. #548. STD, TENANT.
+Owner `member`. `V94` (#548a). STD, TENANT. One request that a member agree to something a
+product holds. **No amount column**: what a guarantee is worth is the product's.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `member_id` | `UUID` | no | FK(member) |
 | `purpose` | `TEXT` | no | `GUARANTEE` |
-| `subject_ref` | `TEXT` | no | Opaque id from the product; no amount (D12) |
-| `status` | `TEXT` | no | `PENDING`, `CONFIRMED`, `DECLINED`, `EXPIRED` |
-| `expires_at` | `TIMESTAMPTZ` | no | |
-| `method` | `TEXT` | yes | `SMS_CODE`, `SIGNED_FORM`; set when confirmed |
-| `code_hmac` | `BYTEA` | yes | MAC of the SMS code (`mac` port, own context), never the code |
-| `failed_attempts` | `INTEGER` | no | Bounded |
-| `signed_form_document_id` | `UUID` | yes | FK(member_document); required for `SIGNED_FORM` |
-| `decided_at` | `TIMESTAMPTZ` | yes | |
-| `recorded_by` | `UUID` | yes | Staff, for a signed form |
+| `subject_ref` | `UUID` | no | The product's own id of what is agreed to |
+| `status` | `TEXT` | no | `PENDING`, `CONFIRMED`, `DECLINED`, `EXPIRED`, `CANCELLED` |
+| `expires_at` | `TIMESTAMPTZ` | no | Expired from this instant on |
+| `method` | `TEXT` | yes | `SMS_CODE`, `SIGNED_FORM`; set exactly when confirmed |
+| `code_hmac` | `BYTEA` | yes | 32-byte MAC of the SMS code, never the code (#548b) |
+| `code_expires_at` | `TIMESTAMPTZ` | yes | With `code_hmac` |
+| `codes_sent`, `failed_attempts` | `INTEGER` | no | For #548b |
+| `signed_form_document_id` | `UUID` | yes | FK(member_document), a `GUARANTOR_FORM` |
+| `recorded_by`, `recorded_at` | `UUID`, `TIMESTAMPTZ` | yes | Who uploaded the form |
+| `confirmed_by`, `confirmed_at` | `UUID`, `TIMESTAMPTZ` | yes | Who confirmed it |
+| `decided_at` | `TIMESTAMPTZ` | yes | Set exactly when no longer `PENDING` |
 
-One `PENDING` per `(organisation_id, member_id, purpose, subject_ref)`. The code is minted inside
-the send job, which gets it from `member` in memory only; a retry mints a new one (P6).
-Privileges: `SELECT, INSERT`, `UPDATE (status, method, code_hmac, failed_attempts,
-signed_form_document_id, decided_at, recorded_by, updated_at, updated_by, row_version)`.
+One `PENDING` per `(organisation_id, member_id, purpose, subject_ref)`. A pending row past
+`expires_at` reads `EXPIRED` and takes no act; its row is rewritten only when a successor for the
+same subject is made. `confirmed_by` may equal `recorded_by`: the second person is a tenant
+switch, so no `CHECK` can state it. Privileges: `SELECT, INSERT` and a column-level `UPDATE` of
+`status`, `method`, `code_hmac`, `code_expires_at`, `codes_sent`, `failed_attempts`,
+`signed_form_document_id`, `recorded_by`, `recorded_at`, `confirmed_by`, `confirmed_at`,
+`decided_at`, `updated_at`, `updated_by` and `row_version`; no `DELETE`.
+
+As built (#548a):
+
+- **Eligibility** (`GuarantorEligibility`): no restriction on the member's standing, member type
+  `INDIVIDUAL`, and no code from a product's `GuarantorCheck` (none exists yet). It is checked when
+  a request is made, when a form is uploaded and when it is confirmed.
+- **Signed form**: `member.capture` uploads it (a `GUARANTOR_FORM` document; `V94` widens
+  `chk_member_document_type`); `member.approve` confirms or returns it. With
+  `require_maker_checker_for_guarantor_forms` (ADR 0065) on (the default) the confirmer is not the uploader;
+  off, the uploader may confirm their own, audited `HIGH` with `selfApproved`. A returned, declined
+  or cancelled request's form is removed and its file destroyed.
+- **SMS code** (#548b): the code is to be minted inside the send job, which gets it from `member`
+  in memory only; a retry mints a new one (P6). No further migration is needed.
+- **Erasure** cancels what is pending; the rows stay. The access export lists them.
 
 ### `member_import_batch`
 

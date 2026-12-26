@@ -132,6 +132,15 @@ object MemberAuditCommands {
     /** The review's state (an enumeration name). */
     const val REVIEW_STATUS = "reviewStatus"
 
+    /** The acknowledgement acted on (a UUID). */
+    const val ACKNOWLEDGEMENT_ID = "acknowledgementId"
+
+    /** The acknowledgement's state (an enumeration name). */
+    const val ACKNOWLEDGEMENT_STATUS = "acknowledgementStatus"
+
+    /** What the member is asked to agree to, by the product's id (a UUID). */
+    const val SUBJECT_ID = "subjectId"
+
     /** Set when whoever asked also decided, the tenant's switch being off (ADR 0065). */
     const val SELF_APPROVED = "selfApproved"
 
@@ -180,6 +189,9 @@ object MemberAuditCommands {
             REUSED_PAYMENT_REFERENCE_COUNT,
             REVIEW_ID,
             REVIEW_STATUS,
+            ACKNOWLEDGEMENT_ID,
+            ACKNOWLEDGEMENT_STATUS,
+            SUBJECT_ID,
             SELF_APPROVED,
         )
 

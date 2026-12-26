@@ -510,6 +510,20 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
 - `member.deceased.nominee` has templates in `en` and `sw`; #547c sends it. Its `member_name` is
   the member who died, not the recipient.
 
+### As built (#548a): acknowledgements and signed forms
+
+Details in the [member ERD](../database/member-erd.md), "`member_acknowledgement`".
+
+- `subject_ref` is a UUID, not opaque text, and a request may be `CANCELLED`.
+- The signed form is its own document type, `GUARANTOR_FORM`, so it does not count against the
+  `SIGNED_FORM` files a change request may hold.
+- A paper form is maker-checker under a tenant switch, on by default. Off, the uploader may
+  confirm their own form, recorded `HIGH` as a self-approval (owner decisions 47 and 53).
+- Only individual members guarantee (decision 48).
+- The platform default message for `member.acknowledgement.requested` names guaranteeing a loan,
+  the one purpose there is; nothing sends it until #548b.
+- `GET /api/v1/member-acknowledgements` lists the forms waiting for a second person.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).
@@ -599,7 +613,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 | Member type | `INDIVIDUAL`, `JOINT`, `GROUP`, `CORPORATE` |
 | Status | `DRAFT`, `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING`, `EXITED`, `REJECTED`, `WITHDRAWN` |
 | Identifier type | `NATIONAL_ID`, `PASSPORT`, `TAX_ID`, `REGISTRATION_NUMBER`, `PHONE`, `EMAIL` |
-| Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM` |
+| Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM`, `GUARANTOR_FORM` |
 | Relation kind | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
 | Mandate rule | `ANY_ONE`, `ANY_TWO`, `ALL` |
 | Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT` |

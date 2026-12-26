@@ -51,9 +51,14 @@ val CHANGEABLE_STATUSES: Set<MemberStatus> =
     )
 
 /**
- * The kinds of file a change may carry: identity evidence and specimens. A payment proof and a
- * death record belong to other work.
+ * The kinds of file a change may carry: identity evidence and specimens. A payment proof, a death
+ * record and a guarantor's form belong to other work.
  */
 val MemberDocumentType.attachableToChange: Boolean
     get() =
-        this != MemberDocumentType.PROOF_OF_PAYMENT && this != MemberDocumentType.DEATH_RECORD
+        this !in
+            setOf(
+                MemberDocumentType.PROOF_OF_PAYMENT,
+                MemberDocumentType.DEATH_RECORD,
+                MemberDocumentType.GUARANTOR_FORM,
+            )
