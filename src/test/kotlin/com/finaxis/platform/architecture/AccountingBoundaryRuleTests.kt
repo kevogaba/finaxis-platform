@@ -322,6 +322,7 @@ class AccountingBoundaryRuleTests {
         val EXPOSED_PACKAGES =
             setOf(
                 "com.finaxis.platform.accounting.application.posting",
+                "com.finaxis.platform.accounting.application.subledger",
                 "com.finaxis.platform.accounting.domain",
             )
 

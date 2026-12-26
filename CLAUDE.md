@@ -295,7 +295,10 @@ transaction, makes or reverses the `OPENING` movements (`OpeningSubledgerDetail.
 `.reversed`); `PUT` and `GET /api/v1/share-openings/{opening_balance_batch_id}/lines`
 (`ShareOpeningService`, the batch's maker, `opening_balance.prepare` and `.view`) state a draft's
 member lines, 500 at a time, each member replaced on their own
-(`docs/operations/opening-member-shares.md`, the go-live order; `publish-share-keys.md`). No offsets or dividends yet.
+(`docs/operations/opening-member-shares.md`, the go-live order; `publish-share-keys.md`).
+#439 states an account: `GET /api/v1/share-accounts/{share_account_id}/statement` through
+`JooqShareStatements` and accounting's `SubledgerStatementReader` (`accounting::statements`, the
+interface a module lists to serve a statement). No offsets or dividends yet.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it

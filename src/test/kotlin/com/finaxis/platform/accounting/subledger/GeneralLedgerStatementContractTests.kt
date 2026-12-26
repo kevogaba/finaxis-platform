@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerPosition
 import com.finaxis.platform.accounting.SubledgerStatementCursor
 import com.finaxis.platform.accounting.SubledgerStatementProvider
+import com.finaxis.platform.accounting.adapter.outbound.persistence.JooqGeneralLedgerPositionStatements
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.common.application.ConflictException
@@ -61,7 +62,7 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class GeneralLedgerStatementContractTests(
     private val dsl: DSLContext,
-    private val statements: SubledgerStatementProvider,
+    private val statements: JooqGeneralLedgerPositionStatements,
     private val transactionManager: PlatformTransactionManager,
 ) : SubledgerStatementContract() {
     private val fixture = JournalSchemaFixture(dsl)

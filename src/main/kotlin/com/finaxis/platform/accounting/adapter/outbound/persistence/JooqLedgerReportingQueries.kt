@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.application.reporting.LedgerMovement
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
 import com.finaxis.platform.accounting.application.reporting.LedgerWalkPosition
 import com.finaxis.platform.accounting.domain.JournalEntryType
+import com.finaxis.platform.common.persistence.SnapshotRowVisibility
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE

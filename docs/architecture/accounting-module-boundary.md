@@ -30,16 +30,17 @@ position to `loans`. Accounting holds no foreign key into a product-owned table.
 
 ## What crosses the boundary
 
-Two named interfaces and the module's root package, each exposed **as a whole package**. Spring
+Three named interfaces and the module's root package, each exposed **as a whole package**. Spring
 Modulith exposes every public type of a package that carries `@NamedInterface`, and every public
 type of the root package to a module that lists plain `accounting`; it does not look at what the
-type is. The surface is therefore as wide as these three packages, not as narrow as the four
+type is. The surface is therefore as wide as these four packages, not as narrow as the four
 types the posting API happens to speak in.
 
 | Surface | Package | Reachable by |
 | --- | --- | --- |
 | `accounting::posting` | `accounting.application.posting` | a module that lists it |
 | `accounting::domain` | `accounting.domain` | a module that lists it |
+| `accounting::statements` | `accounting.application.subledger` | a module that lists it |
 | `accounting` | `accounting` (the root) | `iam` and `lifecycle`, which list it |
 
 - **posting** (13 types): `PostingService`, the `PostingTransactions` bean a product module runs
@@ -56,9 +57,12 @@ types the posting API happens to speak in.
   `PostingRulePolicy`). None holds a framework or persistence type. Three are Kotlin file
   facades (`FiscalCalendarPlannerKt`, `GlAccountModelKt`, `PostingRuleModelKt`), which expose
   those files' top-level functions.
+- **statements** (8 types, #439): `SubledgerStatementReader`, the bean a module serves a statement
+  of its own positions through, with the request, the statement and the window policy, and the
+  assembler and page-token types it is made of.
 - **root** (22 types): the ports of the next section and the snapshots they exchange.
 
-`AccountingExposedSurfaceTests` pins each set. Adding a public top-level type to one of the three
+`AccountingExposedSurfaceTests` pins each set. Adding a public top-level type to one of the four
 packages fails it until the set there and this list both name the type, so widening the surface is
 a decision. To take something back out, move it to a package nothing exposes.
 

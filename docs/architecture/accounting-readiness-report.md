@@ -147,7 +147,7 @@ One code gap was found and not fixed here: `TelemetryVocabulary` does not map
 
 #748 replacing a departed platform administrator, #733 pack values, #734 accumulated losses,
 #735 provisional charts and Swahili, #736 prior-period restatement, #737 telemetry mapping, #738 pre-deploy query, #739 the
-scoped-test exception. Still open from before: #439 (sub-ledger statements over REST), #119 (the
+scoped-test exception. Still open from before: #119 (the
 posting benchmark in CI) and #528 (export, outside E1). #444-#447 and #449-#451, listed under
 "Deferred" below, are closed.
 
@@ -364,7 +364,7 @@ transaction, and conflicts are retried and, past five attempts, refused ([Known 
 ## Deferred
 
 Foreign-currency revaluation and reference rates (#444, #445, #446, #447),
-sub-ledger statements over REST once a provider exists (#439), journal-numbering and
+sub-ledger statements over REST (#439, since built for share accounts), journal-numbering and
 posting-rule-window scheduled proofs (#450), projection freshness per tenant (#451), suspense
 balance alerts (#449) and the CI baseline (#119). None blocks a product slice; each is its own
 issue.

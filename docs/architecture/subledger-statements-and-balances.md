@@ -284,6 +284,23 @@ suite against it. That is not accounting owning a sub-ledger — it does not. It
 Both of its reads are range scans of `idx_journal_line_subledger`, whose key is
 `(organisation_id, source_module, subledger_reference, posting_date, id)`.
 
+### The first product statement: share accounts
+
+`shares` states its accounts through `JooqShareStatements` (#439), and
+`ShareStatementContractTests` runs the suite against it. A module that follows it:
+
+1. lists `accounting::statements` and implements `SubledgerStatementProvider` over its own rows;
+2. serves a page through `SubledgerStatementReader`, passing its own provider, in a `REPEATABLE_READ`
+   transaction and after its own permission check;
+3. takes a watermark from `SnapshotRowVisibility.LIVE_SNAPSHOT` and compares with `notVisibleIn`
+   (`common.persistence`), on a query whose only table with an `xmin` in scope is its movements'.
+
+It keeps no checkpoint: an account's opening balance is the sum of its own movements, one range of
+`idx_share_movement_account_date`. `GET /api/v1/share-accounts/{share_account_id}/statement` shows
+shares held as positive; the provider answers in the ledger's signs. The one difference from the
+ledger's own view is an opening balance: accounting posts it as one line for the whole branch, with
+no account on it, so the ledger's view of a position does not hold it (ADR 0064 S7).
+
 ## The proof conformance suite
 
 The other port,

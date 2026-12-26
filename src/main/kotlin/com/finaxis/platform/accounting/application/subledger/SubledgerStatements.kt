@@ -136,12 +136,14 @@ class SubledgerStatementCursors(
         encoder.encodeToString(value.toByteArray(StandardCharsets.UTF_8))
 
     private val encoder: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
-}
 
-private const val PURPOSE = "finaxis.accounting.statement-cursor.v2"
-private const val NO_BRANCH = "-"
-private const val SCOPE_FIELDS = 8
-private const val FIELDS = SCOPE_FIELDS + 3
+    private companion object {
+        const val PURPOSE = "finaxis.accounting.statement-cursor.v2"
+        const val NO_BRANCH = "-"
+        const val SCOPE_FIELDS = 8
+        const val FIELDS = SCOPE_FIELDS + 3
+    }
+}
 
 /**
  * One page of a subsidiary-ledger statement: what the position started from, what moved, and what

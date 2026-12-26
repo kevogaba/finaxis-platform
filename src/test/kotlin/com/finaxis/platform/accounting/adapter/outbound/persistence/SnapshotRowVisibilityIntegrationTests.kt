@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.common.persistence.SnapshotRowVisibility
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import org.jooq.DSLContext
 import org.jooq.impl.DSL

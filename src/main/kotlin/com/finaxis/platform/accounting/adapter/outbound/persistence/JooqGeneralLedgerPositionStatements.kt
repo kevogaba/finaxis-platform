@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.SubledgerStatementQuery
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.common.persistence.SnapshotRowVisibility
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import org.jooq.Condition
@@ -160,7 +161,7 @@ class JooqGeneralLedgerPositionStatements(
             "A subledger statement's watermark",
         )
         return requireNotNull(
-            dsl.fetchValue(DSL.field("pg_catalog.pg_current_snapshot()::text", String::class.java)),
+            dsl.fetchValue(SnapshotRowVisibility.LIVE_SNAPSHOT),
         ) {
             "pg_current_snapshot() returned no snapshot identity"
         }

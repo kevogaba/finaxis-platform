@@ -2614,12 +2614,18 @@ balance is an amount; `full_shares` is that amount in whole shares at the par va
 | `GET /api/v1/share-accounts?member_id&share_product_id&branch_id&status&page&size` | `share_account.view` | `200` page, by account number |
 | `GET /api/v1/share-accounts/{share_account_id}` | `share_account.view` | `200` |
 | `GET /api/v1/share-accounts/{share_account_id}/movements?page&size` | `share_account.view` | `200` page, newest first |
+| `GET /api/v1/share-accounts/{share_account_id}/statement?from&to&cursor&size` | `share_account.view` | `200` a statement page, oldest first (#439) |
 | `POST /api/v1/share-movements/{share_movement_id}/reversals` `{reason}` | `share_movement.reverse` | `201` the reversal |
 | `GET /api/v1/share-reversals?status&page&size` | `share_account.view` | `200` page |
 | `GET /api/v1/share-reversals/{share_reversal_id}` | `share_account.view` | `200` |
 | `POST /api/v1/share-reversals/{share_reversal_id}/approve` | `share_movement.reverse`; not the person who asked while the second person is required | `200` |
 | `POST /api/v1/share-reversals/{share_reversal_id}/reject` `{reason}` | `share_movement.reverse`; not the person who asked | `200` |
 | `POST /api/v1/share-reversals/{share_reversal_id}/withdraw` | `share_movement.reverse`; the person who asked only | `200` |
+
+A statement covers `from` to `to` (`dd-MM-yyyy`, both required, at most 366 days). A page has
+`opening_balance`, `closing_balance`, and `items` with the `balance` after each movement; shares held
+are positive. `next_cursor` is sealed for the caller, the account and the window, and is sent back as
+`cursor` with the same dates; it is `null` on the last page. No balance is ever taken from the client.
 
 The reads and the acts are target-aware: a branch holder sees and acts on that branch's accounts. The
 request answers `APPROVED` with `self_approved` when the tenant has not switched
@@ -2631,6 +2637,10 @@ the actor holds `journal.reverse` too. Those routes are `SERIALIZABLE`.
 | --- | --- | --- |
 | `400` | `validation_failed` | A reason that is blank or over 500 characters |
 | `403` | `forbidden` | The permission is missing (named), or the row is unknown or not visible to a branch holder (unnamed) |
+| `400` | `invalid_parameter` | A statement date that is not `dd-MM-yyyy` in a year from 1900 to 9999, or a page size out of range |
+| `422` | `accounting.statement_window_invalid` | A window reversed or over 366 days |
+| `422` | `accounting.statement_cursor_invalid` | A cursor that is forged, expired or issued for another caller, account or window |
+| `422` | `accounting.statement_cursor_stale` | A movement was recorded behind the cursor: start from the first page |
 | `403` | `accounting.journal_self_reversal` | The person who posted the payment reverses it, whatever the switch |
 | `403` | `shares.reversal_self_decision` | The person who asked approves while a second person is required, or rejects; audited `DENIED` |
 | `403` | `shares.reversal_not_proposer` | Another person withdraws; audited `DENIED` |
