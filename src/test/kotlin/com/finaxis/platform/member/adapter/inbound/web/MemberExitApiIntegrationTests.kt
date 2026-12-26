@@ -14,7 +14,6 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT_DROPPED_CANCELLATION
 import com.finaxis.platform.jooq.tables.references.NOTIFICATION_DISPATCH
-import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.application.privacy.MemberDataEraser
@@ -22,7 +21,6 @@ import com.finaxis.platform.member.application.privacy.MemberExportStore
 import com.finaxis.platform.member.domain.MemberEvents
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.jooq.DSLContext
-import org.jooq.JSONB
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -34,7 +32,6 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
 import tools.jackson.databind.JsonNode
-import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -52,7 +49,7 @@ class MemberExitApiIntegrationTests
         dsl: DSLContext,
         apiJsonCodec: ApiJsonCodec,
         organisationProvisioningService: OrganisationProvisioningService,
-    ) : MemberApplicationApiTestSupport(
+    ) : MemberExitApiTestSupport(
             mvc,
             dsl,
             apiJsonCodec,
@@ -124,8 +121,8 @@ class MemberExitApiIntegrationTests
             val society = society()
             val member = admitted(society)
             val both =
-                society.holder(MemberPermissions.STATUS_CHANGE, MemberPermissions.STATUS_APPROVE)
-            val checker = society.holder(MemberPermissions.STATUS_APPROVE)
+                society.holder(MemberPermissions.STATUS_CHANGE, MemberPermissions.EXIT_APPROVE)
+            val checker = society.holder(MemberPermissions.EXIT_APPROVE)
             val asked = ask(both, member, "VOLUNTARY").expect(201).text("id")
             dateOnly(society.tenant.id, TODAY.plusDays(NOTICE))
 
@@ -182,7 +179,7 @@ class MemberExitApiIntegrationTests
             val member = admitted(society)
             switchOff(society.tenant.id)
             val both =
-                society.holder(MemberPermissions.STATUS_CHANGE, MemberPermissions.STATUS_APPROVE)
+                society.holder(MemberPermissions.STATUS_CHANGE, MemberPermissions.EXIT_APPROVE)
             val asked = ask(both, member, "DECEASED").expect(201).text("id")
 
             // Nothing is sent to a dead member.
@@ -224,7 +221,7 @@ class MemberExitApiIntegrationTests
             step(officer, member, death, "withdraw", "Wrong member").expect(200)
             // Today's death takes effect today, so the recorder cannot undo it alone.
             assertEquals("EXITING", status(member))
-            val checker = society.holder(MemberPermissions.STATUS_APPROVE)
+            val checker = society.holder(MemberPermissions.EXIT_APPROVE)
             step(checker, member, death, "withdrawal/approve").expect(200)
             assertEquals("SUPERSEDED", documentStatus(second.text("document_id")))
 
@@ -315,7 +312,7 @@ class MemberExitApiIntegrationTests
                     .expect(201)
                     .text("id")
             val elsewhere = seedUser("exit-elsewhere")
-            val codes = arrayOf(MemberPermissions.STATUS_CHANGE, MemberPermissions.STATUS_APPROVE)
+            val codes = arrayOf(MemberPermissions.STATUS_CHANGE, MemberPermissions.EXIT_APPROVE)
             fixture.grantBranchPermissionsWithViews(
                 society.tenant.id,
                 branch(society.tenant.id),
@@ -348,7 +345,7 @@ class MemberExitApiIntegrationTests
                     ""","resolution_reference":"AGM-7"""",
                 ).expect(201).text("id")
             step(officer, member, asked, "withdraw", "Appeal lodged").expect(200)
-            val checker = society.holder(MemberPermissions.STATUS_APPROVE)
+            val checker = society.holder(MemberPermissions.EXIT_APPROVE)
             step(checker, member, asked, "withdrawal/reject", "Not yet heard").expect(200)
             step(officer, member, asked, "withdraw", "Appeal allowed").expect(200)
             step(checker, member, asked, "withdrawal/approve").expect(200)
@@ -394,36 +391,8 @@ class MemberExitApiIntegrationTests
             assertEquals("[erased]", erased.rejectionReason)
         }
 
-        private fun admitted(
-            society: Society,
-            nationalId: String = "19900131AB",
-            phone: String = society.rules.phone,
-        ): UUID {
-            val member = approved(society, nationalId, phone)
-            act(society.approver, member, "admit").expect(200)
-            return member
-        }
-
         private fun switchOff(organisation: UUID) =
             setting(organisation, "require_maker_checker_for_member_exit_cancellation", "false")
-
-        /** As the settings routes, or an approved request of ADR 0065, leave it. */
-        private fun setting(
-            organisation: UUID,
-            key: String,
-            value: String,
-        ) {
-            dsl
-                .insertInto(ORGANISATION_SETTING)
-                .set(ORGANISATION_SETTING.ORGANISATION_ID, organisation)
-                .set(ORGANISATION_SETTING.SETTING_KEY, key)
-                .set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.valueOf("\"$value\""))
-                .set(ORGANISATION_SETTING.VALUE_TYPE, "BOOLEAN")
-                .set(ORGANISATION_SETTING.EFFECTIVE_FROM, OffsetDateTime.now())
-                .set(ORGANISATION_SETTING.CREATED_AT, OffsetDateTime.now())
-                .set(ORGANISATION_SETTING.UPDATED_AT, OffsetDateTime.now())
-                .execute()
-        }
 
         private fun state(
             member: UUID,
@@ -435,20 +404,6 @@ class MemberExitApiIntegrationTests
                 .where(MEMBER.ID.eq(member))
                 .execute()
         }
-
-        private fun ask(
-            token: AppPrincipalAuthenticationToken,
-            member: UUID,
-            kind: String,
-            extra: String = "",
-            version: Long = version(member),
-        ): ResultActionsDsl =
-            mvc.post("${ApiPaths.MEMBERS}/$member/exits") {
-                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
-                contentType = MediaType.APPLICATION_JSON
-                content = """{"kind":"$kind","row_version":$version$extra}"""
-                with(authentication(token))
-            }
 
         private fun notice(on: java.time.LocalDate) = ""","notice_given_on":"${on.format(DATE)}""""
 
@@ -465,71 +420,11 @@ class MemberExitApiIntegrationTests
                 with(authentication(token))
             }
 
-        private fun upload(
-            token: AppPrincipalAuthenticationToken,
-            member: UUID,
-            exit: String,
-            type: String,
-        ): ResultActionsDsl =
-            mvc.post(
-                "${ApiPaths.MEMBERS}/$member/exits/$exit/documents/$type" +
-                    "?row_version=${exitVersion(exit)}",
-            ) {
-                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
-                contentType = MediaType.APPLICATION_PDF
-                content = "%PDF-1.7 ${uuidV7()}".toByteArray()
-                with(authentication(token))
-            }
-
-        private fun step(
-            token: AppPrincipalAuthenticationToken,
-            member: UUID,
-            exit: String,
-            route: String,
-            reason: String? = null,
-        ): ResultActionsDsl =
-            act(token, member, "exits/$exit/$route", reason, Attempt(exitVersion(exit)))
-
-        private fun exitVersion(exit: String): Long =
-            checkNotNull(
-                dsl.fetchValue(MEMBER_EXIT.ROW_VERSION, MEMBER_EXIT.ID.eq(UUID.fromString(exit))),
-            )
-
         private fun documentStatus(document: String): String? =
             dsl.fetchValue(
                 MEMBER_DOCUMENT.STATUS,
                 MEMBER_DOCUMENT.ID.eq(UUID.fromString(document)),
             )
-
-        private fun list(
-            token: AppPrincipalAuthenticationToken,
-            member: UUID,
-        ): List<JsonNode> = read(token, "$member/exits").required("items").toList()
-
-        private fun missing(
-            society: Society,
-            member: UUID,
-        ): List<String> =
-            list(society.officer, member)
-                .first()
-                .required("missing_evidence")
-                .toList()
-                .map { it.asString() }
-
-        private fun queue(
-            token: AppPrincipalAuthenticationToken,
-            query: String = "",
-        ): List<JsonNode> =
-            get(token, "${ApiPaths.MEMBER_EXITS}$query")
-                .expect(200)
-                .required("items")
-                .toList()
-
-        private fun assertCode(
-            code: String,
-            result: ResultActionsDsl,
-            status: Int,
-        ) = assertEquals(code, result.expect(status).text("code"))
 
         private fun notices(member: UUID): Int =
             dsl.fetchCount(

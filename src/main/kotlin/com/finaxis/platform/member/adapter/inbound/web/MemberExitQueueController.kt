@@ -4,11 +4,11 @@ import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.adapter.inbound.web.dto.QueuedMemberExitResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.query.MemberExitQueryService
 import com.finaxis.platform.member.application.query.MemberExitQueueFilter
-import com.finaxis.platform.member.domain.MemberExitKind
 import com.finaxis.platform.member.domain.MemberExitStatus
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse

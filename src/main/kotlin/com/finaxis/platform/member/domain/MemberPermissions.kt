@@ -1,8 +1,8 @@
 package com.finaxis.platform.member.domain
 
 /**
- * The member module's permission codes (`V76`, `V77`, `V82`, `V84`, `V86`, `V87`, `V88` and
- * `V93`, block `43000000-`).
+ * The member module's permission codes (`V76`, `V77`, `V82`, `V84`, `V86`, `V87`, `V88`, `V93`
+ * and `V97`, block `43000000-`).
  */
 object MemberPermissions {
     /** Reads members (`LOW`, `VIEW`). */
@@ -20,10 +20,7 @@ object MemberPermissions {
      */
     const val STATUS_CHANGE = "member_status.change"
 
-    /**
-     * Approves or rejects a status change another person proposed, and the cancellation of an exit
-     * that has taken effect (`HIGH`, `MUTATION`).
-     */
+    /** Approves or rejects a status change another person proposed (`HIGH`, `MUTATION`). */
     const val STATUS_APPROVE = "member_status.approve"
 
     /** Uploads a legacy member file and withdraws it (`HIGH`, `MUTATION`, `V96`). */
@@ -31,6 +28,12 @@ object MemberPermissions {
 
     /** Decides on an import another person uploaded (`HIGH`, `MUTATION`, `V96`). */
     const val IMPORT_APPROVE = "member.import_approve"
+
+    /**
+     * Completes an exit, and approves or rejects the cancellation of one that has taken effect
+     * (`HIGH`, `MUTATION`, `V97`).
+     */
+    const val EXIT_APPROVE = "member_exit.approve"
 
     /** Approves or rejects a change to an admitted member (`HIGH`, `MUTATION`, `V88`). */
     const val CHANGE_APPROVE = "member_change.approve"

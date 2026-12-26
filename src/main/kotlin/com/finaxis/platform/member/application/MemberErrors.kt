@@ -312,6 +312,15 @@ object MemberErrors {
     const val EXIT_WITHDRAWAL_NOT_REQUESTER = "member.exit_withdrawal_not_requester"
     const val EXIT_CHECKER_IS_REQUESTER = "member.exit_checker_is_requester"
 
+    /** An exit whose notice period has not ended. */
+    const val EXIT_NOTICE_NOT_ENDED = "member.exit_notice_not_ended"
+
+    /** An exit that lacks its evidence. */
+    const val EXIT_EVIDENCE_MISSING = "member.exit_evidence_missing"
+
+    /** A product still holds something of the member. */
+    const val EXIT_NOT_CLEARED = "member.exit_not_cleared"
+
     /** The member may not guarantee; the eligibility read names why. */
     const val GUARANTOR_NOT_ELIGIBLE = "member.guarantor_not_eligible"
 

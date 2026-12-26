@@ -585,6 +585,10 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   row per accepted act with `requestId` (the exit), `requestKind` and `outcomeCode`; a withdrawal
   adds `reasonLength`. A self-decision is `HIGH` with `selfApproved`, or a `DENIED` row. An
   evidence file is a `member.document_upload` row.
+- `member.exit_complete` (#547c), one row per completion with `requestId`, `requestKind` and
+  `outcomeCode`. A completion by a maker, allowed with the tenant's switch off, carries
+  `selfApproved` and is `HIGH`; refused, it is a `DENIED` row. Each acknowledgement it cancels has
+  its own row.
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`

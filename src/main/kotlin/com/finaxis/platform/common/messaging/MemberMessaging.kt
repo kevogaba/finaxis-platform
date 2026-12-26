@@ -68,13 +68,15 @@ interface OneTimeValues {
 
 /**
  * Where and how to reach a recipient, read at send time. [values] fill the template's
- * placeholders. Personal data: never stored or logged.
+ * placeholders; [displayName] is who an email is addressed to, when that is not `member_name`.
+ * Personal data: never stored or logged.
  */
 data class Recipient(
     val language: String?,
     val values: Map<String, String>,
     val phoneNumber: String?,
     val email: String?,
+    val displayName: String? = null,
 ) {
     override fun toString(): String = "Recipient([redacted])"
 }

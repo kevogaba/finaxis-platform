@@ -1,6 +1,6 @@
 package com.finaxis.platform.member.application.exit
 
-import com.finaxis.platform.member.domain.MemberExitKind
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.domain.MemberExitStatus
 import com.finaxis.platform.member.domain.MemberStatus
 import java.time.Instant
@@ -56,6 +56,10 @@ data class MemberExit(
     val withdrawal: PendingExitWithdrawal? = null,
     val decidedBy: UUID? = null,
     val decidedAt: Instant? = null,
+    /** Who stated [resolutionReference], who may not complete the exit. */
+    val resolutionRecordedBy: UUID? = null,
+    /** What each product said when the exit completed. */
+    val clearance: List<ProductClearance> = emptyList(),
 ) {
     /** A cancellation that waits for a second person. */
     val withdrawalPending: Boolean

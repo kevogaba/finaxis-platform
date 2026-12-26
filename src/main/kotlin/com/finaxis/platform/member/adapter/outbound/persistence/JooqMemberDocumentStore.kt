@@ -200,5 +200,6 @@ class JooqMemberDocumentStore(
             paymentReference = paymentReference,
             expiresOn = expiresOn,
             createdAt = checkNotNull(createdAt).toInstant(),
+            createdBy = createdBy,
         )
 }

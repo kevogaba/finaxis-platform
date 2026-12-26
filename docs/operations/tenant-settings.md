@@ -104,7 +104,7 @@ Until it is stated, no former member is listed as expired or can be erased.
 
 `member_exit_signed_request_required` (#547) makes the completion of a voluntary exit need the
 member's signed request attached. Off unless stored `true`. An exit read lists the request as
-missing evidence; completion (#547c) enforces it.
+missing evidence, and completion is refused without it.
 
 `member_contact_change_notice_enabled` (#545) sends an SMS to the number a member held before when
 an approved change replaces or removes their phone number. It is on unless stored `false`, and is
@@ -132,6 +132,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 |---|---|
 | `require_maker_checker_for_guarantor_forms` | Confirming a signed guarantor form (#548a) |
 | `require_maker_checker_for_member_exit_cancellation` | Cancelling an exit on or after its effective date (#547b) |
+| `require_maker_checker_for_member_exit_completion` | Completing a member's exit (#547c) |
 
 They differ from the three switches above:
 

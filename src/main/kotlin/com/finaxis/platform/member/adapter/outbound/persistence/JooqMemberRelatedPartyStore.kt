@@ -6,6 +6,7 @@ import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.member.application.MemberRelatedPartyStore
+import com.finaxis.platform.member.application.OwnedRelatedParty
 import com.finaxis.platform.member.application.StoredRelatedParty
 import com.finaxis.platform.member.domain.IdentificationType
 import com.finaxis.platform.member.domain.PartyShare
@@ -40,6 +41,18 @@ class JooqMemberRelatedPartyStore(
             // Ids are time-ordered (uuidv7): the order in which they were added.
             .orderBy(MEMBER_RELATED_PARTY.ID)
             .fetch { StoredRelatedParty(checkNotNull(it.id), open(organisationId, it)) }
+
+    override fun find(
+        organisationId: UUID,
+        id: UUID,
+    ): OwnedRelatedParty? =
+        dsl
+            .selectFrom(MEMBER_RELATED_PARTY)
+            .where(MEMBER_RELATED_PARTY.ORGANISATION_ID.eq(organisationId))
+            .and(MEMBER_RELATED_PARTY.ID.eq(id))
+            .and(MEMBER_RELATED_PARTY.ENDED_AT.isNull)
+            .fetchOne()
+            ?.let { OwnedRelatedParty(checkNotNull(it.memberId), open(organisationId, it)) }
 
     override fun currentShares(
         organisationId: UUID,

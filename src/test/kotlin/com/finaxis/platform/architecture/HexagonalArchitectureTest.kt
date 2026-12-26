@@ -9,6 +9,7 @@ import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.GuarantorEligibilityResult
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberAcknowledgement
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberMandate
 import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.MemberStandingStatus
@@ -129,6 +130,8 @@ class HexagonalArchitectureTest {
                     // And the signing rule a signatory request and response carry, published with
                     // `MemberMandates` (#541).
                     .or(JavaClass.Predicates.equivalentTo(MandateRule::class.java))
+                    // And an exit's kind, published with `MemberExitClearance` (#547).
+                    .or(JavaClass.Predicates.equivalentTo(MemberExitKind::class.java))
                     // And what a consent entry names, published with `MemberConsents` (#542).
                     .or(JavaClass.Predicates.equivalentTo(ConsentPurpose::class.java))
                     .or(JavaClass.Predicates.equivalentTo(ConsentChannel::class.java))

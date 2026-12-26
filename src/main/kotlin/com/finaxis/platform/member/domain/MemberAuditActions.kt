@@ -167,6 +167,9 @@ object MemberAuditActions {
     /** A waiting cancellation of an exit was taken back, or that was refused. */
     const val EXIT_WITHDRAW_CANCEL = "member.exit_withdraw_cancel"
 
+    /** An exit was completed, or that was refused. */
+    const val EXIT_COMPLETE = "member.exit_complete"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

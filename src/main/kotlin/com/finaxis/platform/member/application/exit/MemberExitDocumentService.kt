@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application.exit
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.documents.DocumentStore
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberDocument
 import com.finaxis.platform.member.application.MemberDocumentRecorder
@@ -15,7 +16,6 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.application.query.unseenMember
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
-import com.finaxis.platform.member.domain.MemberExitKind
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.exitKindEvidencedBy
 import org.springframework.stereotype.Service

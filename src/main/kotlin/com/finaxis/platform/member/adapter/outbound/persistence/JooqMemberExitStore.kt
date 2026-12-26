@@ -3,6 +3,7 @@ package com.finaxis.platform.member.adapter.outbound.persistence
 import com.finaxis.platform.jooq.tables.records.MemberExitRecord
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.application.exit.MemberExit
 import com.finaxis.platform.member.application.exit.MemberExitPage
 import com.finaxis.platform.member.application.exit.MemberExitSearch
@@ -11,11 +12,11 @@ import com.finaxis.platform.member.application.exit.NewMemberExit
 import com.finaxis.platform.member.application.exit.PendingExitWithdrawal
 import com.finaxis.platform.member.application.exit.QueuedMemberExit
 import com.finaxis.platform.member.application.exit.QueuedMemberExitPage
-import com.finaxis.platform.member.domain.MemberExitKind
 import com.finaxis.platform.member.domain.MemberExitStatus
 import com.finaxis.platform.member.domain.MemberStatus
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.JSONB
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.time.OffsetDateTime
@@ -85,7 +86,13 @@ class JooqMemberExitStore(
                 .set(MEMBER_EXIT.DEATH_RECORD_DOCUMENT_ID, after.deathRecordDocumentId)
                 .set(MEMBER_EXIT.SIGNED_FORM_DOCUMENT_ID, after.signedFormDocumentId)
                 .set(MEMBER_EXIT.RESOLUTION_REFERENCE, after.resolutionReference)
-                .set(MEMBER_EXIT.WITHDRAWAL_REQUESTED_BY, after.withdrawal?.requestedBy)
+                .set(MEMBER_EXIT.RESOLUTION_RECORDED_BY, after.resolutionRecordedBy)
+                .set(
+                    MEMBER_EXIT.CLEARANCE,
+                    JSONB.jsonb(
+                        MemberExitClearanceCodec.encode(after.clearance),
+                    ),
+                ).set(MEMBER_EXIT.WITHDRAWAL_REQUESTED_BY, after.withdrawal?.requestedBy)
                 .set(
                     MEMBER_EXIT.WITHDRAWAL_REQUESTED_AT,
                     after.withdrawal?.requestedAt?.atOffset(ZoneOffset.UTC),
@@ -218,5 +225,7 @@ class JooqMemberExitStore(
                 },
             decidedBy = decidedBy,
             decidedAt = decidedAt?.toInstant(),
+            resolutionRecordedBy = resolutionRecordedBy,
+            clearance = MemberExitClearanceCodec.decode(checkNotNull(clearance).data()),
         )
 }

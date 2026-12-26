@@ -297,6 +297,9 @@ object SegregationRegistry {
             "POST /api/{version}/members/{member_id}" +
                 "/exits/{exit_id}/withdrawal/cancel|{member_id}" to
                 resource(ResourceKind.EXITING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/complete|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
             // A request is made of an admitted member (#548).
             "GET /api/{version}/members/{member_id}/acknowledgements|{member_id}" to
                 resource(ResourceKind.ACKNOWLEDGED_MEMBER),

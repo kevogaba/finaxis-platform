@@ -1,12 +1,12 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.application.exit.DroppedCancellationOutcome
 import com.finaxis.platform.member.application.exit.MemberExit
 import com.finaxis.platform.member.application.query.MemberExitView
 import com.finaxis.platform.member.application.query.QueuedMemberExitView
 import com.finaxis.platform.member.domain.MemberExitEvidence
-import com.finaxis.platform.member.domain.MemberExitKind
 import com.finaxis.platform.member.domain.MemberExitStatus
 import com.finaxis.platform.member.domain.MemberStatus
 import io.swagger.v3.oas.annotations.media.Schema
@@ -136,6 +136,21 @@ data class MemberExitWithdrawalResponse(
     override fun toString(): String = "MemberExitWithdrawalResponse(requestedBy=$requestedBy)"
 }
 
+/** What one product says of an exit. */
+data class MemberExitClearanceResponse(
+    val product: String,
+    val reasons: List<String>,
+)
+
+/** A nominee to call; `contact` only for a holder of `member_exit.approve`. */
+data class NomineeToCallResponse(
+    val relatedPartyId: UUID,
+    val fullName: String,
+    val contact: String?,
+) {
+    override fun toString(): String = "NomineeToCallResponse(relatedPartyId=$relatedPartyId)"
+}
+
 /** One exit of a member. The string form holds no free text. */
 data class MemberExitResponse(
     val id: UUID,
@@ -154,6 +169,17 @@ data class MemberExitResponse(
     val resolutionReference: String?,
     @field:Schema(description = "What the exit still needs before it can complete.")
     val missingEvidence: List<MemberExitEvidence>,
+    @field:Schema(
+        description = "Each product's reason codes, now or when the exit completed.",
+    )
+    val clearance: List<MemberExitClearanceResponse>,
+    @field:Schema(description = "Nothing stops a second person completing the exit today.")
+    val readyToComplete: Boolean,
+    @field:Schema(
+        description =
+            "Nominees of a completed death exit whom no SMS or email can reach, for staff to call.",
+    )
+    val nomineesToCall: List<NomineeToCallResponse>,
     val withdrawal: MemberExitWithdrawalResponse?,
     @field:Schema(description = "The newest cancellations rejected or taken back, at most 10.")
     val droppedCancellations: List<DroppedExitCancellationResponse>,
@@ -206,6 +232,12 @@ fun MemberExitView.toResponse() =
         signedFormDocumentId = exit.signedFormDocumentId,
         resolutionReference = exit.resolutionReference,
         missingEvidence = missingEvidence,
+        clearance = clearance.map { MemberExitClearanceResponse(it.product, it.reasons) },
+        readyToComplete = readyToComplete,
+        nomineesToCall =
+            nomineesToCall.map {
+                NomineeToCallResponse(it.relatedPartyId, it.fullName, it.contact)
+            },
         withdrawal =
             exit.withdrawal?.let {
                 MemberExitWithdrawalResponse(it.requestedBy, it.requestedAt.utc(), it.reason)

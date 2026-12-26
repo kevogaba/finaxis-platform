@@ -181,7 +181,8 @@ class MemberMessageSender(
                                     category = EmailCategory.MEMBER_MESSAGE,
                                     recipientEmail = address,
                                     recipientDisplayName =
-                                        recipient.values["member_name"].orEmpty(),
+                                        recipient.displayName
+                                            ?: recipient.values["member_name"].orEmpty(),
                                     organisationDisplayName = society,
                                     content =
                                         EmailContent(message.subject.orEmpty(), message.body),
