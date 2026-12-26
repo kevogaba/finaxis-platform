@@ -26,6 +26,8 @@ class SharePostingEventTests {
                     (setOf(AccountRole.DIVIDEND_RESERVE) to setOf(AccountRole.MEMBER_PAYABLE)),
                 "DIVIDEND_TAX" to
                     (setOf(AccountRole.MEMBER_PAYABLE) to setOf(AccountRole.TAX_PAYABLE)),
+                "DIVIDEND_REINVESTMENT" to
+                    (setOf(AccountRole.MEMBER_PAYABLE) to setOf(AccountRole.SHARE_CAPITAL)),
             )
 
         assertEquals(

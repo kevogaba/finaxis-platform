@@ -416,7 +416,7 @@ STD, TENANT. #559. A recomputation inserts a new run; earlier runs stay.
 | `basis_amount` | Money | no | `>= 0` |
 | `gross` | Money | no | `>= 0`; the basis times the product's rate, rounded down (S21) |
 | `withholding_tax`, `dues_deducted`, `arrears_to_shares`, `net` | Money | yes | All or none; each `>= 0`; they sum to `gross`. `arrears_to_shares` is above zero only where the by-laws say so (S21) |
-| `payout_route` | `TEXT` | yes | The route taken |
+| `payout_route` | `TEXT` | yes | The route taken, null while nothing was paid; `PAYABLE` when only unpaid shares were, and `net` is still owed (#564) |
 | `status` | `TEXT` | no | `COMPUTED`, `POSTED`, `ROUTED`, `REVERSED` |
 | `journal_entry_id` | `UUID` | yes | FK(journal_entry); set from `POSTED` on |
 | `tax_journal_entry_id` | `UUID` | yes | FK(journal_entry); the journal of the batch's tax, null when it owes none (#562) |
@@ -465,6 +465,22 @@ cannot be rewritten (S9).
   a job that runs again posts only what is left.
 - Journals carry no member and no branch: a dividend is the institution's.
 - A reversal reverses every journal in one transaction and frees the appropriation.
+
+### As built (#564)
+
+No migration: `V102` holds the member's choice and `V106` the route taken.
+
+- Asking for a payout publishes `DividendPayoutRequested`; its job pays each allocation in one
+  `SERIALIZABLE` transaction: the journals, the shares and `ROUTED` with the `payout_route` commit
+  together.
+- What a payout works through is found by status: `POSTED` with something to pay, and `ROUTED` with
+  `payout_route = 'PAYABLE'`, whose unpaid shares were paid and whose `net` is still owed. A payment
+  that cannot be made writes nothing, so `ROUTED` always means that a member was paid.
+- Unpaid shares are bought of a compulsory product, and every purchase debits the account the
+  dividend's own journal credited (`AccountMappingSets.accountPosted`), or is refused.
+- What becomes shares is a `REINVESTMENT` movement whose `source_reference` is
+  `dividend:<allocation id>`, or `dividend-arrears:<allocation id>` for unpaid shares, so it is
+  made once.
 
 ### Members behind with their shares (#560)
 

@@ -2,20 +2,32 @@ package com.finaxis.platform.shares.adapter.inbound.web
 
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
+import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
+import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendPayoutRouteRequest
+import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendPayoutRouteResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareAccountResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareMovementResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.shares.application.account.ShareAccountFilter
+import com.finaxis.platform.shares.application.dividend.DividendRouteService
 import com.finaxis.platform.shares.application.query.ShareAccountQueryService
 import com.finaxis.platform.shares.domain.ShareAccountStatus
+import com.finaxis.platform.shares.domain.SharePermissions
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -31,6 +43,7 @@ import java.util.UUID
 @SecurityRequirement(name = "bearer-key")
 class ShareAccountController(
     private val accounts: ShareAccountQueryService,
+    private val routes: DividendRouteService,
 ) {
     /** Lists share accounts by account number. */
     @GetMapping
@@ -82,6 +95,41 @@ class ShareAccountController(
     fun get(
         @PathVariable("share_account_id") accountId: UUID,
     ): ShareAccountResponse = accounts.get(ShareCaller.tenant(), accountId).toResponse()
+
+    /** Records where the account's dividends go. */
+    @PutMapping("/{share_account_id}/dividend-payout-route")
+    @PreAuthorize("hasAuthority('${SharePermissions.MOVEMENT_POST}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Choose where an account's dividends go",
+        description =
+            "Records the member's choice, used from the next payout on. A null `route` goes back " +
+                "to the by-laws' default. Money sent by a route that cannot be used yet stays " +
+                "payable to the member. Requires `share_movement.post` at the account's branch.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The route that is now set"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No account has this id; only a tenant-wide caller is told so",
+        ),
+        ApiResponse(responseCode = "409", description = "The share account is closed"),
+    )
+    fun dividendPayoutRoute(
+        @PathVariable("share_account_id") accountId: UUID,
+        @RequestBody request: DividendPayoutRouteRequest,
+    ): DividendPayoutRouteResponse =
+        routes
+            .choose(ShareCaller.tenant(), accountId, request.route)
+            .let { DividendPayoutRouteResponse(it.id, it.dividendPayoutRoute) }
 
     /** Lists what moved one account, newest first. */
     @GetMapping("/{share_account_id}/movements")

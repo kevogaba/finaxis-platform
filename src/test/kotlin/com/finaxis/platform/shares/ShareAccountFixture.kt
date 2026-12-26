@@ -148,18 +148,20 @@ internal class ShareAccountFixture(
             created.id
         }
 
-    /** Approves the next terms of [product] in [tenant], from today, posting by [mappingSet]. */
+    /** Approves the next terms of [product] in [tenant], posting by [mappingSet]. */
+    @Suppress("LongParameterList") // Named at each call; most take the defaults.
     fun approveTerms(
         tenant: Tenant,
         product: UUID,
         mappingSet: UUID,
         transferable: Boolean = true,
         seizable: Boolean = false,
+        from: LocalDate = tenant.today,
     ) = withRequestContext {
         val versions = bean<ShareProductVersionService>()
         val terms =
             ShareTerms(
-                effectiveFrom = tenant.today,
+                effectiveFrom = from,
                 parValue = BigDecimal("20"),
                 minimumPaid = BigDecimal("1000"),
                 transferable = transferable,

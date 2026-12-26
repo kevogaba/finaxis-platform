@@ -427,7 +427,7 @@ class DividendApprovalIntegrationTests(
     private fun allocations(
         society: Society,
         draft: UUID,
-    ) = reads.allocations(society.maker, draft, 0, 25).items
+    ) = reads.allocations(society.maker, draft, null, 0, 25).items
 
     private fun List<DividendAllocation>.accounts() = map { it.shareAccountId }.toSet()
 

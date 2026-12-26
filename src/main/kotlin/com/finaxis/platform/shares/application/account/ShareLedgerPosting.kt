@@ -65,19 +65,55 @@ class ShareLedgerPosting(
         mappingSetId: UUID,
         actorId: UUID,
     ): PostingReceipt =
+        grown(
+            account,
+            amount,
+            SharePostingEvent.SHARE_CONTRIBUTION,
+            "contribution:${account.id}:$sourceReference",
+            mappingSetId,
+            actorId,
+        )
+
+    /** Posts [amount] of a dividend as shares of [account], once for each [sourceReference]. */
+    fun reinvestment(
+        account: ShareAccount,
+        amount: BigDecimal,
+        sourceReference: String,
+        mappingSetId: UUID,
+        actorId: UUID,
+    ): PostingReceipt =
+        grown(
+            account,
+            amount,
+            SharePostingEvent.DIVIDEND_REINVESTMENT,
+            sourceReference,
+            mappingSetId,
+            actorId,
+        )
+
+    /** Posts [amount] of [event], which adds to [account], in the account's branch. */
+    @Suppress("LongParameterList") // Named by its two callers above.
+    private fun grown(
+        account: ShareAccount,
+        amount: BigDecimal,
+        event: SharePostingEvent,
+        idempotencyKey: String,
+        mappingSetId: UUID,
+        actorId: UUID,
+    ): PostingReceipt =
         posting.post(
             PostFinancialFactsCommand(
                 context = AccountingContext(account.organisationId, account.branchId, actorId),
                 source =
                     AccountingSourceReference(
                         sourceModule = SOURCE_MODULE,
-                        sourceType = "SHARE_CONTRIBUTION",
+                        sourceType = event.name,
                         sourceId = account.id,
-                        idempotencyKey = "contribution:${account.id}:$sourceReference",
+                        idempotencyKey = idempotencyKey,
                     ),
                 intent =
                     PostingIntent.Facts(
-                        eventCode = SharePostingEvent.SHARE_CONTRIBUTION.name,
+                        eventCode = event.name,
                         facts =
                             listOf(
                                 FinancialFact(
@@ -89,7 +125,12 @@ class ShareLedgerPosting(
                         productClass = account.shareClass.name,
                         mappingSetId = mappingSetId,
                     ),
-                narrative = "Share contribution ${account.accountNumber}",
+                narrative =
+                    if (event == SharePostingEvent.SHARE_CONTRIBUTION) {
+                        "Share contribution ${account.accountNumber}"
+                    } else {
+                        "Dividend to shares ${account.accountNumber}"
+                    },
             ),
         )
 

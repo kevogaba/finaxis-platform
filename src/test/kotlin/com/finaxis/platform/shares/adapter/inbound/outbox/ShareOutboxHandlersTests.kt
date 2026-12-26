@@ -4,6 +4,7 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.shares.domain.DividendApproved
 import com.finaxis.platform.shares.domain.DividendComputationRequested
+import com.finaxis.platform.shares.domain.DividendPayoutRequested
 import io.namastack.outbox.annotation.OutboxHandler
 import org.jobrunr.jobs.mappers.JobMapper
 import org.jobrunr.scheduling.JobRequestScheduler
@@ -42,6 +43,17 @@ class ShareOutboxHandlersTests {
     }
 
     @Test
+    fun `a payout dispatched twice queues one job and asking again another`() {
+        val first = payout()
+        repeat(2) { handlers.payDividendOut(first) }
+        assertEquals(1L, storage.jobStats.enqueued)
+        storage.getJobById(deterministicJobId("dividend-payout:${first.requestId}"))
+
+        handlers.payDividendOut(payout())
+        assertEquals(2L, storage.jobStats.enqueued)
+    }
+
+    @Test
     fun `the handlers keep their stored ids and are registered for the native image`() {
         val methods =
             ShareOutboxHandlers::class.java.declaredMethods.filter {
@@ -51,13 +63,17 @@ class ShareOutboxHandlersTests {
             RuntimeHints().also { ShareOutboxHints().registerHints(it, javaClass.classLoader) }
 
         assertEquals(
-            setOf("shares.compute-dividend", "shares.post-dividend"),
+            setOf("shares.compute-dividend", "shares.post-dividend", "shares.pay-dividend-out"),
             methods.map { it.getAnnotation(OutboxHandler::class.java).id }.toSet(),
         )
         methods.forEach {
             assertTrue(RuntimeHintsPredicates.reflection().onMethodInvocation(it).test(hints))
         }
-        listOf(DividendComputationRequested::class.java, DividendApproved::class.java).forEach {
+        listOf(
+            DividendComputationRequested::class.java,
+            DividendApproved::class.java,
+            DividendPayoutRequested::class.java,
+        ).forEach {
             assertTrue(
                 RuntimeHintsPredicates
                     .reflection()
@@ -67,6 +83,9 @@ class ShareOutboxHandlersTests {
             )
         }
     }
+
+    private fun payout() =
+        DividendPayoutRequested(organisationId, declarationId, uuidV7(), uuidV7())
 
     private fun request(run: Int) = DividendComputationRequested(organisationId, declarationId, run)
 }

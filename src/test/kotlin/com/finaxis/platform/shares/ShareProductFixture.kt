@@ -152,6 +152,18 @@ internal class ShareProductFixture(
             tenant.accounts - without,
         ).id
 
+    /** Another approved mapping set of [tenant], which owes its members in another account. */
+    fun mappingSetWithOtherPayable(tenant: Tenant): UUID =
+        approvedMappingSet(
+            mappingSets,
+            ledgerTenant(tenant.id, tenant.maker, tenant.checker, tenant.accounts),
+            tenant.accounts +
+                (
+                    AccountRole.MEMBER_PAYABLE to
+                        schema.insertAccount(tenant.id, "2011", "LIABILITY")
+                ),
+        ).id
+
     /** Stores [tenant]'s switch [key] for the second person (ADR 0064 S19). */
     fun switchSecondPerson(
         tenant: Tenant,

@@ -32,6 +32,7 @@ Only an event that something consumes is published. Every other fact is in the t
 | `TenantDataKeyRotated` | `data-keys.rekey-tenant` | Moving the tenant's ciphertext to its new key |
 | `DividendComputationRequested` | `shares.compute-dividend` | What each share account earns (#559) |
 | `DividendApproved` | `shares.post-dividend` | The journals of an approved dividend (#562) |
+| `DividendPayoutRequested` | `shares.pay-dividend-out` | Each member's dividend, by their route (#564) |
 
 The lifecycle events are declared in `LifecycleEvents.kt` and handled in `LifecycleOutboxHandlers`;
 the data-key event in `TenantDataKeys.kt` and `DataKeyOutboxHandlers`, the dividend events in

@@ -10,6 +10,7 @@ import com.finaxis.platform.shares.domain.DividendAllocationStatus
 import com.finaxis.platform.shares.domain.DividendBasis
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
 import com.finaxis.platform.shares.domain.DividendEligibility
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
@@ -168,6 +169,12 @@ data class DividendAllocationResponse(
     val net: String?,
     val journalEntryId: UUID?,
     val taxJournalEntryId: UUID?,
+    @field:Schema(
+        description =
+            "Where the dividend went, null while nothing of it was paid. `PAYABLE` means that " +
+                "unpaid shares were paid out of it and the society still owes the member the net.",
+    )
+    val payoutRoute: DividendPayoutRoute?,
 )
 
 internal fun DividendRateRequest.toRate() =
@@ -248,4 +255,5 @@ internal fun DividendAllocation.toResponse() =
         net = split?.net?.inCurrency(currencyCode),
         journalEntryId = journalEntryId,
         taxJournalEntryId = taxJournalEntryId,
+        payoutRoute = payoutRoute,
     )

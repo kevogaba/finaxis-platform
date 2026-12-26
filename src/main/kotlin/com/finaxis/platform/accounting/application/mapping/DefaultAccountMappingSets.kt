@@ -70,6 +70,18 @@ class DefaultAccountMappingSets(
             ?.glAccountId
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun accountPosted(
+        organisationId: UUID,
+        journalEntryId: UUID,
+        role: AccountRole,
+    ): UUID? =
+        sets
+            .findIdByJournal(organisationId, journalEntryId)
+            ?.let { sets.findMappings(organisationId, it) }
+            ?.firstOrNull { it.role == role }
+            ?.glAccountId
+
     /** The legs of the version each currency's selection picks for [eventCode] on [date]. */
     private fun selectedLegs(
         organisationId: UUID,

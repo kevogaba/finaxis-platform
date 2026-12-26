@@ -95,6 +95,15 @@ object ShareAuditActions {
     /** A dividend was approved, which posts it. */
     const val DIVIDEND_APPROVE = "dividend.approve"
 
+    /** A posted dividend was sent to be paid out to the members. */
+    const val DIVIDEND_PAY_OUT = "dividend.pay_out"
+
+    /** A dividend, or a part of one, became shares. */
+    const val MOVEMENT_REINVEST = "share_movement.reinvest"
+
+    /** Where an account's dividends go was changed. */
+    const val PAYOUT_ROUTE_SET = "share_account.set_payout_route"
+
     /** A posted dividend was reversed whole. */
     const val DIVIDEND_REVERSE = "dividend.reverse"
 

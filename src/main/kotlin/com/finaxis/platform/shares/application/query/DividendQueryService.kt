@@ -15,6 +15,7 @@ import com.finaxis.platform.shares.application.dividend.DividendDeclarationStore
 import com.finaxis.platform.shares.application.dividend.DividendRate
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
@@ -62,17 +63,21 @@ class DividendQueryService(
         return SharePage(viewed(actor, found.items), found.totalItems)
     }
 
-    /** A page of what each account earns under the run that counts, by account number. */
+    /**
+     * A page of what each account earns under the run that counts, by account number; only what was
+     * paid out by [route] when it is given.
+     */
     @GatedRead
     fun allocations(
         actor: ShareActor,
         declarationId: UUID,
+        route: DividendPayoutRoute?,
         page: Int,
         size: Int,
     ): SharePage<DividendAllocation> {
         requireView(actor)
         requireValidPage(page, size)
-        return allocations.page(seen(actor, declarationId), page, size)
+        return allocations.page(seen(actor, declarationId), route, page, size)
     }
 
     /** The statement of the society's capital attached to a declaration. */

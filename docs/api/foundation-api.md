@@ -2615,6 +2615,7 @@ balance is an amount; `full_shares` is that amount in whole shares at the par va
 | `GET /api/v1/share-accounts?member_id&share_product_id&branch_id&status&page&size` | `share_account.view` | `200` page, by account number |
 | `GET /api/v1/share-accounts/{share_account_id}` | `share_account.view` | `200` |
 | `GET /api/v1/share-accounts/{share_account_id}/movements?page&size` | `share_account.view` | `200` page, newest first |
+| `PUT /api/v1/share-accounts/{share_account_id}/dividend-payout-route` `{route}` | `share_movement.post` at the account's branch | `200` the route, null for the by-laws' default (#564); `409` `shares.account_closed` |
 | `GET /api/v1/share-accounts/{share_account_id}/statement?from&to&cursor&size` | `share_account.view` | `200` a statement page, oldest first (#439) |
 | `POST /api/v1/share-movements/{share_movement_id}/reversals` `{reason}` | `share_movement.reverse` | `201` the reversal |
 | `GET /api/v1/share-reversals?status&page&size` | `share_account.view` | `200` page |
@@ -2772,7 +2773,7 @@ the year is measured (`dividend_basis`) and who earns (`dividend_eligibility`), 
 | --- | --- | --- |
 | `GET /api/v1/dividend-declarations?status&page&size` | `dividend.view` | `200` page, newest first |
 | `GET /api/v1/dividend-declarations/{dividend_declaration_id}` | `dividend.view` | `200` |
-| `GET /api/v1/dividend-declarations/{dividend_declaration_id}/allocations?page&size` | `dividend.view` | `200` page by account number; tax, `arrears_to_shares` and `net` are null until it is posted |
+| `GET /api/v1/dividend-declarations/{dividend_declaration_id}/allocations?payout_route&page&size` | `dividend.view` | `200` page by account number; tax, `arrears_to_shares` and `net` are null until it is posted |
 | `POST /api/v1/dividend-declarations` `{appropriation_id, rates: [{share_product_id, rate_percent}]}` | `dividend.prepare` | `201` id, status, `computing`, `row_version` |
 | `PUT /api/v1/dividend-declarations/{dividend_declaration_id}/rates` `{rates}` | `dividend.prepare` | `200`, the same |
 | `POST /api/v1/dividend-declarations/{dividend_declaration_id}/compute` | `dividend.prepare` | `200`, the same |
@@ -2822,6 +2823,34 @@ Every route is checked tenant-wide. The figures are worked out in the background
 | `409` | `shares.dividend_not_pending` | It is not waiting for a decision |
 | `409` | `shares.dividend_not_reversible` | It is not posted, or a member was paid out |
 | `422` | `shares.dividend_regulator_approval_required`, `shares.dividend_regulator_reference_invalid` | The regulator's approval is missing or malformed |
+
+### Paying a dividend out (#564)
+
+`POST /api/v1/dividend-declarations/{dividend_declaration_id}/pay-out` (`dividend.approve`) answers
+`200` with the state and pays the members in the background (ADR 0064 S9). Unpaid required shares
+come first where the by-laws deduct them. The rest goes by the route of the account, else by the
+by-law `dividend_default_payout_route`, else it stays payable:
+
+| Route | What happens |
+| --- | --- |
+| `REINVEST` | More shares of the account that earned it, within the ownership cap |
+| `SAVINGS`, `CASH` | Paid by the module that keeps them; none does yet, so it stays payable |
+| `PAYABLE` | The society owes it to the member |
+
+Unpaid shares are compulsory shares, whichever share type earned the dividend; a member without a
+compulsory account gets one.
+
+`GET .../allocations?payout_route=PAYABLE` lists what is still owed. The `payout_route` of an
+allocation is null while nothing of it was paid, and `PAYABLE` when only its unpaid shares were.
+Asking again tries what is owed once more, and pays nobody twice. The first member paid out makes
+the dividend final; a payout that paid nobody leaves it reversible.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `409` | `shares.dividend_not_posted` | It is not in the ledger yet, or was reversed |
+| `409` | `shares.dividend_nothing_to_pay` | Every member was paid out |
+| `409` | `shares.dividend_product_not_in_force` | A product whose shares it buys has no approved terms in force |
+| `409` | `shares.dividend_payable_not_mapped` | The mapping set of a product whose shares it buys names another member payable account than the one the dividend was credited to |
 
 ### Members behind with their shares (#560)
 

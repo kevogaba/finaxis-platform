@@ -16,6 +16,7 @@ import com.finaxis.platform.shares.adapter.inbound.web.dto.toStateResponse
 import com.finaxis.platform.shares.application.dividend.DividendDeclarationService
 import com.finaxis.platform.shares.application.query.DividendQueryService
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
+import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.SharePermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -100,7 +101,9 @@ class DividendDeclarationController(
         summary = "List what each account earns",
         description =
             "Lists the accounts that earn under the last finished run, by account number, before " +
-                "tax. Empty before the first run. Requires `dividend.view`.",
+                "tax. Empty before the first run. With `payout_route`, only those paid out that " +
+                "way: `PAYABLE` lists what the society still owes its members of a posted " +
+                "dividend, whatever their `payout_route` says. Requires `dividend.view`.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Allocation page"),
@@ -109,10 +112,11 @@ class DividendDeclarationController(
     )
     fun allocations(
         @PathVariable("dividend_declaration_id") declarationId: UUID,
+        @RequestParam("payout_route", required = false) payoutRoute: DividendPayoutRoute?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<DividendAllocationResponse> {
-        val result = reads.allocations(ShareCaller.tenant(), declarationId, page, size)
+        val result = reads.allocations(ShareCaller.tenant(), declarationId, payoutRoute, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,

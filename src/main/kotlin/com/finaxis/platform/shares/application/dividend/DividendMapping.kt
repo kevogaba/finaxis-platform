@@ -4,12 +4,14 @@ import com.finaxis.platform.accounting.AppropriatedDividend
 import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.shares.ShareTenantLookup
+import com.finaxis.platform.shares.application.buildup.ShareBuildupStore
 import com.finaxis.platform.shares.application.conflict
 import com.finaxis.platform.shares.application.product.ShareProductErrors
 import com.finaxis.platform.shares.application.product.ShareProductStore
 import com.finaxis.platform.shares.application.product.ShareProductVersionStore
 import com.finaxis.platform.shares.domain.SharePostingEvent
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -23,6 +25,7 @@ class DividendMapping(
     private val versions: ShareProductVersionStore,
     private val mappingSets: AccountMappingSets,
     private val tenants: ShareTenantLookup,
+    private val buildup: ShareBuildupStore,
 ) {
     /** The set of [productId] for a dividend out of [source], [taxed] or not. */
     fun setFor(
@@ -31,30 +34,12 @@ class DividendMapping(
         productId: UUID,
         taxed: Boolean,
     ): UUID {
-        val today =
-            tenants.currentBusinessDate(organisationId)
-                ?: conflict(
-                    ShareProductErrors.BUSINESS_DATE_MISSING,
-                    "The organisation has no business date.",
-                )
-        val product = checkNotNull(products.find(organisationId, productId))
-        val terms =
-            versions.inForce(organisationId, setOf(productId), today)[productId]?.terms
-                ?: conflict(
-                    DividendErrors.PRODUCT_NOT_IN_FORCE,
-                    "A share product that earns the dividend has no approved terms in force.",
-                )
-        mappingSets.requireCovers(
-            organisationId,
-            terms.mappingSetId,
-            SharePostingEvent.ofDividend(taxed).map { it.name }.toSet(),
-            product.shareClass.name,
-            today,
-        )
+        val today = today(organisationId)
+        val set = covering(organisationId, productId, SharePostingEvent.ofDividend(taxed), today)
         val reserve =
             mappingSets.accountOf(
                 organisationId,
-                terms.mappingSetId,
+                set,
                 AccountRole.DIVIDEND_RESERVE,
             )
         if (reserve != source.glAccountId) {
@@ -64,6 +49,76 @@ class DividendMapping(
                     "appropriation filled.",
             )
         }
+        return set
+    }
+
+    /**
+     * The product whose shares [purchase] buys, once a dividend may become shares of it today and
+     * its mapping set draws on the very account the dividend was credited to. Another one would
+     * leave the society owing what it has paid.
+     */
+    fun productToBuy(
+        organisationId: UUID,
+        purchase: DividendPurchase,
+    ): UUID {
+        val today = today(organisationId)
+        val product =
+            purchase.shareProductId
+                ?: buildup.compulsoryMinimum(organisationId, today)?.shareProductId
+                ?: notInForce()
+        val set =
+            covering(
+                organisationId,
+                product,
+                setOf(SharePostingEvent.DIVIDEND_REINVESTMENT),
+                today,
+            )
+        val payable = AccountRole.MEMBER_PAYABLE
+        val credited =
+            mappingSets.accountPosted(organisationId, purchase.journalEntryId, payable)
+        if (credited == null ||
+            mappingSets.accountOf(organisationId, set, payable) != credited
+        ) {
+            conflict(
+                DividendErrors.PAYABLE_NOT_MAPPED,
+                "A share product's mapping set names another account for what members are owed " +
+                    "than the one the dividend was credited to.",
+            )
+        }
+        return product
+    }
+
+    private fun today(organisationId: UUID): LocalDate =
+        tenants.currentBusinessDate(organisationId)
+            ?: conflict(
+                ShareProductErrors.BUSINESS_DATE_MISSING,
+                "The organisation has no business date.",
+            )
+
+    /** The set of the terms of [productId] in force on [today], which covers [events]. */
+    private fun covering(
+        organisationId: UUID,
+        productId: UUID,
+        events: Set<SharePostingEvent>,
+        today: LocalDate,
+    ): UUID {
+        val product = checkNotNull(products.find(organisationId, productId))
+        val terms =
+            versions.inForce(organisationId, setOf(productId), today)[productId]?.terms
+                ?: notInForce()
+        mappingSets.requireCovers(
+            organisationId,
+            terms.mappingSetId,
+            events.map { it.name }.toSet(),
+            product.shareClass.name,
+            today,
+        )
         return terms.mappingSetId
     }
+
+    private fun notInForce(): Nothing =
+        conflict(
+            DividendErrors.PRODUCT_NOT_IN_FORCE,
+            "A share product of the dividend has no approved terms in force.",
+        )
 }
