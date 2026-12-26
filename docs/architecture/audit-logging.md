@@ -580,6 +580,11 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   with `requestId`, `requestKind` and `outcomeCode`; a request and a rejection add `reasonLength`.
   A decision by the requester, allowed with the tenant's switch off, carries `selfApproved` and is
   `HIGH`; refused, it is a `DENIED` row, as a withdrawal by anyone else is.
+- `member.exit_request`, `member.exit_resolution`, `member.exit_withdraw` (the act that returns the
+  member), `member.exit_withdraw_request`, `_withdraw_reject` and `_withdraw_cancel` (#547b), one
+  row per accepted act with `requestId` (the exit), `requestKind` and `outcomeCode`; a withdrawal
+  adds `reasonLength`. A self-decision is `HIGH` with `selfApproved`, or a `DENIED` row. An
+  evidence file is a `member.document_upload` row.
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`

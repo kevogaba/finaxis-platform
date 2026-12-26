@@ -23,6 +23,9 @@ object MemberEvents {
     /** A suspension was approved. */
     const val SUSPENDED = "member.suspended"
 
+    /** An exit was requested; a dead member is sent nothing. */
+    const val EXIT_REQUESTED = "member.exit.requested"
+
     /** The applicant was admitted; the message gives the member number. */
     const val ADMITTED = "member.admitted"
 

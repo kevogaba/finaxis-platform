@@ -14,10 +14,16 @@ object MemberPermissions {
     /** Approves, returns or rejects an application (`HIGH`, `MUTATION`); first caller #543. */
     const val APPROVE = "member.approve"
 
-    /** Proposes a suspension, its lifting or a reactivation (`MEDIUM`, `MUTATION`, `V93`). */
+    /**
+     * Proposes a suspension, its lifting or a reactivation, and requests or cancels an exit
+     * (`MEDIUM`, `MUTATION`, `V93`).
+     */
     const val STATUS_CHANGE = "member_status.change"
 
-    /** Approves or rejects a status change another person proposed (`HIGH`, `MUTATION`). */
+    /**
+     * Approves or rejects a status change another person proposed, and the cancellation of an exit
+     * that has taken effect (`HIGH`, `MUTATION`).
+     */
     const val STATUS_APPROVE = "member_status.approve"
 
     /** Approves or rejects a change to an admitted member (`HIGH`, `MUTATION`, `V88`). */

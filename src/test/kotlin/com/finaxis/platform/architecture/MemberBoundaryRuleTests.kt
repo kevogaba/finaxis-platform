@@ -209,6 +209,7 @@ class MemberBoundaryRuleTests {
                 "MemberTransitionReason",
                 "MemberStatusRequest",
                 "MemberExit",
+                "MemberExitDroppedCancellation",
                 "MemberAcknowledgement",
             )
     }

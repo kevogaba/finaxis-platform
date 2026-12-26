@@ -76,6 +76,12 @@ interface MemberStatusRequestStore {
     /** Inserts a `PENDING` request; null when the member already has one. */
     fun insert(request: NewMemberStatusRequest): MemberStatusRequest?
 
+    /** Whether a change of the member's status waits for its second person. */
+    fun hasPending(
+        organisationId: UUID,
+        memberId: UUID,
+    ): Boolean
+
     /** The member's request [requestId], locked `FOR UPDATE`, or null. */
     fun lock(
         organisationId: UUID,

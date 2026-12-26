@@ -6,6 +6,7 @@ import com.finaxis.platform.member.application.MemberDocument
 import com.finaxis.platform.member.application.MemberDocumentStore
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.exit.MemberExitStore
 import com.finaxis.platform.member.domain.MemberDocumentType
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -18,6 +19,7 @@ import java.util.UUID
 @Component
 class MemberChangeReplacements(
     private val documents: MemberDocumentStore,
+    private val exits: MemberExitStore,
 ) {
     /**
      * Refuses a new proposed file of [type] that names [named] unless each is a current document
@@ -73,8 +75,13 @@ class MemberChangeReplacements(
     private fun current(
         member: MemberRecord,
         type: MemberDocumentType,
-    ): List<MemberDocument> =
-        documents.current(member.organisationId, member.id).filter { it.type == type }
+    ): List<MemberDocument> {
+        // An exit's evidence is the exit's: a change neither counts nor replaces it.
+        val evidence = exits.evidenceDocumentIds(member.organisationId, member.id)
+        return documents
+            .current(member.organisationId, member.id)
+            .filter { it.type == type && it.id !in evidence }
+    }
 
     private fun requireWithinLimit(
         type: MemberDocumentType,

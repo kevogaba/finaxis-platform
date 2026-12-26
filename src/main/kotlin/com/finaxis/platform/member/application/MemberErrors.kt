@@ -299,6 +299,19 @@ object MemberErrors {
     /** A status change is decided by a second person. */
     const val STATUS_CHECKER_IS_REQUESTER = "member.status_checker_is_requester"
 
+    /** Only an active, dormant or suspended member leaves. */
+    const val EXIT_NOT_ALLOWED = "member.exit_not_allowed"
+    const val EXIT_KIND_NOT_ALLOWED = "member.exit_kind_not_allowed"
+    const val EXIT_NOTICE_DATE_INVALID = "member.exit_notice_date_invalid"
+    const val EXIT_RESOLUTION_INVALID = "member.exit_resolution_invalid"
+    const val EXIT_EVIDENCE_NOT_ALLOWED = "member.exit_evidence_not_allowed"
+    const val EXIT_NOT_PENDING = "member.exit_not_pending"
+    const val EXIT_STALE = "member.exit_stale"
+    const val EXIT_WITHDRAWAL_PENDING = "member.exit_withdrawal_pending"
+    const val EXIT_WITHDRAWAL_NOT_PENDING = "member.exit_withdrawal_not_pending"
+    const val EXIT_WITHDRAWAL_NOT_REQUESTER = "member.exit_withdrawal_not_requester"
+    const val EXIT_CHECKER_IS_REQUESTER = "member.exit_checker_is_requester"
+
     /** The member may not guarantee; the eligibility read names why. */
     const val GUARANTOR_NOT_ELIGIBLE = "member.guarantor_not_eligible"
 

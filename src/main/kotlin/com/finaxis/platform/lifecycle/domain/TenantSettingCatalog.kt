@@ -111,7 +111,8 @@ object TenantSettingCatalog {
 
     /**
      * Whether a voluntary exit completes only with the member's signed request attached (#547,
-     * decision 45). Off unless stored `true`; read by the completion of an exit (#547c).
+     * decision 45). Off unless stored `true`; an exit read lists it as missing evidence, and the
+     * completion of an exit (#547c) enforces it.
      */
     const val MEMBER_EXIT_SIGNED_REQUEST_KEY = "member_exit_signed_request_required"
 

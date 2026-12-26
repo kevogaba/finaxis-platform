@@ -75,6 +75,12 @@ enum class ResourceKind {
     /** The pending status change of [SUSPENDING_MEMBER]. */
     MEMBER_STATUS_REQUEST,
 
+    /** An EXITING member with an open exit (#547). */
+    EXITING_MEMBER,
+
+    /** The open exit of [EXITING_MEMBER]. */
+    MEMBER_EXIT,
+
     /** An ACTIVE member with a request whose signed form waits (#548). */
     ACKNOWLEDGED_MEMBER,
 
@@ -199,6 +205,7 @@ object SegregationRegistry {
             "{change_id}" to resource(ResourceKind.MEMBER_CHANGE),
             "{review_id}" to resource(ResourceKind.MEMBER_KYC_REVIEW),
             "status-requests/{request_id}" to resource(ResourceKind.MEMBER_STATUS_REQUEST),
+            "{exit_id}" to resource(ResourceKind.MEMBER_EXIT),
             "{acknowledgement_id}" to resource(ResourceKind.MEMBER_ACKNOWLEDGEMENT),
             "{employer_id}" to resource(ResourceKind.EMPLOYER),
             "data-subject-requests/{request_id}" to resource(ResourceKind.DATA_SUBJECT_REQUEST),
@@ -263,6 +270,29 @@ object SegregationRegistry {
             "POST /api/{version}/members/{member_id}" +
                 "/status-requests/{request_id}/withdraw|{member_id}" to
                 resource(ResourceKind.SUSPENDING_MEMBER),
+            // An exit is of an admitted member (#547).
+            "GET /api/{version}/members/{member_id}/exits|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
+            "POST /api/{version}/members/{member_id}/exits|{member_id}" to
+                resource(ResourceKind.ADMITTED_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/resolution|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/documents/{document_type}|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/withdraw|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/withdrawal/approve|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/withdrawal/reject|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/withdrawal/cancel|{member_id}" to
+                resource(ResourceKind.EXITING_MEMBER),
             // A request is made of an admitted member (#548).
             "GET /api/{version}/members/{member_id}/acknowledgements|{member_id}" to
                 resource(ResourceKind.ACKNOWLEDGED_MEMBER),
@@ -418,6 +448,11 @@ object SegregationRegistry {
             "MemberStatusChangeRequest" to "admitted_member_row_version",
             "MemberStatusVersionRequest" to "status_request_row_version",
             "RejectMemberStatusRequest" to "status_request_row_version",
+            "RequestMemberExitRequest" to "admitted_member_row_version",
+            "MemberExitResolutionRequest" to "exit_row_version",
+            "WithdrawMemberExitRequest" to "exit_row_version",
+            "MemberExitVersionRequest" to "exit_row_version",
+            "RejectMemberExitCancellationRequest" to "exit_row_version",
             "AcknowledgementVersionRequest" to "acknowledgement_row_version",
             "MemberChangeVersionRequest" to "member_change_row_version",
             "RejectMemberChangeRequest" to "member_change_row_version",
@@ -446,6 +481,9 @@ object SegregationRegistry {
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
             "POST /api/{version}/members/{member_id}/changes/{change_id}" +
                 "/documents/{document_type}" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
+            "POST /api/{version}/members/{member_id}" +
+                "/exits/{exit_id}/documents/{document_type}" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
             "POST /api/{version}/members/{member_id}" +
                 "/acknowledgements/{acknowledgement_id}/signed-form" to
@@ -568,6 +606,8 @@ object SegregationRegistry {
                 "written by the member lifecycle; the seeder creates members directly",
             "member_transition_reason" to
                 "written by the member lifecycle; the seeder creates members directly",
+            "member_exit_dropped_cancellation" to
+                "written by refusing a cancellation; the seeder's exit has none waiting",
             "notification_dispatch" to
                 "written by the message job, which the suite does not run",
             "business_date_history" to
@@ -661,6 +701,8 @@ object SegregationRegistry {
             "GET /api/{version}/members/{member_id}/status-requests" to
                 ResourceKind.MEMBER_STATUS_REQUEST,
             "GET /api/{version}/member-status-requests" to ResourceKind.MEMBER_STATUS_REQUEST,
+            "GET /api/{version}/members/{member_id}/exits" to ResourceKind.MEMBER_EXIT,
+            "GET /api/{version}/member-exits" to ResourceKind.MEMBER_EXIT,
             "GET /api/{version}/members/{member_id}/acknowledgements" to
                 ResourceKind.MEMBER_ACKNOWLEDGEMENT,
             "GET /api/{version}/member-acknowledgements" to ResourceKind.MEMBER_ACKNOWLEDGEMENT,

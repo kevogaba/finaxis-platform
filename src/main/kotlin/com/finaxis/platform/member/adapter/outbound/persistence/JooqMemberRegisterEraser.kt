@@ -8,6 +8,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
+import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT_DROPPED_CANCELLATION
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
@@ -91,6 +92,20 @@ class JooqMemberRegisterEraser(
             .set(MEMBER_EXIT.UPDATED_BY, write.actorId)
             .where(MEMBER_EXIT.ORGANISATION_ID.eq(write.organisationId))
             .and(MEMBER_EXIT.MEMBER_ID.eq(write.memberId))
+            .execute()
+        val dropped = MEMBER_EXIT_DROPPED_CANCELLATION
+        dsl
+            .update(dropped)
+            .set(
+                dropped.REQUEST_REASON,
+                DSL.`when`(dropped.REQUEST_REASON.isNotNull, ERASED_TEXT),
+            ).set(
+                dropped.REJECTION_REASON,
+                DSL.`when`(dropped.REJECTION_REASON.isNotNull, ERASED_TEXT),
+            ).set(dropped.UPDATED_AT, write.now)
+            .set(dropped.UPDATED_BY, write.actorId)
+            .where(dropped.ORGANISATION_ID.eq(write.organisationId))
+            .and(dropped.MEMBER_ID.eq(write.memberId))
             .execute()
     }
 

@@ -1880,6 +1880,14 @@ approve, return, reject, withdraw, admit; #543).
 | `GET /api/v1/member-status-requests?status&kind&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, oldest first |
 | `POST .../status-requests/{request_id}/approve`, `/reject` | `member_status.approve`; not the requester | `200` `{id, member_id, status, row_version}` |
 | `POST .../status-requests/{request_id}/withdraw` | `member_status.change`; the requester only | `200`, the same |
+| `POST /api/v1/members/{member_id}/exits` | `member_status.change` at the home branch | `201` `{id, member_id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/exits?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first, with `days_remaining`, `missing_evidence` and the newest 10 `dropped_cancellations` |
+| `GET /api/v1/member-exits?status&kind&withdrawal_pending&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, earliest effective date first |
+| `POST .../exits/{exit_id}/resolution` | `member_status.change` at the home branch | `200` `{id, member_id, status, row_version}` |
+| `POST .../exits/{exit_id}/documents/{document_type}?row_version` | `member_status.change` at the home branch | `201` `{…, document_id}`; the body is the file |
+| `POST .../exits/{exit_id}/withdraw` | `member_status.change` at the home branch | `200`; still `REQUESTED` when it waits for a second person |
+| `POST .../exits/{exit_id}/withdrawal/approve`, `/reject` | `member_status.approve`; not the asker while the switch is on | `200`; a rejection needs a `reason` |
+| `POST .../exits/{exit_id}/withdrawal/cancel` | `member_status.change`; the asker only | `200` |
 | `GET /api/v1/members/{member_id}/acknowledgements?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/members/{member_id}/guarantor-eligibility` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, eligible, reasons}` |
 | `GET /api/v1/member-acknowledgements?page&size` | `member.view`, tenant-wide or at the home branch | `200` page of signed forms waiting, oldest first |

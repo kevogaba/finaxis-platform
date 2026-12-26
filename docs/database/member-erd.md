@@ -919,6 +919,13 @@ updated_at, updated_by, row_version)`; `reason` and `decision_reason` for erasur
 
 Owner `member`. #547, `V93` (written from #547b). STD, TENANT.
 
+As built (#547b): the request locks the member, then the business date; every later act the member,
+then the exit, then the business date. `row_version` is the exit's. The exit's two document columns
+name its current evidence; a replaced file is superseded and destroyed, and on withdrawal the files
+are superseded and kept. Change requests ignore them (they neither count towards a type's limit nor
+are replaced). A withdrawal from `effective_on` onwards sets the three `withdrawal_*` columns and
+waits; a rejection or a take-back keeps it in `member_exit_dropped_cancellation` and clears them. A completion (#547c) must refuse while they are set.
+
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `member_id` | `UUID` | no | FK(member) |
@@ -940,6 +947,23 @@ Privileges: `SELECT, INSERT`, `UPDATE (death_record_document_id, signed_form_doc
 resolution_reference, status, clearance, withdrawal_requested_by, withdrawal_requested_at,
 withdrawal_reason, decided_by, decided_at, updated_at, updated_by, row_version)`; erasure overwrites
 `resolution_reference` and clears `withdrawal_reason`.
+
+### `member_exit_dropped_cancellation`
+
+Owner `member`. #547, `V95`. STD, TENANT. A cancellation of an exit that waited and was rejected or
+taken back; personal data, no row is deleted.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id`, `member_exit_id` | `UUID` | no | FK(member), FK(member_exit) |
+| `outcome` | `TEXT` | no | `REJECTED`, `TAKEN_BACK` |
+| `requested_by`, `requested_at` | `UUID`, `TIMESTAMPTZ` | no | Who asked |
+| `request_reason` | `TEXT` | yes | 1-500 |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | no | Who rejected or took it back |
+| `rejection_reason` | `TEXT` | yes | 1-500; set exactly for `REJECTED` |
+
+Privileges: `SELECT, INSERT`, `UPDATE (request_reason, rejection_reason, updated_at, updated_by)`,
+the reasons for erasure.
 
 ### `member_acknowledgement`
 
@@ -1063,7 +1087,7 @@ At most one migration each. Numbers are taken at merge and are not fixed here.
 | #544 | None | |
 | #545 | `member_revision`; `member_change.approve` | #532 |
 | #546 | `kyc_review` | #532 |
-| #547 | `member_status_request`, `member_exit`; status permissions, nominee templates (`V93`); `member_exit.approve` (#547c's migration) | #532, #543 (via #546) |
+| #547 | `member_status_request`, `member_exit`; status permissions, nominee templates (`V93`); `member_exit_dropped_cancellation` (`V95`); `member_exit.approve` (#547c's migration) | #532, #543 (via #546) |
 | #548 | `member_acknowledgement` | #532, #543 (via #546) |
 | #549 | `member_import_batch`; `member.import`, `member.import_approve` | #532, #535, #537 |
 | #550 | None | |
