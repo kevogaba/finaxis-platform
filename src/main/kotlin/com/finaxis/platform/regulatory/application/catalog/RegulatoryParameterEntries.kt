@@ -14,7 +14,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The thirty-five definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The thirty-six definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -367,6 +367,13 @@ internal object RegulatoryParameterEntries {
             maximum = MAXIMUM_OFFSET_NOTICE_DAYS,
         ).copy(owningEpic = "E3", minimum = BigDecimal.ZERO)
 
+    private val dividendAllowedBases =
+        memberList(
+            key = RegulatoryParameterCatalog.DIVIDEND_ALLOWED_BASES,
+            description = "The bases a dividend may be worked out on.",
+            allowedValues = listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE"),
+        ).copy(owningEpic = "E3")
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -405,6 +412,7 @@ internal object RegulatoryParameterEntries {
             shareTransferAllowed,
             shareTransferMinHoldingMonths,
             shareOffsetNoticeDays,
+            dividendAllowedBases,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */

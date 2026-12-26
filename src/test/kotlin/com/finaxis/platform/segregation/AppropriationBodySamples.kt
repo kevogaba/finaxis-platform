@@ -12,7 +12,8 @@ internal object AppropriationBodySamples {
           "posting_date": "20-03-2026",
           "surplus_source": "LEDGER",
           "statutory_reserve_amount": "1.00",
-          "transfers": [{"gl_account_id": "{{GL_ACCOUNT}}", "amount": "1.00"}]
+          "transfers": [{"gl_account_id": "{{GL_ACCOUNT}}", "amount": "1.00"}],
+          "dividend": {"gl_account_id": "{{GL_ACCOUNT}}", "amount": "1.00"}
         """
 
     val SAMPLES: Map<String, String> =

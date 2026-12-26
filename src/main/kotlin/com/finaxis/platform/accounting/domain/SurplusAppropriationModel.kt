@@ -128,6 +128,9 @@ enum class AppropriationLineKind {
 
     /** A transfer to any other reserve. */
     RESERVE_TRANSFER,
+
+    /** What the members' dividend may draw on (#559). At most one. */
+    DIVIDEND,
 }
 
 /** One credit line: [amount] of the functional currency out of retained earnings. */

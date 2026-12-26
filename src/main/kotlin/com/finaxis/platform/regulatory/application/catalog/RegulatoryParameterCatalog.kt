@@ -163,6 +163,9 @@ object RegulatoryParameterCatalog {
     /** The days of notice before shares pay a loan (ADR 0064 S5). */
     const val SHARE_OFFSET_NOTICE_DAYS = "share_offset_notice_days"
 
+    /** The bases a dividend may be worked out on (ADR 0064 S6). */
+    const val DIVIDEND_ALLOWED_BASES = "dividend_allowed_bases"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

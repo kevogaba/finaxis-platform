@@ -11,6 +11,7 @@ import com.finaxis.platform.member.adapter.inbound.web.MemberRelatedPartyControl
 import com.finaxis.platform.member.adapter.inbound.web.MemberSignatoryController
 import com.finaxis.platform.member.adapter.inbound.web.MemberStandingController
 import com.finaxis.platform.notifications.adapter.inbound.web.NotificationTemplateController
+import com.finaxis.platform.shares.adapter.inbound.web.DividendDeclarationController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareAccountController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareOffsetController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareProductController
@@ -56,6 +57,8 @@ class TargetAwareReadGateRuleTests {
                 ShareReversalController::class.java to listOf("list", "get"),
                 ShareTransferController::class.java to listOf("list", "get"),
                 ShareOffsetController::class.java to listOf("list", "get"),
+                DividendDeclarationController::class.java to
+                    listOf("list", "get", "allocations"),
             )
 
         routes.forEach { (controller, names) ->

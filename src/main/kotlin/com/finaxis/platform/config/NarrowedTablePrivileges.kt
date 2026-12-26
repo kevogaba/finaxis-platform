@@ -406,6 +406,57 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V106 (#559): a declaration's appropriation and maker are never rewritten, nor what an
+            // allocation was worked out on; the rates of a draft are replaced whole.
+            "dividend_declaration" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "total_declared",
+                            "basis",
+                            "eligibility",
+                            "requested_run",
+                            "computation_run",
+                            "withholding_tax_percent",
+                            "pack_version_id",
+                            "bylaw_version_id",
+                            "regulator_approval_reference",
+                            "capital_evidence_document_id",
+                            "status",
+                            "submitted_by",
+                            "submitted_at",
+                            "approved_by",
+                            "approved_at",
+                            "self_approved",
+                            "reversed_by",
+                            "reversed_at",
+                            "reversal_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "dividend_product_rate" to
+                Narrowed(
+                    setOf("SELECT", "INSERT", "DELETE"),
+                    setOf("rate_percent", "updated_at", "updated_by", "row_version"),
+                ),
+            "dividend_allocation" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "withholding_tax",
+                            "dues_deducted",
+                            "arrears_to_shares",
+                            "net",
+                            "payout_route",
+                            "status",
+                            "journal_entry_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V105 (#558): the debt, the notice and the amount of an offset are never rewritten;
             // its reason only by erasure.
             "share_offset" to

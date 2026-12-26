@@ -4196,7 +4196,7 @@ Built in `V74`.
 | `id`, `guid`, `organisation_id` | | no | as the conventions |
 | `appropriation_id` | `UUID` | no | foreign key to `surplus_appropriation` |
 | `line_number` | `INTEGER` | no | |
-| `kind` | `TEXT` | no | `STATUTORY_RESERVE` or `RESERVE_TRANSFER`; E3 and E5 widen it |
+| `kind` | `TEXT` | no | `STATUTORY_RESERVE`, `RESERVE_TRANSFER` or `DIVIDEND` (`V106`, #559, at most one line); E5 widens it |
 | `gl_account_id` | `UUID` | no | tenant-composite foreign key to `gl_account` |
 | `amount` | `NUMERIC(23, 6)` | no | greater than 0 |
 

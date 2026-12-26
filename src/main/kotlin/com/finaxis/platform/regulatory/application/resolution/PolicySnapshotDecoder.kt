@@ -88,13 +88,13 @@ internal class PolicySnapshotDecoder {
                 texts(node)?.let { Collections.unmodifiableSet(it.toSet()) }
             }
 
-            definition.valueType == RegulatoryParameterValueType.ENUM -> {
-                decodeEnum(definition, node)
-            }
-
             definition.valueType == RegulatoryParameterValueType.LANGUAGE_LIST ||
                 definition.list -> {
                 texts(node)
+            }
+
+            definition.valueType == RegulatoryParameterValueType.ENUM -> {
+                decodeEnum(definition, node)
             }
 
             definition.valueType in TEXT_TYPES -> {

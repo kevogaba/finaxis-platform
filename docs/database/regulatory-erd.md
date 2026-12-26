@@ -887,7 +887,7 @@ the #509 implementation plan (A to Q):
   present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
   never to an audit or change row.
 - **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
-  amend (35 keys today).
+  amend (36 keys today).
 - **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
   propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
   comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
@@ -1504,6 +1504,8 @@ definition byte for byte and names no figure.
   Not published yet
 - `share_offset_notice_days`: GAP
   Not published yet
+- `dividend_allowed_bases`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1555,6 +1557,8 @@ definition byte for byte and names no figure.
   Not published yet
 - `share_offset_notice_days`: GAP
   Not published yet
+- `dividend_allowed_bases`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1605,6 +1609,8 @@ definition byte for byte and names no figure.
 - `share_transfer_min_holding_months`: GAP
   Not published yet
 - `share_offset_notice_days`: GAP
+  Not published yet
+- `dividend_allowed_bases`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
@@ -1670,6 +1676,8 @@ definition byte for byte and names no figure.
 - `share_transfer_min_holding_months`: GAP
   Not published yet
 - `share_offset_notice_days`: GAP
+  Not published yet
+- `dividend_allowed_bases`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
@@ -2751,7 +2759,7 @@ amount in the market currency (`TZS`, `KES`). "TZ A" is `TZ-TCDC-TIER3A`, "TZ B"
 `TZ-TCDC-TIER3B` (Q10), "DT" is `KE-SASRA-DT`, "NWDT" is `KE-SASRA-NWDT`. Owning epic is E0 for
 every key here except `required_classification_schemes` and `reserve_transfer_min_of_surplus`,
 which are E1's (D7), and `identity_verification_source` and the six
-keys after it, which are E2's, and the last seven, which are E3's (#553, #554, #556, #558). The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
+keys after it, which are E2's, and the last eight, which are E3's (#553, #554, #556, #558, #559). The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
 46(1), 48(1) and 51(3) bind every SACCOS whatever its category.
 
 | Key | Type | Unit | TZ A | TZ B | DT | NWDT |
@@ -2791,6 +2799,7 @@ keys after it, which are E2's, and the last seven, which are E3's (#553, #554, #
 | `share_transfer_allowed` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
 | `share_transfer_min_holding_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
 | `share_offset_notice_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
+| `dividend_allowed_bases` | `ENUM` list | | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -2841,6 +2850,9 @@ the shares are held first. Until a version carries both, every transfer is refus
 `share_offset_notice_days` (0 to 3650, a sanity limit; 0 asks for no notice) is #558's (ADR 0064
 S5): the days between telling a member that their shares will pay their loan and taking them. Until
 a version carries it, no offset is approved.
+
+`dividend_allowed_bases` (a list of `YEAR_END_BALANCE` and `WEIGHTED_AVERAGE`) is #559's (ADR 0064
+S6): the bases the by-laws may choose from. Until a version carries it, no dividend is declared.
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the

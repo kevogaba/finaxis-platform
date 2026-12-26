@@ -38,4 +38,8 @@ class ShareTermsPolicy internal constructor(
     /** The days of notice before shares pay a loan; zero asks for none (S5). */
     fun shareOffsetNoticeDays(): Long =
         values.required(RegulatoryParameterCatalog.SHARE_OFFSET_NOTICE_DAYS)
+
+    /** The names of the bases a dividend may be worked out on (S6). */
+    fun dividendAllowedBases(): List<String> =
+        values.required(RegulatoryParameterCatalog.DIVIDEND_ALLOWED_BASES)
 }

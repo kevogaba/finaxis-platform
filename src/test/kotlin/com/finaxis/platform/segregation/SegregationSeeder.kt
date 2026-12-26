@@ -341,7 +341,15 @@ class SegregationSeeder(
                 today = today,
             )
         val product = products.getValue(ResourceKind.SHARE_PRODUCT)
-        return products + ShareAccountSeeder(dsl).seed(holder, product)
+        val shares = ShareAccountSeeder(dsl).seed(holder, product)
+        val dividend =
+            DividendSeeder(dsl).seed(
+                holder,
+                seeded.getValue(ResourceKind.SURPLUS_APPROPRIATION),
+                product,
+                shares.getValue(ResourceKind.SHARE_ACCOUNT),
+            )
+        return products + shares + (ResourceKind.DIVIDEND_DECLARATION to dividend)
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.finaxis.platform.shares.domain
 
-/** The permission codes of the shares module (`V101` to `V105`). */
+/** The permission codes of the shares module (`V101` to `V106`). */
 object SharePermissions {
     /** Read share products and their versions. */
     const val PRODUCT_VIEW = "share_product.view"
@@ -31,4 +31,10 @@ object SharePermissions {
 
     /** Approve or reject an offset. */
     const val OFFSET_APPROVE = "share_offset.approve"
+
+    /** Read dividends and what each account earns. */
+    const val DIVIDEND_VIEW = "dividend.view"
+
+    /** Declare a dividend, set its rates, compute it and cancel a draft. */
+    const val DIVIDEND_PREPARE = "dividend.prepare"
 }

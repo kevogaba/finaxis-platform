@@ -700,6 +700,9 @@ another module took it (#555).
 - `share_offset.request`, `share_offset.approve`, `share_offset.reject` and
   `share_offset.withdraw`, resource type `SHARE_OFFSET`, in the same shape with the offset's kind.
   The loan's reference and the officers are on the offset, never in an audit row.
+- `dividend.declare`, `dividend.set_rates`, `dividend.recompute` and `dividend.cancel` (#559),
+  resource type `DIVIDEND_DECLARATION`: the appropriation's id, the status and the run asked for,
+  never a rate or an amount. The background computation writes no audit row.
 
 ## Regulatory pack versions (#509)
 

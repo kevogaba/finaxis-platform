@@ -309,7 +309,8 @@ module descriptor and the share products with their versioned terms (`V101`). #5
 accounts, movements and reversals (`V102`), and #555 the payment route and the port
 `ShareContributions`. #556 adds transfers between members (`V103`) and #557 the proof of the share
 capital and its opening balances (`V104`). #558 adds offsets
-against a loan (`V105`, the port `ShareOffsets`). Dividends follow in #559-#565.
+against a loan (`V105`, the port `ShareOffsets`). #559 drafts and
+computes dividends (`V106`). Their approval and payment follow in #560-#565.
 
 | Field | Value |
 | --- | --- |

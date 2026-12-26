@@ -9,6 +9,7 @@ import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareOffset
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.account.ShareTransfer
+import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.product.ShareProduct
 import com.finaxis.platform.shares.application.product.ShareProductVersion
 import com.finaxis.platform.shares.domain.ShareAuditActions
@@ -186,6 +187,29 @@ object ShareAuditCommands {
                     if (offset.selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** An act on a dividend: ids, its state and its run; never a rate or an amount. */
+    fun dividend(
+        action: String,
+        actorId: UUID,
+        declaration: DividendDeclaration,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = declaration.organisationId.toString(),
+            action = action,
+            resourceType = "DIVIDEND_DECLARATION",
+            resourceId = declaration.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            metadata =
+                mapOf(
+                    "appropriationId" to declaration.appropriationId.toString(),
+                    "status" to declaration.status.name,
+                    "requestedRun" to declaration.requestedRun,
+                ),
         )
 
     /** An opening batch that moved the shares of [accounts] accounts, or took them back. */

@@ -26,7 +26,7 @@ private const val AMOUNT_PATTERN = "^\\d{1,17}(\\.\\d{1,6})?$"
 /** A surplus or, with a leading minus, a loss. */
 private const val SURPLUS_PATTERN = "^-?\\d{1,17}(\\.\\d{1,6})?$"
 
-/** One transfer to a reserve other than the statutory one. */
+/** One amount to an equity account other than the statutory reserve. */
 data class AppropriationTransferRequest(
     @field:NotNull
     val glAccountId: UUID? = null,
@@ -57,6 +57,9 @@ data class CreateSurplusAppropriationRequest(
     val statutoryReserveAmount: String? = null,
     @field:Size(max = AppropriationPolicy.MAX_TRANSFERS)
     val transfers: List<@Valid AppropriationTransferRequest> = emptyList(),
+    @field:Valid
+    @field:Schema(description = "The most the members' dividend may take, and its reserve.")
+    val dividend: AppropriationTransferRequest? = null,
     val narrative: String? = null,
 )
 
@@ -81,6 +84,9 @@ data class AmendSurplusAppropriationRequest(
     val statutoryReserveAmount: String? = null,
     @field:Size(max = AppropriationPolicy.MAX_TRANSFERS)
     val transfers: List<@Valid AppropriationTransferRequest> = emptyList(),
+    @field:Valid
+    @field:Schema(description = "The most the members' dividend may take, and its reserve.")
+    val dividend: AppropriationTransferRequest? = null,
     val narrative: String? = null,
 )
 
@@ -194,6 +200,7 @@ fun CreateSurplusAppropriationRequest.toInput(): AppropriationInput =
         declaredNetSurplus = declaredNetSurplus?.let(::BigDecimal),
         statutoryReserveAmount = statutoryReserveAmount?.let(::BigDecimal),
         transfers = transfers.map { it.toTransfer() },
+        dividend = dividend?.toTransfer(),
         narrative = narrative,
     )
 
@@ -207,6 +214,7 @@ fun AmendSurplusAppropriationRequest.toInput(): AppropriationInput =
         declaredNetSurplus = declaredNetSurplus?.let(::BigDecimal),
         statutoryReserveAmount = statutoryReserveAmount?.let(::BigDecimal),
         transfers = transfers.map { it.toTransfer() },
+        dividend = dividend?.toTransfer(),
         narrative = narrative,
     )
 

@@ -303,7 +303,14 @@ interface a module lists to serve a statement).
 to pay a member's loan with their shares and approves it, in the transaction that moves the loan;
 each part of the loan above zero is its own event (`SHARE_OFFSET_PRINCIPAL`, `_INTEREST`, `_FEES`).
 `/api/v1/share-offsets` lists, reads, rejects and withdraws only. An approval waits for the pack's
-`share_offset_notice_days`, in no pack version yet. No dividends yet.
+`share_offset_notice_days`, in no pack version yet.
+#559 built draft dividends (`V106`; `/api/v1/dividend-declarations`, `DividendDeclarationService`,
+tenant-wide `dividend.view` and `dividend.prepare`): an appropriation's one `DIVIDEND` line funds
+one, `shares` reads it through accounting's port `AppropriatedDividends` and answers
+`AppropriationDependants`; the job `ComputeDividendJob` works out each account's gross
+(`DividendComputationService`, no permission check, one caller). By-law keys `dividend_basis` and
+`dividend_eligibility` are optional; `dividend_allowed_bases` is in no pack version. No submission,
+approval, tax or payout yet (#562, #564).
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
@@ -325,7 +332,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 35 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 36 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -1816,6 +1823,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `share_offset.request` and `share_offset.approve` (`HIGH`, `44000000-…-009`, `…010`), requiring
   `share_account.view`, `TENANT` scope, held by the administrators only. The catalogue is now 163
   codes, 162 `ACTIVE`. `ShareOffsetPermissionMigrationTests` re-runs the permission section.
+- `V106__dividend_declarations.sql` — **three tables, one widened CHECK, two permissions, no
+  trigger** (#559, ADR 0064 S6, S9, S21): `dividend_declaration` (one live per appropriation),
+  `dividend_product_rate`, `dividend_allocation` (one row per account and run) and the `DIVIDEND`
+  appropriation line. The application role holds `SELECT, INSERT` and a column-level `UPDATE` on
+  all three and `DELETE` on the rates only. `dividend.view` (`LOW`, `44000000-…-011`) and
+  `dividend.prepare` (`MEDIUM`, `…012`), `TENANT` scope, held by the administrators only. The
+  catalogue is now 165 codes, 164 `ACTIVE`. `DividendPermissionMigrationTests` re-runs the
+  permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1931,6 +1946,7 @@ on a line, two settlement flags).
 `V103` is the share transfers (one table, two permissions).
 `V104` is the opening detail of the members' shares (one table).
 `V105` is the share offsets (one table, two permissions).
+`V106` is the draft dividends (three tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

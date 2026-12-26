@@ -44,7 +44,11 @@ data class AppropriationInput(
     val statutoryReserveAmount: BigDecimal?,
     val transfers: List<AppropriationTransfer>,
     val narrative: String?,
-)
+    val dividend: AppropriationTransfer? = null,
+) {
+    /** Every line whose account the maker names. */
+    internal val named: List<AppropriationTransfer> get() = transfers + listOfNotNull(dividend)
+}
 
 /** An input that passed [AppropriationValidator.judge]: its lines and the year's figures. */
 data class JudgedAppropriation(
@@ -71,6 +75,10 @@ internal fun SurplusAppropriation.toInput() =
                 .filter { it.kind == AppropriationLineKind.RESERVE_TRANSFER }
                 .map { AppropriationTransfer(it.accountId, it.amount) },
         narrative = narrative,
+        dividend =
+            lines
+                .firstOrNull { it.kind == AppropriationLineKind.DIVIDEND }
+                ?.let { AppropriationTransfer(it.accountId, it.amount) },
     )
 
 /**
@@ -158,8 +166,8 @@ class AppropriationValidator(
         currency: String,
     ): List<AppropriationLine> {
         val named =
-            accounts.findByIds(organisationId, input.transfers.map { it.accountId }.toSet())
-        if (input.transfers.any { it.accountId !in named }) {
+            accounts.findByIds(organisationId, input.named.map { it.accountId }.toSet())
+        if (input.named.any { it.accountId !in named }) {
             throw ResourceNotFoundException(
                 code = PostingErrorCodes.GL_ACCOUNT_NOT_FOUND,
                 safeDetail = "No such account exists for this organisation.",
@@ -177,6 +185,9 @@ class AppropriationValidator(
             ) +
                 input.transfers.map {
                     Triple(AppropriationLineKind.RESERVE_TRANSFER, it.accountId, it.amount)
+                } +
+                listOfNotNull(input.dividend).map {
+                    Triple(AppropriationLineKind.DIVIDEND, it.accountId, it.amount)
                 }
         val lines =
             requested.mapIndexed { index, (kind, accountId, amount) ->

@@ -48,6 +48,9 @@ enum class ResourceKind {
     /** The PENDING request to pay a loan with some of that account (#558). */
     SHARE_OFFSET,
 
+    /** A DRAFT dividend, computed once, that pays that account (#559). */
+    DIVIDEND_DECLARATION,
+
     /** A DRAFT member the tenant's administrator captured (#532). */
     MEMBER,
 
@@ -252,6 +255,7 @@ object SegregationRegistry {
             "{share_transfer_id}" to resource(ResourceKind.SHARE_TRANSFER),
             "{opening_balance_batch_id}" to resource(ResourceKind.OPENING_BATCH),
             "{share_offset_id}" to resource(ResourceKind.SHARE_OFFSET),
+            "{dividend_declaration_id}" to resource(ResourceKind.DIVIDEND_DECLARATION),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
             "{switch_request_id}" to resource(ResourceKind.SWITCH_REQUEST),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
@@ -781,6 +785,9 @@ object SegregationRegistry {
             "GET /api/{version}/share-openings/{opening_balance_batch_id}/lines" to
                 ResourceKind.SHARE_ACCOUNT,
             "GET /api/{version}/share-offsets" to ResourceKind.SHARE_OFFSET,
+            "GET /api/{version}/dividend-declarations" to ResourceKind.DIVIDEND_DECLARATION,
+            "GET /api/{version}/dividend-declarations/{dividend_declaration_id}/allocations" to
+                ResourceKind.SHARE_ACCOUNT,
             "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
             "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
             "GET /api/{version}/tenant/users" to ResourceKind.USER,

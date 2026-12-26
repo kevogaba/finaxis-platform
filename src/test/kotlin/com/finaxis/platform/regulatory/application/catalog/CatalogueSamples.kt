@@ -265,6 +265,16 @@ object CatalogueSamples {
                 accepted = listOf("14", "0", "3650"),
                 refused = listOf("-1", "3651", "\"14\"", "1.5"),
             ),
+            KeySample(
+                RegulatoryParameterCatalog.DIVIDEND_ALLOWED_BASES,
+                OWNER_DECISION,
+                accepted =
+                    listOf(
+                        """["YEAR_END_BALANCE"]""",
+                        """["YEAR_END_BALANCE","WEIGHTED_AVERAGE"]""",
+                    ),
+                refused = listOf("""["MONTHLY"]""", "\"YEAR_END_BALANCE\"", "[]"),
+            ),
         )
 
     /**
