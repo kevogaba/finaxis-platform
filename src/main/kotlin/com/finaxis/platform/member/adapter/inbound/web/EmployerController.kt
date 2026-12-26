@@ -296,7 +296,8 @@ class EmployerController(
     @Operation(
         summary = "Approve what was proposed",
         description =
-            "Approves the waiting registration or change. The proposer may not. Requires " +
+            "Approves the waiting registration or change. The proposer may not unless the " +
+                "tenant's switch `require_maker_checker_for_employers` is off. Requires " +
                 "`employer.approve`.",
         parameters = [
             Parameter(
@@ -339,7 +340,8 @@ class EmployerController(
         summary = "Reject what was proposed",
         description =
             "Rejects the waiting registration or change with a reason of 1 to 500 " +
-                "characters. The proposer may not. Requires `employer.approve`.",
+                "characters. The proposer may not unless the tenant's switch " +
+                "`require_maker_checker_for_employers` is off. Requires `employer.approve`.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",

@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component
 import java.util.UUID
 
 /**
- * The second person's acts on a PENDING by-law version (#534): approve and reject. They run in the
- * transaction of [BylawPolicyService].
+ * The approver's acts on a PENDING by-law version (#534): approve and reject, by a second person
+ * unless the tenant's switch is off. They run in the transaction of [BylawPolicyService].
  */
 @Component
 class BylawPolicyDecisions(
@@ -22,6 +22,7 @@ class BylawPolicyDecisions(
     private val checks: BylawPolicyChecks,
     private val auditService: AuditService,
     private val changes: BylawChangeRecorder,
+    private val secondPerson: BylawSecondPerson,
 ) {
     /**
      * Approves [versionId], superseding the approved version it follows. The lock order is the
@@ -35,7 +36,7 @@ class BylawPolicyDecisions(
         val organisation = actor.organisationId
         requireApprover(actor)
         val pending = checks.lockPending(organisation, versionId)
-        requireNotProposer(MemberAuditActions.BYLAW_APPROVE, actor, pending)
+        val selfApproved = selfDecision(MemberAuditActions.BYLAW_APPROVE, actor, pending)
         val predecessor = store.latestApproved(organisation, forUpdate = true)
         checks.requireStartInWindow(organisation, pending.effectiveFrom, lock = true)
         BylawParameterCatalog.check(
@@ -52,6 +53,7 @@ class BylawPolicyDecisions(
                 MemberAuditActions.BYLAW_APPROVE,
                 actor.actorId,
                 after,
+                selfApproved = selfApproved,
             ),
         )
         changes.statusChanged(actor.actorId, BylawStatus.PENDING, after, approvedBy = actor.actorId)
@@ -67,11 +69,16 @@ class BylawPolicyDecisions(
         requireApprover(actor)
         requireReason(reason)
         val pending = checks.lockPending(actor.organisationId, versionId)
-        requireNotProposer(MemberAuditActions.BYLAW_REJECT, actor, pending)
+        val selfApproved = selfDecision(MemberAuditActions.BYLAW_REJECT, actor, pending)
         decide(actor, pending, BylawStatus.REJECTED, reason)
         val after = requireNotNull(store.find(actor.organisationId, pending.id))
         auditService.record(
-            MemberAuditCommands.bylaw(MemberAuditActions.BYLAW_REJECT, actor.actorId, after),
+            MemberAuditCommands.bylaw(
+                MemberAuditActions.BYLAW_REJECT,
+                actor.actorId,
+                after,
+                selfApproved = selfApproved,
+            ),
         )
         changes.statusChanged(actor.actorId, BylawStatus.PENDING, after)
         return after
@@ -85,19 +92,26 @@ class BylawPolicyDecisions(
         )
     }
 
-    private fun requireNotProposer(
+    /**
+     * False for a second person. The proposer is refused unless the tenant's switch is off, and
+     * is then a self-approval.
+     */
+    private fun selfDecision(
         action: String,
         actor: MemberActor,
         version: BylawPolicyVersion,
-    ) {
-        if (version.proposedBy != actor.actorId) return
-        checks.deny(
-            action,
-            actor,
-            version,
-            BylawErrors.SELF_DECISION,
-            "The proposer may not decide these by-laws.",
-        )
+    ): Boolean {
+        if (version.proposedBy != actor.actorId) return false
+        if (secondPerson.requiredBy(actor.organisationId)) {
+            checks.deny(
+                action,
+                actor,
+                version,
+                BylawErrors.SELF_DECISION,
+                "The proposer may not decide these by-laws.",
+            )
+        }
+        return true
     }
 
     private fun requireReason(reason: String?) {

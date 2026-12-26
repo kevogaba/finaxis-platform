@@ -281,21 +281,22 @@ object MemberAuditCommands {
 
     /**
      * An act on an [employer], `DENIED` when [refusalCode] is set. Its name, codes and reason are
-     * never facts. A decision passes the [proposal] it ended, which [employer] no longer holds.
+     * never facts. A decision passes what it [ended], which [employer] no longer holds.
      */
     fun employer(
         action: String,
         actorId: UUID,
         employer: Employer,
         refusalCode: String? = null,
-        proposal: EmployerProposal? = employer.pending,
+        ended: EndedProposal = EndedProposal(employer.pending),
     ): AuditCommand {
         val facts =
             buildMap<String, Any> {
                 put(STATUS, employer.status.name)
                 put(ROW_VERSION, employer.rowVersion)
-                proposal?.let { put(PROPOSAL, it.name) }
+                ended.proposal?.let { put(PROPOSAL, it.name) }
                 refusalCode?.let { put(REFUSAL_CODE, it) }
+                if (ended.selfApproved) put(SELF_APPROVED, true)
             }
         require(facts.keys.all(ALLOWED_FACT_KEYS::contains)) {
             "A member audit row may carry only the keys $ALLOWED_FACT_KEYS."
@@ -357,6 +358,7 @@ object MemberAuditCommands {
         actorId: UUID,
         version: BylawPolicyVersion,
         refusalCode: String? = null,
+        selfApproved: Boolean = false,
     ): AuditCommand {
         val facts =
             buildMap<String, Any> {
@@ -365,6 +367,7 @@ object MemberAuditCommands {
                 put(EFFECTIVE_FROM, version.effectiveFrom.toString())
                 version.effectiveTo?.let { put(EFFECTIVE_TO, it.toString()) }
                 refusalCode?.let { put(REFUSAL_CODE, it) }
+                if (selfApproved) put(SELF_APPROVED, true)
             }
         require(facts.keys.all(ALLOWED_FACT_KEYS::contains)) {
             "A member audit row may carry only the keys $ALLOWED_FACT_KEYS."
@@ -445,6 +448,15 @@ object MemberAuditCommands {
         )
     }
 }
+
+/**
+ * The [proposal] an act on an employer ended, and whether its own maker decided it, allowed by a
+ * switched-off tenant setting.
+ */
+data class EndedProposal(
+    val proposal: EmployerProposal?,
+    val selfApproved: Boolean = false,
+)
 
 /** Which identifier a check was of: its id and type, never its value. */
 fun identifierAuditFacts(identifier: StoredIdentifierIndex): Map<String, Any> =

@@ -44,10 +44,10 @@ data class EmployerTarget(
 
 /**
  * The tenant's employer register (ADR 0062 P15; #540): one person registers an employer or
- * proposes a change, deactivation or reactivation, and another approves or rejects it, unless
- * the proposer withdraws it first (see [EmployerDecisions]). One proposal waits at a time.
- * Reads need `employer.view`, tenant-wide or at any branch, since an employer carries no
- * branch.
+ * proposes a change, deactivation or reactivation, and another approves or rejects it (or the
+ * same person while the tenant's switch is off), unless the proposer withdraws it first (see
+ * [EmployerDecisions]). One proposal waits at a time. Reads need `employer.view`, tenant-wide or
+ * at any branch, since an employer carries no branch.
  */
 @Service
 class EmployerService(
