@@ -147,7 +147,9 @@ with each opening audited, a payment reference shown only to the author and to
 (a `MemberDataEraser`).
 #545 built changes to an admitted member: propose, read, withdraw, reject (`V88`,
 `member_revision`) and, with no migration, `POST .../changes/{change_id}/approve`
-(`MemberChangeApprovalService`: a second person, old values still held, numbers typed again, required
+(`MemberChangeApprovalService`: a second person unless `require_maker_checker_for_member_changes`
+is off (a change adding a number a document proves then also needs the identity-verification switch
+off), old values still held, numbers typed again, required
 files, submission rules on the result, identifiers verified and live, old phone told unless
 `member_contact_change_notice_enabled` is `false`). A new change section adds its drift check,
 evidence rule and completeness check. An approval supersedes only the documents the proposer named
@@ -161,7 +163,8 @@ target-aware); and `MemberBoundaryRuleTests` (outside `member` only its base pac
 `check-off`, and no member table's generated type).
 #546b built KYC reviews (`V89`; `GET /api/v1/members/{member_id}/kyc-reviews`, `GET
 /api/v1/kyc-reviews` and `POST .../{review_id}/{submit,withdraw,approve,return}`;
-`KycReviewService`, a second person under `member_change.approve`): the pack's `kyc_refresh_months`
+`KycReviewService`, a second person under `member_change.approve` while
+`require_maker_checker_for_kyc_reviews` is on): the pack's `kyc_refresh_months`
 opens a review at admission and after each approval, and an overdue one makes KYC expired.
 #546c built the daily `kyc-review-daily` job (`KycReviewDaily`, `ACTIVE` tenants through
 `MemberTenantDirectory`): it opens missing reviews (`KycReviewSchedule.openMissing`, its one
@@ -1727,7 +1730,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   replaces the employer one (`V84`) by `chk_employer_withdrawn_by_proposer`. The services enforce
   the second person while the tenant's switch is on. Erasure's (`V86`) stays: it has no switch.
   `require_maker_checker_for_bylaws` and `..._employers` are declared; member changes and KYC
-  reviews keep refusing the proposer until their switches are. `..._identity_verification` and
+  reviews keep refusing the proposer until their switches are. `..._member_changes` and
+  `..._kyc_reviews` (no migration) govern those; erasure has none. `..._identity_verification` and
   `..._member_applications` (no migration) govern the application's checks and decisions.
 
 **A migration that adds a table decides what the application role may do to it.**

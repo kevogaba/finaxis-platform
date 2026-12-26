@@ -462,6 +462,13 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
 - The approver types again every national ID, passport, tax number, registration number and phone
   the change writes, including one whose expiry date alone changed (its row is new). A typed
   official number is a `MANUAL` verification by the approver.
+- **The second person is the tenant's switch** (ADR 0066, #550,
+  `require_maker_checker_for_member_changes`, on by default): off, the proposer may approve or
+  reject with `member_change.approve`, audited `HIGH` as a self-approval; retyping, evidence,
+  drift and completeness checks are unchanged. A self-approval that adds a number a document
+  proves verifies it, so it also needs the identity-verification switch off
+  (`member.verifier_is_maker` otherwise). SASRA 12.a asks for two people on every master-data
+  change, so a SASRA-regulated society should leave the switch on.
 - Files required in the same change: ID scan, registration certificate, mandate, and the member's
   signed form for a nominee, beneficiary or phone change. Nothing is purged on approval.
 - **The proposer names what each file replaces** (owner decision), with `replaces` on the upload:
@@ -510,6 +517,9 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   below. Details and the choices made are in the [member ERD](../database/member-erd.md), "As built
   (#546b)".
 - A review reuses `member.capture` and `member_change.approve`; there is no new permission.
+- The second person is the tenant's switch `require_maker_checker_for_kyc_reviews` (ADR 0066,
+  #550, on by default): off, the submitter may approve or send back, audited `HIGH`.
+- Erasure has no switch: it always needs a second person.
 - A member's first date, when an interval first appears, is never within 90 days, and those moved
   to the 90th day are spread over up to 12 months (decisions 15 and 36).
 - A review has no ad hoc form: it is done on the open row, early if wanted.

@@ -12,6 +12,7 @@ import com.finaxis.platform.member.application.MemberDraftRules
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.requireNotErased
+import com.finaxis.platform.member.application.selfApprovalFacts
 import com.finaxis.platform.member.domain.CHANGEABLE_STATUSES
 import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.ERASED_TEXT
@@ -152,9 +153,10 @@ class MemberChangeService(
     }
 
     /**
-     * Refuses a pending change for good, by a second person with `member_change.approve` at the
-     * home branch, and at the new one for a move, and destroys its files. A change left pending
-     * when its member was erased is still closed, but no text is kept for it.
+     * Refuses a pending change for good, by a second person (the proposer too while the switch is
+     * off, audited `HIGH`) with `member_change.approve` at the home branch, and at the new one for
+     * a move, and destroys its files. A change left pending when its member was erased is still
+     * closed, but no text is kept for it.
      */
     @Transactional
     fun reject(command: RejectMemberChangeCommand): MemberRevision {
@@ -163,13 +165,15 @@ class MemberChangeService(
         val hand = locks.lock(act, MemberPermissions.CHANGE_APPROVE)
         requireAtNewBranch(act, hand.revision)
         locks.requirePending(hand.revision, act.rowVersion)
-        locks.requireSecondPerson(actorId, hand, MemberAuditActions.CHANGE_REJECT)
+        val ownChange =
+            locks.requireSecondPerson(actorId, hand, MemberAuditActions.CHANGE_REJECT)
         val kept = if (hand.member.erasedAt != null) ERASED_TEXT else command.reason
         return end(
             hand,
             MemberRevisionDecision(MemberRevisionStatus.REJECTED, actorId, kept),
             MemberAuditActions.CHANGE_REJECT,
-            mapOf(MemberAuditCommands.REASON_LENGTH to command.reason.length),
+            mapOf(MemberAuditCommands.REASON_LENGTH to command.reason.length) +
+                selfApprovalFacts(ownChange),
         )
     }
 

@@ -211,7 +211,10 @@ class MemberChangeController(
     @Operation(
         summary = "Approve a change",
         description =
-            "A second person. Applies the change to the member in one step, or nothing. The " +
+            "A second person, or the proposer while the tenant's switch " +
+                "`require_maker_checker_for_member_changes` is off (and, when the change adds " +
+                "a number a document proves, `require_maker_checker_for_identity_verification` " +
+                "too). Applies the change to the member in one step, or nothing. The " +
                 "approver types again every national ID, passport, tax number, registration " +
                 "number and phone the change writes; a typed official number records a manual " +
                 "verification. A new identity number needs an ID scan, a new registration " +
@@ -257,7 +260,9 @@ class MemberChangeController(
     @Operation(
         summary = "Reject a change",
         description =
-            "A second person, with a reason. The member does not change and the files attached " +
+            "A second person, or the proposer while the tenant's switch " +
+                "`require_maker_checker_for_member_changes` is off, with a reason. The member " +
+                "does not change and the files attached " +
                 "to the change are destroyed. `row_version` is the change's. Requires " +
                 "`member_change.approve` at the home branch, and at the new one for a move.",
     )

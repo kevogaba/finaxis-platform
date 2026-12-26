@@ -37,6 +37,7 @@ class MemberChangeLock(
     private val revisions: MemberRevisionStore,
     private val signatories: MemberSignatoryStore,
     private val auditService: AuditService,
+    private val secondPerson: MemberChangeSecondPerson,
 ) {
     /** Locks the member for whoever holds [permission] at their home branch. */
     fun lockMember(
@@ -136,13 +137,18 @@ class MemberChangeLock(
         )
     }
 
-    /** Refuses the proposer as the decider, recording the refusal of [action]. */
+    /**
+     * False for a second person. The proposer is refused as the decider, recording the refusal
+     * of [action], unless the tenant's switch is off; then true: a self-approval, audited `HIGH`
+     * by the caller. Call inside the act's write transaction.
+     */
     fun requireSecondPerson(
         actorId: UUID,
         hand: ChangeInHand,
         action: String,
-    ) {
-        if (hand.revision.proposedBy != actorId) return
+    ): Boolean {
+        if (hand.revision.proposedBy != actorId) return false
+        if (!secondPerson.requiredBy(hand.member.organisationId)) return true
         deny(actorId, hand, action, MemberErrors.CHANGE_CHECKER_IS_PROPOSER)
         throw ForbiddenOperationException(
             code = MemberErrors.CHANGE_CHECKER_IS_PROPOSER,

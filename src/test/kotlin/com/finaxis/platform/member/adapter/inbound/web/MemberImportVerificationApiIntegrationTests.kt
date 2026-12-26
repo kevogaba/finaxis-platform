@@ -221,6 +221,58 @@ class MemberImportVerificationApiIntegrationTests
             }
         }
 
+        @Test
+        fun `the change and identity switches off do not let an importer verify`() {
+            val imported = imported()
+            val case = Case(imported.society, imported.active, imported.uploader)
+            switchOff(case.tenant, "require_maker_checker_for_member_changes")
+            switchOff(case.tenant, "require_maker_checker_for_identity_verification")
+            switchOff(case.tenant, "require_maker_checker_for_kyc_reviews")
+            val (change, version) = newNumber(case)
+
+            val refusal =
+                approveChange(imported.uploader, case, change, version, "NATIONAL_ID" to NEW_ID)
+                    .expect(403)
+
+            assertEquals("member.verifier_is_maker", refusal.text("code"))
+            assertEquals("UNVERIFIED", nationalIdStatus(case.member))
+            val review = review(case.member)
+            val submitRoute = "kyc-reviews/$review/submit"
+            val submitter =
+                imported.society.holder(
+                    MemberPermissions.CAPTURE,
+                    MemberPermissions.CHANGE_APPROVE,
+                )
+            send(
+                case.maker,
+                "${path(case)}/changes/$change/withdraw",
+                withdrawal(version),
+            ).expect(200)
+            act(submitter, case.member, submitRoute, attempt = Attempt(0)).expect(200)
+            assertEquals("member.identifier_not_verified", approve(submitter, case.member, review))
+        }
+
+        @Test
+        fun `an importer approves their own change only with every switch it needs off`() {
+            val imported = imported()
+            val case = Case(imported.society, imported.active, imported.uploader)
+            switchOff(case.tenant, "require_maker_checker_for_member_changes")
+            switchOff(case.tenant)
+            val (change, version) = newNumber(case)
+            val typed = "NATIONAL_ID" to NEW_ID
+
+            assertEquals(
+                "member.verifier_is_maker",
+                approveChange(imported.uploader, case, change, version, typed)
+                    .expect(403)
+                    .text("code"),
+            )
+            switchOff(case.tenant, "require_maker_checker_for_identity_verification")
+            approveChange(imported.uploader, case, change, version, typed).expect(200)
+
+            assertSelfApproved(case.tenant, "member.identifier_verify")
+        }
+
         private fun newNumber(case: Case): Pair<String, Long> {
             val change =
                 propose(
