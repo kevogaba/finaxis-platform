@@ -20,12 +20,12 @@ import com.finaxis.platform.member.application.MemberDocumentRecorder
 import com.finaxis.platform.member.application.MemberDocumentStore
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberIdentifierLiveness
-import com.finaxis.platform.member.application.MemberImporterExclusion
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.NewIdentityVerification
 import com.finaxis.platform.member.application.StoredIdentifierIndex
 import com.finaxis.platform.member.application.requireNotErased
+import com.finaxis.platform.member.application.selfApprovalFacts
 import com.finaxis.platform.member.domain.CHANGEABLE_STATUSES
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberAuditActions
@@ -42,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.util.UUID
 
-/** Who approves, and whether they approve a number of their own import, the switch being off. */
+/** Who approves, and whether they are a maker of what they approve, a switch being off. */
 data class ChangeApprover(
     val actorId: UUID,
     val selfApproved: Boolean,
@@ -54,7 +54,7 @@ class MemberChangeRules(
     val drift: MemberChangeDrift,
     val confirmations: MemberChangeConfirmations,
     val checks: MemberChangeChecks,
-    val importers: MemberImporterExclusion,
+    val verifiers: MemberChangeVerifierRule,
 )
 
 /**
@@ -290,14 +290,12 @@ class MemberChangeLedger(
                 MemberAuditActions.CHANGE_APPROVE,
                 approver.actorId,
                 member,
-                changeAuditFacts(approved) + counts(plans, files) + selfApproval(approver),
+                changeAuditFacts(approved) + counts(plans, files) +
+                    selfApprovalFacts(approver.selfApproved),
             ),
         )
         return approved
     }
-
-    private fun selfApproval(approver: ChangeApprover): Map<String, Any> =
-        if (approver.selfApproved) mapOf(MemberAuditCommands.SELF_APPROVED to true) else emptyMap()
 
     private fun counts(
         plans: ChangePlans,
@@ -320,7 +318,8 @@ class MemberChangeLedger(
  * person's approval holds only while the old values still do, the official numbers and a new
  * phone are typed again, the change carries its evidence, and the member that results is
  * complete. Any refusal leaves nothing written. Approving verifies the numbers a change adds, so
- * on an imported member an importer of theirs approves no change that adds one (#550).
+ * the proposer approves such a change only with the identity-verification switch off too, and on
+ * an imported member an importer of theirs approves none (#550).
  */
 @Service
 class MemberChangeApprovalService(
@@ -332,7 +331,7 @@ class MemberChangeApprovalService(
 ) {
     /**
      * Needs `member_change.approve` at the home branch, and at the new one for a move, and a
-     * person who did not propose the change.
+     * person who did not propose the change, unless the member-changes switch is off.
      */
     @Transactional
     fun approve(command: ApproveMemberChangeCommand): MemberRevision {
@@ -341,7 +340,8 @@ class MemberChangeApprovalService(
         val hand = locks.lockForApproval(act, MemberPermissions.CHANGE_APPROVE)
         requireAtNewBranch(actorId, hand)
         locks.requirePending(hand.revision, act.rowVersion)
-        locks.requireSecondPerson(actorId, hand, MemberAuditActions.CHANGE_APPROVE)
+        val ownChange =
+            locks.requireSecondPerson(actorId, hand, MemberAuditActions.CHANGE_APPROVE)
         val businessDate = ledger.lockBusinessDate(hand.member)
         val payload = requireApplicable(hand)
         rules.drift.requireUnchanged(hand.member, payload)
@@ -349,7 +349,7 @@ class MemberChangeApprovalService(
         rules.checks.requireSomething(payload, files)
         val replaced = writes.evidence.replacedDocuments(hand.member, files, payload)
         val plans = writes.applier.plan(hand.member, payload)
-        val selfApproved = requireMayVerify(actorId, hand, plans)
+        val selfApproved = requireMayVerify(actorId, hand, plans, ownChange) || ownChange
         rules.confirmations.require(
             actorId,
             hand,
@@ -369,11 +369,12 @@ class MemberChangeApprovalService(
         return ledger.close(hand, member, ChangeApprover(actorId, selfApproved), plans, files)
     }
 
-    /** Whether the approver verifies a number of their own import, the switch being off. */
+    /** As [MemberChangeVerifierRule], for a change that adds a number a document proves. */
     private fun requireMayVerify(
         actorId: UUID,
         hand: ChangeInHand,
         plans: ChangePlans,
+        ownChange: Boolean,
     ): Boolean {
         if (plans.identifiers
                 ?.added
@@ -382,7 +383,7 @@ class MemberChangeApprovalService(
         ) {
             return false
         }
-        return rules.importers.requireNotImporter(actorId, hand.member) {
+        return rules.verifiers.requireMayVerify(actorId, hand.member, ownChange) {
             locks.deny(
                 actorId,
                 hand,

@@ -32,6 +32,7 @@ class KycReviewLock(
     private val members: MemberStore,
     private val reviews: KycReviewStore,
     private val auditService: AuditService,
+    private val secondPerson: KycReviewSecondPerson,
 ) {
     /** The member and their review, locked `FOR UPDATE`, where [visibility] allows the act. */
     fun lock(
@@ -104,13 +105,18 @@ class KycReviewLock(
         )
     }
 
-    /** Refuses the submitter as the decider, recording the refusal of [action]. */
+    /**
+     * False for a second person. The submitter is refused as the decider, recording the refusal
+     * of [action], unless the tenant's switch is off; then true: a self-approval, audited `HIGH`
+     * by the caller. Call inside the act's write transaction.
+     */
     fun requireSecondPerson(
         actorId: UUID,
         hand: KycReviewInHand,
         action: String,
-    ) {
-        if (hand.review.submittedBy != actorId) return
+    ): Boolean {
+        if (hand.review.submittedBy != actorId) return false
+        if (!secondPerson.requiredBy(hand.member.organisationId)) return true
         deny(actorId, hand, action, MemberErrors.KYC_REVIEW_CHECKER_IS_SUBMITTER)
         throw ForbiddenOperationException(
             code = MemberErrors.KYC_REVIEW_CHECKER_IS_SUBMITTER,
