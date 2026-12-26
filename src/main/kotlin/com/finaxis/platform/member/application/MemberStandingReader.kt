@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberMandate
 import com.finaxis.platform.member.MemberStanding
+import com.finaxis.platform.member.MemberStandingContributor
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberStandings
 import com.finaxis.platform.member.StandingReason
@@ -21,6 +22,7 @@ import java.util.UUID
  * so no job has to run for an expiry to show. A date is expired the day after it.
  */
 @Component
+@Suppress("LongParameterList") // One store for each thing standing is computed from.
 class MemberStandingReader(
     private val members: MemberStore,
     private val signatories: MemberSignatoryStore,
@@ -28,6 +30,7 @@ class MemberStandingReader(
     private val documents: MemberDocumentStore,
     private val reviews: KycReviewStore,
     private val businessDates: MemberBusinessDateLookup,
+    private val contributors: List<MemberStandingContributor>,
 ) : MemberStandings {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     override fun of(
@@ -83,6 +86,9 @@ class MemberStandingReader(
                 status.reason?.let(::add)
                 if (!kycCurrent) add(StandingReason.KYC_EXPIRED)
                 if (mandate?.satisfied == false) add(StandingReason.SIGNATORIES_INSUFFICIENT)
+                if (today != null && status in STAYING) {
+                    contributors.forEach { addAll(it.reasons(organisationId, member.id, today)) }
+                }
             }
         return MemberStanding(
             memberId = member.id,
@@ -106,6 +112,14 @@ class MemberStandingReader(
                 .current(organisationId, memberId)
                 .any { it.type.evidencesIdentity && it.expiresOn?.isBefore(today) == true }
 }
+
+/** Admitted and not leaving: whom another module's rules still bind. */
+private val STAYING =
+    setOf(
+        MemberStandingStatus.ACTIVE,
+        MemberStandingStatus.DORMANT,
+        MemberStandingStatus.SUSPENDED,
+    )
 
 /** What a product is told of this state: an application's states stay inside the module. */
 private val MemberStatus.standing: MemberStandingStatus

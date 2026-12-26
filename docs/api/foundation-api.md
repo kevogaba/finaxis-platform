@@ -2098,7 +2098,8 @@ signatory of a branch the caller cannot view has no `member_number` or `display_
 
 **Standing** (#546). `status` is `NOT_ADMITTED`, `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING` or
 `EXITED`. `restrictions` holds `NOT_ACTIVE` (every status but `ACTIVE`), `DORMANT`, `SUSPENDED`,
-`EXITING`, `KYC_EXPIRED` and `SIGNATORIES_INSUFFICIENT`. `kyc_current` is false, with
+`EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT` and `SHARE_BUILDUP_OVERDUE` (behind with
+compulsory shares, #560: it only informs). `kyc_current` is false, with
 `KYC_EXPIRED`, from the day after (on the business date) a current identity number or identity,
 registration or mandate document expires, from the day after an open KYC review is due, and while
 there is no business date. `kyc_due_on` (`dd-MM-yyyy`) is the open review's date, null while no
@@ -2791,6 +2792,26 @@ Every route is checked tenant-wide. The figures are worked out in the background
 | `409` | `member.bylaw_parameter_missing`, `regulatory.parameter_missing` | The by-laws or the pack do not state what the dividend needs |
 | `422` | `shares.dividend_rates_invalid` | A repeated product, or a rate above 100 or of more than 4 decimals |
 | `422` | `shares.dividend_product_unknown` | A rate names an unknown share product |
+
+### Members behind with their shares (#560)
+
+**Who has paid less for their compulsory shares than is due by now** (ADR 0064 S8, S15), worked out
+as it is asked. The minimum is the higher of the by-laws' `minimum_share_capital` and the minimum of
+the compulsory products in force. `INITIAL` is the pack's `share_buildup_initial_percent` of it, due
+from admission; `FULL` is all of it, due `share_buildup_months` after the first payment, or after
+admission for a member who never paid. The by-laws' months count, up to the pack's. A milestone
+that neither states is not due.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/share-buildup-arrears?branch_id&cursor&size` | `share_account.view` | `200` `items`, `next_cursor`, `page_size` |
+
+Each item holds `member_id`, `member_number`, `branch_id`, `admitted_on`, `milestone`, `due_on`,
+`currency_code`, `required`, `paid` and `shortfall`. **A page may hold fewer than `size`, or none, and
+still have a `next_cursor`**: read on until it is null. A branch-scoped reader sees the members of
+their branches, and another branch is `403`. The same members carry the restriction
+`SHARE_BUILDUP_OVERDUE` on their standing, and are reminded once for each milestone by the nightly
+job `share-buildup-daily` (`member.shares.overdue`).
 
 ### Regulatory Packs (Platform, #513)
 

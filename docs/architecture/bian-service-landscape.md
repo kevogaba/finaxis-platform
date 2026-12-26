@@ -310,7 +310,8 @@ accounts, movements and reversals (`V102`), and #555 the payment route and the p
 `ShareContributions`. #556 adds transfers between members (`V103`) and #557 the proof of the share
 capital and its opening balances (`V104`). #558 adds offsets
 against a loan (`V105`, the port `ShareOffsets`). #559 drafts and
-computes dividends (`V106`). Their approval and payment follow in #560-#565.
+computes dividends (`V106`). #560 lists and reminds the members behind with their compulsory shares
+(`V107`, message templates). The approval and payment of dividends follow in #561-#565.
 
 | Field | Value |
 | --- | --- |

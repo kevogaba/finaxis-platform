@@ -18,6 +18,7 @@ class BylawParameterCatalogTests {
             "minimum_share_capital" to fee("1000.00"),
             "dividend_basis" to "YEAR_END_BALANCE",
             "dividend_eligibility" to "HOLDER_AT_YEAR_END",
+            "share_buildup_months" to 24,
         )
 
     @Test
@@ -111,6 +112,15 @@ class BylawParameterCatalogTests {
                 BylawParameterKey.MINIMUM_SHARE_CAPITAL,
             ],
         )
+    }
+
+    @Test
+    fun `the build-up months are 0 to 120, and may be left out`() {
+        assertTrue(BylawParameterKey.SHARE_BUILDUP_MONTHS !in check(valid - "share_buildup_months"))
+        listOf(0, 120).forEach { check(valid + ("share_buildup_months" to it)) }
+        listOf<Any?>(-1, 121, "24", 1.5, null).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + ("share_buildup_months" to it))
+        }
     }
 
     @Test

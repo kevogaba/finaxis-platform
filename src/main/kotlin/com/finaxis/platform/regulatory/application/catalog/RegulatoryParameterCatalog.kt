@@ -166,6 +166,12 @@ object RegulatoryParameterCatalog {
     /** The bases a dividend may be worked out on (ADR 0064 S6). */
     const val DIVIDEND_ALLOWED_BASES = "dividend_allowed_bases"
 
+    /** The share of the minimum share capital due at admission (ADR 0064 S8). */
+    const val SHARE_BUILDUP_INITIAL_PERCENT = "share_buildup_initial_percent"
+
+    /** The most months the by-laws may give a member to pay the minimum in full (ADR 0064 S8). */
+    const val SHARE_BUILDUP_MONTHS = "share_buildup_months"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

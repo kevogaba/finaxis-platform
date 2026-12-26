@@ -10,7 +10,8 @@
  * one that lends says who owes through {@code MemberIndebtedness} (#556). #557 answers accounting
  * for the share capital: the proof of its control account and the detail of an opening batch, and
  * #439 states one account over a window. #559 works out dividends in the background, out of what a
- * surplus appropriation set aside.
+ * surplus appropriation set aside. #560 tells the member register who is behind with their
+ * compulsory shares.
  *
  * <p>BIAN: Position Keeping (adapted), Corporate Action (adapted) — no BIAN domain covers a
  * member's equity in the society (FX-DEV-006). See docs/architecture/bian-service-landscape.md.
@@ -27,6 +28,7 @@
       "common::context",
       "common::jobs",
       "common::maker-checker",
+      "common::messaging",
       "common::persistence",
       "common::transitions",
       "common::web-api",

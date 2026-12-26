@@ -249,7 +249,8 @@ no limit.
   the document `ADMISSION_PERMISSION` (P3).
 - `V100` seeds both limits, and `ADMISSION_PERMISSION`, for the two Kenyan packs (ADR 0060 Q19).
   Tanzania leaves both limits to the by-laws.
-- `share_buildup_months` joins the list with epic #551.
+- `share_buildup_months` (#560, ADR 0064 S8) is the third limit: the most months a by-law may give a
+  member to pay the minimum shares in full. `V100` does not seed it: Kenya has none.
 
 ### P14. Module boundaries
 
@@ -777,7 +778,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 | Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `ADMISSION_PERMISSION`, `DEATH_RECORD`, `SIGNED_FORM`, `GUARANTOR_FORM` |
 | Relation kind | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
 | Mandate rule | `ANY_ONE`, `ANY_TWO`, `ALL` |
-| Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT` |
+| Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT`, `SHARE_BUILDUP_OVERDUE` (#560) |
 | Notification event | `member.application.submitted`, `.returned`, `.rejected`, `.approved`, `member.admitted`, `member.kyc.due`, `member.kyc.expired`, `member.suspended`, `member.dormant`, `member.exit.requested`, `member.exited`, `member.acknowledgement.requested` |
 
 **By-law keys (E2):** `entrance_fee` (money), `exit_notice_days` (integer), `dormancy_months`

@@ -65,6 +65,8 @@ class BylawSocietyPolicy(
                     minimumShareCapital = money(stated[BylawParameterKey.MINIMUM_SHARE_CAPITAL]),
                     dividendBasis = stated[BylawParameterKey.DIVIDEND_BASIS] as String?,
                     dividendEligibility = stated[BylawParameterKey.DIVIDEND_ELIGIBILITY] as String?,
+                    shareBuildupMonths =
+                        (stated[BylawParameterKey.SHARE_BUILDUP_MONTHS] as Number?)?.toInt(),
                 ),
         )
     }

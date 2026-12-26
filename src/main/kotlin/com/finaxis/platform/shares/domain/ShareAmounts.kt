@@ -38,4 +38,14 @@ object ShareAmounts {
         paid: BigDecimal,
         parValue: BigDecimal,
     ): Long = paid.divide(parValue, 0, RoundingMode.DOWN).longValueExact()
+
+    /** [percent] of [amount], rounded up to the currency's minor unit so that it is never less. */
+    fun partOf(
+        amount: BigDecimal,
+        percent: BigDecimal,
+        currencyCode: String,
+    ): BigDecimal {
+        val digits = Currency.getInstance(currencyCode).defaultFractionDigits
+        return (amount * percent).divide(PERCENT, digits, RoundingMode.CEILING)
+    }
 }

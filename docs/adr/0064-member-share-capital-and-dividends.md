@@ -223,12 +223,19 @@ posted. So:
   admission) and `share_buildup_months` (the balance, counted from the first payment, S15). A
   schedule type would need a new value type and a migration; no market needs one.
 - The by-laws state the society's own months (O23), and the pack's `share_buildup_months` is the
-  most they may state. Where the pack has none (Kenya), the by-laws choose freely.
+  most they may state (ADR 0062 P13: a looser proposal is refused, a looser by-law in force is
+  flagged and gives way). Where the pack has none (Kenya), the by-laws choose freely.
 - "Behind" is a query over balances, so the listing and the flag are always current. The nightly job
   only sends the notification, once per member per milestone.
 - `MemberStanding` must accept a reason from another module. #546 shipped without a way to do so
   (refresh), so #560 adds a `MemberStandingContributor` port to `member`'s base package and the
   reason `SHARE_BUILDUP_OVERDUE`; `shares` answers it.
+- The minimum is the higher of the by-laws' minimum share capital and the highest minimum of the
+  compulsory products in force (S1). With no such product there is nothing to pay into, so nobody
+  is behind. The same holds for a milestone that neither the pack nor the by-laws state: a tenant
+  that has not set the rule up sees no flags and sends no messages.
+- What the messages say needs `V107`, data only: the default templates of `member.shares.overdue`.
+  They name no amount.
 
 ### S9. The allocation row moves on; the choice lives on the account (amends the epic's ERD)
 
@@ -320,7 +327,8 @@ member's rights. So:
   (`share_opening_line.first_paid_on`);
 - a member who never paid has no account and would be missed by a query over balances. #560 adds a
   paged port to `member`'s base package that lists admitted members, and treats one with no
-  compulsory account as behind;
+  compulsory account as behind. For that member the months run from admission: counting from a
+  payment that never came would leave the longest debtor out for good;
 - the flag informs. Which rights a member below the half loses (voting, borrowing) is for the module
   that grants the right, as the epic says.
 

@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberStanding
+import com.finaxis.platform.member.MemberStandingContributor
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.StandingReason
@@ -83,6 +84,9 @@ class MemberStandingReaderTests {
     /** The date of the open review the next [standing] reads. */
     private var reviewDueOn: LocalDate? = null
 
+    /** What other modules answer of the next [standing]. */
+    private var contributors: List<MemberStandingContributor> = emptyList()
+
     private fun standing(
         member: MemberSummary = summary(),
         identifiers: List<StoredIdentifierIndex> = emptyList(),
@@ -114,6 +118,7 @@ class MemberStandingReaderTests {
                 documentStore,
                 reviews,
                 dates,
+                contributors,
             )
         return assertNotNull(reader.of(organisation, memberId))
     }
@@ -244,10 +249,34 @@ class MemberStandingReaderTests {
     }
 
     @Test
+    fun `another module adds its reason to a member who is still one`() {
+        val overdue = setOf(StandingReason.SHARE_BUILDUP_OVERDUE)
+        contributors =
+            listOf(
+                MemberStandingContributor { _, _, _ -> emptySet() },
+                MemberStandingContributor { _, _, _ -> overdue },
+            )
+
+        assertEquals(overdue, standing().restrictions)
+        listOf(MemberStatus.SUBMITTED, MemberStatus.EXITED).forEach {
+            assertEquals(setOf(StandingReason.NOT_ACTIVE), standing(summary(it)).restrictions)
+        }
+    }
+
+    @Test
     fun `an unknown member has no standing`() {
         val members = mock<MemberStore>()
         val signatories = mock<MemberSignatoryStore>()
-        val reader = MemberStandingReader(members, signatories, mock(), mock(), mock(), mock())
+        val reader =
+            MemberStandingReader(
+                members,
+                signatories,
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                emptyList(),
+            )
 
         assertNull(reader.of(organisation, memberId))
         verify(signatories, never()).current(any(), any())

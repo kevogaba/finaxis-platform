@@ -14,7 +14,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The thirty-six definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The thirty-eight definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -374,6 +374,23 @@ internal object RegulatoryParameterEntries {
             allowedValues = listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE"),
         ).copy(owningEpic = "E3")
 
+    private val shareBuildupInitialPercent =
+        percent(
+            key = RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
+            description = "The part of the minimum share capital a member pays at admission.",
+            requiredFor = emptySet(),
+            owningEpic = "E3",
+        )
+
+    private val shareBuildupMonths =
+        period(
+            key = RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS,
+            unit = "months",
+            description =
+                "The most months from the first payment to pay the minimum share capital in full.",
+            maximum = MAXIMUM_HOLDING_MONTHS,
+        ).copy(owningEpic = "E3", minimum = BigDecimal.ZERO)
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -413,6 +430,8 @@ internal object RegulatoryParameterEntries {
             shareTransferMinHoldingMonths,
             shareOffsetNoticeDays,
             dividendAllowedBases,
+            shareBuildupInitialPercent,
+            shareBuildupMonths,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */

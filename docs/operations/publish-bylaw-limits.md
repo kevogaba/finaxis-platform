@@ -16,6 +16,7 @@ ran must hold the seeded values too, or it removes them: its comparison shows wh
 | --- | --- | --- | --- |
 | `max_exit_notice_days` | `60` (LN 95 of 2010, reg 22(3)) | `60` (LN 82 of 2020, reg 23(6)) | leave out |
 | `min_dormancy_months` | `6` (LN 95 of 2010, reg 27(1)) | `12` (LN 82 of 2020, reg 27(1)) | leave out |
+| `share_buildup_months` | leave out | leave out | `24` ([share keys](publish-share-keys.md)) |
 
 The owner approved the Kenyan values on 25-12-2026. What to check before changing one, or publishing
 one by hand:

@@ -439,6 +439,8 @@ object SegregationRegistry {
                 "/documents/{document_type}|replaces" to ResourceKind.MEMBER_DOCUMENT,
             // The seeded share account is the admitted member's (#554).
             "GET /api/{version}/share-accounts|member_id" to ResourceKind.CHANGED_MEMBER,
+            // The listing resumes after a member (#560).
+            "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
         )
 

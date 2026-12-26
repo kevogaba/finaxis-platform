@@ -311,6 +311,14 @@ one, `shares` reads it through accounting's port `AppropriatedDividends` and ans
 (`DividendComputationService`, no permission check, one caller). By-law keys `dividend_basis` and
 `dividend_eligibility` are optional; `dividend_allowed_bases` is in no pack version. No submission,
 approval, tax or payout yet (#562, #564).
+#560 built the build-up monitoring (`V107`): `ShareBuildupRules` is the one place that works out who
+is behind with their compulsory shares, from the by-laws (`share_buildup_months`, optional), the
+pack (`share_buildup_initial_percent`, `share_buildup_months`, in no pack version) and the terms in
+force; nothing is stored. It feeds `GET /api/v1/share-buildup-arrears` (`share_account.view`,
+target-aware), the reason `SHARE_BUILDUP_OVERDUE` through `member`'s port
+`MemberStandingContributor` (a module's own reason on a member's standing) and the job
+`share-buildup-daily`, which writes to a member once for each milestone. `AdmittedMembers`
+(`member`) pages the admitted members without a name.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
@@ -332,7 +340,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 36 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 38 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -1831,6 +1839,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `dividend.prepare` (`MEDIUM`, `…012`), `TENANT` scope, held by the administrators only. The
   catalogue is now 165 codes, 164 `ACTIVE`. `DividendPermissionMigrationTests` re-runs the
   permission section.
+- `V107__share_buildup_message.sql` — **data only, no permission, no trigger** (#560): the default
+  templates of `member.shares.overdue`, SMS and email, in `en` and `sw`. They name no amount.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1947,6 +1957,7 @@ on a line, two settlement flags).
 `V104` is the opening detail of the members' shares (one table).
 `V105` is the share offsets (one table, two permissions).
 `V106` is the draft dividends (three tables, two permissions).
+`V107` is the message to members behind with their shares (data only).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
