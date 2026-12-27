@@ -102,6 +102,12 @@ interface FiscalPeriodPredecessorStore {
      * other way round, so two closes cannot wait on each other. Requires an active transaction.
      */
     fun lockPrecedingForShare(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot?
+
+    /**
+     * The same period without a lock, for a read that tells what a close would refuse. A close
+     * itself never decides from it.
+     */
+    fun findPreceding(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot?
 }
 
 /**

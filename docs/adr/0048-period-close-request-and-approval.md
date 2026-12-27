@@ -22,6 +22,10 @@ Closes the deferral recorded under "Separation of duties (#364)" in
 Amended by [ADR 0066](0066-a-tenant-switch-for-every-maker-checker-decision.md) (#550): the
 switch is still off by default, and turning it off now needs a second person.
 
+Amended: `GET /fiscal-periods/{id}/close-readiness` tells what would refuse the close as the books
+stand (`FiscalPeriodCloseReadinessPolicy.problemsOf`, without a lock). Decision 5 stands: a request
+is still accepted with problems outstanding, because they may be gone when it is approved.
+
 ## Context
 
 A period close needs `fiscal_period.close`, a reason and a person. It has no second actor.

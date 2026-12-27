@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.AmendManualJournalRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.CreateManualJournalRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalApprovalResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalPreviewResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalRevisionResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalSummaryResponse
@@ -21,6 +22,7 @@ import com.finaxis.platform.accounting.application.manual.ListManualJournalsQuer
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftPatchService
 import com.finaxis.platform.accounting.application.manual.ManualJournalFilter
+import com.finaxis.platform.accounting.application.manual.ManualJournalPreviewService
 import com.finaxis.platform.accounting.application.manual.ManualJournalQueryService
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.manual.ManualJournalTransitionCommand
@@ -84,6 +86,7 @@ class ManualJournalController(
     private val journals: ManualJournalService,
     private val drafts: ManualJournalDraftPatchService,
     private val queries: ManualJournalQueryService,
+    private val previews: ManualJournalPreviewService,
     private val actors: RecordActorQueryService,
 ) {
     /** Lists the tenant's manual journals. */
@@ -197,6 +200,32 @@ class ManualJournalController(
     ): ManualJournalResponse {
         val context = contexts.requireTenantContext()
         return detail(context.organisationId, id, context.actorId)
+    }
+
+    /** Shows what a manual journal would post. */
+    @GetMapping("/{id}/preview")
+    @PreAuthorize("hasAuthority('journal.view')")
+    @Operation(
+        summary = "Preview manual journal",
+        description =
+            "The lines a draft, or a journal waiting for approval, would post as the books " +
+                "stand, with the realised gain or loss of a settlement, or what would refuse " +
+                "them. " +
+                "Posts nothing, and the approval judges it all again.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What would post"),
+        ApiResponse(responseCode = "404", description = "Manual journal not found in the tenant"),
+        ApiResponse(
+            responseCode = "409",
+            description = "The journal is posted or cancelled, so nothing is left to post",
+        ),
+    )
+    fun preview(
+        @PathVariable id: UUID,
+    ): ManualJournalPreviewResponse {
+        val context = contexts.requireTenantContext()
+        return previews.preview(context.organisationId, id, context.actorId).toResponse()
     }
 
     /** Lists the versions an amendment replaced. */

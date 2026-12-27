@@ -5441,6 +5441,7 @@ the keyset envelope.
 | GET    | `/fiscal-periods/{id}`                        | Period state: dates, status and `closed_by` | `fiscal_period.view`    |
 | GET    | `/fiscal-years/{id}/close-preview`            | What closing the final period would post  | `fiscal_period.view`    |
 | GET    | `/fiscal-periods/{id}/close-evidence`         | What the latest close proved (204 if none) | `fiscal_period.view`    |
+| GET    | `/fiscal-periods/{id}/close-readiness`        | What would refuse its close now            | `fiscal_period.view`    |
 | POST   | `/fiscal-periods/{id}/open`                   | `FUTURE` to `OPEN`                         | `fiscal_period.open`    |
 | POST   | `/fiscal-periods/{id}/close`                  | Direct close, reason                       | `fiscal_period.close`   |
 | POST   | `/fiscal-periods/{id}/reopen`                 | Reopen, reason (break-glass)               | `fiscal_period.reopen`  |
@@ -5488,6 +5489,10 @@ tenant has none; ADR 0055). A close is also refused with `409 accounting.fx_reva
 monetary foreign position is not carried at the closing rate of the period's last day, and with
 `409 accounting.fx_revaluation_closing_rate_missing` while that day has no approved `CLOSING` rate for a currency
 holding a position (run the revaluation, see below).
+`close-readiness` answers `{"ready", "problems": [{"code", "detail"}]}` for an `OPEN` period (409
+`fiscal_period_transition_not_allowed` for any other): every readiness refusal the close would meet as the books
+stand, in the order it asks. `?before_period_end=true` judges a close asked for before the period has ended. It
+stops nobody from asking for the close, and the close judges the same conditions again under the period's lock.
 A close request reads as `id`, `fiscal_period_id`, `status` (`PENDING`, `APPROVED`, `REJECTED`,
 `WITHDRAWN`), `close_before_period_end`, `request_reason`, `requested_by`, `requested_at`,
 `decided_by`, `decided_at`, `decision_reason` and `row_version`.
@@ -5668,6 +5673,7 @@ submitted journal to `DRAFT` and approval posts exactly one journal through the 
 | GET | `/` | Newest first (`status`, `from`, `to`, `branch_id`, `q`, `cursor`, `size`) | `journal.view` |
 | GET | `/{id}` | One journal with its lines and the `functional_currency_code` | `journal.view` |
 | GET | `/{id}/revisions` | Versions an amendment replaced (`page`, `size`) | `journal.view` |
+| GET | `/{id}/preview` | What a `DRAFT` or waiting journal would post now, or what refuses it | `journal.view` |
 | POST | `/` | Create a `DRAFT` (201, `Location`) | `journal.create_manual` |
 | PATCH | `/{id}` | Amend a `DRAFT` (`row_version` required) | `journal.create_manual` |
 | POST | `/{id}/submit` | Submit for approval | `journal.submit` |
@@ -5686,6 +5692,15 @@ excluded whenever either is given** and included when neither is; `to` before `f
 `422 accounting.report_range_invalid`. `branch_id` keeps the journals that name that branch, and
 `q` those whose title contains the text or whose external reference starts with it, ignoring case,
 under the rules of the chart's `q`. Every filter given must match.
+
+`preview` answers `{"functional_currency_code", "lines", "total_debit_functional", "total_credit_functional",
+"problems": [{"code", "detail"}]}` and posts nothing. The lines are settled with the engine's own rules: a settlement
+line shows its carrying value as `functional_amount` and its value at the declared rate as `market_functional_amount`,
+and the realised gain or loss is a line with `added_on_posting` `true`. At most two problems are told at once: one about
+the dates, period or branch it would post in, and the first one about its lines. With a problem about the lines they
+are the journal's own and the totals are `null`. A posted or cancelled journal is a 409
+`manual_journal_transition_not_allowed`.
+
 `revisions` is an offset page (`page`, `size`), a size outside `1..100` or a negative page is `400 invalid_parameter` too (the platform's page
 interceptor answers before the service's own `422` can). Reads are tenant-wide `journal.view`.
 
@@ -6063,7 +6078,7 @@ scheme and return form, ADR 0061 D6). A tenant with no pack in force gets empty 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
 | GET | `/gl-accounts/{id}/classifications` | Offset page of the account's rows, each with `line_code`, `labels` and `in_force` | `gl_account.view` |
-| PUT | `/gl-accounts/{id}/classifications` | Replace the whole set: `{"classifications": [{"scheme", "statement_code", "reporting_line_id"}]}` | `gl_account.update` |
+| PUT | `/gl-accounts/{id}/classifications` | Replace the whole set: `{"classifications": [{"scheme", "statement_code", "reporting_line_id"}], "expected_reporting_line_ids"?}` | `gl_account.update` |
 | GET | `/classifications/reporting-lines` | Offset page of the pack's lines, filters `scheme`, `statement_code` | `gl_account.view` |
 | GET | `/classifications/requirements` | `{"pack_bound", "required_schemes"}` | `gl_account.view` |
 | GET | `/classifications/incomplete` | Offset page of postable live accounts lacking a line, filter `scheme` | `gl_account.view` |
@@ -6076,6 +6091,10 @@ account, or an equity account on a cash and cash equivalents line, 422
 `accounting.classification_not_applicable`, a repeated scheme and statement code 422
 `accounting.classification_invalid` (more than 50 items is a 400), and a missing required scheme,
 here or at the account's submission or approval, 422 `accounting.gl_account_unclassified`.
+
+`expected_reporting_line_ids` lists the `reporting_line_id` of every row the account was read with (empty for none).
+When the rows are no longer those, the set is refused with 409 `accounting.gl_account_classifications_changed`, so
+two people never overwrite each other. Without it the set replaces whatever is there.
 
 A classification of a replaced line is read as its replacement: `reporting_line_id`, `line_code`
 and `labels` are those of the row with the same pack, scheme, statement code and line code in force

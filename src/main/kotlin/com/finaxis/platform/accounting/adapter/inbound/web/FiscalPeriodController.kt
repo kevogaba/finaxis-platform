@@ -2,11 +2,13 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodCloseActRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodCloseEvidenceResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodCloseReadinessResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodCloseRequestResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodReasonRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.toCloseReadiness
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.application.FiscalCalendarQueryService
 import com.finaxis.platform.accounting.application.FiscalPeriodCloseDecisionCommand
@@ -182,6 +184,32 @@ class FiscalPeriodController(
         } else {
             ResponseEntity.ok(evidence.toResponse())
         }
+    }
+
+    /** Get close readiness. */
+    @GetMapping("/fiscal-periods/{id}/close-readiness")
+    @PreAuthorize("hasAuthority('fiscal_period.view')")
+    @Operation(
+        summary = "Get close readiness",
+        description =
+            "Everything that would refuse the close of an OPEN period as the books stand. It " +
+                "stops nobody from asking for the close: the approval, or a direct close, judges " +
+                "the same conditions again.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Close readiness"),
+        ApiResponse(responseCode = "404", description = "Not found in the tenant"),
+        ApiResponse(responseCode = "409", description = "The period is not OPEN"),
+    )
+    fun closeReadiness(
+        @PathVariable id: UUID,
+        @Parameter(description = "Judge a close asked for before the period has ended.")
+        @RequestParam(defaultValue = "false", name = "before_period_end") beforePeriodEnd: Boolean,
+    ): FiscalPeriodCloseReadinessResponse {
+        val context = contexts.requireTenantContext()
+        return queries
+            .closeProblems(key(context.organisationId, id), beforePeriodEnd, context.actorId)
+            .toCloseReadiness()
     }
 
     /** Open fiscal period. */

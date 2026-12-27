@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.domain.CashFlowSection
 import com.finaxis.platform.accounting.domain.ClassificationScheme
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.ReportingLine
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
@@ -35,6 +36,13 @@ data class ReplaceClassificationsRequest(
     @field:NotNull
     @field:Size(max = MAXIMUM_CLASSIFICATIONS)
     val classifications: List<@Valid ClassificationRequestItem>? = null,
+    @field:Size(max = MAXIMUM_CLASSIFICATIONS)
+    @field:Schema(
+        description =
+            "The reporting_line_id of every classification the account was read with; the set is " +
+                "refused if they changed since. Absent: whatever is there is replaced.",
+    )
+    val expectedReportingLineIds: List<@NotNull UUID>? = null,
 )
 
 /** A stored classification. */

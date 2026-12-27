@@ -115,6 +115,24 @@ class PostingPeriodResolver(
     }
 
     /**
+     * Refuses [dates] as a new posting would be refused now: a date after the business date, a day
+     * that is closing, or a period that is missing or not open. For a read that shows what would
+     * post: it takes no lock and does not ask for the permission a backdated posting needs, which
+     * is its approver's.
+     */
+    fun requireAdmissible(
+        organisationId: UUID,
+        dates: PostingDateRequest,
+    ) {
+        val businessDate = requireBusinessDate(organisationId)
+        val resolved = PostingDatePolicy.derive(dates, businessDate, clock.instant())
+        PostingDatePolicy.requireOpenForPosting(resolved.postingDate, businessDate)
+        val period = periods.findCovering(organisationId, resolved.postingDate)
+        requireCoveringPeriod(period, resolved)
+        requireOpen(checkNotNull(period))
+    }
+
+    /**
      * Re-reads the business date under a lock, gates a backdated posting on
      * [AccountingPermissions.JOURNAL_POST_PRIOR_PERIOD], locks the period covering [dates], and
      * re-validates the freshly read status.
