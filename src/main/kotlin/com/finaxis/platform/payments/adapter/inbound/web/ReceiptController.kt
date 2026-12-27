@@ -10,6 +10,7 @@ import com.finaxis.platform.payments.adapter.inbound.web.dto.ReceiptDetailsRespo
 import com.finaxis.platform.payments.adapter.inbound.web.dto.ReceiptReasonRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.ReceiptResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.ReceiptReversalResponse
+import com.finaxis.platform.payments.adapter.inbound.web.dto.ReceiptSlipResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.RecordReceiptRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toCommand
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
@@ -126,6 +127,26 @@ class ReceiptController(
     fun get(
         @PathVariable("receipt_id") receiptId: UUID,
     ): ReceiptDetailsResponse = reads.receipt(PaymentCaller.tenant(), receiptId).toResponse()
+
+    /** What to print for the member. */
+    @GetMapping("/{receipt_id}/slip")
+    @Operation(
+        summary = "Read a receipt slip",
+        description =
+            "Returns what the slip of a receipt prints: the society, the branch, the till, the " +
+                "member's number and what was paid. It holds no name. Requires `receipt.view` " +
+                "at its branch.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The slip"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No receipt has this id; only a tenant-wide caller is told so",
+        ),
+    )
+    fun slip(
+        @PathVariable("receipt_id") receiptId: UUID,
+    ): ReceiptSlipResponse = reads.slip(PaymentCaller.tenant(), receiptId).toResponse()
 
     /** Records money that arrived. */
     @PostMapping

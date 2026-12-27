@@ -268,6 +268,12 @@ The person who asked approves only while the tenant's switch is off, and never r
 to a loan or an account of another branch also needs `journal.post_inter_branch`. The catalogue is
 now 191 codes, 190 `ACTIVE`.
 
+`V120__teller_approval.sql` (#578, ADR 0067) adds one, held by the same administrators only:
+`teller_transaction.approve` (`…026`, `MUTATION`, `HIGH`), requiring `till.view` and checked at the
+till's branch. It allows one act of cash above a teller's own limit, and the approver's own limit
+has to cover it. A teller's role needs `till_session.operate`, `receipt.record` and `payout.view` at
+their branch. The catalogue is now 192 codes, 191 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

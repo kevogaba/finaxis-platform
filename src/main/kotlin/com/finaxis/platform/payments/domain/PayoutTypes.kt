@@ -9,7 +9,7 @@ enum class PayoutStatus {
     /** Owed to the member; its channel may still change. */
     PENDING,
 
-    /** Approved with its batch; it is about to be posted. */
+    /** Approved, with its batch or alone when it is cash; nothing is posted yet. */
     APPROVED,
 
     /** Out of the settlement account in the books. */

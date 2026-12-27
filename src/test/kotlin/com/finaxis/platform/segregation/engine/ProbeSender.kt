@@ -152,6 +152,7 @@ class ProbeSender(
             setOf(
                 "accounting.branch_not_in_organisation",
                 "iam.authority_limit_user_not_member",
+                "payments.teller_approval_unknown",
                 "shares.dividend_not_appropriated",
                 "shares.dividend_product_unknown",
                 "shares.opening_product_unknown",

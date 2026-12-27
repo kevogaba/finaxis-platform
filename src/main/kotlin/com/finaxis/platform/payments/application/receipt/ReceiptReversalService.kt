@@ -35,8 +35,8 @@ import java.util.UUID
  *
  * Every act is authorised at the receipt's branch and joins the route's posting transaction.
  *
- * Locks: the member, the receipt, the item in suspense, the request, the business date, then what
- * each product locks.
+ * Locks: the member, for cash the session and the till, the receipt, the item
+ * in suspense, the request, the business date, then what each product locks.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -47,6 +47,7 @@ class ReceiptReversalService(
     private val receipts: ReceiptStore,
     private val reversals: ReceiptReversalStore,
     private val undoing: ReceiptUndoing,
+    private val cash: ReceiptCash,
     private val suspense: SuspenseKeeping,
     private val items: SuspenseItemStore,
     private val resolutions: SuspenseResolutionStore,
@@ -63,6 +64,7 @@ class ReceiptReversalService(
         val receipt = lock(actor, receiptId, PaymentPermissions.RECEIPT_REVERSAL_REQUEST)
         val stated = requirePaymentReason(reason)
         requireUndoable(receipt)
+        cash.requireInSession(receipt)
         if (reversals.isWaitingFor(receipt)) {
             conflict(PaymentErrors.REVERSAL_WAITING, "Undoing this receipt already waits.")
         }
@@ -86,6 +88,7 @@ class ReceiptReversalService(
         }
         requireUndoable(receipt)
         val today = checks.openDay(actor.organisationId)
+        cash.requireInSession(receipt, today)
         val outcome =
             if (receipts.isMatched(receipt)) {
                 ReceiptReversalOutcome.TO_SUSPENSE
@@ -227,6 +230,7 @@ class ReceiptReversalService(
                 ?.takeIf { visibility.covers(it.branchId) }
                 ?: throw unseen(visibility)
         seen.memberId?.let { checks.holdMember(actor, it) }
+        cash.lock(seen)
         return checkNotNull(receipts.find(actor.organisationId, receiptId, forUpdate = true))
     }
 

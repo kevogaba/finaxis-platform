@@ -15,6 +15,7 @@ import com.finaxis.platform.payments.application.receipt.NewReceiptPart
 import com.finaxis.platform.payments.application.receipt.Receipt
 import com.finaxis.platform.payments.application.receipt.ReceiptFilter
 import com.finaxis.platform.payments.application.receipt.ReceiptPart
+import com.finaxis.platform.payments.application.receipt.ReceiptPlace
 import com.finaxis.platform.payments.application.receipt.ReceiptStore
 import com.finaxis.platform.payments.application.till.TillCash
 import com.finaxis.platform.payments.domain.PayoutStatus
@@ -67,6 +68,7 @@ class JooqReceiptStore(
             .set(RECEIPT.CHANNEL, receipt.channel.name)
             .set(RECEIPT.BRANCH_ID, receipt.branchId)
             .set(RECEIPT.SETTLEMENT_ACCOUNT_ID, receipt.settlementAccountId)
+            .set(RECEIPT.TILL_SESSION_ID, receipt.tillSessionId)
             .set(RECEIPT.MEMBER_ID, receipt.memberId)
             .set(RECEIPT.AMOUNT, receipt.amount)
             .set(RECEIPT.CURRENCY_CODE, receipt.currencyCode)
@@ -141,7 +143,7 @@ class JooqReceiptStore(
 
     override fun findByReference(
         organisationId: UUID,
-        settlementAccountId: UUID?,
+        place: ReceiptPlace,
         reference: String,
     ): Receipt? =
         dsl
@@ -150,7 +152,8 @@ class JooqReceiptStore(
             .and(RECEIPT.EXTERNAL_REFERENCE.eq(reference))
             .and(RECEIPT.STATUS.ne(ReceiptStatus.BOUNCED.name))
             .and(
-                settlementAccountId?.let { RECEIPT.SETTLEMENT_ACCOUNT_ID.eq(it) }
+                place.settlementAccountId?.let { RECEIPT.SETTLEMENT_ACCOUNT_ID.eq(it) }
+                    ?: place.tillSessionId?.let { RECEIPT.TILL_SESSION_ID.eq(it) }
                     ?: RECEIPT.CHANNEL.eq(ReceiptChannel.INTERNAL.name),
             ).fetchOne()
             ?.toReceipt()

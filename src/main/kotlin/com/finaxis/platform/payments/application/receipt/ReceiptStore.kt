@@ -23,8 +23,10 @@ data class NewReceipt(
     val number: String,
     val channel: ReceiptChannel,
     val branchId: UUID,
-    /** Null for `INTERNAL`. */
+    /** Set exactly for money of an account. */
     val settlementAccountId: UUID?,
+    /** Set exactly for `CASH`. */
+    val tillSessionId: UUID?,
     /** Null when nobody knows whose money it is; it is then stored `IN_SUSPENSE`. */
     val memberId: UUID?,
     val amount: BigDecimal,
@@ -48,6 +50,7 @@ data class Receipt(
     val channel: ReceiptChannel,
     val branchId: UUID,
     val settlementAccountId: UUID?,
+    val tillSessionId: UUID?,
     val memberId: UUID?,
     val amount: BigDecimal,
     val currencyCode: String,
@@ -146,10 +149,10 @@ interface ReceiptStore {
         forUpdate: Boolean = false,
     ): Receipt?
 
-    /** What was recorded under [reference] on [settlementAccountId], or as held money when null. */
+    /** What was recorded under [reference] at [place], or null. */
     fun findByReference(
         organisationId: UUID,
-        settlementAccountId: UUID?,
+        place: ReceiptPlace,
         reference: String,
     ): Receipt?
 

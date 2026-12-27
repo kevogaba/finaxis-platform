@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.jooq.tables.references.CASH_TRANSFER
 import com.finaxis.platform.jooq.tables.references.FILE_PROFILE
 import com.finaxis.platform.jooq.tables.references.SETTLEMENT_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.TELLER_APPROVAL
 import com.finaxis.platform.jooq.tables.references.TILL
 import com.finaxis.platform.jooq.tables.references.TILL_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.TILL_SESSION
@@ -73,17 +74,24 @@ internal class PaymentResourceSeeder(
                     ResourceKind.CHECKOFF_FILE_PROFILE to schedule,
                     ResourceKind.SETTLEMENT_ACCOUNT to account,
                 )
+        val payouts =
+            PayoutResourceSeeder(dsl, payoutAccounts, files)
+                .seed(organisation, admin, marker, paid)
+        val cash = cash(organisation, admin, marker, seeded, account)
         return mapOf(
             ResourceKind.FILE_PROFILE to profile,
             ResourceKind.PAYOUT_FILE_PROFILE to payout,
             ResourceKind.CHECKOFF_FILE_PROFILE to schedule,
             ResourceKind.SETTLEMENT_ACCOUNT to account,
         ) + statements.seed(organisation, account, profile, marker) +
-            PayoutResourceSeeder(dsl, payoutAccounts, files)
-                .seed(organisation, admin, marker, paid) +
+            payouts +
             ReceiptResourceSeeder(dsl).seed(organisation, admin, marker, paid) +
             SuspenseResourceSeeder(dsl).seed(organisation, admin, marker, paid) +
-            cash(organisation, admin, marker, seeded, account) +
+            cash +
+            mapOf(
+                ResourceKind.TELLER_APPROVAL to
+                    tellerApproval(organisation, admin, seeded + payouts + cash),
+            ) +
             CheckoffResourceSeeder(dsl).seed(
                 organisation,
                 admin,
@@ -156,6 +164,32 @@ internal class PaymentResourceSeeder(
                     ),
                 ),
         )
+    }
+
+    /** The payout, which its teller asks to pay at the open session. */
+    private fun tellerApproval(
+        organisation: UUID,
+        admin: UUID,
+        seeded: Map<ResourceKind, UUID>,
+    ): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(TELLER_APPROVAL)
+            .set(TELLER_APPROVAL.ORGANISATION_ID, organisation)
+            .set(TELLER_APPROVAL.TILL_SESSION_ID, seeded.getValue(ResourceKind.TILL_SESSION))
+            .set(TELLER_APPROVAL.OPERATION, "PAYOUT")
+            .set(TELLER_APPROVAL.MEMBER_ID, seeded.getValue(ResourceKind.CHANGED_MEMBER))
+            .set(TELLER_APPROVAL.PAYOUT_INSTRUCTION_ID, seeded.getValue(ResourceKind.PAYOUT))
+            .set(TELLER_APPROVAL.AMOUNT, BigDecimal.TEN)
+            .set(TELLER_APPROVAL.CURRENCY_CODE, "KES")
+            .set(TELLER_APPROVAL.STATUS, "PENDING")
+            .set(TELLER_APPROVAL.PROPOSED_BY, admin)
+            .set(TELLER_APPROVAL.PROPOSED_AT, now)
+            .set(TELLER_APPROVAL.CREATED_AT, now)
+            .set(TELLER_APPROVAL.UPDATED_AT, now)
+            .returning(TELLER_APPROVAL.ID)
+            .fetchSingle()
+            .id!!
     }
 
     private fun transfer(

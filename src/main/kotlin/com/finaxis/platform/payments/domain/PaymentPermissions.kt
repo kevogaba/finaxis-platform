@@ -20,7 +20,7 @@ object PaymentPermissions {
     /** Create, edit and close a till or vault. */
     const val TILL_MANAGE = "till.manage"
 
-    /** Hold a till: open, count and close one's own session, and receive cash. */
+    /** Hold a till: open, count and close one's own session, receive cash, and pay it. */
     const val SESSION_OPERATE = "till_session.operate"
 
     /** Reopen another person's session. */
@@ -76,4 +76,7 @@ object PaymentPermissions {
 
     /** Approve or reject what is said of unidentified money. */
     const val SUSPENSE_APPROVE = "suspense.approve"
+
+    /** Approve or reject cash above a teller's own limit (`V120`). */
+    const val TELLER_APPROVE = "teller_transaction.approve"
 }

@@ -14,6 +14,7 @@ import com.finaxis.platform.payments.adapter.inbound.web.dto.PayoutReasonRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.PayoutResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.withoutTypedText
+import com.finaxis.platform.payments.application.payout.PayoutApprovalService
 import com.finaxis.platform.payments.application.payout.PayoutFilter
 import com.finaxis.platform.payments.application.payout.PayoutQueryService
 import com.finaxis.platform.payments.application.payout.PayoutService
@@ -51,6 +52,7 @@ import java.util.UUID
 class PayoutController(
     private val reads: PayoutQueryService,
     private val payouts: PayoutService,
+    private val approvals: PayoutApprovalService,
 ) {
     /** Lists payouts, latest first. */
     @GetMapping
@@ -154,6 +156,48 @@ class PayoutController(
             ).toResponse()
             .withoutTypedText()
 
+    /** Approves a cash payout. */
+    @PostMapping("/{payout_id}/approve")
+    @PreAuthorize("hasAuthority('${PaymentPermissions.PAYOUT_APPROVE}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Approve a cash payout",
+        description =
+            "Approves a PENDING payout in cash, which a teller may then pay; a payout " +
+                "to a bank or a phone is approved with its batch. Another person than the " +
+                "one who released the money approves, unless the tenant switched " +
+                "`require_maker_checker_for_payout_batches` off. Requires " +
+                "`payout.approve` at its branch.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "The approved payout",
+            content = [
+                Content(schema = Schema(implementation = PayoutResponse::class)),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "No payout has this id; only a tenant-wide caller is told so",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "The payout is not a PENDING one in cash",
+        ),
+    )
+    fun approve(
+        @PathVariable("payout_id") payoutId: UUID,
+    ): PayoutResponse = approvals.approve(PaymentCaller.tenant(), payoutId).toResponse()
+
     /** Calls a payout off. */
     @PostMapping("/{payout_id}/cancel")
     @PreAuthorize("hasAuthority('${PaymentPermissions.PAYOUT_APPROVE}')")
@@ -164,8 +208,9 @@ class PayoutController(
     @Operation(
         summary = "Cancel a payout",
         description =
-            "Calls a PENDING payout that is in no batch off, with a reason of 1 to 500 " +
-                "characters; its product owes the money again. The accounting reversal also " +
+            "Calls a PENDING payout, or an APPROVED one in cash, that is in no batch off, " +
+                "with a reason of 1 to 500 characters; its product owes the money again. " +
+                "The accounting reversal also " +
                 "requires `journal.reverse` and refuses the person who released the money. " +
                 "Requires `payout.approve` at its branch.",
         parameters = [
@@ -189,7 +234,7 @@ class PayoutController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "The payout is not PENDING, or is in a batch",
+            description = "The payout was paid or called off, or is in a batch",
         ),
         ApiResponse(
             responseCode = "422",

@@ -150,7 +150,7 @@ class TillCash(
         actorId: UUID,
     ) {
         if (held.till.cashBalance + movement.amount < BigDecimal.ZERO) {
-            conflict(PaymentErrors.CASH_INSUFFICIENT, "The till holds less than the transfer.")
+            conflict(PaymentErrors.CASH_INSUFFICIENT, "The till holds less than this.")
         }
         tills.move(held.till, held.session, movement, actorId)
     }
@@ -206,8 +206,12 @@ class TillCash(
         const val SOURCE_MODULE = "payments"
         private const val TRANSFER_REFERENCE = "cash-transfer:"
         private const val VARIANCE_REFERENCE = "till-variance:"
-        private const val CASH_OUT_FACT = "CASH_OUT"
-        private const val CASH_IN_FACT = "CASH_IN"
+
+        /** Cash that leaves a till. */
+        const val CASH_OUT_FACT = "CASH_OUT"
+
+        /** Cash that comes into a till. */
+        const val CASH_IN_FACT = "CASH_IN"
     }
 }
 

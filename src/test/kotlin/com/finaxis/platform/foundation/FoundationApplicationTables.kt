@@ -154,6 +154,7 @@ val APPLICATION_TABLES =
         "surplus_appropriation_transition_log",
         "suspense_item",
         "suspense_resolution",
+        "teller_approval",
         "tenant_blind_index_key",
         "tenant_data_key",
         "till",

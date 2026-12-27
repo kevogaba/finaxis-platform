@@ -434,8 +434,8 @@ changed only by a second person (`MemberPayoutAccountService`, while
 its batch is approved, so a later change redirects nothing. A batch (`PayoutBatchService`, the switch
 `require_maker_checker_for_payout_batches`) is approved as a whole; `IssuePayoutBatchJob`
 (`PayoutBatchIssuing`, no permission check, one caller) posts each payout on its own in the
-approver's name (`PAYOUT_ISSUED`), and then the file is made once, never again. Cash (#578) and
-cheques (#580) wait. An open payout or a pending proposal holds a member's exit.
+approver's name (`PAYOUT_ISSUED`), and then the file is made once, never again. Cash waits for a
+teller (#578), and cheques (#580) wait. An open payout or a pending proposal holds a member's exit.
 #573 built the receipts (`V117`; `/api/v1/receipts`, `/api/v1/receipt-reversals`,
 `/api/v1/members/{member_id}/held-money`). `ReceiptService.record` takes a payment into an approved
 bank or mobile-money account once for each reference of that account, and in one posting transaction
@@ -474,12 +474,21 @@ transit account.
 `/api/v1/suspense-items`, `/api/v1/suspense-resolutions`). A receipt may name no member: its money
 then waits in the `SUSPENSE` control account, one open `suspense_item` for each receipt. One person
 says whose it is or that the bank sent it back, and another approves, which moves it
-(`require_maker_checker_for_suspense_resolutions`). A receipt that a statement names is never
-undone: its money goes to suspense, to be given to its owner. The last days come from the pack when
-an item opens (`reconciliation_resolve_days`, `reconciliation_escalate_days`), and the job
-`suspense-daily` (`SuspenseDaily`) marks what is past them. `JooqSuspenseProof` proves the account;
-it has no opening detail, so an opening balance on `SUSPENSE` is refused. A waiting resolution holds
-its member's exit.
+(`require_maker_checker_for_suspense_resolutions`). A receipt that a statement names is never undone:
+its money goes to suspense, to be given to its owner. The last days come from the pack when an item
+opens (`reconciliation_resolve_days`, `reconciliation_escalate_days`), and the job `suspense-daily`
+(`SuspenseDaily`) marks what is past them. `JooqSuspenseProof` proves the account; it has no opening
+detail, so an opening balance on `SUSPENSE` is refused. A waiting resolution holds its member's exit.
+#578 built what a teller does for a member (`V120`; `POST /api/v1/till-sessions/{id}/receipts`,
+`/payouts` and `/teller-approvals`, `/api/v1/teller-approvals`; `TellerReceiptService`,
+`TellerPayoutService`, `TellerApprovalService`), only at the caller's own open session on the
+business date. Taking cash is `ReceiptBooking` with the till as the account (`CASH_RECEIVED`,
+channel `CASH`); a till above its limit takes no more until cash went to the vault. Cash taken in
+error is undone only while its session is open. A cash payout is approved (`PayoutApprovalService`)
+and then paid once by a teller (`CASH_PAID`), which confirms it and is final. Above the teller's
+`TELLER_RECEIPT` or `TELLER_PAYOUT` authority limit the act needs a `teller_approval`: asked at the
+session, decided by a person whose own limit covers it (`require_maker_checker_for_teller_limits`),
+good once for that member, payout and amount, and ended with the session.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2090,6 +2099,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`MEDIUM`, `45000000-…-024`) and `suspense.approve` (`HIGH`, `…025`), requiring `receipt.view`,
   `TENANT` scope, held by the administrators only. The catalogue is now 191 codes, 190 `ACTIVE`.
   `SuspensePermissionMigrationTests` re-runs the permission section.
+- `V120__teller_approval.sql` — **one table, one permission, no trigger** (#578, ADR 0067 M11):
+  `teller_approval`, cash a teller asks to take or pay above their own limit, the decision and the
+  receipt it was used for (`PENDING`, `APPROVED`, `USED`, `REJECTED`, `WITHDRAWN`, `EXPIRED`; one
+  live request per payout; the decision rules are CHECKs). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` on the decision and `receipt_id`.
+  `teller_transaction.approve` (`HIGH`, `45000000-…-026`, requires `till.view`), `TENANT` scope,
+  held by the administrators only. The catalogue is now 192 codes, 191 `ACTIVE`.
+  `TellerPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2220,6 +2237,7 @@ permissions).
 `V117` is the receipts, their parts and reversals (three tables, four permissions).
 `V118` is the check-off cycles and their deduction schedules (two tables, two permissions).
 `V119` is the money in suspense and what is said of it (two tables, two permissions).
+`V120` is the approvals of cash above a teller's limit (one table, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

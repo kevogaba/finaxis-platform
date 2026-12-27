@@ -136,6 +136,7 @@ object ApiPaths {
         /** Tills and vaults, the sessions of who holds them and the cash between them (#570). */
         const val TILLS = "/tills"
         const val TILL_SESSIONS = "/till-sessions"
+        const val TELLER_APPROVALS = "/teller-approvals"
         const val CASH_TRANSFERS = "/cash-transfers"
 
         /** Money between the vaults, banks and floats (#576). */
@@ -398,6 +399,9 @@ object ApiPaths {
 
     /** The days of the people who hold the tills (#570). */
     const val TILL_SESSIONS = "$API_V1${Routes.TILL_SESSIONS}"
+
+    /** Cash above a teller's own limit, waiting for another person (#578). */
+    const val TELLER_APPROVALS = "$API_V1${Routes.TELLER_APPROVALS}"
 
     /** Cash moving between tills (#570). */
     const val CASH_TRANSFERS = "$API_V1${Routes.CASH_TRANSFERS}"

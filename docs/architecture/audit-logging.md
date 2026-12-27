@@ -768,6 +768,15 @@ refund reference. An approval by the requester carries `selfApproved`, and a ref
 `DENIED` row with `refusalCode`, written independently. The daily escalation writes no row: the item
 keeps the day.
 
+## Tellers (#578)
+
+Cash taken is `receipt.record` and cash paid `payout.pay_cash`, both `HIGH`. A refusal above the
+teller's limit is a `DENIED` row of the same action on the `TILL_SESSION`, with the operation, the
+member and `refusalCode`. The requests are `teller_approval.request`, `.approve`, `.reject`,
+`.withdraw` and `.use`, resource type `TELLER_APPROVAL`, severity `HIGH`, built by
+`TellerAuditCommands`: no amount, no limit and no reason. An approval by the requester carries
+`selfApproved`.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

@@ -51,26 +51,62 @@ object PayoutAuditCommands {
         actorId: UUID,
         payout: Payout,
     ): AuditCommand =
-        AuditCommand(
-            actorType = ACTOR_TYPE_USER,
-            actorId = actorId.toString(),
-            tenantId = payout.organisationId.toString(),
-            action = action,
-            resourceType = "PAYOUT",
-            resourceId = payout.id.toString(),
-            outcome = AuditOutcome.SUCCESS,
-            severity = if (action in RETURNS) AuditSeverity.HIGH else AuditSeverity.INFO,
-            branchId = payout.branchId.toString(),
-            metadata =
-                buildMap {
-                    put("memberId", payout.memberId.toString())
-                    put("sourceModule", payout.source.module)
-                    put("channel", payout.channel.name)
-                    put("status", payout.status.name)
-                    payout.batchId?.let { put("payoutBatchId", it.toString()) }
-                    payout.failureCode?.let { put("failureCode", it.name) }
-                },
+        onPayout(
+            action,
+            actorId,
+            payout,
+            if (action in MATTER) AuditSeverity.HIGH else AuditSeverity.INFO,
         )
+
+    /**
+     * The approval of [payout] on its own. It succeeded unless [refusalCode] says why not; it is
+     * marked when the person who released the money approved it (ADR 0066).
+     */
+    fun approval(
+        actorId: UUID,
+        payout: Payout,
+        selfApproved: Boolean = false,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        onPayout(
+            PaymentAuditActions.PAYOUT_APPROVE,
+            actorId,
+            payout,
+            AuditSeverity.HIGH,
+            buildMap {
+                if (selfApproved) put("selfApproved", true)
+                refusalCode?.let { put("refusalCode", it) }
+            },
+        )
+
+    /** An act on [payout] with the facts of [more]; it was refused when those name a code. */
+    private fun onPayout(
+        action: String,
+        actorId: UUID,
+        payout: Payout,
+        severity: AuditSeverity,
+        more: Map<String, Any> = emptyMap(),
+    ) = AuditCommand(
+        actorType = ACTOR_TYPE_USER,
+        actorId = actorId.toString(),
+        tenantId = payout.organisationId.toString(),
+        action = action,
+        resourceType = "PAYOUT",
+        resourceId = payout.id.toString(),
+        outcome = outcome(more["refusalCode"] as String?),
+        severity = severity,
+        branchId = payout.branchId.toString(),
+        metadata =
+            buildMap {
+                put("memberId", payout.memberId.toString())
+                put("sourceModule", payout.source.module)
+                put("channel", payout.channel.name)
+                put("status", payout.status.name)
+                payout.batchId?.let { put("payoutBatchId", it.toString()) }
+                payout.failureCode?.let { put("failureCode", it.name) }
+                putAll(more)
+            },
+    )
 
     /** An act on [batch], which succeeded unless [refusalCode] says why not. */
     fun batch(
@@ -103,6 +139,11 @@ object PayoutAuditCommands {
 
     private const val ACTOR_TYPE_USER = "USER"
 
-    /** The acts that give a product its money back. */
-    private val RETURNS = setOf(PaymentAuditActions.PAYOUT_CANCEL, PaymentAuditActions.PAYOUT_FAIL)
+    /** The acts that give a product its money back, and the one that hands cash over. */
+    private val MATTER =
+        setOf(
+            PaymentAuditActions.PAYOUT_CANCEL,
+            PaymentAuditActions.PAYOUT_FAIL,
+            PaymentAuditActions.PAYOUT_PAY_CASH,
+        )
 }

@@ -12,6 +12,7 @@ import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.invalid
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.requirePaymentReason
+import com.finaxis.platform.payments.application.teller.TellerApprovalStore
 import com.finaxis.platform.payments.application.unseen
 import com.finaxis.platform.payments.domain.CashCount
 import com.finaxis.platform.payments.domain.CashCounting
@@ -42,6 +43,7 @@ class TillSessionService(
     private val tenants: PaymentTenantLookup,
     private val tills: TillStore,
     private val sessions: TillSessionStore,
+    private val tellerApprovals: TellerApprovalStore,
     private val auditService: AuditService,
 ) {
     /** Takes the till for the open business day. */
@@ -141,6 +143,7 @@ class TillSessionService(
         if (till.kind == TillKind.VAULT && till.cashBalance.compareTo(count.counted) != 0) {
             conflict(PaymentErrors.COUNT_OUTDATED, "The vault no longer holds what was counted.")
         }
+        tellerApprovals.expire(session, actor.actorId)
         val after = sessions.close(session, actor.actorId)
         audit(PaymentAuditActions.SESSION_CLOSE, actor, till, after)
         return after

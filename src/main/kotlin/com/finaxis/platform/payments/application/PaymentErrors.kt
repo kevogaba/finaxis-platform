@@ -337,4 +337,37 @@ object PaymentErrors {
 
     /** The mapping sets do not keep unidentified money in one account (409). */
     const val SUSPENSE_NOT_MAPPED = "payments.suspense_not_mapped"
+
+    /** A vault serves no member. */
+    const val TILL_NOT_FOR_MEMBERS = "payments.till_not_for_members"
+
+    /** Cash is given back only in the session that took it, while it is open. */
+    const val CASH_SESSION_OVER = "payments.receipt_cash_session_over"
+
+    /** The caller's own limit covers the amount already. */
+    const val TELLER_APPROVAL_NOT_NEEDED = "payments.teller_approval_not_needed"
+
+    /** An approval for this payout already waits or is good. */
+    const val TELLER_APPROVAL_WAITING = "payments.teller_approval_already_requested"
+
+    /** What was asked names neither a receipt nor a payout as its operation needs. */
+    const val TELLER_APPROVAL_INVALID = "payments.teller_approval_invalid"
+
+    /** The tenant has no approval of this id. */
+    const val TELLER_APPROVAL_UNKNOWN = "payments.teller_approval_unknown"
+
+    /** No approval of this session covers exactly this act. */
+    const val TELLER_APPROVAL_UNUSABLE = "payments.teller_approval_not_usable"
+
+    /** It was decided, used or ended before. */
+    const val TELLER_APPROVAL_NOT_PENDING = "payments.teller_approval_not_pending"
+
+    /** The person who asked decides nothing. */
+    const val TELLER_APPROVAL_SELF_DECISION = "payments.teller_approval_self_decision"
+
+    /** Only the person who asked takes it back. */
+    const val TELLER_APPROVAL_NOT_REQUESTER = "payments.teller_approval_not_requester"
+
+    /** The person who asked for a payout may not approve it. */
+    const val PAYOUT_SELF_DECISION = "payments.payout_self_decision"
 }

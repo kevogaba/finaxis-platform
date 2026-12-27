@@ -54,8 +54,8 @@ class PayoutService(
     }
 
     /**
-     * Calls a waiting payout off with a reason. Its product takes the money back in the same
-     * posting transaction, so the member is owed it again.
+     * Calls a payout that waits, or a cash payout that is approved, off with a reason. Its
+     * product takes the money back in the same posting transaction, so the member is owed it again.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun cancel(
@@ -67,7 +67,7 @@ class PayoutService(
         val stated = requirePaymentReason(reason)
         members.hold(actor.organisationId, found.memberId)
         val cancelled =
-            payouts.cancel(lockWaiting(actor, payoutId), stated, actor.actorId)
+            payouts.cancel(lockUnpaid(actor, payoutId), stated, actor.actorId)
         returns.toSource(cancelled, actor.actorId)
         audit(PaymentAuditActions.PAYOUT_CANCEL, actor, cancelled)
         return cancelled
@@ -143,12 +143,18 @@ class PayoutService(
     private fun lockWaiting(
         actor: PaymentActor,
         payoutId: UUID,
-    ): Payout {
-        val payout = lock(actor, payoutId, PayoutStatus.PENDING)
+    ): Payout = lock(actor, payoutId, PayoutStatus.PENDING).also(::requireNoBatch)
+
+    private fun lockUnpaid(
+        actor: PaymentActor,
+        payoutId: UUID,
+    ): Payout =
+        lock(actor, payoutId, PayoutStatus.PENDING, PayoutStatus.APPROVED).also(::requireNoBatch)
+
+    private fun requireNoBatch(payout: Payout) {
         if (payout.batchId != null) {
             conflict(PaymentErrors.PAYOUT_STATE, "The payout is in a batch.")
         }
-        return payout
     }
 
     private fun lockIssued(
@@ -159,14 +165,14 @@ class PayoutService(
     private fun lock(
         actor: PaymentActor,
         payoutId: UUID,
-        status: PayoutStatus,
+        vararg statuses: PayoutStatus,
     ): Payout {
         val payout =
             checkNotNull(payouts.find(actor.organisationId, payoutId, forUpdate = true)) {
                 "A payout is never deleted."
             }
-        if (payout.status != status) {
-            conflict(PaymentErrors.PAYOUT_STATE, "The payout is not ${status.name}.")
+        if (payout.status !in statuses) {
+            conflict(PaymentErrors.PAYOUT_STATE, "The payout is ${payout.status}.")
         }
         return payout
     }
