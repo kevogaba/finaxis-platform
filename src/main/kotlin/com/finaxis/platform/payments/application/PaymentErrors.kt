@@ -14,6 +14,21 @@ object PaymentErrors {
     /** A reason is longer than 500 code points (422). */
     const val REASON_TOO_LONG = "payments.reason_too_long"
 
+    /** An amount is not positive or does not fit the currency (422). */
+    const val AMOUNT_INVALID = "payments.amount_invalid"
+
+    /** A stated split names an obligation twice (422). */
+    const val SPLIT_DUPLICATE = "payments.split_duplicate"
+
+    /** A part of a stated split names no obligation of the member (422). */
+    const val SPLIT_UNKNOWN = "payments.split_obligation_unknown"
+
+    /** A part of a stated split is more than its obligation can take (422). */
+    const val SPLIT_EXCEEDED = "payments.split_obligation_exceeded"
+
+    /** A stated split does not add up to the receipt (422). */
+    const val SPLIT_TOTAL = "payments.split_total_mismatch"
+
     /** The tenant already has a file profile of this code (409). */
     const val PROFILE_CODE_TAKEN = "payments.file_profile_code_taken"
 

@@ -390,6 +390,13 @@ person while `require_maker_checker_for_settlement_accounts` is on, closed for g
 `PaymentPermissionGuard` (`iam`) and `PaymentTenantLookup` (`lifecycle`) are in its base package; a
 `PaymentActor` is built by `PaymentCaller` only, and an audit row by `PaymentAuditCommands` only. No
 code names a bank or a provider: `provider_code` is the tenant's own label.
+#569 built the obligation port and the allocation engine, with no migration and no route yet:
+`ObligationProvider` (`common::payments`; **a product a member can pay implements it**, one bean per
+`ObligationType`, and `payments` alone calls it, because it checks no permission) and
+`AllocationPlanner` (`MANDATORY`; a stated split is applied exactly or refused, else the optional
+by-laws `payment_allocation_priority` and `excess_money_route` decide), whose arithmetic is
+`AllocationRules`. `PaymentBoundaryRuleTests` keeps products and `payments` apart: **a new payments
+table joins its list**.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

@@ -21,6 +21,8 @@ class BylawParameterCatalogTests {
             "share_buildup_months" to 24,
             "dividend_deducts_share_arrears" to true,
             "dividend_default_payout_route" to "SAVINGS",
+            "payment_allocation_priority" to listOf("LOAN", "FEE", "DEPOSIT", "SHARES"),
+            "excess_money_route" to "SAVINGS",
         )
 
     @Test
@@ -154,6 +156,38 @@ class BylawParameterCatalogTests {
         assertTrue(BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE !in check(valid - key))
         listOf("SAVINGS", "CASH", "REINVEST", "PAYABLE").forEach { check(valid + (key to it)) }
         listOf<Any?>("savings", "BANK", 1, null).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
+        }
+    }
+
+    @Test
+    fun `what money pays first names each obligation type once, in the society's order`() {
+        val key = "payment_allocation_priority"
+        assertTrue(BylawParameterKey.PAYMENT_ALLOCATION_PRIORITY !in check(valid - key))
+        assertEquals(
+            listOf("LOAN", "FEE", "DEPOSIT", "SHARES"),
+            check(valid)[BylawParameterKey.PAYMENT_ALLOCATION_PRIORITY],
+        )
+        listOf<Any?>(
+            emptyList<String>(),
+            listOf("LOAN", "FEE", "DEPOSIT"),
+            listOf("LOAN", "FEE", "DEPOSIT", "LOAN"),
+            listOf("LOAN", "FEE", "DEPOSIT", "SHARES", "SHARES"),
+            listOf("LOAN", "FEE", "DEPOSIT", "shares"),
+            listOf("LOAN", "FEE", "DEPOSIT", 1),
+            "LOAN",
+            null,
+        ).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
+        }
+    }
+
+    @Test
+    fun `excess money goes to savings or stays payable, and may be left out`() {
+        val key = "excess_money_route"
+        assertTrue(BylawParameterKey.EXCESS_MONEY_ROUTE !in check(valid - key))
+        listOf("SAVINGS", "PAYABLE").forEach { check(valid + (key to it)) }
+        listOf<Any?>("CASH", "savings", 1, null).forEach {
             assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
         }
     }

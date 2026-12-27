@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.application.bylaw
 
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.payments.ObligationType
 import com.finaxis.platform.member.MemberType
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -51,6 +52,12 @@ enum class BylawParameterKey(
 
     /** Where a dividend goes unless the member chose (ADR 0064 S9). Not stated is `PAYABLE`. */
     DIVIDEND_DEFAULT_PAYOUT_ROUTE("dividend_default_payout_route", required = false),
+
+    /** What a member's money pays first (ADR 0067 M5): each obligation type once, in order. */
+    PAYMENT_ALLOCATION_PRIORITY("payment_allocation_priority", required = false),
+
+    /** Where money goes that nothing was due for (ADR 0067 M5). Not stated is `PAYABLE`. */
+    EXCESS_MONEY_ROUTE("excess_money_route", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -65,16 +72,29 @@ data class BylawParameterInput(
  * number or a list in [MemberType] order), in key order. It runs at proposal and again at approval.
  */
 object BylawParameterCatalog {
-    private const val MAX_NOTICE_DAYS = 365L
-    private const val MAX_DORMANCY_MONTHS = 120L
-    private const val MAX_BUILDUP_MONTHS = 120L
     private const val MAX_AMOUNT_LENGTH = 40
     private const val MAX_INTEGER_DIGITS = 17
     private const val AMOUNT = "amount"
     private const val CURRENCY = "currency"
-    private val DIVIDEND_BASES = listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE")
-    private val DIVIDEND_ELIGIBILITIES = listOf("HOLDER_AT_YEAR_END", "HELD_DURING_YEAR")
-    private val PAYOUT_ROUTES = listOf("SAVINGS", "CASH", "REINVEST", "PAYABLE")
+
+    /** The whole numbers a key takes. */
+    private val RANGES =
+        mapOf(
+            BylawParameterKey.EXIT_NOTICE_DAYS to 0L..365L,
+            BylawParameterKey.DORMANCY_MONTHS to 1L..120L,
+            BylawParameterKey.SHARE_BUILDUP_MONTHS to 0L..120L,
+        )
+
+    /** The names a key takes. */
+    private val CHOICES =
+        mapOf(
+            BylawParameterKey.DIVIDEND_BASIS to listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE"),
+            BylawParameterKey.DIVIDEND_ELIGIBILITY to
+                listOf("HOLDER_AT_YEAR_END", "HELD_DURING_YEAR"),
+            BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE to
+                listOf("SAVINGS", "CASH", "REINVEST", "PAYABLE"),
+            BylawParameterKey.EXCESS_MONEY_ROUTE to listOf("SAVINGS", "PAYABLE"),
+        )
     private val AMOUNT_TEXT = Regex("""\d+(\.\d+)?""")
 
     /** Validates [inputs] as a complete version, returning the canonical values by key. */
@@ -109,9 +129,10 @@ object BylawParameterCatalog {
         currencyCode: String,
     ): Any =
         when (key) {
-            BylawParameterKey.EXIT_NOTICE_DAYS -> whole(key, value, 0, MAX_NOTICE_DAYS)
-
-            BylawParameterKey.DORMANCY_MONTHS -> whole(key, value, 1, MAX_DORMANCY_MONTHS)
+            BylawParameterKey.EXIT_NOTICE_DAYS,
+            BylawParameterKey.DORMANCY_MONTHS,
+            BylawParameterKey.SHARE_BUILDUP_MONTHS,
+            -> whole(key, value, RANGES.getValue(key))
 
             BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
 
@@ -119,15 +140,15 @@ object BylawParameterCatalog {
             BylawParameterKey.MINIMUM_SHARE_CAPITAL,
             -> money(key, value, currencyCode)
 
-            BylawParameterKey.DIVIDEND_BASIS -> oneOf(key, value, DIVIDEND_BASES)
-
-            BylawParameterKey.DIVIDEND_ELIGIBILITY -> oneOf(key, value, DIVIDEND_ELIGIBILITIES)
-
-            BylawParameterKey.SHARE_BUILDUP_MONTHS -> whole(key, value, 0, MAX_BUILDUP_MONTHS)
+            BylawParameterKey.DIVIDEND_BASIS,
+            BylawParameterKey.DIVIDEND_ELIGIBILITY,
+            BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE,
+            BylawParameterKey.EXCESS_MONEY_ROUTE,
+            -> oneOf(key, value, CHOICES.getValue(key))
 
             BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS -> flag(key, value)
 
-            BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE -> oneOf(key, value, PAYOUT_ROUTES)
+            BylawParameterKey.PAYMENT_ALLOCATION_PRIORITY -> priority(key, value)
         }
 
     private fun money(
@@ -166,8 +187,7 @@ object BylawParameterCatalog {
     private fun whole(
         key: BylawParameterKey,
         value: Any?,
-        minimum: Long,
-        maximum: Long,
+        range: LongRange,
     ): Int {
         val number =
             when (value) {
@@ -176,10 +196,10 @@ object BylawParameterCatalog {
                 is BigInteger -> value.takeIf { it.bitLength() < Long.SIZE_BITS }?.toLong()
                 else -> null
             }
-        if (number == null || number !in minimum..maximum) {
+        if (number == null || number !in range) {
             refuse(
                 BylawErrors.VALUE_INVALID,
-                "${key.key} is a whole number from $minimum to $maximum.",
+                "${key.key} is a whole number from ${range.first} to ${range.last}.",
             )
         }
         return number.toInt()
@@ -199,6 +219,22 @@ object BylawParameterCatalog {
         allowed.firstOrNull { it == value }
             ?: refuse(BylawErrors.VALUE_INVALID, "${key.key} is one of ${allowed.joinToString()}.")
 
+    /** A complete order: a type left out would never be paid, and nobody would notice. */
+    private fun priority(
+        key: BylawParameterKey,
+        value: Any?,
+    ): List<String> {
+        val types = ObligationType.entries.map { it.name }
+        val stated = (value as? List<*>).orEmpty()
+        if (stated.size != types.size || stated.toSet() != types.toSet()) {
+            refuse(
+                BylawErrors.VALUE_INVALID,
+                "${key.key} is a list of each of ${types.joinToString()} once.",
+            )
+        }
+        return stated.map { it as String }
+    }
+
     private fun memberTypes(value: Any?): List<String> {
         val names = (value as? List<*>).orEmpty()
         val types =
@@ -211,9 +247,9 @@ object BylawParameterCatalog {
         }
         return types.sorted().map { it.name }
     }
-
-    private fun refuse(
-        code: String,
-        detail: String,
-    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
 }
+
+private fun refuse(
+    code: String,
+    detail: String,
+): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
