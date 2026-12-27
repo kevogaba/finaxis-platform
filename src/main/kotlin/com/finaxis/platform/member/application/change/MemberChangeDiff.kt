@@ -85,8 +85,15 @@ fun MemberChangePayload.diff(
                 listDiff(change) { party, old -> party.masked(side(old), held) }
             },
         employments =
-            employments?.let {
-                listDiff(it) { employment, old -> employment.masked(side(old)) }
+            employments?.let { change ->
+                // What the old side hides stays hidden where it is kept; an export hides none.
+                val held =
+                    if (beforeMask.own) {
+                        change.before.mapNotNull(EmploymentValues::payrollNumber).toSet()
+                    } else {
+                        emptySet()
+                    }
+                listDiff(change) { employment, old -> employment.masked(side(old), held) }
             },
         signatories = signatories?.let(::signatoryDiff),
     )
@@ -126,8 +133,14 @@ private fun RelatedParty.hiddenValues() =
 private fun IdentifierValues.masked(mask: ChangeMask) =
     if (mask.own) copy(value = type.mask(value)) else this
 
-private fun EmploymentValues.masked(mask: ChangeMask) =
-    if (mask.own) copy(payrollNumber = payrollNumber?.let(::maskAllButTail)) else this
+private fun EmploymentValues.masked(
+    mask: ChangeMask,
+    held: Set<String>,
+) = if (mask.own || payrollNumber in held) {
+    copy(payrollNumber = payrollNumber?.let(::maskAllButTail))
+} else {
+    this
+}
 
 /** Changed entries are found on the whole values, so two that mask alike still differ. */
 private fun <T> listDiff(

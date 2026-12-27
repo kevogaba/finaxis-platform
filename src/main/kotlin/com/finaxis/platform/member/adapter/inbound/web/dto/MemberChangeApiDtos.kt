@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.Nulls
 import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.application.MemberDocument
+import com.finaxis.platform.member.application.change.AmendedEmployment
 import com.finaxis.platform.member.application.change.AmendedParty
 import com.finaxis.platform.member.application.change.ChangeConfirmation
 import com.finaxis.platform.member.application.change.IdentityValues
@@ -89,6 +90,25 @@ data class AmendedRelatedPartyRequest(
 )
 
 /**
+ * An employment the member holds, as it is to be. A `payroll_number` left out stays as held while
+ * the employer is the same, so a number the proposer sees masked is not typed again.
+ */
+data class AmendedEmploymentRequest(
+    @field:NotNull
+    @field:Schema(description = "The current employment this changes.")
+    val employmentId: UUID?,
+    @field:NotNull
+    @field:Valid
+    val employment: MemberEmploymentRequest?,
+    @field:Schema(
+        description =
+            "True to take the held payroll number off. A `payroll_number` that is stated is " +
+                "recorded all the same.",
+    )
+    val removePayrollNumber: Boolean? = null,
+)
+
+/**
  * A proposed change. Each section stated replaces what the member holds there, but for the entries
  * it keeps by id; an omitted or null one is left alone. The string form holds no value.
  */
@@ -130,6 +150,10 @@ data class ProposeMemberChangeRequest(
     @param:JsonSetter(contentNulls = Nulls.FAIL)
     @field:Schema(description = KEPT)
     val keptEmploymentIds: List<UUID>? = null,
+    @field:Size(max = MAX_EMPLOYMENTS)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
+    @field:Schema(description = "The current employments to change in place.")
+    val amendedEmployments: List<@Valid AmendedEmploymentRequest>? = null,
     @field:Valid
     val signatories: MemberSignatoriesChangeRequest? = null,
     @field:Schema(description = "True to attach files to the change after proposing it.")
@@ -167,6 +191,14 @@ data class ProposeMemberChangeRequest(
                             )
                         },
                     employments = keptEmploymentIds,
+                    amendedEmployments =
+                        amendedEmployments?.map {
+                            AmendedEmployment(
+                                checkNotNull(it.employmentId),
+                                checkNotNull(it.employment).toInput(),
+                                it.removePayrollNumber == true,
+                            )
+                        },
                 ),
         )
 
