@@ -556,6 +556,35 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "checkoff_schedule_line" to appendOnly,
+            // V119 (#577): how much money it is and whose it was said to be never change.
+            "suspense_item" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "closed_on",
+                            "escalated_on",
+                            "release_journal_id",
+                            "row_version",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "suspense_resolution" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "request_reason",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

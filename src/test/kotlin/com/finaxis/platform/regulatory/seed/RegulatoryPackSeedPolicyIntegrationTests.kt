@@ -526,6 +526,10 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.shares.dividendRequiresRegulatorApproval() },
                 RegulatoryParameterCatalog.DIVIDEND_WITHHOLDING_TAX_PERCENT to
                     { s: PolicySnapshot -> s.shares.dividendWithholdingTaxPercent() },
+                RegulatoryParameterCatalog.RECONCILIATION_RESOLVE_DAYS to
+                    { s: PolicySnapshot -> s.reconciliation.reconciliationResolveDays() },
+                RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS to
+                    { s: PolicySnapshot -> s.reconciliation.reconciliationEscalateDays() },
             )
     }
 }

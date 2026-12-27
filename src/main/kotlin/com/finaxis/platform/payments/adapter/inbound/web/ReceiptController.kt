@@ -137,9 +137,10 @@ class ReceiptController(
     @Operation(
         summary = "Record a receipt",
         description =
-            "Records money a member paid to an approved bank account or mobile-money " +
+            "Records money that arrived on an approved bank account or mobile-money " +
                 "float, and applies it: as `split` states, or in the order of the by-laws " +
-                "when it is omitted. What nothing takes is held for the member. A repeat of a " +
+                "when it is omitted. What nothing takes is held for the member. Without " +
+                "`member_id` the money waits in suspense (`/suspense-items`). A repeat of a " +
                 "reference on the same account with the same facts answers with the first " +
                 "receipt. Requires `receipt.record` at the branch of the account; money for " +
                 "another branch also needs `journal.post_inter_branch`.",

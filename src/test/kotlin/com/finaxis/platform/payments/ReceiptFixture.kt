@@ -39,6 +39,8 @@ internal class ReceiptFixture(
         val held: UUID,
         /** Where both products put what they take. */
         val income: UUID,
+        /** Where money waits that nobody recognises (#577). */
+        val suspense: UUID,
         /** The approved set of its settlement account. */
         val mappingSet: UUID,
         /** A second active branch, linked to the first. */
@@ -58,6 +60,7 @@ internal class ReceiptFixture(
                 clearing = payouts.clearingAccount(tenant.id, "2091", "RECEIPTS_CLEARING"),
                 held = schema.insertAccount(tenant.id, "2092", "LIABILITY"),
                 income = schema.insertAccount(tenant.id, "2093", "LIABILITY"),
+                suspense = schema.insertAccount(tenant.id, "2094", "LIABILITY"),
                 mappingSet = tenant.mappingSet,
                 otherBranch = payouts.tills.branch(tenant, "PAY-2"),
             )
@@ -68,6 +71,7 @@ internal class ReceiptFixture(
                 AccountRole.CLEARING to accounts.clearing,
                 AccountRole.MEMBER_PAYABLE to accounts.held,
                 AccountRole.PAYOUTS_CLEARING to payer.clearing,
+                AccountRole.SUSPENSE to accounts.suspense,
             )
         val tenantSet = set(payer, own)
         payouts.tills.payments.store(tenant, "payments_mapping_set_id", tenantSet.toString())
@@ -85,6 +89,7 @@ internal class ReceiptFixture(
                         AccountRole.PAYOUTS_CLEARING to payer.clearing,
                         AccountRole.SETTLEMENT to payer.bank,
                         AccountRole.CLEARING to accounts.clearing,
+                        AccountRole.SUSPENSE to accounts.suspense,
                     ),
                 ),
         )
@@ -152,6 +157,10 @@ internal class ReceiptFixture(
         val held = AccountRole.MEMBER_PAYABLE
         rule(receiver, "RECEIPT_RECORDED", AccountRole.SETTLEMENT to clearing, "RECEIVED")
         rule(receiver, "EXCESS_HELD", clearing to held, "HELD")
+        val suspense = AccountRole.SUSPENSE
+        rule(receiver, "SUSPENSE_OPENED", clearing to suspense, "UNIDENTIFIED")
+        rule(receiver, "SUSPENSE_RELEASED", suspense to clearing, "UNIDENTIFIED")
+        rule(receiver, "SUSPENSE_REFUNDED", suspense to AccountRole.SETTLEMENT, "UNIDENTIFIED")
         rule(receiver, "HELD_MONEY_APPLIED", held to clearing, "HELD")
         rule(receiver, "HELD_MONEY_PAYOUT", held to AccountRole.PAYOUTS_CLEARING, "HELD")
         payouts.tills.approveRule(

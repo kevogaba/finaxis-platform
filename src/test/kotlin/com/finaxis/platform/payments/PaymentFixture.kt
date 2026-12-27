@@ -158,6 +158,8 @@ internal class PaymentFixture(
                 PaymentPermissions.RECEIPT_REVERSAL_REQUEST,
                 PaymentPermissions.RECEIPT_REVERSAL_APPROVE,
                 PaymentPermissions.CHECKOFF_PREPARE,
+                PaymentPermissions.SUSPENSE_RESOLVE,
+                PaymentPermissions.SUSPENSE_APPROVE,
                 "posting_rule.create",
                 "posting_rule.update",
                 "posting_rule.submit",

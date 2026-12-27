@@ -27,7 +27,8 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
-private const val MAX_PARTS = 50
+/** The most parts a stated split has. */
+internal const val MAX_PARTS = 50
 
 /** One part of a stated split. */
 data class ReceiptPartRequest(
@@ -53,12 +54,15 @@ data class ReceiptSplitRequest(
     val held: String?,
 )
 
-/** Money a member paid. What the payer typed is personal data: [toString] leaves it out. */
+/** Money that arrived. What the payer typed is personal data: [toString] leaves it out. */
 data class RecordReceiptRequest(
     @field:NotNull
     @field:Schema(description = "The approved bank account or mobile-money float it came to.")
     val settlementAccountId: UUID?,
-    @field:NotNull
+    @field:Schema(
+        description =
+            "Who paid. Omit it when nobody knows: the money waits in suspense, without a split.",
+    )
     val memberId: UUID?,
     @field:NotNull
     @field:Pattern(regexp = PAYMENT_AMOUNT_PATTERN)
@@ -163,16 +167,17 @@ data class ReceiptReversalResponse(
     val rowVersion: Long,
 )
 
+/** The stated part; validation required every field. */
+internal fun ReceiptPartRequest.toPart() =
+    RequestedPart(
+        checkNotNull(type),
+        checkNotNull(reference),
+        checkNotNull(amount).toBigDecimal(),
+    )
+
 internal fun ReceiptSplitRequest.toSplit() =
     RequestedSplit(
-        parts =
-            checkNotNull(parts).map {
-                RequestedPart(
-                    checkNotNull(it.type),
-                    checkNotNull(it.reference),
-                    checkNotNull(it.amount).toBigDecimal(),
-                )
-            },
+        parts = checkNotNull(parts).map { it.toPart() },
         held = held?.toBigDecimal() ?: BigDecimal.ZERO,
     )
 
@@ -180,7 +185,7 @@ internal fun ReceiptSplitRequest.toSplit() =
 internal fun RecordReceiptRequest.toCommand() =
     RecordReceipt(
         settlementAccountId = checkNotNull(settlementAccountId),
-        memberId = checkNotNull(memberId),
+        memberId = memberId,
         amount = checkNotNull(amount).toBigDecimal(),
         reference = checkNotNull(reference),
         valueDate = valueDate,

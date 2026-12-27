@@ -24,12 +24,12 @@ internal class ReceiptRequests(
             *changes,
         )
 
-    /** Has the maker record [amount] of [member] in [account]; [changes] replace its fields. */
+    /** Records [amount] of [member] (null: not known); [changes] replace its fields. */
     @Suppress("LongParameterList") // A test states what differs from the defaults.
     fun record(
         receiver: Receiver,
         account: UUID,
-        member: UUID,
+        member: UUID?,
         amount: String,
         vararg changes: Pair<String, Any?>,
         key: UUID = uuidV7(),
@@ -68,6 +68,56 @@ internal class ReceiptRequests(
         requests.send(
             caller,
             "${ApiPaths.RECEIPT_REVERSALS}/$id/$verb",
+            reason?.let { mapOf("reason" to it) },
+        )
+
+    /** Has the maker record [amount] that nobody recognises; the id of its item in suspense. */
+    fun unknown(
+        receiver: Receiver,
+        account: UUID,
+        amount: String,
+        vararg changes: Pair<String, Any?>,
+    ): UUID =
+        with(requests) {
+            val receipt =
+                record(receiver, account, null, amount, *changes)
+                    .expect(201)
+                    .required("receipt")
+                    .text("id")
+            get(receiver.payer.maker(), "${ApiPaths.SUSPENSE_ITEMS}?status=OPEN")
+                .expect(200)
+                .required("items")
+                .single { it.text("receipt_id") == receipt }
+                .id()
+        }
+
+    /** Has [caller] say that the money of [item] is [member]'s; [changes] replace the fields. */
+    fun resolve(
+        caller: Caller,
+        item: UUID,
+        member: UUID?,
+        vararg changes: Pair<String, Any?>,
+    ): ResultActionsDsl =
+        requests.send(
+            caller,
+            "${ApiPaths.SUSPENSE_ITEMS}/$item/resolutions",
+            mapOf<String, Any?>(
+                "kind" to "IDENTIFY",
+                "member_id" to member,
+                "reason" to "They showed the slip",
+            ) + changes,
+        )
+
+    /** Has [caller] do [verb] to what was said of an item. */
+    fun decideSuspense(
+        caller: Caller,
+        id: UUID,
+        verb: String,
+        reason: String? = null,
+    ): ResultActionsDsl =
+        requests.send(
+            caller,
+            "${ApiPaths.SUSPENSE_RESOLUTIONS}/$id/$verb",
             reason?.let { mapOf("reason" to it) },
         )
 

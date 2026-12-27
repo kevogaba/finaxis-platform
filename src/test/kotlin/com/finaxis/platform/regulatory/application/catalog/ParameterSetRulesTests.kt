@@ -22,6 +22,11 @@ class ParameterSetRulesTests {
         valueJson: String,
     ) = map { if (it.parameterKey == key) it.copy(valueJson = valueJson) else it }
 
+    private fun days(
+        key: String,
+        valueJson: String,
+    ) = ProposedParameter(key, null, valueJson, "owner decision 26-12-2026")
+
     private fun codesOf(
         licenceClass: String,
         parameters: List<ProposedParameter>,
@@ -85,6 +90,22 @@ class ParameterSetRulesTests {
         val wrongMoney =
             base.replace(MIN_CORE_CAPITAL_AMOUNT, """{"amount":"5000000","currency":"TZS"}""")
         assertEquals(listOf(RegulatoryParameterErrors.INCONSISTENT), codesOf("NWDT", wrongMoney))
+    }
+
+    @Test
+    fun `money is not escalated before it is late`() {
+        fun codes(
+            resolve: String,
+            escalate: String,
+        ) = codesOf(
+            "NWDT",
+            CatalogueSamples.validVersion("NWDT") +
+                days(RegulatoryParameterCatalog.RECONCILIATION_RESOLVE_DAYS, resolve) +
+                days(RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS, escalate),
+        )
+        assertEquals(emptyList(), codes("2", "7"))
+        assertEquals(emptyList(), codes("10", "10"))
+        assertEquals(listOf(RegulatoryParameterErrors.INCONSISTENT), codes("10", "9"))
     }
 
     @Test

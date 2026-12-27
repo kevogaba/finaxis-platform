@@ -81,6 +81,7 @@ class PaymentAuditFreeTextRuleTests {
                 "PayoutAuditCommands",
                 "ReceiptAuditCommands",
                 "TreasuryAuditCommands",
+                "SuspenseAuditCommands",
             ).map { "$PAYMENTS_PACKAGE.application.$it" }
 
         val COPIES = setOf("copy", "copy${'$'}default")

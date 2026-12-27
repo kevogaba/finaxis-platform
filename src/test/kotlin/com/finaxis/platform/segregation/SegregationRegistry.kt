@@ -78,6 +78,12 @@ enum class ResourceKind {
     /** The PENDING request to undo it (#573). */
     RECEIPT_REVERSAL,
 
+    /** Money that came to [SETTLEMENT_ACCOUNT] and nobody recognises (#577). */
+    SUSPENSE_ITEM,
+
+    /** The PENDING request to give it to [CHANGED_MEMBER] (#577). */
+    SUSPENSE_RESOLUTION,
+
     /** The month of [EMPLOYER] whose deduction schedule is built (#575). */
     CHECKOFF_CYCLE,
 
@@ -322,6 +328,8 @@ object SegregationRegistry {
             "{payout_batch_id}" to resource(ResourceKind.PAYOUT_BATCH),
             "{receipt_id}" to resource(ResourceKind.RECEIPT),
             "{reversal_id}" to resource(ResourceKind.RECEIPT_REVERSAL),
+            "{suspense_item_id}" to resource(ResourceKind.SUSPENSE_ITEM),
+            "{suspense_resolution_id}" to resource(ResourceKind.SUSPENSE_RESOLUTION),
             "{checkoff_cycle_id}" to resource(ResourceKind.CHECKOFF_CYCLE),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
@@ -871,6 +879,8 @@ object SegregationRegistry {
             "GET /api/{version}/payout-batches" to ResourceKind.PAYOUT_BATCH,
             "GET /api/{version}/receipts" to ResourceKind.RECEIPT,
             "GET /api/{version}/receipt-reversals" to ResourceKind.RECEIPT_REVERSAL,
+            "GET /api/{version}/suspense-items" to ResourceKind.SUSPENSE_ITEM,
+            "GET /api/{version}/suspense-resolutions" to ResourceKind.SUSPENSE_RESOLUTION,
             "GET /api/{version}/checkoff-cycles" to ResourceKind.CHECKOFF_CYCLE,
             // A line shows no id of its own, but the member it is about.
             "GET /api/{version}/checkoff-cycles/{checkoff_cycle_id}/lines" to

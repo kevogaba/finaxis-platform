@@ -12,3 +12,7 @@ internal fun PayoutResponse.withoutTypedText() = copy(decisionReason = null)
 /** The reversal as the answer of a change. */
 internal fun ReceiptReversalResponse.withoutTypedText() =
     copy(requestReason = null, decisionReason = null)
+
+/** The answer to who the money belongs to, as the answer of a change. */
+internal fun SuspenseResolutionResponse.withoutTypedText() =
+    copy(requestReason = null, decisionReason = null)

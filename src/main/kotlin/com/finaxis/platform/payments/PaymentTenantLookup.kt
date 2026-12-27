@@ -25,6 +25,9 @@ interface PaymentTenantLookup {
      */
     fun lockOpenBusinessDate(organisationId: UUID): LocalDate?
 
+    /** The current business date whatever its state, or null when the tenant has none. */
+    fun currentBusinessDate(organisationId: UUID): LocalDate?
+
     /** The account mapping set of the tenant's tills and holdings (ADR 0067 M2), if stated. */
     fun paymentsMappingSetId(organisationId: UUID): UUID?
 

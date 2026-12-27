@@ -43,6 +43,15 @@ enum class PaymentPostingEvent(
     /** A part of a receipt is held for the member. */
     EXCESS_HELD(setOf(AccountRole.CLEARING), setOf(AccountRole.MEMBER_PAYABLE)),
 
+    /** Nobody knows whose the money of a receipt is (#577). */
+    SUSPENSE_OPENED(setOf(AccountRole.CLEARING), setOf(AccountRole.SUSPENSE)),
+
+    /** The member whose money it is was found. */
+    SUSPENSE_RELEASED(setOf(AccountRole.SUSPENSE), setOf(AccountRole.CLEARING)),
+
+    /** The bank or provider sends unidentified money back. */
+    SUSPENSE_REFUNDED(setOf(AccountRole.SUSPENSE), setOf(AccountRole.SETTLEMENT)),
+
     /** Held money pays what the member owes. */
     HELD_MONEY_APPLIED(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.CLEARING)),
 

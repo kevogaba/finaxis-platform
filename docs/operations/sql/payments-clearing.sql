@@ -3,9 +3,10 @@
 --
 -- Five checks, told apart by the finding column. Every net but the last is credits minus debits:
 --   * RECEIPT_NOT_CLEARED: a receipt of the date range and a branch whose clearing lines do not sum
---     to zero. The lines are those of every journal of the postings the receipt names, and of what
---     reversed them. A cheque that has not cleared (UNCLEARED) and an employer's payment that is
---     being shared out (SPLIT), with its members' receipts, are left to the account's check.
+--     to zero. The lines are those of every journal of the postings the receipt and its items in
+--     suspense (#577) name, and of what reversed them. A cheque that has not cleared (UNCLEARED)
+--     and an employer's payment that is being shared out (SPLIT), with its members' receipts, are
+--     left to the account's check.
 --   * RECEIPT_NOT_WHOLE: a receipt of the date range whose parts in force do not sum to its amount
 --     while it is ALLOCATED, or to nothing once it is REVERSED.
 --   * RECEIPTS_ACCOUNT: a branch whose receipts clearing account does not hold exactly its
@@ -43,6 +44,15 @@ named AS (
       ON ra.organisation_id = p.organisation_id AND ra.receipt_id = p.id
     CROSS JOIN LATERAL pg_catalog.unnest(ARRAY[
         ra.journal_entry_id, ra.clearing_journal_id, ra.reversal_journal_id
+    ]) AS journal_id
+    WHERE journal_id IS NOT NULL
+    UNION
+    SELECT si.organisation_id, si.receipt_id, journal_id
+    FROM proven p
+    JOIN public.suspense_item si
+      ON si.organisation_id = p.organisation_id AND si.receipt_id = p.id
+    CROSS JOIN LATERAL pg_catalog.unnest(ARRAY[
+        si.opening_journal_id, si.release_journal_id
     ]) AS journal_id
     WHERE journal_id IS NOT NULL
 ),

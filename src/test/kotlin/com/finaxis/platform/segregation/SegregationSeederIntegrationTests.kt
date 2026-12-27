@@ -247,6 +247,9 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.RECEIPT to Locator("receipt", "id", "organisation_id"),
                 ResourceKind.RECEIPT_REVERSAL to
                     Locator("receipt_reversal", "id", "organisation_id"),
+                ResourceKind.SUSPENSE_ITEM to Locator("suspense_item", "id", "organisation_id"),
+                ResourceKind.SUSPENSE_RESOLUTION to
+                    Locator("suspense_resolution", "id", "organisation_id"),
                 ResourceKind.CHECKOFF_FILE_PROFILE to
                     Locator("file_profile", "id", "organisation_id"),
                 ResourceKind.CHECKOFF_CYCLE to

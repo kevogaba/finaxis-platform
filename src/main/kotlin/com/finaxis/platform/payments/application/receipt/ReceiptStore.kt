@@ -25,14 +25,16 @@ data class NewReceipt(
     val branchId: UUID,
     /** Null for `INTERNAL`. */
     val settlementAccountId: UUID?,
-    val memberId: UUID,
+    /** Null when nobody knows whose money it is; it is then stored `IN_SUSPENSE`. */
+    val memberId: UUID?,
     val amount: BigDecimal,
     val currencyCode: String,
     val businessDate: LocalDate,
     val valueDate: LocalDate,
     val reference: String,
     val payerReference: String?,
-    val split: ReceiptSplit,
+    /** Null exactly when [memberId] is. */
+    val split: ReceiptSplit?,
     val settlementJournalId: UUID,
 ) {
     override fun toString(): String = "NewReceipt(id=$id, number=$number)"
@@ -120,7 +122,7 @@ interface ReceiptStore {
     fun nextNumber(organisationId: UUID): String
 
     /**
-     * Inserts an `ALLOCATED` receipt.
+     * Inserts a receipt, `ALLOCATED` when its member is known and `IN_SUSPENSE` when not.
      *
      * @throws org.springframework.dao.DuplicateKeyException when its reference was recorded already
      */
@@ -188,6 +190,20 @@ interface ReceiptStore {
 
     /** Records that the locked [receipt] was undone. */
     fun markReversed(
+        receipt: Receipt,
+        actorId: UUID,
+    ): Receipt
+
+    /** Records that the locked [receipt], in suspense until now, is of [memberId]. */
+    fun identify(
+        receipt: Receipt,
+        memberId: UUID,
+        split: ReceiptSplit,
+        actorId: UUID,
+    ): Receipt
+
+    /** Records that nobody knows whose the money of the locked [receipt] is after all. */
+    fun toSuspense(
         receipt: Receipt,
         actorId: UUID,
     ): Receipt

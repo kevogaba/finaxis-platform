@@ -11,12 +11,17 @@ import com.finaxis.platform.payments.application.actingFor
 import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.requirePaymentReason
+import com.finaxis.platform.payments.application.suspense.SuspenseItem
+import com.finaxis.platform.payments.application.suspense.SuspenseItemStore
+import com.finaxis.platform.payments.application.suspense.SuspenseKeeping
+import com.finaxis.platform.payments.application.suspense.SuspenseResolutionStore
 import com.finaxis.platform.payments.application.unseen
 import com.finaxis.platform.payments.domain.PaymentAuditActions
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import com.finaxis.platform.payments.domain.ReceiptReversalOutcome
 import com.finaxis.platform.payments.domain.ReceiptReversalStatus
 import com.finaxis.platform.payments.domain.ReceiptStatus
+import com.finaxis.platform.payments.domain.SuspenseStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -25,11 +30,13 @@ import java.util.UUID
 /**
  * Asks for a receipt to be undone, and decides it (#573, ADR 0067 M7). Another person approves,
  * unless the tenant switched that off (ADR 0066); the ledger refuses whoever recorded the receipt
- * in either case. A receipt a statement proves is not undone: its money did come.
+ * in either case. When a statement proves that the money came, only what it paid is undone, and it
+ * waits in suspense to be identified again (#577).
  *
  * Every act is authorised at the receipt's branch and joins the route's posting transaction.
  *
- * Locks: the member, the receipt, the request, the business date, then what each product locks.
+ * Locks: the member, the receipt, the item in suspense, the request, the business date, then what
+ * each product locks.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -40,6 +47,9 @@ class ReceiptReversalService(
     private val receipts: ReceiptStore,
     private val reversals: ReceiptReversalStore,
     private val undoing: ReceiptUndoing,
+    private val suspense: SuspenseKeeping,
+    private val items: SuspenseItemStore,
+    private val resolutions: SuspenseResolutionStore,
     private val switches: MakerCheckerSwitches,
     private val secondPerson: ReceiptReversalSwitch,
     private val auditService: AuditService,
@@ -75,16 +85,29 @@ class ReceiptReversalService(
             denySelfDecision(act, actor, receipt, pending)
         }
         requireUndoable(receipt)
-        checks.openDay(actor.organisationId)
+        val today = checks.openDay(actor.organisationId)
+        val outcome =
+            if (receipts.isMatched(receipt)) {
+                ReceiptReversalOutcome.TO_SUSPENSE
+            } else {
+                ReceiptReversalOutcome.REVERSED
+            }
         val undone =
             actingFor(actor.organisationId, actor.actorId, receipt.branchId) {
-                undoing.undo(receipt, pending.requestReason, actor.actorId)
+                undoing.giveBackParts(receipt, pending.requestReason, actor.actorId)
+                if (outcome == ReceiptReversalOutcome.TO_SUSPENSE) {
+                    suspense.open(receipt, today, actor.actorId)
+                    receipts.toSuspense(receipt, actor.actorId)
+                } else {
+                    openItemOf(receipt)?.let { suspense.undo(it, receipt, today, actor.actorId) }
+                    undoing.undoMoney(receipt, actor.actorId)
+                }
             }
         val approved =
             reversals.decide(
                 pending,
                 ReceiptReversalStatus.APPROVED,
-                ReceiptReversalOutcome.REVERSED,
+                outcome,
                 null,
                 actor.actorId,
             )
@@ -146,16 +169,34 @@ class ReceiptReversalService(
     }
 
     private fun requireUndoable(receipt: Receipt) {
-        if (receipt.status != ReceiptStatus.ALLOCATED) {
-            conflict(PaymentErrors.RECEIPT_STATE, "Only an allocated receipt can be undone.")
+        when (receipt.status) {
+            ReceiptStatus.ALLOCATED -> {}
+
+            ReceiptStatus.IN_SUSPENSE -> {
+                requireMistake(receipt)
+            }
+
+            else -> {
+                conflict(PaymentErrors.RECEIPT_STATE, "This receipt cannot be undone.")
+            }
         }
+    }
+
+    /** Money in suspense that did come is identified or refunded, never undone. */
+    private fun requireMistake(receipt: Receipt) {
         if (receipts.isMatched(receipt)) {
             conflict(
                 PaymentErrors.RECEIPT_MATCHED,
-                "A statement shows that this money came, so the receipt stands.",
+                "A statement shows that this money came; it is identified or refunded instead.",
             )
         }
+        if (openItemOf(receipt)?.let(resolutions::isWaitingFor) == true) {
+            conflict(PaymentErrors.SUSPENSE_WAITING, "Settling this money waits for a decision.")
+        }
     }
+
+    private fun openItemOf(receipt: Receipt): SuspenseItem? =
+        items.of(receipt).lastOrNull { it.status == SuspenseStatus.OPEN }
 
     private fun lockPending(
         actor: PaymentActor,

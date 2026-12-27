@@ -55,7 +55,7 @@ class RegulatoryParameterCatalogConsistencyTests {
 
     @Test
     fun `the catalogue has the forty keys of the ERD's table`() {
-        assertEquals(40, erdRows().size)
+        assertEquals(42, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -135,6 +135,8 @@ class RegulatoryParameterCatalogConsistencyTests {
             RegulatoryParameterCatalog.DIVIDEND_ALLOWED_BASES,
             RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS,
             RegulatoryParameterCatalog.DIVIDEND_REQUIRES_REGULATOR_APPROVAL,
+            RegulatoryParameterCatalog.RECONCILIATION_RESOLVE_DAYS,
+            RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS,
         ).forEach {
             assertEquals(
                 setOf(CitationForm.INSTRUMENT, CitationForm.DECISION),
@@ -178,6 +180,8 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.SHARE_BUILDUP_MONTHS to "E3",
                 RegulatoryParameterCatalog.DIVIDEND_REQUIRES_REGULATOR_APPROVAL to "E3",
                 RegulatoryParameterCatalog.DIVIDEND_WITHHOLDING_TAX_PERCENT to "E3",
+                RegulatoryParameterCatalog.RECONCILIATION_RESOLVE_DAYS to "E4",
+                RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS to "E4",
             ),
             later,
         )

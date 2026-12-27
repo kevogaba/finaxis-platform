@@ -9,6 +9,7 @@ import com.finaxis.platform.common.payments.ObligationType
 import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.RECEIPT_ALLOCATION
+import com.finaxis.platform.jooq.tables.references.SUSPENSE_ITEM
 import com.finaxis.platform.payments.PayoutSourceTestConfiguration
 import com.finaxis.platform.payments.ReceiptFixture
 import com.finaxis.platform.payments.ReceiptFixture.Receiver
@@ -69,6 +70,28 @@ class PaymentsClearingProofIntegrationTests
             assertEquals(emptyList(), findings(at))
             assertEquals(0, sweep.prove(at.tenant.id).moduleLedgerViolations)
         }
+
+        @Test
+        fun `money that passed through suspense leaves it sound, and is looked for there`(): Unit =
+            with(requests) {
+                val at = fixture.receiver()
+                val bank = receipts.bank(at)
+                val member = fixture.payouts.member(at.payer, "M-0001")
+                fixture.owes(at, member, ObligationType.LOAN, "300", branch = at.otherBranch)
+                val item = receipts.unknown(at, bank, "500")
+                receipts.unknown(at, bank, "70", "reference" to "FT2")
+                val request = receipts.resolve(at.payer.maker(), item, member).expect(201).id()
+                receipts.decideSuspense(at.payer.checker(), request, "approve").expect(200)
+                planted = loanPart(at)
+                assertEquals(emptyList(), findings(at))
+                assertEquals(0, sweep.prove(at.tenant.id).moduleLedgerViolations)
+                database.ownerDsl
+                    .update(SUSPENSE_ITEM)
+                    .set(SUSPENSE_ITEM.RELEASE_JOURNAL_ID, journal(at, at.income, at.held))
+                    .where(SUSPENSE_ITEM.ID.eq(item))
+                    .execute()
+                assertFindings(at, "RECEIPT_NOT_CLEARED")
+            }
 
         @Test
         fun `a part that names another journal leaves its receipt uncleared`() {

@@ -110,6 +110,10 @@ object PaymentBodySamples {
                 }
                 """.trimIndent(),
             "ReceiptReasonRequest" to """{"reason": "Segregation"}""",
+            "ResolveSuspenseRequest" to
+                """
+                {"kind": "IDENTIFY", "member_id": "{{CHANGED_MEMBER}}", "reason": "Segregation"}
+                """.trimIndent(),
             "OpenCheckoffCycleRequest" to
                 """{"employer_id": "{{EMPLOYER}}", "period": "01-01-2099"}""",
             "RequestCheckoffScheduleRequest" to

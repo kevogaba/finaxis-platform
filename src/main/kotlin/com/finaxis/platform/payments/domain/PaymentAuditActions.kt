@@ -178,4 +178,16 @@ object PaymentAuditActions {
 
     /** The file of a deduction schedule was downloaded. */
     const val CHECKOFF_DOWNLOAD = "checkoff_cycle.download"
+
+    /** Somebody said whose unidentified money it is, or that it was sent back. */
+    const val SUSPENSE_REQUEST = "suspense.request_resolution"
+
+    /** Unidentified money was settled, or an approval was refused. */
+    const val SUSPENSE_APPROVE = "suspense.approve_resolution"
+
+    /** What was said of unidentified money was rejected, or a rejection was refused. */
+    const val SUSPENSE_REJECT = "suspense.reject_resolution"
+
+    /** What was said of unidentified money was withdrawn, or a withdrawal was refused. */
+    const val SUSPENSE_WITHDRAW = "suspense.withdraw_resolution"
 }

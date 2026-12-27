@@ -4,6 +4,7 @@ import com.finaxis.platform.member.MemberExitClearance
 import com.finaxis.platform.member.MemberExitFacts
 import com.finaxis.platform.payments.application.receipt.ReceiptReversalStore
 import com.finaxis.platform.payments.application.receipt.ReceiptStore
+import com.finaxis.platform.payments.application.suspense.SuspenseResolutionStore
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -12,8 +13,9 @@ import java.util.UUID
 /**
  * What payments say of a member who is leaving (#572, ADR 0067 M7): the exit waits until every
  * payout is confirmed, failed or cancelled, until a proposal on where they are paid is decided and,
- * from #573, until nothing is held for them and no receipt of theirs waits to be undone. All of
- * those take the member's row first, which the exit holds.
+ * from #573, until nothing is held for them and no receipt of theirs waits to be undone; from #577
+ * also until it is decided whether unidentified money is theirs. All of those take the
+ * member's row first, which the exit holds.
  */
 @Service
 class PayoutExitClearance(
@@ -21,6 +23,7 @@ class PayoutExitClearance(
     private val accounts: MemberPayoutAccountStore,
     private val receipts: ReceiptStore,
     private val reversals: ReceiptReversalStore,
+    private val resolutions: SuspenseResolutionStore,
 ) : MemberExitClearance {
     override val product: String = "payments"
 
@@ -33,6 +36,9 @@ class PayoutExitClearance(
             },
             REVERSAL_PENDING.takeIf {
                 reversals.isWaitingFor(exit.organisationId, exit.memberId)
+            },
+            SUSPENSE_PENDING.takeIf {
+                resolutions.isWaitingFor(exit.organisationId, exit.memberId)
             },
         )
 
@@ -56,5 +62,8 @@ class PayoutExitClearance(
 
         /** Undoing one of the member's receipts waits for a decision. */
         const val REVERSAL_PENDING = "receipt_reversal_pending"
+
+        /** Somebody said that unidentified money is the member's, and it waits for a decision. */
+        const val SUSPENSE_PENDING = "suspense_resolution_pending"
     }
 }

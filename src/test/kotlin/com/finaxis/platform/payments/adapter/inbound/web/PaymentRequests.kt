@@ -112,6 +112,8 @@ internal class PaymentRequests(
                         PaymentPermissions.RECEIPT_REVERSAL_APPROVE,
                         PaymentPermissions.CHECKOFF_VIEW,
                         PaymentPermissions.CHECKOFF_PREPARE,
+                        PaymentPermissions.SUSPENSE_RESOLVE,
+                        PaymentPermissions.SUSPENSE_APPROVE,
                     ),
             ),
         )

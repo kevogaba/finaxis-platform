@@ -48,7 +48,8 @@ class ReceiptAllocating(
     ) {
         val member = checkNotNull(receipt.memberId) { "Only a member's receipt is allocated." }
         var held = plan.held
-        var sequence = 0
+        // Money identified for the second time keeps the parts of the first, all undone.
+        var sequence = receipts.partsOf(receipt).size
         plan.parts.forEach { part ->
             val next = sequence + 1
             val journal = apply(receipt, member, part, next, actorId)
@@ -207,16 +208,26 @@ class ReceiptUndoing(
     private val posting: ReceiptPosting,
     private val receipts: ReceiptStore,
 ) {
+    /** Undoes the money itself, once none of it pays anything, and marks the receipt reversed. */
+    fun undoMoney(
+        receipt: Receipt,
+        actorId: UUID,
+    ): Receipt {
+        reverse(receipt, checkNotNull(receipt.settlementJournalId), actorId)
+        return receipts.markReversed(receipt, actorId)
+    }
+
     /**
-     * Gives back every part of the locked [receipt], then the money itself, and marks it reversed.
-     * One part that cannot be given back refuses all of it.
+     * Gives back every part of the locked [receipt] that is in force, so that its money is in
+     * clearing again. One part that cannot be given back refuses all of it.
      */
-    fun undo(
+    fun giveBackParts(
         receipt: Receipt,
         reason: String,
         actorId: UUID,
-    ): Receipt {
-        receipts.partsOf(receipt).asReversed().forEach { part ->
+    ) {
+        val inForce = receipts.partsOf(receipt).filter { it.reversalJournalId == null }
+        inForce.asReversed().forEach { part ->
             val journal =
                 if (part.type == ReceiptPartType.HELD) {
                     release(receipt, part, actorId)
@@ -225,8 +236,6 @@ class ReceiptUndoing(
                 }
             receipts.markPartReversed(receipt.organisationId, part, journal, actorId)
         }
-        reverse(receipt, checkNotNull(receipt.settlementJournalId), actorId)
-        return receipts.markReversed(receipt, actorId)
     }
 
     /** Held money is given back only while it is still held. */
