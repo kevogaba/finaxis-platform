@@ -5,6 +5,8 @@ import com.finaxis.platform.accounting.application.mapping.AccountMappingSetServ
 import com.finaxis.platform.accounting.approvedMappingSet
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.iam.application.authorization.PermissionCacheInvalidator
+import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
@@ -18,7 +20,7 @@ import java.util.UUID
 /** What a payments test needs of a tenant (#568), driven through the real services. */
 internal class PaymentFixture(
     private val context: ApplicationContext,
-    dsl: DSLContext,
+    private val dsl: DSLContext,
 ) {
     private val tenants =
         TenantAdminOrganisationFixture(bean<OrganisationProvisioningService>(), dsl)
@@ -79,22 +81,46 @@ internal class PaymentFixture(
     fun switchOff(
         tenant: Tenant,
         key: String,
+    ) = store(tenant, key, "false", "BOOLEAN")
+
+    /** Stores the setting [key] of [tenant]. */
+    fun store(
+        tenant: Tenant,
+        key: String,
+        value: String,
+        type: String = "STRING",
     ) {
-        bean<OrganisationSettingsStore>().upsertSetting(
-            tenant.id,
-            key,
-            "false",
-            "BOOLEAN",
-            false,
-            tenant.maker,
-        )
+        bean<OrganisationSettingsStore>()
+            .upsertSetting(tenant.id, key, value, type, false, tenant.maker)
     }
 
     /** A person who holds nothing in any tenant. */
     fun outsider(): UUID = tenants.createPlatformOperator("payments-outsider")
 
+    /**
+     * Grants [person] [codes] and the views they imply, tenant-wide or at [branch] only. What the
+     * application remembers of their permissions is dropped, as a real grant does.
+     */
+    fun grant(
+        tenant: Tenant,
+        person: UUID,
+        vararg codes: String,
+        branch: UUID? = null,
+    ) {
+        if (branch == null) {
+            tenants.grantTenantPermissionsWithViews(tenant.id, person, *codes)
+        } else {
+            tenants.grantBranchPermissionsWithViews(tenant.id, branch, person, *codes)
+        }
+        dsl
+            .selectFrom(USER_ORGANISATION_MEMBERSHIP)
+            .where(USER_ORGANISATION_MEMBERSHIP.ORGANISATION_ID.eq(tenant.id))
+            .and(USER_ORGANISATION_MEMBERSHIP.USER_ID.eq(person))
+            .forEach { bean<PermissionCacheInvalidator>().evictMembership(checkNotNull(it.id)) }
+    }
+
     /** The accounting fixtures' view of the tenant; what it does not use is nil. */
-    private fun ledger(tenant: Tenant) =
+    fun ledger(tenant: Tenant) =
         PostingRuleFixture.Tenant(
             organisationId = tenant.id,
             branchId = tenant.branch,
@@ -118,6 +144,15 @@ internal class PaymentFixture(
                 PaymentPermissions.SETTLEMENT_PROPOSE,
                 PaymentPermissions.SETTLEMENT_APPROVE,
                 PaymentPermissions.PROFILE_MANAGE,
+                PaymentPermissions.TILL_MANAGE,
+                PaymentPermissions.SESSION_OPERATE,
+                PaymentPermissions.SESSION_SUPERVISE,
+                PaymentPermissions.TRANSFER_REQUEST,
+                PaymentPermissions.TRANSFER_APPROVE,
+                "posting_rule.create",
+                "posting_rule.update",
+                "posting_rule.submit",
+                "posting_rule.approve",
             )
     }
 }

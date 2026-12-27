@@ -118,6 +118,18 @@ object TenantSettingCatalog {
     const val MEMBER_FEE_MAPPING_SET_KEY = "member_fee_mapping_set_id"
 
     /**
+     * The account-role mapping set of the tenant's tills and of the money it holds (#570, ADR
+     * 0067 M2); no default, so cash cannot move until a tenant states it.
+     */
+    const val PAYMENTS_MAPPING_SET_KEY = "payments_mapping_set_id"
+
+    /**
+     * The notes and coins a till is counted in (#570), separated by commas; unset, any value the
+     * currency can hold is counted.
+     */
+    const val CASH_DENOMINATIONS_KEY = "cash_denominations"
+
+    /**
      * Whether a voluntary exit completes only with the member's signed request attached (#547,
      * decision 45). Off unless stored `true`; an exit read lists it as missing evidence, and the
      * completion of an exit (#547c) enforces it.
@@ -127,11 +139,16 @@ object TenantSettingCatalog {
     private const val UUID_PATTERN =
         "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 
+    /** One to thirty decimals of at most three places. */
+    private const val DENOMINATIONS_PATTERN =
+        "\\d{1,9}(\\.\\d{1,3})?(, ?\\d{1,9}(\\.\\d{1,3})?){0,29}"
+
     private const val MEMBER_NUMBER_PADDING_MAXIMUM = 12
     private const val MEMBER_RETENTION_MINIMUM_YEARS = 7
     private const val MEMBER_RETENTION_MAXIMUM_YEARS = 100
 
     private const val GROUP_MEMBERS = "Members"
+    private const val GROUP_PAYMENTS = "Payments"
     private const val GROUP_GENERAL = "General"
     private const val GROUP_APPROVALS = "Approvals"
     private const val GROUP_BUSINESS_DATE = "Business date"
@@ -351,6 +368,33 @@ object TenantSettingCatalog {
                         "accounts can post the fee.",
                 group = GROUP_MEMBERS,
                 pattern = Regex(UUID_PATTERN),
+            ),
+            TenantSettingDefinition(
+                key = PAYMENTS_MAPPING_SET_KEY,
+                valueType = TenantSettingValueType.STRING,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = null,
+                label = "Payments mapping set",
+                description =
+                    "The id of the approved account mapping set the posting rules of tills and " +
+                        "of money held for members resolve their account roles with. Unset, " +
+                        "cash cannot be moved.",
+                group = GROUP_PAYMENTS,
+                pattern = Regex(UUID_PATTERN),
+            ),
+            TenantSettingDefinition(
+                key = CASH_DENOMINATIONS_KEY,
+                valueType = TenantSettingValueType.STRING,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = null,
+                label = "Notes and coins",
+                description =
+                    "The notes and coins a till is counted in, separated by commas, such as " +
+                        "1000,500,200,100,50. Unset, any value of the currency is accepted.",
+                group = GROUP_PAYMENTS,
+                pattern = Regex(DENOMINATIONS_PATTERN),
             ),
         )
 

@@ -39,7 +39,7 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 170 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 176 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
@@ -284,12 +284,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 170
-        const val VIEW_COUNT = 40
+        const val CATALOGUE_SIZE = 176
+        const val VIEW_COUNT = 41
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 127
+        const val MUTATION_COUNT = 132
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 144
+        const val TENANT_SCOPE_COUNT = 150
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -412,6 +412,11 @@ class PermissionCatalogueMetadataTests(
                 "settlement_account.propose" to setOf("settlement_account.view"),
                 "settlement_account.approve" to setOf("settlement_account.view"),
                 "file_profile.manage" to setOf("settlement_account.view"),
+                "till.manage" to setOf("till.view"),
+                "till_session.operate" to setOf("till.view"),
+                "till_session.supervise" to setOf("till.view"),
+                "cash_transfer.request" to setOf("till.view"),
+                "cash_transfer.approve" to setOf("till.view"),
                 "share_product.propose" to setOf("share_product.view"),
                 "share_product.approve" to setOf("share_product.view"),
                 "share_movement.post" to setOf("share_account.view"),

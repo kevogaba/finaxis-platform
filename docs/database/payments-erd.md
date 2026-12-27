@@ -3,7 +3,7 @@
 This document is the database-design authority for epic #566 (E4 Payments, teller and check-off).
 [ADR 0067](../adr/0067-payments-teller-and-check-off.md) records the decisions (D1-D15), workflows
 (W1-W6), owner decisions (O1-O10) and design points (M1-M19) it implements. ADR 0067 is
-**Proposed**. #568 (`V113`) is built; the rest is design only.
+**Proposed**. #568 (`V113`) and #570 (`V114`) are built; the rest is design only.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0067 where a decision moves) first, then write the forward-only migration.
@@ -224,12 +224,25 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `SENT`, `RECEIVED`, `REJECTED`, `W
 | `external_reference` | `TEXT` | yes | 1-100; what the statement will show |
 | `sent_journal_id` | `UUID` | yes | FK(journal_entry); between tills it stays null |
 | `received_by`, `received_at`, `received_journal_id` | | yes | Set exactly when `RECEIVED` |
-| `cancel_reason` | `TEXT` | yes | Set exactly when `CANCELLED` |
+| `cancelled_by`, `cancelled_at`, `cancel_reason` | | yes | Set exactly when `CANCELLED` |
 
 Between tills: `APPROVED` then `RECEIVED`, posted once, on receipt. With a settlement account at
 either end: `APPROVED`, `SENT` (into `TRANSIT`), `RECEIVED` (out of it). A transfer that was sent is
 cancelled by reversing what was sent. Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns
 and every column from `external_reference` down.
+
+**As built (`V114`).** #570 moves cash between tills only; the ends at a settlement account are
+columns until #576, and no code writes them. Three things differ from the design above. A
+cancellation records who and when, not its reason alone. `uq_till_session_till (organisation_id,
+till_id, id)` lets a movement's foreign key hold it to a session of its own till. A closed till holds
+nothing (`chk_till_cash_balance`).
+
+The rules no constraint states are the services': a till is held at receipt by a session of the
+current business date; the source may be a session of an earlier date, so that a till left with cash
+can still be emptied; the destination's limit is checked when a transfer is asked and approved, not
+again on receipt. `cash_balance` is locked and written with its movement in the posting transaction
+(`TillCash`), so the two never differ. A movement is reversed only through payments
+(`JournalReversalOwner`).
 
 ## Statements (#571)
 

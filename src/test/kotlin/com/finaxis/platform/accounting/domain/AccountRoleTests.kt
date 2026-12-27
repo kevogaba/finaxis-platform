@@ -47,7 +47,7 @@ class AccountRoleTests {
         val expense = AccountClass.EXPENSE
         val expected =
             mapOf(
-                AccountRole.CASH to (setOf(asset) to false),
+                AccountRole.CASH to (setOf(asset) to true),
                 AccountRole.SETTLEMENT to (setOf(asset, liability) to false),
                 AccountRole.PRINCIPAL to (setOf(asset) to true),
                 AccountRole.INTEREST_RECEIVABLE to (setOf(asset) to true),

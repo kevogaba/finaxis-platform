@@ -66,8 +66,9 @@ class AccountMappingPolicyTests {
         val control = account(AccountClass.ASSET, isControlAccount = true)
 
         AccountMappingPolicy.requireMappable(AccountRole.PRINCIPAL, control)
+        AccountMappingPolicy.requireMappable(AccountRole.CASH, control)
         assertFailsWith<InvalidOperationException> {
-            AccountMappingPolicy.requireMappable(AccountRole.CASH, control)
+            AccountMappingPolicy.requireMappable(AccountRole.SETTLEMENT, control)
         }
         // A non-control account is always mappable to a role that admits a control one.
         AccountMappingPolicy.requireMappable(AccountRole.PRINCIPAL, account(AccountClass.ASSET))

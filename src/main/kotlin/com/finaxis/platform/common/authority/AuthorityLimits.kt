@@ -18,6 +18,9 @@ enum class AuthorityOperationClass {
 
     /** Reversing a posted journal, judged by its functional debit total. */
     JOURNAL_REVERSE,
+
+    /** Approving a transfer of cash between tills, the vault, banks and floats (#570). */
+    CASH_TRANSFER,
 }
 
 /**

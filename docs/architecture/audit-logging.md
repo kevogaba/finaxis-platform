@@ -684,6 +684,22 @@ that organisation.
 The values go to the change log (module `payments`), the account number masked. A rejection's reason
 stays on the account.
 
+## Tills and cash transfers (#570)
+
+Through `PaymentAuditCommands`, on the till's branch, with no amount, count or reason:
+
+- `till.create`, `.update` and `.close`, resource type `TILL`, with `kind` and `status`; the values
+  go to the change log (module `payments`), never the balance.
+- `till_session.open`, `.count`, `.resume`, `.close` and `.reopen`, resource type `TILL_SESSION`,
+  with `tillId`, `businessDate`, `status` and `varianceStatus`, the holder being the subject user. A
+  reopening is `HIGH`, and one refused to the holder is a `DENIED` row.
+- `cash_transfer.request`, `.approve`, `.reject`, `.withdraw`, `.cancel` and `.receive`, resource type
+  `CASH_TRANSFER`, severity `HIGH`, on the source's branch, with both till ids, `status` and the
+  `journalEntryId` once received. An approval by the requester carries `selfApproved` (ADR 0066). A
+  self-decision, a withdrawal by another person and an amount above the approver's authority limit
+  are `DENIED` rows with `refusalCode`, written independently; the last names neither the amount nor
+  the limit.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

@@ -133,6 +133,11 @@ object ApiPaths {
         /** The layouts of payment files (#568, ADR 0067 M9). */
         const val PAYMENT_FILE_PROFILES = "$TENANT/payment-file-profiles"
 
+        /** Tills and vaults, the sessions of who holds them and the cash between them (#570). */
+        const val TILLS = "/tills"
+        const val TILL_SESSIONS = "/till-sessions"
+        const val CASH_TRANSFERS = "/cash-transfers"
+
         /** Members' share accounts and their movements (#554, ADR 0064). */
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
@@ -365,6 +370,15 @@ object ApiPaths {
 
     /** The layouts of payment files (#568, ADR 0067 M9). */
     const val PAYMENT_FILE_PROFILES = "$API_V1${Routes.PAYMENT_FILE_PROFILES}"
+
+    /** Tills and vaults (#570). */
+    const val TILLS = "$API_V1${Routes.TILLS}"
+
+    /** The days of the people who hold the tills (#570). */
+    const val TILL_SESSIONS = "$API_V1${Routes.TILL_SESSIONS}"
+
+    /** Cash moving between tills (#570). */
+    const val CASH_TRANSFERS = "$API_V1${Routes.CASH_TRANSFERS}"
 
     /** Members' share accounts and their movements (#554, ADR 0064). */
     const val SHARE_ACCOUNTS = "$API_V1${Routes.SHARE_ACCOUNTS}"

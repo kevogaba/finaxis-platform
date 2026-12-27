@@ -1,6 +1,6 @@
 package com.finaxis.platform.payments.domain
 
-/** The permission codes of the payments module (`V113`). */
+/** The permission codes of the payments module (`V113` on). */
 object PaymentPermissions {
     /** Read settlement accounts and file profiles. */
     const val SETTLEMENT_VIEW = "settlement_account.view"
@@ -13,4 +13,22 @@ object PaymentPermissions {
 
     /** Create and retire file profiles. */
     const val PROFILE_MANAGE = "file_profile.manage"
+
+    /** Read tills, sessions, movements and cash transfers (`V114`). */
+    const val TILL_VIEW = "till.view"
+
+    /** Create, edit and close a till or vault. */
+    const val TILL_MANAGE = "till.manage"
+
+    /** Hold a till: open, count and close one's own session, and receive cash. */
+    const val SESSION_OPERATE = "till_session.operate"
+
+    /** Reopen another person's session. */
+    const val SESSION_SUPERVISE = "till_session.supervise"
+
+    /** Ask to move cash out of one's own till, and withdraw that. */
+    const val TRANSFER_REQUEST = "cash_transfer.request"
+
+    /** Approve, reject or cancel a cash transfer. */
+    const val TRANSFER_APPROVE = "cash_transfer.approve"
 }

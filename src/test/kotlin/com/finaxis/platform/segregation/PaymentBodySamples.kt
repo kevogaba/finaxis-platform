@@ -1,6 +1,6 @@
 package com.finaxis.platform.segregation
 
-/** The payment request bodies of the segregation suite (#568), added to the main map. */
+/** The payment request bodies of the segregation suite (#568, #570), added to the main map. */
 object PaymentBodySamples {
     /** Request DTO simple name to its body template. */
     val SAMPLES: Map<String, String> =
@@ -36,6 +36,35 @@ object PaymentBodySamples {
                   "statement_expected": false
                 }
                 """.trimIndent(),
+            "CreateTillRequest" to
+                """
+                {
+                  "branch_id": "{{BRANCH}}",
+                  "code": "SEG_NEW",
+                  "name": "Segregation",
+                  "kind": "TILL",
+                  "cash_limit": "1000.00"
+                }
+                """.trimIndent(),
+            "UpdateTillRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "name": "Segregation",
+                  "cash_limit": "1000.00"
+                }
+                """.trimIndent(),
+            "CountTillRequest" to """{"denominations": [{"value": "100", "count": 1}]}""",
+            "CashReasonRequest" to """{"reason": "Segregation"}""",
+            "RequestCashTransferRequest" to
+                """
+                {
+                  "from_till_id": "{{TILL}}",
+                  "to_till_id": "{{VAULT}}",
+                  "amount": "10.00"
+                }
+                """.trimIndent(),
+            "ReceiveCashTransferRequest" to """{"counted_amount": "10.00"}""",
             "SettlementAccountReasonRequest" to """{"reason": "Segregation"}""",
         )
 }

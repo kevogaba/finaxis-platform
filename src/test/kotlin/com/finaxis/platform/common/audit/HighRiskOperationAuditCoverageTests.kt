@@ -440,6 +440,8 @@ class HighRiskOperationAuditCoverageTests(
                     "notification_default_template.manage",
                 "bylaw.propose" to "bylaw.propose",
                 "settlement_account.approve" to "settlement_account.approve",
+                "till_session.supervise" to "till_session.reopen",
+                "cash_transfer.approve" to "cash_transfer.approve",
                 "share_product.approve" to "share_product.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",

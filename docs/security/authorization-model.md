@@ -218,6 +218,15 @@ approves their own account only while the tenant's switch is off, never rejects 
 withdraws it; closing one needs `settlement_account.approve`. The catalogue is now 170 codes, 169
 `ACTIVE`.
 
+`V114__tills_and_cash_transfers.sql` (#570, ADR 0067) adds six more, held by the same administrators
+only and checked at the till's branch (tenant-wide or there): `till.view` (`…005`, `VIEW`, `LOW`),
+`till.manage` (`…006`, `MUTATION`, `MEDIUM`), `till_session.operate` (`…007`, `MUTATION`, `MEDIUM`),
+`till_session.supervise` (`…008`, `MUTATION`, `HIGH`), `cash_transfer.request` (`…009`, `MUTATION`,
+`MEDIUM`) and `cash_transfer.approve` (`…010`, `MUTATION`, `HIGH`), the mutations requiring the view.
+A teller's role needs `till_session.operate` and `cash_transfer.request` at their branch. Only the
+person who holds a till acts on its session, and only another reopens it. The catalogue is now 176
+codes, 175 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

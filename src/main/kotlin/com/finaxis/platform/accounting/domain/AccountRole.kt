@@ -19,8 +19,8 @@ enum class AccountRole(
     val allowedClasses: Set<AccountClass>,
     val admitsControlAccount: Boolean,
 ) {
-    /** Notes and coin held by a till or vault. */
-    CASH(setOf(AccountClass.ASSET), admitsControlAccount = false),
+    /** Notes and coin held by a till or vault; the `TELLER_CASH` control account (ADR 0067 M2). */
+    CASH(setOf(AccountClass.ASSET), admitsControlAccount = true),
 
     /** Bank, mobile-money or switch balance a payment settles through. */
     SETTLEMENT(setOf(AccountClass.ASSET, AccountClass.LIABILITY), admitsControlAccount = false),

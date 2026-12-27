@@ -397,6 +397,15 @@ code names a bank or a provider: `provider_code` is the tenant's own label.
 by-laws `payment_allocation_priority` and `excess_money_route` decide), whose arithmetic is
 `AllocationRules`. `PaymentBoundaryRuleTests` keeps products and `payments` apart: **a new payments
 table joins its list**.
+#570 built the tills (`V114`; `/api/v1/tills`, `/api/v1/till-sessions`, `/api/v1/cash-transfers`;
+`TillService`, `TillSessionService`, `CashTransferService`, `CashTransferReceiving`,
+`TillQueryService`), all checked at the till's branch: one person holds one till on one business
+date, counts it, and a difference waits for its approval (#574); a teller's till closes empty. A
+transfer is asked by who holds the source, approved by a second person (while
+`require_maker_checker_for_cash_transfers` is on) within their `CASH_TRANSFER` authority limit, and
+posts once, on receipt (`CASH_TRANSFERRED`, the setting `payments_mapping_set_id`; the receive route
+is `SERIALIZABLE`). **`TillCash` is the one writer of `till_movement` and `till.cash_balance`**, in
+the posting transaction; locks: the transfer, the sessions, the tills, the business date.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1952,6 +1961,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `file_profile.manage` (`MEDIUM`, `…004`), `TENANT` scope, held by the administrators only. The
   catalogue is now 170 codes, 169 `ACTIVE`. `SettlementAccountPermissionMigrationTests` re-runs the
   permission section.
+- `V114__tills_and_cash_transfers.sql` — **four tables, six permissions, no trigger** (#570, ADR 0067
+  M10): `till` (one active vault per branch and currency), `till_session` (one per person and
+  business date, one not closed per till), `till_movement` (append-only) and `cash_transfer` (its
+  settlement-account ends are #576's). The application role holds `SELECT, INSERT` and, but for the
+  movement, a column-level `UPDATE`. `till.view` (`LOW`, `45000000-…-005`), `till.manage`,
+  `till_session.operate`, `cash_transfer.request` (`MEDIUM`, `…006`, `…007`, `…009`),
+  `till_session.supervise` and `cash_transfer.approve` (`HIGH`, `…008`, `…010`), `TENANT` scope, held
+  by the administrators only. The catalogue is now 176 codes, 175 `ACTIVE`.
+  `TillPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2075,7 +2093,9 @@ on a line, two settlement flags).
 `V111` is the exit reason of an imported member (one column).
 `V112` retires the unapproved `false` of the share-reversal switch (data only).
 `V113` is the file profiles and settlement accounts (two tables, three designations, four
-permissions). Do not invent accounting tables or columns outside those documents.
+permissions).
+`V114` is the tills, their sessions and the cash transfers (four tables, six permissions).
+Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
 

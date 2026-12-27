@@ -22,10 +22,11 @@ internal class PaymentRequests(
     private val mockMvc: MockMvc,
     private val codec: ApiJsonCodec,
 ) {
-    /** The person who calls: [user] with [organisation] selected. */
+    /** The person who calls: [user] with [organisation], and [branch] if any, selected. */
     data class Caller(
         val organisation: UUID,
         val user: UUID,
+        val branch: UUID? = null,
     )
 
     /** Reads [path]. */
@@ -69,6 +70,7 @@ internal class PaymentRequests(
                 keycloakSubject = "subject-${caller.user}",
                 organisationId = caller.organisation,
                 membershipId = uuidV7(),
+                branchId = caller.branch,
                 email = "${caller.user}@payments.test",
                 fullName = "Payments test",
                 permissions =
@@ -77,6 +79,12 @@ internal class PaymentRequests(
                         PaymentPermissions.SETTLEMENT_PROPOSE,
                         PaymentPermissions.SETTLEMENT_APPROVE,
                         PaymentPermissions.PROFILE_MANAGE,
+                        PaymentPermissions.TILL_VIEW,
+                        PaymentPermissions.TILL_MANAGE,
+                        PaymentPermissions.SESSION_OPERATE,
+                        PaymentPermissions.SESSION_SUPERVISE,
+                        PaymentPermissions.TRANSFER_REQUEST,
+                        PaymentPermissions.TRANSFER_APPROVE,
                     ),
             ),
         )

@@ -1769,9 +1769,9 @@ tenant's id is `404`.
 ### Authority Limits (#508)
 
 **Tenant authority limits.** Base path: `/api/v1/tenant/authority-limits`. A limit caps the amount
-a role or a user may approve (`JOURNAL_APPROVE`) or reverse (`JOURNAL_REVERSE`), in the tenant's
-functional currency (ADR 0060 D10, W5, Q11). Opt-in: with no approved limit in force, nothing
-changes.
+a role or a user may approve (`JOURNAL_APPROVE`), reverse (`JOURNAL_REVERSE`) or let move between
+tills (`CASH_TRANSFER`, #570), in the tenant's functional currency (ADR 0060 D10, W5, Q11).
+Opt-in: with no approved limit in force, nothing changes.
 
 | Method and path | Permission | Body | Answer |
 | --- | --- | --- | --- |
@@ -1783,9 +1783,9 @@ changes.
 | `POST /api/v1/tenant/authority-limits/{limit_id}/withdraw` | `authority_limit.propose`, the proposer only | none | `200`, `WITHDRAWN` |
 
 The wire names are snake_case. `subject_type` is `ROLE` or `USER` (a `USER` limit replaces the role
-limits of its user). `operation_class` is `JOURNAL_APPROVE` or `JOURNAL_REVERSE`. `status` is
-`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED`. A `status`, `subject_type` or
-`operation_class` outside its set is a `400` `invalid_parameter`. `max_amount` is a decimal string
+limits of its user). `operation_class` is `JOURNAL_APPROVE`, `JOURNAL_REVERSE` or `CASH_TRANSFER`.
+`status` is `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED`. A `status`,
+`subject_type` or `operation_class` outside its set is a `400` `invalid_parameter`. `max_amount` is a decimal string
 of up to seventeen integer digits and six decimals, and it is returned at the stored scale, so `100`
 comes back as `"100.000000"`. Dates are `dd-MM-yyyy`. A proposal's window starts on or after the
 tenant's business date, and `effective_to`, when given, is not before `effective_from`. Each
@@ -2593,6 +2593,108 @@ account number never change: close the account and propose another.
 | `422` | `payments.settlement_account_branch_not_active` | The branch is not an active branch of the tenant |
 | `422` | `payments.file_profile_not_usable` | No active profile of the needed kind has this id |
 | `422` | `payments.reason_required`, `payments.reason_too_long` | A rejection's reason (1 to 500 characters) |
+
+### Tills and their sessions (#570)
+
+**Where a branch keeps its cash** (ADR 0067 M10). A `TILL` is a teller's drawer and has a cash limit;
+a `VAULT` is the branch's store, one active per branch, and its limit is optional. One person holds
+one till on one business date, in a session. Every permission is checked at the till's branch, held
+tenant-wide or there.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tills?status&branch_id&page&size` | `till.view` | `200` page, by code, of the branches the caller may see |
+| `GET /api/v1/tills/{till_id}` | `till.view` | `200`, with `cash_balance` and `over_limit` |
+| `GET /api/v1/tills/{till_id}/sessions?page&size` | `till.view` | `200` page, newest day first |
+| `POST /api/v1/tills` | `till.manage` | `201`, empty and `ACTIVE` |
+| `PUT /api/v1/tills/{till_id}` | `till.manage` | `200`; the name and the limit |
+| `POST /api/v1/tills/{till_id}/close` | `till.manage` | `200`; empty and in no session, for good |
+| `POST /api/v1/tills/{till_id}/sessions` | `till_session.operate` | `201`, `OPEN` on the current business date |
+| `GET /api/v1/till-sessions/{till_session_id}` | `till.view` | `200` |
+| `GET /api/v1/till-sessions/{till_session_id}/movements?page&size` | `till.view` | `200` page of the cash in and out |
+| `POST /api/v1/till-sessions/{till_session_id}/count` | `till_session.operate`; the holder | `200`, `BALANCING` |
+| `POST /api/v1/till-sessions/{till_session_id}/resume` | `till_session.operate`; the holder | `200`, `OPEN` again, its count dropped |
+| `POST /api/v1/till-sessions/{till_session_id}/close` | `till_session.operate`; the holder | `200`, `CLOSED` |
+| `POST /api/v1/till-sessions/{till_session_id}/reopen` `{reason}` | `till_session.supervise`; never the holder | `200`, `OPEN` again |
+
+A till is `{branch_id, code, name, kind, cash_limit}`, in the tenant's functional currency; an update
+is `{row_version, name, cash_limit}`. Amounts are decimal strings. The branch, code, kind and
+currency never change.
+
+A count is `{denominations: [{value, count}], variance_reason}`: at most 50 values, each once, and
+each one of the tenant's `cash_denominations` when it states them. An empty list says that there is
+no cash. The count is compared with what the till should hold (`expected_closing`). A difference
+(`variance`, counted less expected) needs a reason and waits `PENDING`: the session cannot close
+until it is approved, which #574 builds. Until then the holder resumes and counts again.
+
+A teller's till closes only when it is empty, so its cash goes to the vault after the count. A vault
+closes holding what was counted. Counting and closing need no open business day, so yesterday's
+session can always be ended; opening, resuming and reopening need one, and a session is resumed or
+reopened only on its own business date.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `forbidden` | The permission is missing (named), or a branch-scoped caller names a till or session it may not see (unnamed) |
+| `403` | `payments.till_session_not_teller` | The caller does not hold the till |
+| `403` | `payments.till_session_self_reopen` | The holder reopens their own session; audited `DENIED` |
+| `404` | `resource_not_found` | A tenant-wide holder names an unknown till or session |
+| `409` | `payments.till_code_taken`, `payments.vault_exists` | A till has this code; the branch has an active vault |
+| `409` | `payments.till_stale` | `row_version` is not current |
+| `409` | `payments.till_closed`, `payments.till_not_empty` | The till is closed; it still holds cash |
+| `409` | `payments.till_in_session` | The till has a session that is not closed |
+| `409` | `payments.teller_session_exists` | The caller already had a session on this business date |
+| `409` | `payments.till_session_not_open` | The act does not fit the session's status or date |
+| `409` | `payments.business_day_not_open` | The business date is not open |
+| `409` | `payments.till_variance_pending`, `payments.cash_count_outdated` | The difference is not approved; the vault no longer holds what was counted |
+| `422` | `payments.till_invalid`, `payments.name_invalid`, `payments.till_branch_not_active` | A value is not admissible |
+| `422` | `payments.cash_count_invalid` | A note or coin is unknown, repeated or counted as nothing |
+| `422` | `payments.reason_required`, `payments.reason_too_long` | A difference or a reopening without its reason (1 to 500 characters) |
+
+### Cash transfers (#570)
+
+**Cash that moves between two tills of the society**, the vault included. The person who holds the
+source asks, another approves within their authority limit (`CASH_TRANSFER`), and the person who
+holds the destination counts it in. The ledger and both tills move once, on receipt; until then the
+cash is the sender's. Asking, deciding and cancelling are checked at the source's branch, receiving
+at the destination's.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/cash-transfers?status&page&size` | `till.view` | `200` page, newest first, with an end in a branch the caller may see |
+| `GET /api/v1/cash-transfers/{cash_transfer_id}` | `till.view` | `200` |
+| `POST /api/v1/cash-transfers` | `cash_transfer.request`; who holds the source | `201`, `PENDING` |
+| `POST /api/v1/cash-transfers/{cash_transfer_id}/approve` | `cash_transfer.approve`; not the requester, unless the tenant switched `require_maker_checker_for_cash_transfers` off | `200` |
+| `POST /api/v1/cash-transfers/{cash_transfer_id}/reject` `{reason}` | `cash_transfer.approve`; never the requester | `200` |
+| `POST /api/v1/cash-transfers/{cash_transfer_id}/withdraw` | `cash_transfer.request`; the requester | `200` |
+| `POST /api/v1/cash-transfers/{cash_transfer_id}/cancel` `{reason}` | `cash_transfer.approve` | `200`; an `APPROVED` transfer only |
+| `POST /api/v1/cash-transfers/{cash_transfer_id}/receive` `{counted_amount}` | `till_session.operate`; who holds the destination. Tills of two branches also need `journal.post_inter_branch` | `200`, `RECEIVED`, with `journal_entry_id` |
+
+A request is `{from_till_id, to_till_id, amount, reason}`; the reason is optional. The source must
+hold the amount and the destination have room for it under its limit, both when it is asked and when
+it is approved. A teller's till may still send after its count, once no difference waits; a vault
+only while its session is `OPEN`. The destination needs an `OPEN` session of the current business
+date. A count that is not the amount sent is refused and moves nothing: count again, or have the
+transfer cancelled.
+
+A receipt posts `CASH_TRANSFERRED` with the tenant's own rule and `payments_mapping_set_id`, one
+journal for each branch.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `forbidden` | As above |
+| `403` | `payments.till_session_not_teller`, `payments.cash_transfer_same_holder` | The caller does not hold the till; one person holds both |
+| `403` | `payments.cash_transfer_self_decision`, `payments.cash_transfer_not_requester` | The requester decides; another person withdraws. Audited `DENIED` |
+| `403` | `payments.authority_limit_exceeded` | The amount is above the approver's limit; audited `DENIED` |
+| `404` | `resource_not_found` | A tenant-wide holder names an unknown till or transfer |
+| `409` | `payments.cash_transfer_not_pending`, `payments.cash_transfer_not_approved` | The act does not fit the status |
+| `409` | `payments.till_session_not_open`, `payments.till_closed`, `payments.business_day_not_open` | An end cannot take part now |
+| `409` | `payments.till_cash_insufficient`, `payments.till_limit_exceeded` | The source holds too little; the destination has no room |
+| `409` | `payments.cash_transfer_miscounted` | What was counted is not what was sent |
+| `409` | `payments.mapping_set_missing` | The tenant states no `payments_mapping_set_id` |
+| `422` | `payments.cash_transfer_invalid` | The tills are one, unknown, or in two currencies, or the amount does not fit |
+| `422` | `payments.reason_required`, `payments.reason_too_long` | A rejection's or cancellation's reason |
+
+A posting can also be refused by accounting, such as for a missing rule or a closed period.
 
 ### Share products (#553)
 

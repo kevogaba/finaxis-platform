@@ -46,6 +46,9 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `member_exited_retention_years` | `INT` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
 | `member_fee_mapping_set_id` | `STRING` | no | no | none |
+| `require_maker_checker_for_cash_transfers` | `BOOLEAN` | no | no | `true` |
+| `payments_mapping_set_id` | `STRING` | no | no | none |
+| `cash_denominations` | `STRING` | no | no | none |
 
 `require_maker_checker_for_user_invites` and `require_maker_checker_for_branch_creation` are the
 tenant's **maker-checker switches** ([ADR 0032](../adr/0032-per-tenant-maker-checker-switches.md)).
@@ -129,6 +132,13 @@ read when the change is approved.
 ([entrance fee posting](entrance-fee-posting.md)). Unset, only a rule with fixed accounts posts.
 The rule and the set are maker-checker; choosing the set is not.
 
+`payments_mapping_set_id` (#570, ADR 0067 M2) is the id of the approved account mapping set that
+says where the society keeps the cash of its tills (`CASH`). Unset, no cash can be received into a
+till.
+
+`cash_denominations` (#570) is the notes and coins a till is counted in, separated by commas, such
+as `1000,500,200,100,50,40,20,10,5,1`. Unset, any value the currency can hold is counted.
+
 Blank values are rejected before type validation. Currency values are stored uppercase.
 
 Two keys are internal and deliberately outside the catalogue. `settings.operational` is the marker
@@ -207,6 +217,10 @@ whoever posted (ADR 0064 S19).
 `require_maker_checker_for_settlement_accounts`: off, the person who proposed a settlement account
 may approve it if they hold `settlement_account.approve`, marked `selfApproved` and audited `HIGH`
 (ADR 0067 M18). A proposer never rejects their own proposal: they withdraw it.
+
+`require_maker_checker_for_cash_transfers`: off, the person who asked for a cash transfer may approve
+it if they hold `cash_transfer.approve`, marked `selfApproved` and audited `HIGH`. Another person
+still receives it: whoever holds the till it leaves never takes it in.
 
 ## Platform route and retired rows
 
