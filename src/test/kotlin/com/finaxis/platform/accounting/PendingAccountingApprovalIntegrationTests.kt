@@ -74,6 +74,13 @@ class PendingAccountingApprovalIntegrationTests(
             mapOf(AccountingApprovalType.MANUAL_JOURNAL to books.branch),
             listed.filter { it.branchId != null }.associate { it.type to it.branchId },
         )
+        assertEquals(
+            mapOf(
+                AccountingApprovalType.FISCAL_PERIOD_CLOSE to books.period,
+                AccountingApprovalType.POSTING_RULE_VERSION to planted.rule,
+            ),
+            listed.filter { it.parentRecordId != null }.associate { it.type to it.parentRecordId },
+        )
         assertEquals(setOf(pending.submittedAt.toInstant()), listed.map { it.submittedAt }.toSet())
     }
 

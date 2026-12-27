@@ -74,15 +74,17 @@ class AccountingApprovalControllerTests
         @Test
         fun `a page names each record, its submitter and when it was submitted`() {
             val recordId = uuidV7()
+            val periodId = uuidV7()
             val submitter = uuidV7()
             doReturn(
                 HistoryPage(
                     items =
                         listOf(
                             PendingAccountingApproval(
-                                type = AccountingApprovalType.MANUAL_JOURNAL,
+                                type = AccountingApprovalType.FISCAL_PERIOD_CLOSE,
                                 recordId = recordId,
-                                label = "Rent accrual December",
+                                parentRecordId = periodId,
+                                label = "FY2026 December",
                                 submittedBy = ActorRef(submitter, "Asha M.", member = true),
                                 submittedAt = Instant.parse("2026-12-22T09:14:03Z"),
                                 branchId = null,
@@ -93,18 +95,19 @@ class AccountingApprovalControllerTests
                     totalItems = 6,
                 ),
             ).whenever(approvals)
-                .list(organisationId, actorId, AccountingApprovalType.MANUAL_JOURNAL, 1, 5)
+                .list(organisationId, actorId, AccountingApprovalType.FISCAL_PERIOD_CLOSE, 1, 5)
 
-            get("?type=MANUAL_JOURNAL&page=1&size=5").andExpect {
+            get("?type=FISCAL_PERIOD_CLOSE&page=1&size=5").andExpect {
                 status { isOk() }
                 jsonPath("$.page.total_items") { value(6) }
                 content {
                     json(
                         """
                         {"items": [{
-                          "type": "MANUAL_JOURNAL",
+                          "type": "FISCAL_PERIOD_CLOSE",
                           "record_id": "$recordId",
-                          "label": "Rent accrual December",
+                          "parent_record_id": "$periodId",
+                          "label": "FY2026 December",
                           "submitted_by": {"id": "$submitter", "display_name": "Asha M."},
                           "submitted_at": "2026-12-22T09:14:03Z",
                           "branch_id": null

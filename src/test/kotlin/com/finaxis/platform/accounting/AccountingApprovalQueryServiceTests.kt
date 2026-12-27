@@ -121,6 +121,7 @@ class AccountingApprovalQueryServiceTests {
                 PendingAccountingApproval(
                     type = AccountingApprovalType.MANUAL_JOURNAL,
                     recordId = uuidV7(),
+                    parentRecordId = null,
                     label = "Rent",
                     submittedBy = null,
                     submittedAt = Instant.EPOCH,

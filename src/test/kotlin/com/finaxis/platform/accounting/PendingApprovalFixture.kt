@@ -52,6 +52,7 @@ internal class PendingApprovalFixture(
         val ids: Map<AccountingApprovalType, UUID>,
         val yearCode: String,
         val periodName: String,
+        val rule: UUID,
     )
 
     fun plantOneOfEach(books: Books): Planted {
@@ -63,13 +64,14 @@ internal class PendingApprovalFixture(
                 .on(ACCOUNTING_FISCAL_YEAR.ID.eq(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID))
                 .where(ACCOUNTING_FISCAL_PERIOD.ID.eq(books.period))
                 .fetchSingle()
+        val rule = postingRule(books)
         return Planted(
             ids =
                 mapOf(
                     AccountingApprovalType.GL_ACCOUNT to plantGlAccount(books),
                     AccountingApprovalType.MANUAL_JOURNAL to manualJournal(books),
                     AccountingApprovalType.FISCAL_PERIOD_CLOSE to periodClose(books),
-                    AccountingApprovalType.POSTING_RULE_VERSION to ruleVersion(books),
+                    AccountingApprovalType.POSTING_RULE_VERSION to ruleVersion(books, rule),
                     AccountingApprovalType.EXCHANGE_RATE to plantRate(books, "USD"),
                     AccountingApprovalType.EXCHANGE_RATE_TOLERANCE to tolerance(books),
                     AccountingApprovalType.ACCOUNT_MAPPING_SET to mappingSet(books),
@@ -80,6 +82,7 @@ internal class PendingApprovalFixture(
                 ),
             yearCode = checkNotNull(yearCode),
             periodName = checkNotNull(periodName),
+            rule = rule,
         )
     }
 
@@ -162,16 +165,20 @@ internal class PendingApprovalFixture(
             "status" to SUBMITTED,
         ).also { submissions(MANUAL_JOURNAL_TRANSITION_LOG, books, it) }
 
-    private fun ruleVersion(books: Books): UUID {
-        val rule =
-            insert(
-                POSTING_RULE,
-                books,
-                "rule_code" to "LOAN_FEE",
-                "rule_name" to "Loan fee",
-                "event_code" to "LOAN_FEE_CHARGED",
-            )
-        return insert(
+    private fun postingRule(books: Books): UUID =
+        insert(
+            POSTING_RULE,
+            books,
+            "rule_code" to "LOAN_FEE",
+            "rule_name" to "Loan fee",
+            "event_code" to "LOAN_FEE_CHARGED",
+        )
+
+    private fun ruleVersion(
+        books: Books,
+        rule: UUID,
+    ): UUID =
+        insert(
             POSTING_RULE_VERSION,
             books,
             "posting_rule_id" to rule,
@@ -179,7 +186,6 @@ internal class PendingApprovalFixture(
             "status" to SUBMITTED,
             "effective_from" to LocalDate.of(2027, 1, 1),
         ).also { submissions(POSTING_RULE_VERSION_TRANSITION_LOG, books, it) }
-    }
 
     private fun periodClose(books: Books): UUID =
         insert(

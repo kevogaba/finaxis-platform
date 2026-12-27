@@ -4323,6 +4323,7 @@ is still taken on the record's own route.
 {
   "type": "MANUAL_JOURNAL",
   "record_id": "019a0000-0000-7000-8000-000000000001",
+  "parent_record_id": null,
   "label": "Rent accrual December",
   "submitted_by": { "id": "019a0000-0000-7000-8000-000000000002", "display_name": "Asha M." },
   "submitted_at": "2026-12-22T09:14:03Z",
@@ -4352,6 +4353,8 @@ is still taken on the record's own route.
   the list and from `by_type`; one the caller may approve with nothing waiting is `0`. Holding none
   of them, or asking for a `type` one may not approve, is the named `403`.
 - **The caller's own work is left out**: what they made or last submitted.
+- `parent_record_id` is the record whose page shows this one: the fiscal period of a
+  `FISCAL_PERIOD_CLOSE`, the rule of a `POSTING_RULE_VERSION`, and `null` for the other types.
 - A `label` is never built from an amount, and a date in one is `dd-MM-yyyy`. `submitted_by` is `null` for
   someone outside the tenant. `branch_id` is a manual journal's branch, and `null` otherwise.
 - The count is the list's total, and an **upper bound**: an authority limit, a journal of another
@@ -4687,6 +4690,7 @@ the keyset envelope.
 | POST   | `/fiscal-periods/{id}/lock`                   | Lock for good, reason (break-glass)        | `fiscal_period.lock`    |
 | POST   | `/fiscal-periods/{id}/close-requests`         | Ask for a close, reason (201)              | `fiscal_period.close`   |
 | GET    | `/fiscal-periods/{id}/close-requests`         | The period's requests, newest first        | `fiscal_period.view`    |
+| GET    | `/fiscal-period-close-requests/{id}`          | One close request                          | `fiscal_period.view`    |
 | POST   | `/fiscal-period-close-requests/{id}/approve`  | Approve, which is the close                | `fiscal_period.close`   |
 | POST   | `/fiscal-period-close-requests/{id}/reject`   | Reject, reason                             | `fiscal_period.close`   |
 | POST   | `/fiscal-period-close-requests/{id}/withdraw` | Withdraw (requester only)                  | `fiscal_period.close`   |

@@ -51,11 +51,14 @@ enum class AccountingApprovalType(
 
 /**
  * One record awaiting a decision. [label] says what it is in a few words and is never built from an
- * amount; [submittedBy] is null when the submitter is not a member of the tenant.
+ * amount; [submittedBy] is null when the submitter is not a member of the tenant. [parentRecordId]
+ * is the record whose page shows this one: the fiscal period of a close request, the rule of a
+ * posting rule version, and null for every other type.
  */
 data class PendingAccountingApproval(
     val type: AccountingApprovalType,
     val recordId: UUID,
+    val parentRecordId: UUID?,
     val label: String,
     val submittedBy: ActorRef?,
     val submittedAt: Instant,
