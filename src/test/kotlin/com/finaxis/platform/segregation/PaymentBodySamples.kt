@@ -155,6 +155,13 @@ object PaymentBodySamples {
                   "note": "Segregation"
                 }
                 """.trimIndent(),
+            "CarryForwardRequest" to
+                """
+                {
+                  "reconciliation_exception_id": "{{RECONCILIATION_EXCEPTION}}",
+                  "reason": "Segregation"
+                }
+                """.trimIndent(),
             "TellerReasonRequest" to """{"reason": "Segregation"}""",
             "OpenCheckoffCycleRequest" to
                 """{"employer_id": "{{EMPLOYER}}", "period": "01-01-2099"}""",

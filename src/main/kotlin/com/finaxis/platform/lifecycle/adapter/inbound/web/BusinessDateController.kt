@@ -132,9 +132,11 @@ class BusinessDateController(
                 "journals awaiting approval or still in draft, control accounts whose latest " +
                 "reconciliation run in any scope is a break or passed only within a tolerance, " +
                 "and, for a tenant with a fiscal calendar, whether a fiscal period is open for " +
-                "the day after the business date (next_business_date_period_open, BLOCKING). " +
-                "A point-in-time snapshot and advice " +
-                "only: `cob/start` does not consult it. Needs `cob.start` and the " +
+                "the day after the business date (next_business_date_period_open, BLOCKING), and " +
+                "the tills, transfers, payouts, statements and unmatched money of a tenant that " +
+                "takes payments here. A point-in-time snapshot: `cob/start` and " +
+                "`business-date/advance` check again and refuse while a BLOCKING check fails, " +
+                "unless an override of the day covers it. Needs `cob.start` and the " +
                 "`business_date.view` it implies. Not paginated: it is one object.",
     )
     @ApiResponses(
@@ -161,7 +163,10 @@ class BusinessDateController(
     @PreAuthorize("hasAuthority('business_date.advance')")
     @Operation(
         summary = "Advance business date",
-        description = "Advances the active organisation's open business date.",
+        description =
+            "Advances the active organisation's open business date. Refused with " +
+                "`lifecycle.end_of_day_blocked` while a BLOCKING readiness check fails, unless " +
+                "an override of the day, authorised by somebody else, covers what failed.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -187,7 +192,7 @@ class BusinessDateController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "Business date conflict",
+            description = "The day is not open, has moved, or a blocking check fails",
         ),
     )
     fun advance(
@@ -211,7 +216,10 @@ class BusinessDateController(
     @PreAuthorize("hasAuthority('cob.start')")
     @Operation(
         summary = "Start close of business",
-        description = "Starts close-of-business processing for the current business date.",
+        description =
+            "Starts close-of-business processing for the current business date. Refused with " +
+                "`lifecycle.end_of_day_blocked` while a BLOCKING readiness check fails, unless " +
+                "an override of the day, authorised by somebody else, covers what failed.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -233,7 +241,7 @@ class BusinessDateController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "Business date conflict",
+            description = "The day is not open, has moved, or a blocking check fails",
         ),
     )
     fun startCob(
@@ -353,6 +361,7 @@ class BusinessDateController(
             actorId,
             reason,
             occurredAt,
+            overrideId,
         )
 
     private companion object {

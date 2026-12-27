@@ -92,6 +92,7 @@ object ApiPaths {
 
         /** Tenant controlled business date endpoint namespace (singleton resource). */
         const val BUSINESS_DATE = "$TENANT/business-date"
+        const val BUSINESS_DATE_OVERRIDES = "$BUSINESS_DATE/overrides"
 
         /** Tenant business calendar namespace: holidays and branch or tenant closures (#507). */
         const val BUSINESS_CALENDAR = "$TENANT/business-calendar"
@@ -163,6 +164,9 @@ object ApiPaths {
 
         /** What statements and the books do not agree on (#579). */
         const val RECONCILIATION_EXCEPTIONS = "/reconciliation-exceptions"
+
+        /** Why something stays open when a business day ends (#582). */
+        const val DAY_END_CARRY_FORWARDS = "/day-end-carry-forwards"
 
         /** What employers deduct from their staff (#575). */
         const val CHECKOFF_CYCLES = "/checkoff-cycles"
@@ -362,6 +366,7 @@ object ApiPaths {
 
     /** Tenant controlled business date endpoint namespace (singleton resource). */
     const val BUSINESS_DATE = "$API_V1${Routes.BUSINESS_DATE}"
+    const val BUSINESS_DATE_OVERRIDES = "$API_V1${Routes.BUSINESS_DATE_OVERRIDES}"
 
     /** Tenant business calendar namespace: holidays and branch or tenant closures (#507). */
     const val BUSINESS_CALENDAR = "$API_V1${Routes.BUSINESS_CALENDAR}"
@@ -449,6 +454,9 @@ object ApiPaths {
 
     /** What statements and the books do not agree on, as an absolute URL (#579). */
     const val RECONCILIATION_EXCEPTIONS = "$API_V1${Routes.RECONCILIATION_EXCEPTIONS}"
+
+    /** Why something stays open when a business day ends. */
+    const val DAY_END_CARRY_FORWARDS = "$API_V1${Routes.DAY_END_CARRY_FORWARDS}"
 
     /** What employers deduct from their staff (#575). */
     const val CHECKOFF_CYCLES = "$API_V1${Routes.CHECKOFF_CYCLES}"

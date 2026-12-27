@@ -357,6 +357,13 @@ interface BusinessDateStore {
      */
     fun lockCurrentForPosting(organisationId: UUID): BusinessDateSnapshot?
 
+    /**
+     * The same snapshot, locked for a change of the day (#582): it waits for every act that holds
+     * the day `FOR SHARE`, and keeps a later one out until commit, so what is read after it still
+     * holds when the day ends. It needs an active transaction.
+     */
+    fun lockForChange(organisationId: UUID): BusinessDateSnapshot?
+
     /** Advances the business date; returns `false` when [expectedRowVersion] is stale. */
     fun advance(
         organisationId: UUID,
@@ -420,6 +427,8 @@ data class BusinessDateHistoryEntry(
     val actorId: UUID?,
     val reason: String?,
     val occurredAt: Instant,
+    /** The override the step was taken under, when a check failed (#582). */
+    val overrideId: UUID? = null,
 )
 
 /** A history entry read back for the history query. */
@@ -432,6 +441,8 @@ data class BusinessDateHistoryRecord(
     val actorId: UUID?,
     val reason: String?,
     val occurredAt: Instant,
+    /** The override the step was taken under, when a check failed (#582). */
+    val overrideId: UUID? = null,
 )
 
 /** A page of business-date history entries. */
@@ -634,12 +645,13 @@ interface BranchAssignmentStore {
  * The branch's lifecycle state, read under a shared lock on its row, for accounting's posting path.
  *
  * Accounting asks this - through `AccountingTenantLookup.isBranchPostableForPosting` - before it
- * commits a journal into the branch, for the reason [OrganisationBootstrapStore.lockBaseCurrencyCode]
- * exists: at `SERIALIZABLE` a plain read cannot see a suspension committed after the posting's
- * snapshot (#357). Shared, so postings do not wait on each other; any write to the row - a status
- * transition or an edit - waits for the postings that hold it, or aborts one whose snapshot
- * predates it. A port of its own rather than one more method on a provisioning store: nothing in
- * lifecycle needs it, and the lock is accounting's precondition, not provisioning's.
+ * commits a journal into the branch, for the reason
+ * [OrganisationBootstrapStore.lockBaseCurrencyCode] exists: at `SERIALIZABLE` a plain read cannot
+ * see a suspension committed after the posting's snapshot (#357). Shared, so postings do not wait
+ * on each other; any write to the row - a status transition or an edit - waits for the postings
+ * that hold it, or aborts one whose snapshot predates it. A port of its own rather than one more
+ * method on a provisioning store: nothing in lifecycle needs it, and the lock is accounting's
+ * precondition, not provisioning's.
  */
 fun interface BranchPostingLock {
     /**

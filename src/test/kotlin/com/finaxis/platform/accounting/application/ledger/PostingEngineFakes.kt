@@ -101,8 +101,11 @@ internal class FakeTenantLookup : AccountingTenantLookup {
 }
 
 internal class FakeBusinessDateLookup : AccountingBusinessDateLookup {
+    /** Whether the day is still open. */
+    var open = true
+
     override fun currentBusinessDate(organisationId: UUID) =
-        AccountingBusinessDate(organisationId, TODAY, postingAllowed = true)
+        AccountingBusinessDate(organisationId, TODAY, postingAllowed = open)
 
     override fun currentBusinessDateForPosting(organisationId: UUID) =
         currentBusinessDate(organisationId)

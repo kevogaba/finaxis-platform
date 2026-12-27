@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.manual
 
+import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
@@ -36,6 +37,7 @@ import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.ManualJournalTransition
 import com.finaxis.platform.accounting.domain.MoneyPolicy
+import com.finaxis.platform.accounting.domain.PostingDatePolicy
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.ApplicationException
@@ -111,6 +113,7 @@ class ManualJournalService(
     private val controls: AccountingControls,
     private val pagination: PaginationProperties,
     private val rateChecks: DeclaredRateChecks,
+    private val businessDates: AccountingBusinessDateLookup,
     private val authority: AuthorityLimitGuard,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
@@ -279,6 +282,7 @@ class ManualJournalService(
             ManualJournalTransition.SUBMIT,
             underLock = { current ->
                 requireMaker(current, command.context.actorId)
+                requireOpenDay(command.context.organisationId)
                 validateLines(
                     command.context.organisationId,
                     journals.findLines(command.context.organisationId, current.id),
@@ -688,6 +692,20 @@ class ManualJournalService(
             safeDetail = "A ${current.status} manual journal cannot undergo ${transition.name}.",
             cause = ex,
         )
+    }
+
+    /**
+     * A journal that waits for an approval stops the day from ending (#582, ADR 0067 M14), so it
+     * is submitted only while the day is open, and the day is held until this commits. Taken after
+     * the journal's own row, as an approval takes them.
+     */
+    private fun requireOpenDay(organisationId: UUID) {
+        if (businessDates.currentBusinessDateForPosting(organisationId)?.postingAllowed == false) {
+            throw ConflictException(
+                code = PostingDatePolicy.BUSINESS_DATE_NOT_OPEN,
+                safeDetail = "A journal is submitted while the business day is open.",
+            )
+        }
     }
 
     /**

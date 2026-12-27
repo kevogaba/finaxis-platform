@@ -214,6 +214,8 @@ class SegregationSeederIntegrationTests(
                     Locator("user_branch_assignment", "id", "organisation_id"),
                 ResourceKind.CLOSURE to
                     Locator("business_calendar_closure", "id", "organisation_id"),
+                ResourceKind.BUSINESS_DATE_OVERRIDE to
+                    Locator("business_date_override", "id", "organisation_id"),
                 ResourceKind.SWITCH_REQUEST to
                     Locator("maker_checker_switch_request", "id", "organisation_id"),
                 ResourceKind.AUTHORITY_LIMIT to Locator("authority_limit", "id", "organisation_id"),
@@ -253,6 +255,8 @@ class SegregationSeederIntegrationTests(
                     Locator("suspense_resolution", "id", "organisation_id"),
                 ResourceKind.RECONCILIATION_EXCEPTION to
                     Locator("reconciliation_exception", "id", "organisation_id"),
+                ResourceKind.DAY_END_CARRY_FORWARD to
+                    Locator("day_end_carry_forward", "id", "organisation_id"),
                 ResourceKind.TELLER_APPROVAL to Locator("teller_approval", "id", "organisation_id"),
                 ResourceKind.CHECKOFF_FILE_PROFILE to
                     Locator("file_profile", "id", "organisation_id"),

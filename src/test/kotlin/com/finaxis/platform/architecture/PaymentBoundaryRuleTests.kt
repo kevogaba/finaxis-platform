@@ -136,6 +136,7 @@ class PaymentBoundaryRuleTests {
                 "Cheque",
                 "CheckoffRemittance",
                 "CheckoffRemittanceLine",
+                "DayEndCarryForward",
                 "FileProfile",
                 "MemberPayoutAccount",
                 "PayoutBatch",

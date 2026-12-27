@@ -56,6 +56,8 @@ data class BusinessDateHistoryEntryResponse(
     val actorId: UUID?,
     val reason: String?,
     val occurredAt: Instant,
+    @field:Schema(description = "The override the day ended under while a check failed")
+    val overrideId: UUID?,
 )
 
 /** One close-of-business readiness check; `count` is omitted by checks that count nothing. */
@@ -72,8 +74,8 @@ data class CobReadinessCheckResponse(
 )
 
 /**
- * Point-in-time close-of-business readiness: advice, not a gate. `ready` is false only when a
- * `BLOCKING` check failed, and `cob/start` does not consult it.
+ * Point-in-time close-of-business readiness. `ready` is false only when a `BLOCKING` check failed,
+ * and `cob/start` then refuses unless an override of the day covers what failed.
  */
 data class CobReadinessResponse(
     @field:JsonFormat(pattern = "dd-MM-yyyy")

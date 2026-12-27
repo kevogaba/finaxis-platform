@@ -109,6 +109,9 @@ class SettlementAccountService(
             )
         }
         checks.requireSettings(actor.organisationId, settings, before.ledger.currencyCode)
+        if (settings.statementExpected && !before.settings.statementExpected) {
+            checks.requireOpenDay(actor.organisationId)
+        }
         val after = accounts.updateSettings(before, settings, actor.actorId)
         changes.settlementUpdated(actor.actorId, before, after)
         return after

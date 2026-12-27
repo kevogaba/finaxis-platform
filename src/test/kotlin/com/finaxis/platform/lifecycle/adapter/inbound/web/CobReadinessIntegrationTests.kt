@@ -42,8 +42,9 @@ import java.util.UUID
  * Full-stack proof of the close-of-business readiness read (#168): `GET
  * /api/v1/tenant/business-date/cob/readiness` reports BLOCKING and ADVISORY checks over the
  * lifecycle row state and the accounting snapshot, gated by `cob.start` (with the
- * `business_date.view` the catalogue pairs with it), and changes nothing: `cob/start` and
- * `cob/complete` keep their behaviour with no new refusal.
+ * `business_date.view` the catalogue pairs with it), and changes nothing. Since #582 `cob/start`
+ * and a move of the date ask the same checks and refuse while a BLOCKING one fails; how an override
+ * lets them through is `EndOfDayOverrideApiIntegrationTests`.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -69,7 +70,7 @@ class CobReadinessIntegrationTests
                 jsonPath("$.ready") { value(true) }
                 jsonPath("$.status") { value("OPEN") }
                 jsonPath("$.business_date") { exists() }
-                jsonPath("$.checks.length()") { value(8) }
+                jsonPath("$.checks.length()") { value(CHECK_CODES.size) }
                 CHECK_CODES.forEach { code -> checkStatus(code, "PASS") }
                 // No fiscal calendar: the next-period check does not apply, and says so.
                 jsonPath("$.checks[?(@.code=='next_business_date_period_open')].detail") {
@@ -360,12 +361,26 @@ class CobReadinessIntegrationTests
         }
 
         @Test
-        fun `cob start and complete are unchanged by pending work`() {
+        fun `cob starts once nothing waits for an approval and then completes`() {
             val organisationId = fixture.createActiveOrganisation("cob-advisory", admin)
             insertManualJournal(organisationId, "PENDING_APPROVAL")
             readiness(organisationId, admin).andExpect { jsonPath("$.ready") { value(false) } }
 
-            // The readiness is advisory: a not-ready tenant still starts and completes its COB.
+            post("${ApiPaths.BUSINESS_DATE}/cob/start", token(admin, organisationId, "cob.start"))
+                .andExpect {
+                    status { isConflict() }
+                    jsonPath("$.code") { value("lifecycle.end_of_day_blocked") }
+                    jsonPath("$.detail") {
+                        value(containsString("manual_journals_pending_approval"))
+                    }
+                }
+            // Rejected: a draft again, which only warns.
+            dsl
+                .update(MANUAL_JOURNAL)
+                .set(MANUAL_JOURNAL.STATUS, "DRAFT")
+                .where(MANUAL_JOURNAL.ORGANISATION_ID.eq(organisationId))
+                .execute()
+
             post("${ApiPaths.BUSINESS_DATE}/cob/start", token(admin, organisationId, "cob.start"))
                 .andExpect {
                     status { isOk() }
@@ -581,6 +596,18 @@ class CobReadinessIntegrationTests
                     "reconciliation_tolerance_matches",
                     "next_business_date_period_open",
                     "retained_earnings_account_designated",
+                    "tills_closed",
+                    "vaults_closed",
+                    "till_variances_decided",
+                    "till_cash_returned",
+                    "cash_transfers_decided",
+                    "payout_batches_decided",
+                    "checkoff_credited",
+                    "statements_imported",
+                    "suspense_resolved",
+                    "reconciliation_resolved",
+                    "receipts_cleared",
+                    "floats_within_limits",
                 )
         }
     }

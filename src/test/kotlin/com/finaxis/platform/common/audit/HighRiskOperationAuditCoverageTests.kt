@@ -388,6 +388,7 @@ class HighRiskOperationAuditCoverageTests(
                 "branch.suspend" to "branch.suspend",
                 "branch.update" to "branch.update",
                 "business_date.advance" to "business_date.advance",
+                "business_date.override" to "business_date.override_approve",
                 "business_date.reopen" to "business_date.reopen",
                 "cob.complete" to "cob.complete",
                 "cob.start" to "cob.start",

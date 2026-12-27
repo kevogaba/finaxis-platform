@@ -445,4 +445,10 @@ object PaymentErrors {
 
     /** The account's cheque of this number was drawn before (409). */
     const val CHEQUE_NUMBER_USED = "payments.cheque_number_already_used"
+
+    /** A carry-forward names one account, suspense item or exception (422). */
+    const val CARRY_FORWARD_SUBJECT = "payments.carry_forward_subject_invalid"
+
+    /** It does not stop the day, or its reason was given already (409). */
+    const val CARRY_FORWARD_NOT_NEEDED = "payments.carry_forward_not_needed"
 }

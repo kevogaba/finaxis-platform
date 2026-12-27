@@ -12,6 +12,8 @@ import com.finaxis.platform.common.persistence.TransactionLockBound
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.lifecycle.PermissionGuard
+import com.finaxis.platform.lifecycle.application.dayend.DayEndStep
+import com.finaxis.platform.lifecycle.application.dayend.EndOfDayGate
 import com.finaxis.platform.lifecycle.domain.BusinessDateLeft
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
@@ -55,6 +57,7 @@ class BusinessDateService(
     private val auditService: AuditService,
     private val events: TransitionEventPublisher,
     private val closeReadiness: AccountingCloseReadiness,
+    private val endOfDay: EndOfDayGate,
     private val settingsStore: OrganisationSettingsStore,
     private val lockTimeout: TransactionLockBound,
     private val properties: BusinessDateProperties,
@@ -90,7 +93,10 @@ class BusinessDateService(
         return BusinessDateView(command.organisationId, command.initialBusinessDate, OPEN)
     }
 
-    /** Advances an active, open organisation business date by one optimistic-locked step. */
+    /**
+     * Advances an active, open organisation business date. It is refused while a blocking
+     * readiness check fails, unless an authorised override of that day covers it (#582).
+     */
     @Transactional
     fun advance(command: AdvanceBusinessDateCommand): BusinessDateAdvanceResult =
         withBoundedLockWait { advanceBounded(command) }
@@ -98,10 +104,12 @@ class BusinessDateService(
     private fun advanceBounded(command: AdvanceBusinessDateCommand): BusinessDateAdvanceResult {
         requireActive(command.organisationId)
         requirePermission(command.actorId, command.organisationId, BUSINESS_DATE_ADVANCE_PERMISSION)
-        val current = requireCurrent(command.organisationId)
+        val current = requireLocked(command.organisationId)
         conflictUnless(current.status == OPEN)
         invalidOperationUnless(command.newBusinessDate.isAfter(current.currentBusinessDate))
-        conflictUnless(applyAdvance(command, current, USER_ACTOR))
+        val step = DayEndStep(command.organisationId, command.actorId, ADVANCE_ACTION)
+        val overrideId = endOfDay.requireMayEnd(step, current, command.newBusinessDate)
+        conflictUnless(applyAdvance(command, current, USER_ACTOR, overrideId))
         warnWhileNoOpenPeriod(command.organisationId, command.newBusinessDate)
         return BusinessDateAdvanceResult(
             command.organisationId,
@@ -123,9 +131,10 @@ class BusinessDateService(
      * next day. Every state rule of a manual [advance] still holds, and a date that fails one is
      * skipped, not refused: the organisation is `ACTIVE`, the date is
      * `OPEN`, it is still [from] (a manual advance or a concurrent run has not moved it), and no
-     * BLOCKING close-of-business readiness check fails (ADR 0038's checks, which a manual advance
-     * does not consult). A lost race on the row version is skipped the same way. The lock wait is
-     * bounded as for a manual advance, and its expiry is the retryable `409` the caller skips.
+     * BLOCKING close-of-business readiness check fails (ADR 0038's checks). It never uses an
+     * override, which a person asks for and a person uses (#582). A lost race on the row version is
+     * skipped the same way. The lock wait is bounded as for a manual advance, and its expiry is the
+     * retryable `409` the caller skips.
      */
     @Transactional
     fun advanceAsSystem(
@@ -134,7 +143,7 @@ class BusinessDateService(
         reason: String,
     ): ScheduledAdvanceOutcome =
         withBoundedLockWait {
-            val current = businessDateStore.current(organisationId)
+            val current = businessDateStore.lockForChange(organisationId)
             val skipped = scheduledAdvanceSkip(organisationId, current, from)
             when {
                 skipped != null -> {
@@ -215,7 +224,7 @@ class BusinessDateService(
             }
 
             else -> {
-                periodOrReadinessSkip(organisationId, current, organisationState)
+                periodOrReadinessSkip(organisationId, current)
             }
         }
     }
@@ -232,7 +241,6 @@ class BusinessDateService(
     private fun periodOrReadinessSkip(
         organisationId: UUID,
         current: BusinessDateSnapshot,
-        organisationState: OrganisationLifecycleState?,
     ): ScheduledAdvanceOutcome? {
         val availability =
             closeReadiness.postingPeriodAvailability(
@@ -252,14 +260,7 @@ class BusinessDateService(
                 ScheduledAdvanceOutcome.NEXT_PERIOD_CLOSED
             }
 
-            !CobReadinessChecks
-                .evaluate(
-                    current.currentBusinessDate,
-                    current.status,
-                    organisationState,
-                    closeReadiness.snapshot(organisationId),
-                    availability,
-                ).ready -> {
+            !endOfDay.readiness(organisationId, current).ready -> {
                 ScheduledAdvanceOutcome.NOT_READY
             }
 
@@ -291,6 +292,7 @@ class BusinessDateService(
         command: AdvanceBusinessDateCommand,
         current: BusinessDateSnapshot,
         actorType: String,
+        overrideId: UUID? = null,
     ): Boolean {
         val advanced =
             businessDateStore.advance(
@@ -311,10 +313,11 @@ class BusinessDateService(
                 toStatus = current.status,
                 fromBusinessDate = current.currentBusinessDate,
                 toBusinessDate = command.newBusinessDate,
-                action = "business_date.advance",
+                action = ADVANCE_ACTION,
                 reason = command.reason,
                 externalEventType = "BusinessDateAdvanced",
                 actorType = actorType,
+                overrideId = overrideId,
             ),
         )
         scheduleDailyBalanceBuild(command.organisationId, current.currentBusinessDate)
@@ -322,13 +325,13 @@ class BusinessDateService(
     }
 
     /**
-     * A person's advance is never refused for want of an open period (ADR 0038: a person can choose
-     * to advance past a readiness finding), but it is not silent either (#363, COA-14): a date with
-     * no open period means every current-dated posting is refused from now on, so the advance logs
-     * a `WARN` naming the organisation, the date and what accounting said, for an alert to read.
-     * The readiness check `next_business_date_period_open` is what an operator reads beforehand. A
-     * tenant that has not adopted accounting (no calendar and no approved GL account) is not
-     * warned; one with an approved chart but no calendar is (#437).
+     * A person moves the date to a day with no open period only under an authorised override
+     * (#582), and then not silently (#363, COA-14): a date with no open period means every
+     * current-dated posting is refused from now on, so the advance logs a `WARN` naming the
+     * organisation, the date and what accounting said, for an alert to read. The readiness check
+     * `next_business_date_period_open` is what an operator reads beforehand. A tenant that has not
+     * adopted accounting (no calendar and no approved GL account) is not warned; one with an
+     * approved chart but no calendar is (#437).
      */
     private fun warnWhileNoOpenPeriod(
         organisationId: UUID,
@@ -348,7 +351,10 @@ class BusinessDateService(
         }
     }
 
-    /** Moves an open business date into CLOSING and captures its COB date. */
+    /**
+     * Moves an open business date into CLOSING and captures its COB date. It is refused while a
+     * blocking readiness check fails, unless an authorised override of that day covers it (#582).
+     */
     @Transactional
     fun startCob(command: StartCobCommand): BusinessDateView =
         withBoundedLockWait { startCobBounded(command) }
@@ -356,10 +362,16 @@ class BusinessDateService(
     private fun startCobBounded(command: StartCobCommand): BusinessDateView {
         requireActive(command.organisationId)
         requirePermission(command.actorId, command.organisationId, COB_START_PERMISSION)
-        val current = requireCurrent(command.organisationId)
+        val current = requireLocked(command.organisationId)
         if (current.status != OPEN) {
             throw ConflictException()
         }
+        val overrideId =
+            endOfDay.requireMayEnd(
+                DayEndStep(command.organisationId, command.actorId, COB_START_PERMISSION),
+                current,
+                current.currentBusinessDate.plusDays(1),
+            )
         val started =
             businessDateStore.startCob(
                 command.organisationId,
@@ -382,6 +394,7 @@ class BusinessDateService(
                 action = "cob.start",
                 reason = command.reason,
                 externalEventType = "CobStarted",
+                overrideId = overrideId,
             ),
         )
         return BusinessDateView(command.organisationId, current.currentBusinessDate, CLOSING)
@@ -484,12 +497,12 @@ class BusinessDateService(
     }
 
     /**
-     * Reports whether the tenant is ready to start close-of-business (#168), as advice only.
+     * Reports whether the tenant is ready to start close-of-business (#168).
      *
      * Needs `cob.start` and, centrally, the `business_date.view` it is paired with: whoever may
      * start the close may ask whether to. The answer is a snapshot read without a lock, so a
-     * posting or an approval can land after it, and `startCob` and `completeCob` deliberately do
-     * not consult it (ADR 0038). The accounting facts come through [AccountingCloseReadiness], so
+     * posting or an approval can land after it; `startCob` asks again under the lock (#582). The
+     * accounting facts come through [AccountingCloseReadiness], so
      * lifecycle reads no accounting table.
      */
     @Transactional(readOnly = true)
@@ -497,20 +510,7 @@ class BusinessDateService(
     fun cobReadiness(query: GetBusinessDateQuery): CobReadinessView {
         requirePermission(query.actorId, query.organisationId, COB_START_PERMISSION)
         val current = requireCurrent(query.organisationId)
-        return CobReadinessChecks.evaluate(
-            current.currentBusinessDate,
-            current.status,
-            lifecycleStore.lifecycleState(query.organisationId),
-            closeReadiness.snapshot(query.organisationId),
-            closeReadiness.postingPeriodAvailability(
-                query.organisationId,
-                current.currentBusinessDate.plusDays(1),
-            ),
-            closeReadiness.retainedEarningsReadiness(
-                query.organisationId,
-                current.currentBusinessDate,
-            ),
-        )
+        return endOfDay.readiness(query.organisationId, current)
     }
 
     /**
@@ -582,6 +582,10 @@ class BusinessDateService(
     private fun requireCurrent(organisationId: UUID): BusinessDateSnapshot =
         businessDateStore.current(organisationId) ?: throw ResourceNotFoundException()
 
+    /** The day, locked against every act that needs it open until this one commits (#582). */
+    private fun requireLocked(organisationId: UUID): BusinessDateSnapshot =
+        businessDateStore.lockForChange(organisationId) ?: throw ResourceNotFoundException()
+
     private fun record(transition: BusinessDateTransition) {
         val occurredAt = clock.instant()
         historyStore.append(
@@ -595,6 +599,7 @@ class BusinessDateService(
                 transition.actorId,
                 transition.reason,
                 occurredAt,
+                transition.overrideId,
             ),
         )
         auditService.recordSuccess(
@@ -607,7 +612,11 @@ class BusinessDateService(
             reason = transition.reason,
             before = businessDateState(transition.fromStatus, transition.fromBusinessDate),
             after = businessDateState(transition.toStatus, transition.toBusinessDate),
-            metadata = mapOf("eventType" to transition.externalEventType),
+            metadata =
+                listOfNotNull(
+                    "eventType" to transition.externalEventType,
+                    transition.overrideId?.let { "overrideId" to it.toString() },
+                ).toMap(),
         )
     }
 
@@ -625,6 +634,7 @@ class BusinessDateService(
         const val OPEN = "OPEN"
         const val CLOSING = "CLOSING"
         const val CLOSED = "CLOSED"
+        const val ADVANCE_ACTION = "business_date.advance"
         const val BUSINESS_DATE_ADVANCE_PERMISSION = "business_date.advance"
         const val BUSINESS_DATE_REOPEN_PERMISSION = "business_date.reopen"
         const val BUSINESS_DATE_VIEW_PERMISSION = "business_date.view"
@@ -655,4 +665,6 @@ private data class BusinessDateTransition(
     val externalEventType: String,
     /** `USER` for a person's request, `SYSTEM` for the scheduled advance (#277). */
     val actorType: String = "USER",
+    /** The override a failing day ended under (#582). */
+    val overrideId: UUID? = null,
 )

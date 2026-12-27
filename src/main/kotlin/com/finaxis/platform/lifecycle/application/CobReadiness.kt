@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle.application
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.accounting.RetainedEarningsReadiness
+import com.finaxis.platform.common.dayend.DayEndCheck
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import java.time.LocalDate
 
@@ -43,8 +44,9 @@ data class CobReadinessCheck(
 )
 
 /**
- * A point-in-time answer to *"is this tenant ready to start close-of-business?"* (#168). It is
- * advice: nothing is locked, and `cob/start` and `cob/complete` do not consult it.
+ * A point-in-time answer to *"is this tenant ready to start close-of-business?"* (#168). A read of
+ * it locks nothing; `cob/start` and an advance by hand ask again under the business date's lock and
+ * refuse while a blocking check fails (#582, ADR 0067 M14).
  *
  * @property ready true when no [CobCheckSeverity.BLOCKING] check failed.
  */
@@ -53,9 +55,13 @@ data class CobReadinessView(
     val status: String,
     val ready: Boolean,
     val checks: List<CobReadinessCheck>,
-)
+) {
+    /** The codes of the blocking checks that failed. */
+    val failedCodes: List<String>
+        get() = checks.filter { it.status == CobCheckStatus.FAIL }.map { it.code }
+}
 
-/** Builds the fixed list of readiness checks from the facts the service has read. */
+/** Builds the list of readiness checks from the facts read and what other modules contribute. */
 internal object CobReadinessChecks {
     const val BUSINESS_DATE_OPEN = "business_date_open"
     const val ORGANISATION_ACTIVE = "organisation_active"
@@ -71,7 +77,8 @@ internal object CobReadinessChecks {
      * a day nobody can post on is an outage the moment the date reaches it, and nothing else
      * predicts it (#363, COA-14). [retainedEarnings] is the year-end advice (#370, ADR 0059): it
      * defaults to not due, which is what a caller that only wants `ready` passes, since the
-     * check can only warn. One fact per check family, each read by its own port call, so a holder
+     * check can only warn. [contributed] is what the other modules found ([DayEndCheck]). One fact
+     * per check family, each read by its own port call, so a holder
      * type would only rename the parameter list.
      */
     @Suppress("LongParameterList")
@@ -82,6 +89,7 @@ internal object CobReadinessChecks {
         accounting: CloseReadinessSnapshot,
         nextPeriod: PostingPeriodAvailability,
         retainedEarnings: RetainedEarningsReadiness = RetainedEarningsReadiness.NOT_DUE,
+        contributed: List<DayEndCheck> = emptyList(),
     ): CobReadinessView {
         val checks =
             listOf(
@@ -111,7 +119,7 @@ internal object CobReadinessChecks {
                 ),
                 nextPeriodOpen(nextPeriod),
                 retainedEarningsDesignated(retainedEarnings),
-            )
+            ) + contributed.map(::contributed)
         val ready =
             checks.none {
                 it.severity == CobCheckSeverity.BLOCKING && it.status == CobCheckStatus.FAIL
@@ -186,6 +194,13 @@ internal object CobReadinessChecks {
             },
         )
 
+    private fun contributed(check: DayEndCheck) =
+        if (check.blocking) {
+            blocking(check.code, check.open == 0L, check.detail, check.open)
+        } else {
+            advisory(check.code, check.open, check.detail, check.detail)
+        }
+
     private fun businessDateOpen(status: String) =
         if (status == OPEN) {
             blocking(BUSINESS_DATE_OPEN, true, "The business date is OPEN.")
@@ -216,31 +231,31 @@ internal object CobReadinessChecks {
             count,
         )
 
-    private fun blocking(
-        code: String,
-        passed: Boolean,
-        detail: String,
-        count: Long? = null,
-    ) = CobReadinessCheck(
-        code,
-        CobCheckSeverity.BLOCKING,
-        if (passed) CobCheckStatus.PASS else CobCheckStatus.FAIL,
-        detail,
-        count,
-    )
-
-    private fun advisory(
-        code: String,
-        count: Long,
-        passDetail: String,
-        warnDetail: String,
-    ) = CobReadinessCheck(
-        code,
-        CobCheckSeverity.ADVISORY,
-        if (count == 0L) CobCheckStatus.PASS else CobCheckStatus.WARN,
-        if (count == 0L) passDetail else warnDetail,
-        count,
-    )
-
     private const val OPEN = "OPEN"
 }
+
+private fun blocking(
+    code: String,
+    passed: Boolean,
+    detail: String,
+    count: Long? = null,
+) = CobReadinessCheck(
+    code,
+    CobCheckSeverity.BLOCKING,
+    if (passed) CobCheckStatus.PASS else CobCheckStatus.FAIL,
+    detail,
+    count,
+)
+
+private fun advisory(
+    code: String,
+    count: Long,
+    passDetail: String,
+    warnDetail: String,
+) = CobReadinessCheck(
+    code,
+    CobCheckSeverity.ADVISORY,
+    if (count == 0L) CobCheckStatus.PASS else CobCheckStatus.WARN,
+    if (count == 0L) passDetail else warnDetail,
+    count,
+)

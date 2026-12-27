@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.manual
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.AuthorityLimitGuard
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.ledger.FakeBusinessDateLookup
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.ledger.SerializablePostingTransaction
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -742,6 +743,9 @@ open class ManualJournalServiceTestFixture {
      */
     private val boundary = PostingTransactionBoundary(TransactionOpeningStandIn())
 
+    /** The business day a submission reads (#582). */
+    internal val businessDates = FakeBusinessDateLookup()
+
     /** The manual-journal store the service under test writes through. */
     internal val journals = FakeManualJournalStore()
 
@@ -782,6 +786,7 @@ open class ManualJournalServiceTestFixture {
             controls = AccountingControls(permissions, contextLookup, auditService),
             pagination = PaginationProperties(),
             rateChecks = harness.rateChecks,
+            businessDates = businessDates,
             authority =
                 AuthorityLimitGuard(
                     NoAuthorityLimits,

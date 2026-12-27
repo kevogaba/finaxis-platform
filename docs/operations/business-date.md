@@ -79,12 +79,11 @@ it inserts a row nothing can be holding.
 ## Close-of-business readiness
 
 `GET /api/v1/tenant/business-date/cob/readiness` (#168) answers *"is this tenant ready to start
-close-of-business?"* before an operator calls `cob/start`. It is **advice only**: a snapshot read
-without a lock, which `StartCob` and `CompleteCob` do not consult, so a tenant that is not ready can
-still start and complete its close. A posting, a submission or an approval can land between the
-read and the start; the real guarantees are unchanged (posting is refused while the date is
-`CLOSING`, and `StartCob` queues behind in-flight postings). See
-`docs/adr/0038-cob-readiness-and-approval-counts.md`.
+close-of-business?"* before an operator calls `cob/start`. It is a snapshot read without a lock.
+**`StartCob` and a manual `Advance` read the same checks again under the business date's lock and
+are refused while a `BLOCKING` one fails** (#582, `409 lifecycle.end_of_day_blocked`), unless a
+second person authorised an override (below). `CompleteCob` checks nothing more. See
+`docs/adr/0038-cob-readiness-and-approval-counts.md` and ADR 0067 (M14).
 
 | Check | Severity | Result when open |
 |---|---|---|
@@ -96,6 +95,35 @@ read and the start; the real guarantees are unchanged (posting is refused while 
 | `reconciliation_tolerance_matches` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope is a `MATCHED` that passed only within a tolerance (#362) |
 | `next_business_date_period_open` | `BLOCKING` | for a tenant **with a fiscal calendar**: `FAIL` unless the fiscal period covering the **day after** the business date is `OPEN` (it names whether none covers it, it is not yet opened, or it is closed); for a tenant with **no fiscal year and no approved GL account**: `PASS` with a detail saying accounting is not in use (#363, #437); with an approved chart and no year: `FAIL`, no period covers the date |
 | `retained_earnings_account_designated` | `ADVISORY` | `WARN` while a fiscal year ends within 60 days of the business date (or has ended) with its final period not yet `CLOSED` or `LOCKED`, and no `ACTIVE` account carries the `RETAINED_EARNINGS` designation: that period's close would be refused (#370, ADR 0059 decision 5). `PASS` otherwise, including a tenant with no fiscal year |
+
+Payments adds (#582), each `PASS` for a tenant that does not use it:
+
+| Check | Severity | What to do when it is open |
+|---|---|---|
+| `tills_closed`, `vaults_closed` | `BLOCKING` | Close and count the till or the vault |
+| `till_variances_decided` | `BLOCKING` | Approve or reject the cash difference |
+| `till_cash_returned` | `BLOCKING` | Transfer the closed till's cash to the vault |
+| `cash_transfers_decided`, `payout_batches_decided` | `BLOCKING` | Decide what waits for an approval |
+| `checkoff_credited` | `BLOCKING` | Wait for the crediting, or run it on (`.../credit`) |
+| `statements_imported` | `BLOCKING` | Import the statement whose period holds the day, or carry it forward |
+| `suspense_resolved`, `reconciliation_resolved` | `BLOCKING` | Settle what is past its last day, or carry it forward |
+| `receipts_cleared` | `BLOCKING` | Find the posting that moved the receipts clearing account without a receipt |
+| `floats_within_limits` | `ADVISORY` | Fund or sweep the account |
+
+A carry-forward (`POST /api/v1/day-end-carry-forwards`, `day_end.carry_forward`) states why, for
+that day only.
+
+### Ending a day that cannot be settled (#582)
+
+1. Someone who may start close of business asks: `POST .../business-date/overrides` with a reason,
+   and with `new_business_date` when the date is to move further than the next day. The request
+   keeps the checks that fail at that moment.
+2. A second person with `business_date.override` authorises it (`.../approve`), or rejects it.
+3. Anyone but the person who authorised it starts close of business or advances the date. A check
+   that failed after step 1 still stops the day: ask again.
+
+The tenant switch `require_maker_checker_for_end_of_day_overrides` is on by default. The scheduled
+advance never uses an override.
 
 `ready` is true when no `BLOCKING` check failed. The accounting checks come from the
 accounting-owned `AccountingCloseReadiness` port, implemented by accounting's own jOOQ adapter, so
@@ -225,10 +253,9 @@ bounded, tenant-scoped existence reads with no lock (the account read runs only 
 exists, served by `idx_gl_account_organisation_status`), so a first year created while a run is in
 flight only starts the protection at the next run. This is the alert hook #53 reads: the `WARN`
 line and the `finaxis.lifecycle.business_date.blocked_organisations` gauge (ADR 0052; alert and
-runbook in [accounting-observability.md](accounting-observability.md)). A person's advance is not
-refused for the
-same reason (a person may advance past a readiness finding) but logs a `WARN` when the date it
-arrives at has no open period (and none for a tenant that has not adopted accounting).
+runbook in [accounting-observability.md](accounting-observability.md)). A person's advance is held
+back for the same reason since #582 (`lifecycle.end_of_day_blocked`); under an authorised override
+it goes on, and logs a `WARN` when the date it arrives at has no open period.
 `DRY_RUN` asks the same question under the same rules (#394: `previewAdvanceAsSystem`, which
 writes nothing), so it reports the outcome the real run would reach, the `NO_CALENDAR` exemption
 included, rather than "would advance" for a date the real run would hold back.

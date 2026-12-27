@@ -802,6 +802,15 @@ submitted it carries `selfApproved`, and a refused decision is a `DENIED` row wi
 written independently. `checkoff_cycle.close` ends the month. Each member's credit is a
 `receipt.record` row in the name of who approved the payment, or who submitted an exact one.
 
+## The end of the day (#582)
+
+`business_date.override_request`, `.override_approve`, `.override_reject` and `.override_withdraw`,
+resource type `BUSINESS_DATE_OVERRIDE`, all `HIGH`, built by `EndOfDayRecorder` with the business
+date, the codes of the failed checks, the status and `selfApproved`: never a reason. A refused
+decision, and a day ended by who authorised its override (under the action of that act), is a
+`DENIED` row written independently. `day_end.carry_forward` names what stays open and the day, not
+why.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

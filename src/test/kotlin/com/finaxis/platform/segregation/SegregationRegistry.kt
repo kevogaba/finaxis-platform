@@ -18,6 +18,9 @@ enum class ResourceKind {
     BRANCH_ASSIGNMENT,
     CLOSURE,
     SWITCH_REQUEST,
+
+    /** A PENDING request to end the open business day although a check fails (#582). */
+    BUSINESS_DATE_OVERRIDE,
     AUTHORITY_LIMIT,
     AUDIT_EVENT,
 
@@ -89,6 +92,9 @@ enum class ResourceKind {
 
     /** The OPEN exception about [STATEMENT_LINE], which nothing in the books explains (#579). */
     RECONCILIATION_EXCEPTION,
+
+    /** Why [RECONCILIATION_EXCEPTION] stays open for one business day (#582). */
+    DAY_END_CARRY_FORWARD,
 
     /** The PENDING request to pay [PAYOUT] at [TILL_SESSION] above the teller's limit (#578). */
     TELLER_APPROVAL,
@@ -360,6 +366,7 @@ object SegregationRegistry {
             "{share_offset_id}" to resource(ResourceKind.SHARE_OFFSET),
             "{dividend_declaration_id}" to resource(ResourceKind.DIVIDEND_DECLARATION),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
+            "{override_id}" to resource(ResourceKind.BUSINESS_DATE_OVERRIDE),
             "{switch_request_id}" to resource(ResourceKind.SWITCH_REQUEST),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
             "{event_id}" to resource(ResourceKind.AUDIT_EVENT),
@@ -920,6 +927,7 @@ object SegregationRegistry {
             "GET /api/{version}/suspense-resolutions" to ResourceKind.SUSPENSE_RESOLUTION,
             "GET /api/{version}/reconciliation-exceptions" to
                 ResourceKind.RECONCILIATION_EXCEPTION,
+            "GET /api/{version}/day-end-carry-forwards" to ResourceKind.DAY_END_CARRY_FORWARD,
             "GET /api/{version}/teller-approvals" to ResourceKind.TELLER_APPROVAL,
             "GET /api/{version}/checkoff-cycles" to ResourceKind.CHECKOFF_CYCLE,
             // A line shows no id of its own, but the member it is about.
@@ -960,6 +968,8 @@ object SegregationRegistry {
             "GET /api/{version}/tenant/role-assignments" to ResourceKind.ROLE_ASSIGNMENT,
             "GET /api/{version}/tenant/branch-assignments" to ResourceKind.BRANCH_ASSIGNMENT,
             "GET /api/{version}/tenant/business-calendar/closures" to ResourceKind.CLOSURE,
+            "GET /api/{version}/tenant/business-date/overrides" to
+                ResourceKind.BUSINESS_DATE_OVERRIDE,
             "GET /api/{version}/tenant/maker-checker-switch-requests" to
                 ResourceKind.SWITCH_REQUEST,
             // The change log's entities are the seeded pending authority limit (see
