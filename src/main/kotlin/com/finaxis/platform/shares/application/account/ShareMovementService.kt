@@ -1,7 +1,10 @@
 package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.payments.ObligationOutcome
+import com.finaxis.platform.common.payments.ReceiptsOnly
 import com.finaxis.platform.shares.ShareOffsetDivision
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.ShareAuditCommands
@@ -105,7 +108,8 @@ data class ReadyOffset(
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-@Suppress("LongParameterList") // What one movement writes and checks; each is used directly.
+// What one movement writes and checks, and one function for each way a balance moves.
+@Suppress("LongParameterList", "TooManyFunctions")
 class ShareMovementService(
     private val guard: SharePermissionGuard,
     private val members: ShareMembers,
@@ -115,6 +119,7 @@ class ShareMovementService(
     private val ledger: ShareLedgerPosting,
     private val cap: ShareOwnershipCap,
     private val transferRules: ShareTransferRules,
+    private val receiptsOnly: ReceiptsOnly,
     private val auditService: AuditService,
 ) {
     /**
@@ -164,6 +169,7 @@ class ShareMovementService(
         earlier?.let { requireStanding(existingAccount, it) }
         val terms = termsOn(product, member.businessDate, earlier)
         if (earlier == null) {
+            requireDirectPayments(organisation)
             requireMayGrow(member, existingAccount)
             val held = positions.heldBy(organisation, command.memberId, product.currencyCode)
             cap.require(organisation, held, command.amount, total, member.businessDate)
@@ -184,6 +190,61 @@ class ShareMovementService(
             account.currencyCode,
             receipt,
         )
+    }
+
+    /** Two ways in would let one payment be credited twice (ADR 0067 M16). */
+    private fun requireDirectPayments(organisationId: UUID) {
+        if (receiptsOnly.isOn(organisationId)) {
+            conflict(
+                ShareAccountErrors.PAY_THROUGH_RECEIPT,
+                "The society takes payments for shares through receipts only.",
+            )
+        }
+    }
+
+    /**
+     * Credits the part of a receipt that pays for shares (#583), once for each reference, and
+     * answers the journal; or why this member cannot take it, having written nothing. It checks no
+     * permission: whoever recorded the receipt was authorised, and only [ShareObligations] calls
+     * it. The refusals are caught here, before they could mark the receipt's transaction.
+     */
+    fun credit(command: ContributeSharesCommand): ObligationOutcome {
+        val organisation = command.organisationId
+        val member =
+            members
+                .lockAdmitted(organisation, setOf(command.memberId))
+                .getValue(command.memberId)
+        val product = checkNotNull(products.find(organisation, command.shareProductId))
+        requireAmount(command.amount, product)
+        val total = positions.lockTotal(organisation, product.currencyCode, command.actorId)
+        val existing =
+            positions
+                .lockAccountsOf(organisation, product.id, setOf(command.memberId))
+                .singleOrNull()
+        existing
+            ?.let { positions.movementBySource(it, command.sourceReference) }
+            ?.let { return ObligationOutcome.Applied(it.journalEntryId) }
+        val terms =
+            try {
+                requireMayGrow(member, existing)
+                val held = positions.heldBy(organisation, command.memberId, product.currencyCode)
+                cap.require(organisation, held, command.amount, total, member.businessDate)
+                termsOn(product, member.businessDate).terms
+            } catch (refusal: ApplicationException) {
+                return ObligationOutcome.Declined(refusal.code)
+            }
+        val account =
+            existing
+                ?: positions.open(newAccount(command.actorId, command.memberId, product, member))
+        val receipt =
+            ledger.contribution(
+                account,
+                command.amount,
+                command.sourceReference,
+                terms.mappingSetId,
+                command.actorId,
+            )
+        return ObligationOutcome.Applied(moved(command, account, receipt).journalEntryId)
     }
 
     private fun moved(
@@ -599,6 +660,9 @@ class ShareMovementService(
         /** What names the movement of the part of a dividend that pays for unpaid shares. */
         const val DIVIDEND_ARREARS_REFERENCE = "dividend-arrears:"
 
+        /** What names the movement of a part of a receipt, which only the receipt undoes. */
+        const val RECEIPT_REFERENCE = "payments:"
+
         /** The references of the module's own movements, which no payment may take. */
         val RESERVED_REFERENCES =
             setOf(
@@ -608,6 +672,7 @@ class ShareMovementService(
                 OFFSET_REFERENCE,
                 DIVIDEND_REFERENCE,
                 DIVIDEND_ARREARS_REFERENCE,
+                RECEIPT_REFERENCE,
             )
 
         /** Leaves room for the account id in the ledger's own 200-character key. */

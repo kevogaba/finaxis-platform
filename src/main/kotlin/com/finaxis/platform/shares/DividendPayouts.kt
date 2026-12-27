@@ -5,7 +5,10 @@ import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import java.math.BigDecimal
 import java.util.UUID
 
-/** One member's dividend to pay out. [allocationId] names it for good: it is paid once. */
+/**
+ * One member's dividend to pay out. [allocationId] and [attempt] name it for good: it is paid once,
+ * and a payment that came back is made again as another attempt.
+ */
 data class DividendPayment(
     val organisationId: UUID,
     /** Who had the dividend paid out. */
@@ -15,6 +18,12 @@ data class DividendPayment(
     val shareAccountId: UUID,
     val branchId: UUID,
     val allocationId: UUID,
+    /** Tells a payment from an earlier one of the same dividend that never reached the member. */
+    val attempt: Long,
+    /** The share product that earned it. */
+    val shareProductId: UUID,
+    /** The journal that made the dividend payable. */
+    val dividendJournalId: UUID,
     /** What is left after tax and unpaid shares, positive, in the tenant's own currency. */
     val amount: BigDecimal,
     val currencyCode: String,

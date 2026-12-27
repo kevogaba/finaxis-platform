@@ -115,6 +115,16 @@ interface ObligationProvider {
     fun owns(reference: String): Boolean = true
 
     /**
+     * What keeps this product from taking money out of the tenant's receipts clearing account on
+     * [on], such as a posting rule that debits another one: the name of the event, or null when
+     * nothing does. It is asked before the tenant lets all its payments come through receipts.
+     */
+    fun unready(
+        organisationId: UUID,
+        on: LocalDate,
+    ): String? = null
+
+    /**
      * What the member can pay, in any order, one entry for each reference. A deduction schedule
      * asks too (#575), with nothing locked, for a date that may be the first of next month.
      */

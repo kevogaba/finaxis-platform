@@ -62,6 +62,15 @@ object ShareAccountErrors {
     /** The member would keep less than the required shares (409). */
     const val TRANSFER_BELOW_MINIMUM = "shares.transfer_below_minimum"
 
+    /** The society takes payments through receipts only (409). */
+    const val PAY_THROUGH_RECEIPT = "shares.pay_through_receipt"
+
+    /** The payment came through a receipt, which is undone instead (409). */
+    const val PAID_THROUGH_RECEIPT = "shares.paid_through_receipt"
+
+    /** The posting rule of a payment does not debit the receipts clearing account (409). */
+    const val NOT_CLEARED_BY_RECEIPTS = "shares.not_cleared_by_receipts"
+
     /** Shares are transferred to somebody else (422). */
     const val TRANSFER_TO_SELF = "shares.transfer_to_self"
 

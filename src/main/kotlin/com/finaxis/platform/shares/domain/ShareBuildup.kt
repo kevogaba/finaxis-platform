@@ -2,6 +2,8 @@ package com.finaxis.platform.shares.domain
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 /** What a member has to have paid for their compulsory shares, and by when (ADR 0064 S8). */
 enum class ShareBuildupMilestone {
@@ -61,6 +63,26 @@ data class ShareBuildup(
                 }
             }
         }
+    }
+
+    /**
+     * What such a member should pay in the month of [today] (ADR 0067 O9): all they are behind
+     * with, and the rest of the minimum in equal parts over the months left before the one it is
+     * due in, rounded up, so that the last one pays what remains. Without a build-up period only
+     * what is overdue is asked for.
+     */
+    fun expected(
+        admittedOn: LocalDate,
+        firstPaidOn: LocalDate?,
+        paid: BigDecimal,
+        today: LocalDate,
+    ): BigDecimal {
+        val behind = arrears(admittedOn, firstPaidOn, paid, today)?.shortfall ?: BigDecimal.ZERO
+        val rest = (minimum - paid - behind).max(BigDecimal.ZERO)
+        if (months == null || rest.signum() == 0) return behind
+        val dueIn = YearMonth.from((firstPaidOn ?: admittedOn).plusMonths(months))
+        val left = ChronoUnit.MONTHS.between(YearMonth.from(today), dueIn).coerceAtLeast(1)
+        return behind + ShareAmounts.shareOf(rest, left, currencyCode).min(rest)
     }
 
     private fun initial(): BigDecimal? =

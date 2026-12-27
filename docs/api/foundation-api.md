@@ -3226,6 +3226,7 @@ number; a payment another module passed in carries that module's own prefix. The
 | `409` | `shares.product_not_in_force` | The product has no approved terms today |
 | `409` | `shares.account_closed` | The account is closed |
 | `409` | `shares.contribution_reversed` | The receipt number names a payment since reversed; use another |
+| `409` | `shares.pay_through_receipt` | The society takes money through receipts only (`payments_through_receipts`); record a receipt |
 | `409` | `accounting.posting_request_conflict` | The receipt number was used for another amount |
 | `409` | `regulatory.parameter_missing` | The pack states no ownership cap and the payment goes past the by-law minimum |
 | `422` | `shares.amount_invalid` | The amount is zero or finer than the currency |

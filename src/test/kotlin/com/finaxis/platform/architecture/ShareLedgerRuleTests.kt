@@ -7,6 +7,8 @@ import com.finaxis.platform.shares.application.account.ShareOpeningService
 import com.finaxis.platform.shares.application.account.ShareOpeningStore
 import com.finaxis.platform.shares.application.account.SharePositionStore
 import com.finaxis.platform.shares.application.dividend.DividendBatchPosting
+import com.finaxis.platform.shares.application.dividend.DividendCashPayout
+import com.finaxis.platform.shares.application.dividend.DividendReturns
 import com.finaxis.platform.shares.application.dividend.DividendReversalService
 import com.finaxis.platform.shares.application.imports.ShareOpeningImportService
 import com.tngtech.archunit.core.domain.JavaClass
@@ -30,6 +32,8 @@ class ShareLedgerRuleTests {
         val dividends =
             setOf(
                 DividendBatchPosting::class.java.name,
+                DividendCashPayout::class.java.name,
+                DividendReturns::class.java.name,
                 DividendReversalService::class.java.name,
             )
 

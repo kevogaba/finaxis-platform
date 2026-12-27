@@ -2,8 +2,20 @@ package com.finaxis.platform.accounting.application.posting
 
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
+import com.finaxis.platform.accounting.domain.PostingSide
 import java.time.LocalDate
 import java.util.UUID
+
+/**
+ * The lines on [side] a product would post: of event [eventCode] and [productClass], through
+ * [mappingSetId] when it names one.
+ */
+data class ProductPosting(
+    val eventCode: String,
+    val productClass: String?,
+    val mappingSetId: UUID?,
+    val side: PostingSide,
+)
 
 /**
  * The account mapping sets a product module may name in its postings (#518, ADR 0061 R6).
@@ -46,6 +58,20 @@ interface AccountMappingSets {
         organisationId: UUID,
         mappingSetId: UUID,
         role: AccountRole,
+        designation: GlAccountDesignation,
+    ): Boolean
+
+    /**
+     * Whether every line of [posting], made on [date], would be on the tenant's one live account
+     * designated [designation], whether the rule names it or a role of the set resolves to it.
+     * False when no rule or no set would resolve it. Nothing is posted. A product asks it before
+     * it takes money from, or leaves it in, an account another module empties or fills (ADR 0067
+     * M16).
+     */
+    fun postsOnly(
+        organisationId: UUID,
+        posting: ProductPosting,
+        date: LocalDate,
         designation: GlAccountDesignation,
     ): Boolean
 

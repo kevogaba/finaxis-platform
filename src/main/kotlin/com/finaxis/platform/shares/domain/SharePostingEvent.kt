@@ -39,6 +39,9 @@ enum class SharePostingEvent(
 
     /** What a dividend left payable to a member buys them shares. */
     DIVIDEND_REINVESTMENT(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.SHARE_CAPITAL)),
+
+    /** What a dividend left payable to a member is on its way to them in money (#583). */
+    DIVIDEND_PAYOUT(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.PAYOUTS_CLEARING)),
     ;
 
     /** Says which events a product posts. */

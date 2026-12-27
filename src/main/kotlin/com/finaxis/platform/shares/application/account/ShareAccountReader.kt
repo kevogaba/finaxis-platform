@@ -40,6 +40,12 @@ interface ShareAccountReader {
         id: UUID,
     ): ShareMovement?
 
+    /** The contribution that journal [journalEntryId] posted, or null. */
+    fun contributionBy(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): ShareMovement?
+
     /** A page of the account's movements, newest first. */
     fun movements(
         organisationId: UUID,

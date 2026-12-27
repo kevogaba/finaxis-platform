@@ -29,6 +29,7 @@ class TenantSettingCatalogTests {
                 "member_fee_mapping_set_id",
                 "payments_mapping_set_id",
                 "cash_denominations",
+                "payments_through_receipts",
             ),
             TenantSettingCatalog.keys(),
         )

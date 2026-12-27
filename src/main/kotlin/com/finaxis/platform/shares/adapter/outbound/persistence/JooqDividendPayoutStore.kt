@@ -6,6 +6,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.dividend.DividendPayoutStore
 import com.finaxis.platform.shares.application.dividend.DividendPurchase
+import com.finaxis.platform.shares.application.dividend.DividendReturnStore
 import com.finaxis.platform.shares.application.dividend.DividendRouteStore
 import com.finaxis.platform.shares.application.dividend.DividendToPay
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
@@ -25,6 +26,7 @@ import java.util.UUID
 class JooqDividendPayoutStore(
     private val dsl: DSLContext,
 ) : DividendPayoutStore,
+    DividendReturnStore,
     DividendRouteStore {
     override fun owed(
         declaration: DividendDeclaration,
@@ -56,6 +58,7 @@ class JooqDividendPayoutStore(
                 SHARE_ACCOUNT.DIVIDEND_PAYOUT_ROUTE,
                 SHARE_PRODUCT.ID,
                 SHARE_PRODUCT.CURRENCY_CODE,
+                DIVIDEND_ALLOCATION.ROW_VERSION,
             ).from(DIVIDEND_ALLOCATION)
             .join(SHARE_ACCOUNT)
             .on(SHARE_ACCOUNT.ORGANISATION_ID.eq(DIVIDEND_ALLOCATION.ORGANISATION_ID))
@@ -81,6 +84,7 @@ class JooqDividendPayoutStore(
                     net = checkNotNull(it[DIVIDEND_ALLOCATION.NET]),
                     chosenRoute =
                         it[SHARE_ACCOUNT.DIVIDEND_PAYOUT_ROUTE]?.let(DividendPayoutRoute::valueOf),
+                    rowVersion = checkNotNull(it[DIVIDEND_ALLOCATION.ROW_VERSION]),
                 )
             }
 
@@ -137,6 +141,27 @@ class JooqDividendPayoutStore(
                 .and(DIVIDEND_ALLOCATION.ID.eq(id))
                 .execute()
         check(written == 1) { "The allocation was not paid out." }
+    }
+
+    override fun returned(
+        organisationId: UUID,
+        allocationId: UUID,
+        from: DividendPayoutRoute,
+        actorId: UUID,
+    ) {
+        val written =
+            dsl
+                .update(DIVIDEND_ALLOCATION)
+                .set(DIVIDEND_ALLOCATION.PAYOUT_ROUTE, DividendPayoutRoute.PAYABLE.name)
+                .set(DIVIDEND_ALLOCATION.UPDATED_AT, DSL.currentOffsetDateTime())
+                .set(DIVIDEND_ALLOCATION.UPDATED_BY, actorId)
+                .set(DIVIDEND_ALLOCATION.ROW_VERSION, DIVIDEND_ALLOCATION.ROW_VERSION.plus(1))
+                .where(DIVIDEND_ALLOCATION.ORGANISATION_ID.eq(organisationId))
+                .and(DIVIDEND_ALLOCATION.ID.eq(allocationId))
+                .and(DIVIDEND_ALLOCATION.STATUS.eq(DividendAllocationStatus.ROUTED.name))
+                .and(DIVIDEND_ALLOCATION.PAYOUT_ROUTE.eq(from.name))
+                .execute()
+        check(written == 1) { "The dividend was not on its way to the member." }
     }
 
     override fun choose(

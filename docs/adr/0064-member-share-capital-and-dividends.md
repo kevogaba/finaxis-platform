@@ -278,7 +278,8 @@ posted. So:
     compulsory, else that of the member's oldest open compulsory account, else the compulsory
     product in force that asks the most, whose account is opened in the member's home branch.
   - `SAVINGS` and `CASH` are served by the module that keeps them, through the port
-    `DividendPayout`. Until one does, that money stays payable.
+    `DividendPayout`. Until one does, that money stays payable. `CASH` is served since #583
+    (`DividendCashPayout`): it asks the payments module for a payout to the member.
   - What cannot go its way (no such module, the ownership cap, a member who is leaving, a closed
     account) stays payable, is listed, and is tried again when the payout is asked for again. It
     holds no other member up. An allocation of which nothing was paid stays `POSTED`, so a dividend
@@ -304,6 +305,7 @@ with no migration. Existing roles cover the rest:
 | `SHARE_OFFSET_FEES` | `SHARE_CAPITAL` | `FEES_RECEIVABLE` |
 | `DIVIDEND_DECLARATION` | `DIVIDEND_RESERVE` | `MEMBER_PAYABLE`, `TAX_PAYABLE` |
 | `DIVIDEND_REINVESTMENT` | `MEMBER_PAYABLE` | `SHARE_CAPITAL` |
+| `DIVIDEND_PAYOUT` | `MEMBER_PAYABLE` | `PAYOUTS_CLEARING` |
 
 An offset may pay any part of the debt (O15); the loans module says how its amount divides. The
 ledger has no line of zero and a rule posts all of its lines, so each part above zero is its own

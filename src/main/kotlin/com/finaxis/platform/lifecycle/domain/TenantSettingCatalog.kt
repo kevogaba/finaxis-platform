@@ -129,6 +129,9 @@ object TenantSettingCatalog {
      */
     const val CASH_DENOMINATIONS_KEY = "cash_denominations"
 
+    /** Every payment comes through a receipt (#583, ADR 0067 M16); it is never turned off again. */
+    const val PAYMENTS_THROUGH_RECEIPTS_KEY = "payments_through_receipts"
+
     /**
      * Whether a voluntary exit completes only with the member's signed request attached (#547,
      * decision 45). Off unless stored `true`; an exit read lists it as missing evidence, and the
@@ -395,6 +398,19 @@ object TenantSettingCatalog {
                         "1000,500,200,100,50. Unset, any value of the currency is accepted.",
                 group = GROUP_PAYMENTS,
                 pattern = Regex(DENOMINATIONS_PATTERN),
+            ),
+            TenantSettingDefinition(
+                key = PAYMENTS_THROUGH_RECEIPTS_KEY,
+                valueType = TenantSettingValueType.BOOLEAN,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "false",
+                label = "Payments through receipts only",
+                description =
+                    "When on, shares and the entrance fee are paid through receipts only. It is " +
+                        "refused until every product takes its money from the receipts clearing " +
+                        "account, and cannot be turned off again.",
+                group = GROUP_PAYMENTS,
             ),
         )
 

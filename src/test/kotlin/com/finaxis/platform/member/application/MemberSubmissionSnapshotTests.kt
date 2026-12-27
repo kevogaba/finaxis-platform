@@ -97,6 +97,7 @@ class MemberSubmissionSnapshotTests {
                 MemberSignatoryCompleteness(mock(), signatories, identifiers, policy),
                 MemberRelatedPartyCompleteness(mock()),
                 MemberHoldings(identifiers, documents, consents),
+                mock(),
             )
         return MemberSubmissionTransaction(
             draftLock,

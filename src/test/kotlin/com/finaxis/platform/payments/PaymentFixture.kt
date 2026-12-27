@@ -42,17 +42,31 @@ internal class PaymentFixture(
         val owner = tenants.createPlatformOperator("payments-owner")
         val id = withRequestContext { tenants.createActiveOrganisation("PAYMENTS", owner) }
         val people = List(2) { tenants.createPlatformOperator("payments-$it") }
-        people.forEach { tenants.grantTenantPermissionsWithViews(id, it, *PERMISSIONS) }
-        val account = schema.insertAccount(id, "1010", "ASSET")
+        val branch = schema.insertBranch(id, "PAY-1")
+        return adopt(id, branch, people.first() to people.last())
+    }
+
+    /**
+     * Makes [organisation], which another fixture set up with [branch] and two [people], a society
+     * those two may do everything of payments in; its settlement money is on account [code].
+     */
+    fun adopt(
+        organisation: UUID,
+        branch: UUID,
+        people: Pair<UUID, UUID>,
+        code: String = "1010",
+    ): Tenant {
+        val account = schema.insertAccount(organisation, code, "ASSET")
         val bare =
             Tenant(
-                id = id,
-                branch = schema.insertBranch(id, "PAY-1"),
-                maker = people.first(),
-                checker = people.last(),
+                id = organisation,
+                branch = branch,
+                maker = people.first,
+                checker = people.second,
                 mappingSet = NIL,
                 glAccount = account,
             )
+        people.toList().forEach { grant(bare, it, *PERMISSIONS) }
         return bare.copy(mappingSet = mappingSet(bare, AccountRole.SETTLEMENT to account))
     }
 

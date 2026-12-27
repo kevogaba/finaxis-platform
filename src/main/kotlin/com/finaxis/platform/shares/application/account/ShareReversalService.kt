@@ -54,6 +54,12 @@ class ShareReversalService(
         val account =
             reader.account(organisation, movement.shareAccountId, visibility.restriction)
                 ?: throw unseen(visibility)
+        if (movement.sourceReference.startsWith(ShareMovementService.RECEIPT_REFERENCE)) {
+            conflict(
+                ShareAccountErrors.PAID_THROUGH_RECEIPT,
+                "This payment came through a receipt; undo the receipt.",
+            )
+        }
         members.lock(organisation, account.memberId, visibility)
         val waits = secondPerson(organisation)
         val locked = movements.lockForReversal(account, movement, actor.actorId)

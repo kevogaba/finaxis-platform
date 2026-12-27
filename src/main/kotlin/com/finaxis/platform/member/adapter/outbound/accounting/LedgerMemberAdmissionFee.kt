@@ -1,19 +1,25 @@
 package com.finaxis.platform.member.adapter.outbound.accounting
 
+import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostFinancialFactsCommand
 import com.finaxis.platform.accounting.application.posting.PostingIntent
 import com.finaxis.platform.accounting.application.posting.PostingService
+import com.finaxis.platform.accounting.application.posting.ProductPosting
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingDateRequest
+import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.member.AdmissionFeeDue
 import com.finaxis.platform.member.AdmissionFeeReceipt
 import com.finaxis.platform.member.MemberAdmissionFee
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
+import java.util.UUID
 
 /**
  * Posts the entrance fee through accounting (#544): the facts of event `MEMBER_ENTRANCE_FEE`, whose
@@ -26,7 +32,26 @@ import org.springframework.transaction.annotation.Transactional
 @Component
 class LedgerMemberAdmissionFee(
     private val posting: PostingService,
+    private val mappingSets: AccountMappingSets,
 ) : MemberAdmissionFee {
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun takesFromReceipts(
+        organisationId: UUID,
+        mappingSetId: UUID?,
+        date: LocalDate,
+    ): Boolean =
+        mappingSets.postsOnly(
+            organisationId,
+            ProductPosting(
+                eventCode = EVENT_CODE,
+                productClass = null,
+                mappingSetId = mappingSetId,
+                side = PostingSide.DEBIT,
+            ),
+            date,
+            GlAccountDesignation.RECEIPTS_CLEARING,
+        )
+
     @Transactional(propagation = Propagation.MANDATORY)
     override fun post(admission: AdmissionFeeDue): AdmissionFeeReceipt {
         val receipt =
