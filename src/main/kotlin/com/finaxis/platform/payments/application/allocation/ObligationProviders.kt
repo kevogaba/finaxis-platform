@@ -7,6 +7,8 @@ import com.finaxis.platform.payments.domain.OpenObligation
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
+import java.time.LocalDate
+import java.util.UUID
 
 /**
  * The products that take payments (ADR 0067 M1). Several may serve one [ObligationType], such as
@@ -43,6 +45,12 @@ class ObligationProviders(
         }
         return open
     }
+
+    /** The events that keep a product from taking money out of receipts clearing on [on]. */
+    fun unready(
+        organisationId: UUID,
+        on: LocalDate,
+    ): List<String> = inOrder.mapNotNull { it.unready(organisationId, on) }
 
     /** Where money goes that nothing was due for, or null when no product has such a place. */
     fun excessTargetOf(query: ObligationQuery): OpenObligation? =

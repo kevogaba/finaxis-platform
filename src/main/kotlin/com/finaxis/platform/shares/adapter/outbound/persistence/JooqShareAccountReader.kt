@@ -9,6 +9,7 @@ import com.finaxis.platform.shares.application.account.ShareAccountReader
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareReversal
 import com.finaxis.platform.shares.application.product.SharePage
+import com.finaxis.platform.shares.domain.ShareMovementType
 import com.finaxis.platform.shares.domain.ShareRequestStatus
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -72,6 +73,18 @@ class JooqShareAccountReader(
         dsl
             .selectMovements(organisationId, SHARE_MOVEMENT.ID.eq(id))
             .fetchOne { toShareMovement(it.value1(), it.value2()) }
+
+    override fun contributionBy(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): ShareMovement? =
+        dsl
+            .selectMovements(
+                organisationId,
+                SHARE_MOVEMENT.JOURNAL_ENTRY_ID
+                    .eq(journalEntryId)
+                    .and(SHARE_MOVEMENT.MOVEMENT_TYPE.eq(ShareMovementType.CONTRIBUTION.name)),
+            ).fetchOne { toShareMovement(it.value1(), it.value2()) }
 
     override fun movements(
         organisationId: UUID,

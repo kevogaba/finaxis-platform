@@ -51,6 +51,7 @@ class MemberEntranceFee(
     private val currencies: MemberFunctionalCurrencyLookup,
     private val documents: MemberDocumentStore,
     private val mappings: MemberFeeMappingLookup,
+    private val held: AdmissionHeldMoney,
 ) {
     /**
      * Every reason a fee of [fee] cannot be taken from [payer] now, in the order admission
@@ -64,9 +65,48 @@ class MemberEntranceFee(
             CURRENCY.takeIf {
                 currencies.functionalCurrency(payer.organisationId) != fee.currencyCode
             },
-            REFERENCE_MISSING.takeIf { paymentReference(payer) == null },
+            paymentProblem(payer, fee),
             branchProblem(payer),
         )
+
+    /**
+     * Whether the fee is paid out of what the applicant paid in through receipts, so that no proof
+     * of payment is asked for: the tenant takes payments no other way, or its posting rule
+     * already takes the fee from there.
+     */
+    fun paidThroughReceipts(organisationId: UUID): Boolean =
+        held.required(organisationId) ||
+            held.takesFromReceipts(organisationId, mappingSetId(organisationId))
+
+    private fun paymentProblem(
+        payer: FeePayer,
+        fee: SocietyMoney,
+    ): FeeProblem? {
+        val organisation = payer.organisationId
+        return when {
+            !paidThroughReceipts(organisation) -> {
+                REFERENCE_MISSING.takeIf { paymentReference(payer) == null }
+            }
+
+            !held.takesFromReceipts(organisation, mappingSetId(organisation)) -> {
+                NOT_CLEARED
+            }
+
+            else -> {
+                NOT_HELD.takeUnless { held.covers(payer, fee.amount) }
+            }
+        }
+    }
+
+    /** Pays the posted fee of [member] out of what is held for them, if that is how it is paid. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun settle(
+        member: MemberRecord,
+        fee: SocietyMoney,
+        actorId: UUID,
+    ) {
+        if (paidThroughReceipts(member.organisationId)) held.settle(member, fee, actorId)
+    }
 
     /** The reference of the member's current proof of payment, if it states one. */
     fun paymentReference(payer: FeePayer): String? =
@@ -143,6 +183,17 @@ class MemberEntranceFee(
             FeeProblem(
                 MemberErrors.PAYMENT_REFERENCE_MISSING,
                 "The proof of payment has no payment reference.",
+            )
+        val NOT_HELD =
+            FeeProblem(
+                MemberErrors.ADMISSION_FEE_NOT_HELD,
+                "The society holds less than the entrance fee for this applicant; " +
+                    "record a receipt.",
+            )
+        val NOT_CLEARED =
+            FeeProblem(
+                MemberErrors.ADMISSION_FEE_NOT_CLEARED,
+                "The entrance fee's posting rule does not debit the receipts clearing account.",
             )
         val BRANCH_NOT_SELECTED =
             FeeProblem(

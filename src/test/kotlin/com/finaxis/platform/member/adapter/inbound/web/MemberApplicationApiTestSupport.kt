@@ -113,12 +113,14 @@ open class MemberApplicationApiTestSupport(
         }
     }
 
+    @Suppress("LongParameterList") // Named at each call; most take the defaults.
     protected fun society(
         rules: Rules = tanzania,
         fee: String = "0",
         types: List<String> = listOf("INDIVIDUAL", "JOINT", "GROUP", "CORPORATE"),
         kycKeys: Boolean = true,
         refreshMonths: Long? = null,
+        minimumShares: String = "0",
     ): Society {
         val admin = fixture.createPlatformOperator("application-admin")
         val organisation =
@@ -129,7 +131,7 @@ open class MemberApplicationApiTestSupport(
         fixture.grantTenantPermissionsWithViews(organisation, user, MemberPermissions.CAPTURE)
         val tenant = Tenant(organisation, token(organisation, user))
         if (kycKeys) bind(organisation, rules, refreshMonths) else dateOnly(organisation)
-        inForce(organisation, rules.currency, fee, types, TODAY)
+        inForce(organisation, rules.currency, fee, types, TODAY, minimumShares)
         return Society(tenant, rules, branch(organisation))
     }
 
@@ -215,12 +217,14 @@ open class MemberApplicationApiTestSupport(
     private fun json(names: List<String>): String = names.joinToString(",", "[", "]") { "\"$it\"" }
 
     /** Approves by-laws of [organisation] that start on [from]. */
+    @Suppress("LongParameterList") // What the by-laws say, one argument each.
     protected fun inForce(
         organisation: UUID,
         currency: String,
         fee: String,
         types: List<String>,
         from: LocalDate,
+        minimumShares: String = "0",
     ) {
         val proposer = seedUser("bylaw-proposer")
         val checker = seedUser("bylaw-checker")
@@ -252,7 +256,7 @@ open class MemberApplicationApiTestSupport(
                                     BylawParameterInput("allowed_member_types", types),
                                     BylawParameterInput(
                                         "minimum_share_capital",
-                                        mapOf("amount" to "0", "currency" to currency),
+                                        mapOf("amount" to minimumShares, "currency" to currency),
                                     ),
                                 ),
                         ),

@@ -9,9 +9,11 @@ import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.shares.DividendPayment
 import com.finaxis.platform.shares.ShareOffsetDivision
 import com.finaxis.platform.shares.application.dividend.DividendBatch
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
+import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.SharePostingEvent
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -262,6 +264,60 @@ class ShareLedgerPosting(
                         mappingSetId = mappingSetId,
                     ),
                 narrative = "Dividend ${declaration.id}",
+            ),
+        )
+
+    /**
+     * Posts [payment] from what is payable to the member to where payouts are paid from, in the
+     * account's branch. [reference] names it for good.
+     */
+    fun dividendPayout(
+        payment: DividendPayment,
+        reference: String,
+        shareClass: ShareClass,
+        mappingSetId: UUID,
+    ): PostingReceipt =
+        posting.post(
+            PostFinancialFactsCommand(
+                context =
+                    AccountingContext(payment.organisationId, payment.branchId, payment.actorId),
+                source =
+                    AccountingSourceReference(
+                        sourceModule = SOURCE_MODULE,
+                        sourceType = SharePostingEvent.DIVIDEND_PAYOUT.name,
+                        sourceId = payment.allocationId,
+                        idempotencyKey = reference,
+                    ),
+                intent =
+                    PostingIntent.Facts(
+                        eventCode = SharePostingEvent.DIVIDEND_PAYOUT.name,
+                        facts =
+                            listOf(
+                                FinancialFact(
+                                    DIVIDEND_FACT,
+                                    MonetaryAmount(payment.amount, payment.currencyCode),
+                                ),
+                            ),
+                        productClass = shareClass.name,
+                        mappingSetId = mappingSetId,
+                    ),
+                narrative = "Dividend to be paid out",
+            ),
+        )
+
+    /** Takes back what [journalId] sent on its way in [branchId]: it never reached the member. */
+    fun payoutReturned(
+        organisationId: UUID,
+        branchId: UUID,
+        journalId: UUID,
+        actorId: UUID,
+    ): PostingReceipt =
+        posting.reverseInTransaction(
+            ReversePostingCommand(
+                context = AccountingContext(organisationId, branchId, actorId),
+                originalJournalEntryId = journalId,
+                reason = "The payout did not reach the member",
+                sourceModule = SOURCE_MODULE,
             ),
         )
 

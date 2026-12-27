@@ -200,6 +200,15 @@ object MemberErrors {
     /** The entrance fee is not in the organisation's functional currency. */
     const val ADMISSION_FEE_CURRENCY = "member.admission_fee_currency"
 
+    /** The fee is paid through receipts and not enough is held for the applicant (#583). */
+    const val ADMISSION_FEE_NOT_HELD = "member.admission_fee_not_held"
+
+    /** The receipt that paid the entrance fee of an admitted member cannot be undone (#583). */
+    const val ADMISSION_FEE_FINAL = "member.admission_fee_final"
+
+    /** Payments come through receipts, but the fee's posting rule debits another account. */
+    const val ADMISSION_FEE_NOT_CLEARED = "member.admission_fee_not_cleared"
+
     /** A fee is due and the current proof of payment has no payment reference. */
     const val PAYMENT_REFERENCE_MISSING = "member.payment_reference_missing"
 

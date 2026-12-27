@@ -350,9 +350,9 @@ the gross, the tax at today's rate or the approved one, what members get, and wh
 caller), one posting transaction for each allocation. The route is the account's
 (`PUT /api/v1/share-accounts/{id}/dividend-payout-route`), else the optional by-law
 `dividend_default_payout_route`, else `PAYABLE`. **A module that keeps savings or cash serves its
-route through the port `DividendPayout`**; none does yet, and what cannot go its way stays payable
-(its allocation still `POSTED`, so the dividend stays reversible), is listed and is tried again when
-asked. `ShareMovementService.reinvest` is the write of what becomes shares
+route through the port `DividendPayout`**; `CASH` is served (#583), and what cannot go its way stays
+payable (its allocation still `POSTED`, so the dividend stays reversible), is listed and is tried
+again when asked. `ShareMovementService.reinvest` is the write of what becomes shares
 (`DIVIDEND_REINVESTMENT`); unpaid shares are bought of a compulsory product, and
 `DividendMapping.productToBuy` refuses a set that debits another account than the dividend credited.
 #560 built the build-up monitoring (`V107`): `ShareBuildupRules` is the one place that works out who
@@ -534,6 +534,13 @@ it. A module adds its checks through `DayEndChecks` (`common::day-end`); payment
 once carried forward with a reason (`/api/v1/day-end-carry-forwards`). **An act that can make a
 blocking check fail holds the open business date** (`lockOpenBusinessDate`), so a manual journal is
 submitted only while the day is `OPEN`.
+#583 connected the products, with no migration: `member` (`EntranceFeeObligations`) and `shares`
+(`ShareObligations`) are `ObligationProvider`s, `DividendCashPayout` serves a dividend's `CASH`
+route through `PayoutDispatcher` (event `DIVIDEND_PAYOUT`), and `HeldForAdmission` implements
+`member`'s port `AdmissionMoney`. The one-way setting `payments_through_receipts`
+(`PaymentsCutover`, `ReceiptsOnly`, `common::payments`) is refused until every provider answers
+`unready` with nothing. **A new product that takes a member's payment is an `ObligationProvider`,
+and its direct entry route asks `ReceiptsOnly` first.**
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

@@ -24,6 +24,7 @@ import com.finaxis.platform.payments.adapter.inbound.web.PaymentCaller
 import com.finaxis.platform.payments.application.checkoff.CheckoffCrediting
 import com.finaxis.platform.payments.application.query.ActorOnRecord
 import com.finaxis.platform.payments.application.query.PaymentActor
+import com.finaxis.platform.payments.application.receipt.HeldForAdmission
 import com.finaxis.platform.payments.application.reconciliation.StatementMatching
 import com.finaxis.platform.regulatory.adapter.inbound.web.RegulatoryCaller
 import com.finaxis.platform.regulatory.application.query.RegulatoryActor
@@ -86,6 +87,8 @@ internal object ReadGateRules {
             StatementMatching::class.java.name,
             // Credits an employer's list, for whoever approved it (#581).
             CheckoffCrediting::class.java.name,
+            // Uses what is held, for the officer the member module admits for (#583).
+            HeldForAdmission::class.java.name,
         )
 
     /**

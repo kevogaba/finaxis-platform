@@ -58,9 +58,8 @@ internal class PayoutFixture(
         val tenant get() = society.tenant
     }
 
-    /** A new society. */
-    fun payer(): Payer {
-        val society = tills.society()
+    /** A new society, or [society] made one that pays its members. */
+    fun payer(society: Society = tills.society()): Payer {
         val tenant = society.tenant
         listOf(tenant.maker, tenant.checker).forEach {
             tills.payments.grant(

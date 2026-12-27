@@ -66,9 +66,11 @@ internal class TillFixture(
         val till: UUID,
     )
 
-    /** A new society. */
-    fun society(): Society {
-        val tenant = payments.tenant()
+    /** A new society, or [tenant] made one, whose books are open already when [booksOpen]. */
+    fun society(
+        tenant: Tenant = payments.tenant(),
+        booksOpen: Boolean = false,
+    ): Society {
         val today =
             dsl
                 .select(BUSINESS_DATE.CURRENT_BUSINESS_DATE)
@@ -76,7 +78,7 @@ internal class TillFixture(
                 .where(BUSINESS_DATE.ORGANISATION_ID.eq(tenant.id))
                 .fetchSingle()
                 .value1()!!
-        openBooks(tenant, today)
+        if (!booksOpen) openBooks(tenant, today)
         val cash =
             schema.insertControlAccount(
                 tenant.id,

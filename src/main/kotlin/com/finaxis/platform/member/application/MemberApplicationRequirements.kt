@@ -63,6 +63,7 @@ class MemberApplicationRequirements(
     private val signatories: MemberSignatoryCompleteness,
     private val relatedParties: MemberRelatedPartyCompleteness,
     private val held: MemberHoldings,
+    private val fees: MemberEntranceFee,
 ) {
     /** The checks of [context], in the order submission refuses in. */
     fun checks(context: ApplicationContext): List<ApplicationCheck> =
@@ -170,7 +171,12 @@ class MemberApplicationRequirements(
                 expiredDocumentProblems(expirable, context.businessDate)
             },
             context.bylaws?.let { bylaws ->
-                { paymentProblems(heldDocuments(), bylaws.entranceFee.amount.signum() > 0) }
+                {
+                    val due = bylaws.entranceFee.amount.signum() > 0
+                    // A fee paid through receipts is proven by the money held at admission.
+                    val proofDue = due && !fees.paidThroughReceipts(member.organisationId)
+                    paymentProblems(heldDocuments(), proofDue)
+                }
             },
         )
     }

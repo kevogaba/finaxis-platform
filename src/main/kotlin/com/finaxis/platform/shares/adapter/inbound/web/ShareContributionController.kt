@@ -80,7 +80,8 @@ class ShareContributionController(
             description =
                 "The member is leaving or has left, the product has no terms in force, the " +
                     "account is closed, or the receipt number was used for another amount or for " +
-                    "a payment since reversed",
+                    "a payment since reversed, or the society takes payments through receipts " +
+                    "only (`shares.pay_through_receipt`)",
         ),
         ApiResponse(
             responseCode = "422",

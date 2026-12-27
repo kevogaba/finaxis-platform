@@ -141,6 +141,17 @@ internal class ShareProductFixture(
         flags: PackFlags,
     ) = publish(tenant.pack, from, flags)
 
+    /** Another approved mapping set of [tenant], with [changes] to the accounts of its own. */
+    fun mappingSetWith(
+        tenant: Tenant,
+        changes: Map<AccountRole, UUID>,
+    ): UUID =
+        approvedMappingSet(
+            mappingSets,
+            ledgerTenant(tenant.id, tenant.maker, tenant.checker, tenant.accounts),
+            tenant.accounts + changes,
+        ).id
+
     /** Another approved mapping set of [tenant] that maps every role but [without]. */
     fun mappingSetWithout(
         tenant: Tenant,
@@ -264,12 +275,14 @@ internal class ShareProductFixture(
                     ProposeBylawCommand(
                         MemberActor(maker, organisation),
                         from,
-                        listOf(
-                            BylawParameterInput("entrance_fee", money("500")),
-                            BylawParameterInput("exit_notice_days", 60),
-                            BylawParameterInput("dormancy_months", 12),
-                            BylawParameterInput("allowed_member_types", listOf("INDIVIDUAL")),
-                        ) + more.map { (key, value) -> BylawParameterInput(key, value) },
+                        (
+                            mapOf(
+                                "entrance_fee" to money("500"),
+                                "exit_notice_days" to 60,
+                                "dormancy_months" to 12,
+                                "allowed_member_types" to listOf("INDIVIDUAL"),
+                            ) + more
+                        ).map { (key, value) -> BylawParameterInput(key, value) },
                     ),
                 )
             }
@@ -343,6 +356,7 @@ internal class ShareProductFixture(
 
                 SharePostingEvent.DIVIDEND_DECLARATION,
                 SharePostingEvent.DIVIDEND_TAX,
+                SharePostingEvent.DIVIDEND_PAYOUT,
                 -> "DIVIDEND" to "DIVIDEND"
 
                 else -> SHARES_FACT to SHARES_FACT

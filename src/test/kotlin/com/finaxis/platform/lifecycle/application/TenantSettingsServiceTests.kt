@@ -18,6 +18,7 @@ import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
+import org.mockito.kotlin.mock
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -51,6 +52,7 @@ class TenantSettingsServiceTests {
             auditService,
             configurationChanges,
             TenantSettingDefinitions(listOf(ProbeSwitch())),
+            mock(),
         )
 
     private val organisationId = uuidV7()

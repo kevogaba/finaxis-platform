@@ -21,6 +21,7 @@ data class DividendToPay(
     val net: BigDecimal,
     /** The member's choice, null for the by-laws' default. */
     val chosenRoute: DividendPayoutRoute?,
+    val rowVersion: Long,
 ) {
     override fun toString(): String = "DividendToPay(allocationId=$allocationId)"
 }
@@ -71,6 +72,17 @@ interface DividendPayoutStore {
         declaration: DividendDeclaration,
         id: UUID,
         route: DividendPayoutRoute,
+        actorId: UUID,
+    )
+}
+
+/** The port that takes back a dividend that was sent to a member and never reached them. */
+fun interface DividendReturnStore {
+    /** Leaves the allocation [allocationId], paid by [from], payable to the member once more. */
+    fun returned(
+        organisationId: UUID,
+        allocationId: UUID,
+        from: DividendPayoutRoute,
         actorId: UUID,
     )
 }

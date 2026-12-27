@@ -2,7 +2,11 @@ package com.finaxis.platform.shares.application.dividend
 
 import com.finaxis.platform.accounting.AppropriatedDividend
 import com.finaxis.platform.accounting.application.posting.AccountMappingSets
+import com.finaxis.platform.accounting.application.posting.ProductPosting
 import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
+import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.shares.DividendPayment
 import com.finaxis.platform.shares.ShareTenantLookup
 import com.finaxis.platform.shares.application.buildup.ShareBuildupStore
 import com.finaxis.platform.shares.application.conflict
@@ -86,6 +90,42 @@ class DividendMapping(
             )
         }
         return product
+    }
+
+    /**
+     * The set through which [payment] leaves in money, or null when the terms' rule does not take
+     * it from the very account the dividend was credited to, or does not leave it where payouts
+     * are paid from. Money sent then could never be accounted for, so it stays payable.
+     */
+    fun setToPay(payment: DividendPayment): UUID? {
+        val organisation = payment.organisationId
+        val product = products.find(organisation, payment.shareProductId) ?: return null
+        val today = today(organisation)
+        val set =
+            versions
+                .inForce(organisation, setOf(product.id), today)[product.id]
+                ?.terms
+                ?.mappingSetId ?: return null
+        val payable = AccountRole.MEMBER_PAYABLE
+        val credited =
+            mappingSets.accountPosted(organisation, payment.dividendJournalId, payable)
+        val arrives =
+            mappingSets.postsOnly(
+                organisation,
+                ProductPosting(
+                    eventCode = SharePostingEvent.DIVIDEND_PAYOUT.name,
+                    productClass = product.shareClass.name,
+                    mappingSetId = set,
+                    side = PostingSide.CREDIT,
+                ),
+                today,
+                GlAccountDesignation.PAYOUTS_CLEARING,
+            )
+        return set.takeIf {
+            arrives &&
+                credited != null &&
+                mappingSets.accountOf(organisation, set, payable) == credited
+        }
     }
 
     private fun today(organisationId: UUID): LocalDate =

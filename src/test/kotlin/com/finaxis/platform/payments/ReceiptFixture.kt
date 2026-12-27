@@ -50,9 +50,11 @@ internal class ReceiptFixture(
         val tenant get() = payer.tenant
     }
 
-    /** A new society. */
-    fun receiver(): Receiver {
-        val payer = payouts.payer()
+    /** A new society, or that of [payer], which may have its [bylaws] already. */
+    fun receiver(
+        payer: Payer = payouts.payer(),
+        bylaws: Boolean = false,
+    ): Receiver {
         val tenant = payer.tenant
         val accounts =
             Receiver(
@@ -76,7 +78,7 @@ internal class ReceiptFixture(
         val tenantSet = set(payer, own)
         payouts.tills.payments.store(tenant, "payments_mapping_set_id", tenantSet.toString())
         approveRules(accounts)
-        approveBylaws(payer)
+        if (!bylaws) approveBylaws(payer)
         products().forEach {
             it.mappingSets[tenant.id] = tenantSet
             it.branches[tenant.id] = tenant.branch

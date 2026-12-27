@@ -451,4 +451,7 @@ object PaymentErrors {
 
     /** It does not stop the day, or its reason was given already (409). */
     const val CARRY_FORWARD_NOT_NEEDED = "payments.carry_forward_not_needed"
+
+    /** A product would not take its money out of the receipts clearing account (#583). */
+    const val CUT_OVER_NOT_READY = "payments.cut_over_not_ready"
 }

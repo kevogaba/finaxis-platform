@@ -165,6 +165,9 @@ class DividendPayoutSteps(
             shareAccountId = shareAccountId,
             branchId = branchId,
             allocationId = allocationId,
+            attempt = rowVersion,
+            shareProductId = shareProductId,
+            dividendJournalId = journalEntryId,
             amount = net,
             currencyCode = currencyCode,
         )

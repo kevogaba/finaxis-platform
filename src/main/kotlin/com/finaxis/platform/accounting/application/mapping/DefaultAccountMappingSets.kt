@@ -3,8 +3,10 @@ package com.finaxis.platform.accounting.application.mapping
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.posting.ProductPosting
 import com.finaxis.platform.accounting.application.rules.PostingRuleStore
 import com.finaxis.platform.accounting.domain.AccountMappingPolicy
+import com.finaxis.platform.accounting.domain.AccountMappingSetStatus
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.PostingRule
@@ -84,6 +86,49 @@ class DefaultAccountMappingSets(
         return mapped != null &&
             mapped == accounts.findDesignated(organisationId, designation)?.id
     }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun postsOnly(
+        organisationId: UUID,
+        posting: ProductPosting,
+        date: LocalDate,
+        designation: GlAccountDesignation,
+    ): Boolean {
+        val account = accounts.findDesignated(organisationId, designation)?.id ?: return false
+        val mapped = approvedMappings(organisationId, posting.mappingSetId)
+        val legs =
+            legsOrNone(organisationId, posting, date)
+                .filter { it.side == posting.side }
+        return legs.isNotEmpty() &&
+            legs.all { (it.fixedAccountId ?: it.role?.let(mapped::get)) == account }
+    }
+
+    private fun approvedMappings(
+        organisationId: UUID,
+        mappingSetId: UUID?,
+    ): Map<AccountRole, UUID> =
+        mappingSetId
+            ?.takeIf {
+                sets.findById(organisationId, it)?.status == AccountMappingSetStatus.APPROVED
+            }?.let { id ->
+                sets.findMappings(organisationId, id).associate { it.role to it.glAccountId }
+            }.orEmpty()
+
+    /**
+     * The legs a posting of [posting] would use, none when it would be refused for want of a rule.
+     */
+    private fun legsOrNone(
+        organisationId: UUID,
+        posting: ProductPosting,
+        date: LocalDate,
+    ): List<PostingRuleLeg> =
+        try {
+            selectedLegs(organisationId, posting.eventCode, posting.productClass, date).flatten()
+        } catch (_: InvalidOperationException) {
+            emptyList()
+        } catch (_: ConflictException) {
+            emptyList()
+        }
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun accountPosted(

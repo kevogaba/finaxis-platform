@@ -72,15 +72,20 @@ internal class ShareAccountFixture(
         minimum: String = "1000",
     ): Society = society(PackFlags(maxOwnership = cap), minimum)
 
-    /** A society whose pack says [flags] of shares and whose by-laws ask [minimum]. */
+    /**
+     * A society whose pack says [flags] of shares and whose by-laws ask [minimum]. [prepare] may
+     * change its books, given its branch, before its product is made.
+     */
     fun society(
         flags: PackFlags,
         minimum: String = "1000",
         bylaws: Map<String, Any> = emptyMap(),
+        prepare: (Tenant, UUID) -> Tenant = { tenant, _ -> tenant },
     ): Society {
-        val tenant = products.tenant(flags, minimum, bylaws)
-        val branch = branch(tenant.id, "HQ")
-        openBooks(tenant)
+        val bare = products.tenant(flags, minimum, bylaws)
+        val branch = branch(bare.id, "HQ")
+        openBooks(bare)
+        val tenant = prepare(bare, branch)
         return Society(
             tenant = tenant,
             branch = branch,

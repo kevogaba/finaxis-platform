@@ -395,6 +395,11 @@ operations guide says to set limits first.
   account, because until then its set may name a bank account there.
 - From then on `POST /share-contributions` is refused, and admission takes its fee from held money.
   What was recorded before stays as it is.
+- **As built (#583).** A by-law fee of zero, or a rule that debits the clearing account, makes the
+  entrance fee ready; every share product in force must debit it too. An application then needs no
+  proof of payment. Admission books one internal receipt from the member's held money: the fee
+  first, whole or not at all, then what is left by the allocation order. The payout of a dividend
+  has the reference `dividend-payout:<allocation>:<version>`, so one that failed can be paid again.
 
 ### M17. Module, BIAN and permissions (amends D15)
 

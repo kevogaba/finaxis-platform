@@ -49,6 +49,7 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_cash_transfers` | `BOOLEAN` | no | no | `true` |
 | `payments_mapping_set_id` | `STRING` | no | no | none |
 | `cash_denominations` | `STRING` | no | no | none |
+| `payments_through_receipts` | `BOOLEAN` | no | no | `false` |
 
 `require_maker_checker_for_user_invites` and `require_maker_checker_for_branch_creation` are the
 tenant's **maker-checker switches** ([ADR 0032](../adr/0032-per-tenant-maker-checker-switches.md)).
@@ -138,6 +139,14 @@ till.
 
 `cash_denominations` (#570) is the notes and coins a till is counted in, separated by commas, such
 as `1000,500,200,100,50,40,20,10,5,1`. Unset, any value the currency can hold is counted.
+
+`payments_through_receipts` (#583, ADR 0067 M16) makes every payment of a member come through a
+receipt. **It is one-way: once `true` it is never turned off** (`409
+lifecycle.payments_through_receipts_is_final`). Turning it on is refused (`409
+payments.cut_over_not_ready`, naming the events) until the rules of the entrance fee and of the
+share contributions debit the receipts clearing account. From then on `POST
+/api/v1/share-contributions` is refused, and an admission takes its fee from money held for the
+member.
 
 Blank values are rejected before type validation. Currency values are stored uppercase.
 

@@ -38,6 +38,7 @@ class TenantSettingsService(
     private val auditService: AuditService,
     private val configurationChanges: ConfigurationChangeRecorder,
     private val definitions: TenantSettingDefinitions,
+    private val cutover: ReceiptsCutover,
 ) {
     /** Creates or updates one tenant setting for an active organisation. */
     @Transactional
@@ -57,6 +58,7 @@ class TenantSettingsService(
                 )
             refuseSwitchingOff(definition, command.organisationId, canonical)
             requireAuthorityToAutoAdvance(command, canonical)
+            cutover.require(command.organisationId, command.key, canonical)
 
             val before =
                 settingsStore.upsertSetting(
@@ -103,6 +105,7 @@ class TenantSettingsService(
             authorize(definition, command.organisationId, command.actorId, command.platformScope)
             refuseMirroredKey(command.key)
             serialiseWithApprovals(command.organisationId, command.key)
+            cutover.require(command.organisationId, command.key, value = null)
 
             // Read under the setting's write lock, so the value recorded below is the one this
             // deactivation actually closes, not one a concurrent write replaced in between.

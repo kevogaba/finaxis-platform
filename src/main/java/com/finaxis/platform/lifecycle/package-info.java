@@ -22,6 +22,7 @@
       "common::integration",
       "common::jobs",
       "common::maker-checker",
+      "common::payments",
       "common::persistence",
       "common::scheduling",
       "common::transitions",

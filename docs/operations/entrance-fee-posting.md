@@ -34,6 +34,18 @@ applications, so a person captured again with the same payment also raises it.
 
 A refusal admits nobody and uses no member number.
 
+## When payments come through receipts
+
+Once the tenant turned `payments_through_receipts` on ([tenant settings](tenant-settings.md)), the
+application needs no proof of payment. A teller records the applicant's money as a receipt and it is
+held for them. Admission takes the fee from it, then pays the shares and whatever else the member
+owes from what is left. The rule's debit leg must be the receipts clearing account.
+
+| Refusal | What to do |
+|---|---|
+| `member.admission_fee_not_held` | Less than the fee is held for the applicant; record the rest |
+| `member.admission_fee_not_cleared` | The rule does not debit the receipts clearing account; fix it |
+
 ## Correcting
 
 An accountant reverses a wrong fee journal with `journal.reverse`. The member register does not

@@ -11,6 +11,16 @@ interface MemberAdmissionFee {
      * propagation), so the admission and its journal commit or roll back together.
      */
     fun post(admission: AdmissionFeeDue): AdmissionFeeReceipt
+
+    /**
+     * Whether a fee posted on [date] through [mappingSetId] takes its money out of the account
+     * receipts put it in, so that it has to be received there first (#583, ADR 0067 M16).
+     */
+    fun takesFromReceipts(
+        organisationId: UUID,
+        mappingSetId: UUID?,
+        date: LocalDate,
+    ): Boolean
 }
 
 /**

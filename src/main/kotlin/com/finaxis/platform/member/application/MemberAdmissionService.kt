@@ -102,6 +102,7 @@ class MemberAdmissionService(
             basis.admittedOn,
             number.auditFacts + selfApprovalFacts(selfApproved),
         )
+        numbering.settle(admitted, basis, number, actor.actorId)
         return AdmissionResult(admitted, number.receipt)
     }
 }
@@ -184,6 +185,17 @@ class MemberAdmissionNumbering(
                     emptyMap()
                 },
         )
+    }
+
+    /** Pays a fee [take] posted out of what is held for the member, now that they are admitted. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun settle(
+        member: MemberRecord,
+        basis: AdmissionBasis,
+        number: AdmissionNumber,
+        actorId: UUID,
+    ) {
+        if (number.receipt != null) fees.settle(member, basis.fee, actorId)
     }
 
     private fun allocate(member: MemberRecord): String =

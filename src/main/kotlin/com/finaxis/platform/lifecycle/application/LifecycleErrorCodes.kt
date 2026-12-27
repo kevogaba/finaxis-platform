@@ -17,6 +17,9 @@ object LifecycleErrorCodes {
     /** A maker-checker switch of ADR 0066 was to be turned off without a switch request. */
     const val MAKER_CHECKER_SWITCH_NEEDS_APPROVAL = "lifecycle.maker_checker_switch_needs_approval"
 
+    /** `payments_through_receipts` was to be turned off, which would open a second way in. */
+    const val RECEIPTS_ONLY_IS_FINAL = "lifecycle.payments_through_receipts_is_final"
+
     /** The setting named is not a maker-checker switch a request may turn off. */
     const val MAKER_CHECKER_SWITCH_UNKNOWN = "lifecycle.not_a_maker_checker_switch"
 
