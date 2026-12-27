@@ -19,6 +19,12 @@ enum class PaymentPostingEvent(
     /** Less cash was counted in a till than it should hold. */
     CASH_SHORT(setOf(AccountRole.CASH_OVER_SHORT), setOf(AccountRole.CASH)),
 
+    /** A teller took cash from a member (#578). */
+    CASH_RECEIVED(setOf(AccountRole.CASH), setOf(AccountRole.CLEARING)),
+
+    /** A teller paid a member what a product released. */
+    CASH_PAID(setOf(AccountRole.PAYOUTS_CLEARING), setOf(AccountRole.CASH)),
+
     /** Money left a bank account or float for another place (#576). */
     TRANSFER_SENT(setOf(AccountRole.TRANSIT), setOf(AccountRole.SETTLEMENT)),
 

@@ -207,13 +207,15 @@ class ReceiptUndoing(
     private val providers: ObligationProviders,
     private val posting: ReceiptPosting,
     private val receipts: ReceiptStore,
+    private val cash: ReceiptCash,
 ) {
     /** Undoes the money itself, once none of it pays anything, and marks the receipt reversed. */
     fun undoMoney(
         receipt: Receipt,
         actorId: UUID,
     ): Receipt {
-        reverse(receipt, checkNotNull(receipt.settlementJournalId), actorId)
+        val journal = reverse(receipt, checkNotNull(receipt.settlementJournalId), actorId)
+        cash.putBack(receipt, journal, actorId)
         return receipts.markReversed(receipt, actorId)
     }
 

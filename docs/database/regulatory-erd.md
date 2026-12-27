@@ -662,7 +662,7 @@ approved row for a class, behaviour is unchanged.
 | `role_id` | `UUID` | yes | Set exactly when `ROLE` |
 | `user_id` | `UUID` | yes | Set exactly when `USER`; a `user_account` (global) who is a member of the tenant (service rule) |
 | `subject_key` | `UUID` | no | Generated `COALESCE(role_id, user_id)` `STORED`, for the exclusion constraint |
-| `operation_class` | `TEXT` | no | `JOURNAL_APPROVE`, `JOURNAL_REVERSE` in E0 (W5); E4 and E6 add theirs. The closed set is a code enum |
+| `operation_class` | `TEXT` | no | `JOURNAL_APPROVE`, `JOURNAL_REVERSE` in E0 (W5); E4 adds `CASH_TRANSFER`, `TELLER_RECEIPT` and `TELLER_PAYOUT` (ADR 0067), and E6 adds its own. The closed set is a code enum |
 | `currency_code` | `CHAR(3)` | no | The currency `max_amount` is in: the tenant's functional currency, the act's functional amount being compared (Q11) |
 | `max_amount` | `NUMERIC(23, 6)` | no | `>= 0`, the ledger's money scale |
 | `effective_from`, `effective_to` | `DATE` | `effective_to` yes | Business dates, inclusive |

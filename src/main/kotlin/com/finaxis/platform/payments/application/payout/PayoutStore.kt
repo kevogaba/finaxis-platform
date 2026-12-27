@@ -104,7 +104,13 @@ interface PayoutStore {
         actorId: UUID,
     ): Payout
 
-    /** Calls the locked, pending payout off. */
+    /** Approves the locked, pending payout on its own, without a batch. */
+    fun markApproved(
+        payout: Payout,
+        actorId: UUID,
+    ): Payout
+
+    /** Calls the locked payout, of which nothing was posted, off. */
     fun cancel(
         payout: Payout,
         reason: String,

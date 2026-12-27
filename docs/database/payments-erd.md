@@ -555,7 +555,7 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `USED`, `REJECTED`, `WITHDRAWN`, `
 | --- | --- | --- | --- |
 | `till_session_id` | `UUID` | no | FK(till_session); it expires with the session |
 | `operation` | `TEXT` | no | `RECEIPT`, `PAYOUT` |
-| `member_id` | `UUID` | yes | FK(member) |
+| `member_id` | `UUID` | no | FK(member); for a payout, the member it is for |
 | `payout_instruction_id` | `UUID` | yes | FK(payout_instruction); exactly for `PAYOUT` |
 | `amount` | Money | no | `> 0` |
 | `receipt_id` | `UUID` | yes | FK(receipt); set exactly when a `RECEIPT` is `USED` |
@@ -563,6 +563,19 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `USED`, `REJECTED`, `WITHDRAWN`, `
 A request that `EXPIRED` before anyone decided it has no decision, so it is exempt from DECISION's
 "decided exactly when no longer `PENDING`"; one that expired after approval keeps its own.
 Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns and `receipt_id`.
+
+**As built (`V120`).**
+
+- `self_approved` marks an approval by the person who asked (ADR 0066), which only a tenant that
+  switched the second person off allows. The limit is not asked again of that person: they are above
+  it, or they would not have asked.
+- `uq_teller_approval_live_payout` allows one `PENDING` or `APPROVED` request for each payout.
+- The act that uses an approval marks it `USED` in its own transaction. Closing the session ends
+  what was not used.
+- Locks: the member, the session, the till, the payout, the business date, the approval. The
+  approval is last because only the act itself uses it, after everything else about the act was
+  found right.
+- A payout paid in cash is `CONFIRMED` at once, and nothing undoes it.
 
 ## Exceptions (#579)
 

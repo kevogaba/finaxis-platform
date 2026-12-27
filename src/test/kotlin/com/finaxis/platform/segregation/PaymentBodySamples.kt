@@ -114,6 +114,25 @@ object PaymentBodySamples {
                 """
                 {"kind": "IDENTIFY", "member_id": "{{CHANGED_MEMBER}}", "reason": "Segregation"}
                 """.trimIndent(),
+            "TakeCashRequest" to
+                """
+                {
+                    "member_id": "{{CHANGED_MEMBER}}", "amount": "1", "reference": "SEG",
+                    "teller_approval_id": "{{TELLER_APPROVAL}}"
+                }
+                """.trimIndent(),
+            "PayCashRequest" to
+                """
+                {
+                    "payout_id": "{{PAYOUT}}",
+                    "teller_approval_id": "{{TELLER_APPROVAL}}"
+                }
+                """.trimIndent(),
+            "RequestTellerApprovalRequest" to
+                """
+                {"operation": "PAYOUT", "payout_id": "{{PAYOUT}}"}
+                """.trimIndent(),
+            "TellerReasonRequest" to """{"reason": "Segregation"}""",
             "OpenCheckoffCycleRequest" to
                 """{"employer_id": "{{EMPLOYER}}", "period": "01-01-2099"}""",
             "RequestCheckoffScheduleRequest" to

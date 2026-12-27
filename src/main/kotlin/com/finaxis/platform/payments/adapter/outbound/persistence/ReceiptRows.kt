@@ -23,6 +23,7 @@ internal fun ReceiptRecord.toReceipt() =
         channel = ReceiptChannel.valueOf(checkNotNull(channel)),
         branchId = checkNotNull(branchId),
         settlementAccountId = settlementAccountId,
+        tillSessionId = tillSessionId,
         memberId = memberId,
         amount = checkNotNull(amount),
         currencyCode = checkNotNull(currencyCode),

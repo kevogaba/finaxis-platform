@@ -21,6 +21,12 @@ enum class AuthorityOperationClass {
 
     /** Approving a transfer of cash between tills, the vault, banks and floats (#570). */
     CASH_TRANSFER,
+
+    /** Taking cash from a member at a till (#578). */
+    TELLER_RECEIPT,
+
+    /** Paying cash to a member out of a till. */
+    TELLER_PAYOUT,
 }
 
 /**

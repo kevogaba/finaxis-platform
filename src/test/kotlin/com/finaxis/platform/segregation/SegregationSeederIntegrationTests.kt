@@ -250,6 +250,7 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.SUSPENSE_ITEM to Locator("suspense_item", "id", "organisation_id"),
                 ResourceKind.SUSPENSE_RESOLUTION to
                     Locator("suspense_resolution", "id", "organisation_id"),
+                ResourceKind.TELLER_APPROVAL to Locator("teller_approval", "id", "organisation_id"),
                 ResourceKind.CHECKOFF_FILE_PROFILE to
                     Locator("file_profile", "id", "organisation_id"),
                 ResourceKind.CHECKOFF_CYCLE to

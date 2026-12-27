@@ -4,6 +4,12 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
+/** What a society and one of its branches are called, as a receipt slip prints them. */
+data class PaymentPlaceNames(
+    val organisation: String,
+    val branch: String,
+)
+
 /** What payments needs to know of a tenant, implemented where the organisation lives. */
 interface PaymentTenantLookup {
     /** The ISO 4217 code of [organisationId], or null when the tenant is unknown. */
@@ -24,6 +30,12 @@ interface PaymentTenantLookup {
      * the caller's transaction ends, so that a close waits for it. Requires a transaction.
      */
     fun lockOpenBusinessDate(organisationId: UUID): LocalDate?
+
+    /** What the society and its branch [branchId] are called, null when there is no such branch. */
+    fun placeNames(
+        organisationId: UUID,
+        branchId: UUID,
+    ): PaymentPlaceNames?
 
     /** The current business date whatever its state, or null when the tenant has none. */
     fun currentBusinessDate(organisationId: UUID): LocalDate?

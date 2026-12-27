@@ -415,7 +415,8 @@ says so.
 
 1. The members, in ascending id (`MemberStandings.lockForAct` or the member row).
 2. The payment's own rows: the request being decided, then the session, then the till, tills in
-   ascending id.
+   ascending id. A `teller_approval` is the exception: it is locked after the session and the till,
+   and when a teller uses it, after the business date (#578).
 3. The receipt, the payout, or the suspense item.
 4. The product's own locks.
 5. The business date and the posting's own locks.

@@ -387,6 +387,7 @@ class ApplicationRolePrivilegesTests(
                 "checkoff_cycle",
                 "suspense_item",
                 "suspense_resolution",
+                "teller_approval",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

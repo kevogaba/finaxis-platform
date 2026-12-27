@@ -5,6 +5,7 @@ import com.finaxis.platform.payments.application.receipt.Receipt
 import com.finaxis.platform.payments.application.receipt.ReceiptDetails
 import com.finaxis.platform.payments.application.receipt.ReceiptPart
 import com.finaxis.platform.payments.application.receipt.ReceiptReversal
+import com.finaxis.platform.payments.application.receipt.ReceiptSlip
 import com.finaxis.platform.payments.application.receipt.ReceiptWithParts
 import com.finaxis.platform.payments.application.receipt.RecordReceipt
 import com.finaxis.platform.payments.domain.ReceiptChannel
@@ -105,6 +106,8 @@ data class ReceiptResponse(
     val channel: ReceiptChannel,
     val branchId: UUID,
     val settlementAccountId: UUID?,
+    @field:Schema(description = "The session of the teller who took it, for cash.")
+    val tillSessionId: UUID?,
     val memberId: UUID?,
     @field:Schema(example = "1500.00")
     val amount: String,
@@ -147,6 +150,34 @@ data class ReceiptDetailsResponse(
 ) {
     override fun toString(): String = "ReceiptDetailsResponse(id=${receipt.id})"
 }
+
+/** What the slip a member takes away prints. It names them by their number only. */
+data class ReceiptSlipResponse(
+    val organisationName: String,
+    val branchName: String,
+    @field:Schema(description = "The till that took it, for cash.")
+    val tillCode: String?,
+    val receiptNumber: String,
+    val channel: ReceiptChannel,
+    val memberNumber: String?,
+    @field:Schema(example = "1500.00")
+    val amount: String,
+    val currencyCode: String,
+    val businessDate: LocalDate,
+    val recordedAt: OffsetDateTime,
+    val reference: String,
+    val parts: List<ReceiptSlipPartResponse>,
+    @field:Schema(description = "Whether the receipt was undone; the slip then proves nothing.")
+    val reversed: Boolean,
+)
+
+/** One line of a slip; [amount] is a decimal string. */
+data class ReceiptSlipPartResponse(
+    val type: ReceiptPartType,
+    val reference: String,
+    @field:Schema(example = "500.00")
+    val amount: String,
+)
 
 /** A request to undo a receipt. */
 data class ReceiptReversalResponse(
@@ -200,6 +231,7 @@ internal fun Receipt.toResponse() =
         channel = channel,
         branchId = branchId,
         settlementAccountId = settlementAccountId,
+        tillSessionId = tillSessionId,
         memberId = memberId,
         amount = amount.inCurrency(currencyCode),
         currencyCode = currencyCode,
@@ -257,4 +289,28 @@ internal fun ReceiptReversal.toResponse() =
         decisionReason = decisionReason,
         selfApproved = selfApproved,
         rowVersion = rowVersion,
+    )
+
+internal fun ReceiptSlip.toResponse() =
+    ReceiptSlipResponse(
+        organisationName = organisationName,
+        branchName = branchName,
+        tillCode = tillCode,
+        receiptNumber = receipt.number,
+        channel = receipt.channel,
+        memberNumber = memberNumber,
+        amount = receipt.amount.inCurrency(receipt.currencyCode),
+        currencyCode = receipt.currencyCode,
+        businessDate = receipt.businessDate,
+        recordedAt = receipt.recordedAt.atOffset(ZoneOffset.UTC),
+        reference = receipt.reference,
+        parts =
+            parts.filter { it.reversalJournalId == null || receipt.reversedAt != null }.map {
+                ReceiptSlipPartResponse(
+                    type = it.type,
+                    reference = it.reference,
+                    amount = it.amount.inCurrency(receipt.currencyCode),
+                )
+            },
+        reversed = receipt.reversedAt != null,
     )

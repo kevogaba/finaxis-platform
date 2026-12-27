@@ -163,6 +163,13 @@ internal class ReceiptFixture(
         rule(receiver, "SUSPENSE_REFUNDED", suspense to AccountRole.SETTLEMENT, "UNIDENTIFIED")
         rule(receiver, "HELD_MONEY_APPLIED", held to clearing, "HELD")
         rule(receiver, "HELD_MONEY_PAYOUT", held to AccountRole.PAYOUTS_CLEARING, "HELD")
+        cashRule(receiver, "CASH_RECEIVED", AccountRole.CASH to "CASH_IN", clearing to "RECEIVED")
+        cashRule(
+            receiver,
+            "CASH_PAID",
+            AccountRole.PAYOUTS_CLEARING to "PAYOUT_CLEARED",
+            AccountRole.CASH to "CASH_OUT",
+        )
         payouts.tills.approveRule(
             receiver.tenant,
             receiver.payer.society.today,
@@ -186,6 +193,22 @@ internal class ReceiptFixture(
             ),
         )
     }
+
+    /** Cash moves in the till's branch and the other side in its own, so each has its own fact. */
+    private fun cashRule(
+        receiver: Receiver,
+        event: String,
+        debit: Pair<AccountRole, String>,
+        credit: Pair<AccountRole, String>,
+    ) = payouts.tills.approveRule(
+        receiver.tenant,
+        receiver.payer.society.today,
+        event,
+        listOf(
+            roleLeg(1, PostingSide.DEBIT, debit.first).copy(amountSource = debit.second),
+            roleLeg(2, PostingSide.CREDIT, credit.first).copy(amountSource = credit.second),
+        ),
+    )
 
     private fun rule(
         receiver: Receiver,

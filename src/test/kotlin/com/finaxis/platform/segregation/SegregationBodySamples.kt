@@ -481,6 +481,17 @@ object SegregationBodySamples {
                     }
                     """.trimIndent(),
                 ),
+            // A teller asks for a payout, or for a receipt from a member (#578).
+            "POST /api/{version}/till-sessions/{till_session_id}/teller-approvals" to
+                listOf(
+                    """
+                    {
+                      "operation": "RECEIPT",
+                      "member_id": "{{CHANGED_MEMBER}}",
+                      "amount": "10.00"
+                    }
+                    """.trimIndent(),
+                ),
             // Money may also leave an account for a vault (#576).
             "POST /api/{version}/treasury-transfers" to
                 listOf(

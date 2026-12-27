@@ -1,37 +1,25 @@
 package com.finaxis.platform.payments.application.receipt
 
-import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditService
-import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.payments.ObligationQuery
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberStandings
 import com.finaxis.platform.payments.PaymentPermissionGuard
 import com.finaxis.platform.payments.PaymentTenantLookup
 import com.finaxis.platform.payments.application.PaymentErrors
-import com.finaxis.platform.payments.application.ReceiptAuditCommands
-import com.finaxis.platform.payments.application.actingFor
-import com.finaxis.platform.payments.application.allocation.AllocationPlanner
-import com.finaxis.platform.payments.application.allocation.AllocationRequest
 import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.invalid
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
 import com.finaxis.platform.payments.application.settlement.SettlementAccountStore
-import com.finaxis.platform.payments.application.suspense.SuspenseKeeping
 import com.finaxis.platform.payments.application.unseen
-import com.finaxis.platform.payments.domain.AllocationPlan
 import com.finaxis.platform.payments.domain.PaymentAmounts
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import com.finaxis.platform.payments.domain.PaymentPostingEvent
 import com.finaxis.platform.payments.domain.PaymentReferences
 import com.finaxis.platform.payments.domain.ReceiptChannel
-import com.finaxis.platform.payments.domain.ReceiptSplit
 import com.finaxis.platform.payments.domain.RequestedSplit
 import com.finaxis.platform.payments.domain.SettlementAccountStatus
 import com.finaxis.platform.payments.domain.receiptChannel
-import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
@@ -75,30 +63,6 @@ data class ReceiptWithParts(
     val receipt: Receipt,
     val parts: List<ReceiptPart>,
 )
-
-/** What is known of the money of a receipt before any of it is posted. */
-internal data class IncomingMoney(
-    val actor: PaymentActor,
-    val memberId: UUID?,
-    val branchId: UUID,
-    val account: SettlementAccount?,
-    val amount: BigDecimal,
-    val currencyCode: String,
-    val reference: String,
-    val split: RequestedSplit?,
-)
-
-/** How the money itself is posted, and what the receipt says of it. */
-private data class Booking(
-    val channel: ReceiptChannel,
-    val businessDate: LocalDate,
-    val valueDate: LocalDate,
-    val payerReference: String?,
-    val event: PaymentPostingEvent,
-    val mappingSetId: UUID,
-) {
-    override fun toString(): String = "Booking(channel=$channel)"
-}
 
 /** What a receipt must satisfy before anything is posted. */
 @Component
@@ -169,6 +133,13 @@ class ReceiptChecks(
                 "A reference is 1 to 100 characters.",
             )
 
+    /** Refuses the money of a member who left the society. */
+    fun requireStaying(standing: MemberStandingStatus?) {
+        if (standing == MemberStandingStatus.EXITED) {
+            conflict(PaymentErrors.RECEIPT_MEMBER_LEFT, "The member has left the society.")
+        }
+    }
+
     private fun visibility(actor: PaymentActor) =
         guard.mutationBranchVisibility(
             actor.actorId,
@@ -187,16 +158,12 @@ class ReceiptChecks(
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-@Suppress("LongParameterList") // The collaborators of two acts; each is used directly.
 class ReceiptService(
     private val guard: PaymentPermissionGuard,
     private val checks: ReceiptChecks,
-    private val planner: AllocationPlanner,
+    private val booking: ReceiptBooking,
     private val posting: ReceiptPosting,
-    private val allocating: ReceiptAllocating,
-    private val suspense: SuspenseKeeping,
     private val receipts: ReceiptStore,
-    private val auditService: AuditService,
 ) {
     /**
      * Records money that arrived in a settlement account, in suspense when no member is named. A
@@ -213,26 +180,26 @@ class ReceiptService(
                 actor = actor,
                 memberId = command.memberId,
                 branchId = account.branchId,
-                account = account,
+                place = ReceiptPlace(settlementAccountId = account.id),
                 amount = checks.amount(command.amount, currency),
                 currencyCode = currency,
                 reference = checks.reference(command.reference),
                 split = command.split,
             )
-        requirePayerReference(command.payerReference)
+        booking.requirePayerReference(command.payerReference)
         if (command.memberId == null && command.split != null) {
             invalid(PaymentErrors.SPLIT_WITHOUT_MEMBER, "Only a member's money is split.")
         }
         val standing = command.memberId?.let { checks.holdMember(actor, it) }
-        replayOf(money)?.let { return it }
-        requireStaying(standing)
+        booking.replayOf(money)?.let { return it }
+        checks.requireStaying(standing)
         val channel = checks.requireReceiving(account)
         val today = checks.openDay(actor.organisationId)
         val valueDate = valueDateOf(command, today)
         posting.requireClearing(actor.organisationId, account.mappingSetId)
-        return book(
+        return booking.book(
             money,
-            command.memberId?.let { planFor(money, today, it) },
+            command.memberId?.let { booking.planFor(money, today, it) },
             Booking(
                 channel = channel,
                 businessDate = today,
@@ -240,6 +207,7 @@ class ReceiptService(
                 payerReference = command.payerReference?.trim(),
                 event = PaymentPostingEvent.RECEIPT_RECORDED,
                 mappingSetId = account.mappingSetId,
+                facts = listOf(ReceiptFact(ReceiptBooking.RECEIVED, account.branchId)),
             ),
         )
     }
@@ -260,21 +228,21 @@ class ReceiptService(
                 actor = actor,
                 memberId = command.memberId,
                 branchId = command.branchId,
-                account = null,
+                place = ReceiptPlace(),
                 amount = checks.amount(command.amount, currency),
                 currencyCode = currency,
                 reference = checks.reference(command.reference),
                 split = command.split,
             )
         val standing = checks.holdMember(actor, command.memberId)
-        replayOf(money)?.let { return it }
-        requireStaying(standing)
+        booking.replayOf(money)?.let { return it }
+        checks.requireStaying(standing)
         val today = checks.openDay(organisation)
         receipts.requireHeld(organisation, command.memberId, command.branchId, money.amount)
-        val plan = planFor(money, today, command.memberId)
+        val plan = booking.planFor(money, today, command.memberId)
         if (plan.held.signum() > 0) notApplied()
         val stored =
-            book(
+            booking.book(
                 money,
                 plan,
                 Booking(
@@ -284,6 +252,15 @@ class ReceiptService(
                     payerReference = null,
                     event = PaymentPostingEvent.HELD_MONEY_APPLIED,
                     mappingSetId = posting.tenantSet(organisation),
+                    facts =
+                        listOf(
+                            ReceiptFact(
+                                ReceiptAllocating.HELD,
+                                command.branchId,
+                                command.memberId.toString(),
+                            ),
+                        ),
+                    note = ", from money held",
                 ),
             )
         if (stored.parts.any { it.type.obligation() == null }) notApplied()
@@ -303,155 +280,6 @@ class ReceiptService(
         if (!visibility.covers(branchId)) throw unseen(visibility)
     }
 
-    /** Posts the money itself, then the receipt it names and everything it pays. */
-    private fun book(
-        money: IncomingMoney,
-        plan: AllocationPlan?,
-        booking: Booking,
-    ): ReceiptWithParts {
-        val actor = money.actor
-        return actingFor(actor.organisationId, actor.actorId, money.branchId) {
-            val id = uuidV7() // The posting that comes first names the receipt.
-            val number = receipts.nextNumber(actor.organisationId)
-            val journal = posting.post(entry(money, id, number, booking)).journalEntryId
-            store(
-                money,
-                plan,
-                NewReceipt(
-                    id = id,
-                    number = number,
-                    channel = booking.channel,
-                    branchId = money.branchId,
-                    settlementAccountId = money.account?.id,
-                    memberId = money.memberId,
-                    amount = money.amount,
-                    currencyCode = money.currencyCode,
-                    businessDate = booking.businessDate,
-                    valueDate = booking.valueDate,
-                    reference = money.reference,
-                    payerReference = booking.payerReference,
-                    split = splitOf(money),
-                    settlementJournalId = journal,
-                ),
-            )
-        }
-    }
-
-    private fun store(
-        money: IncomingMoney,
-        plan: AllocationPlan?,
-        new: NewReceipt,
-    ): ReceiptWithParts {
-        val actor = money.actor
-        val receipt =
-            try {
-                receipts.insert(actor.organisationId, new, actor.actorId)
-            } catch (ex: DuplicateKeyException) {
-                // Another request recorded it meanwhile; a repeat of this one finds it.
-                throw ConflictException(
-                    code = PaymentErrors.RECEIPT_CONFLICT,
-                    safeDetail = "This reference was recorded at the same moment.",
-                    cause = ex,
-                )
-            }
-        if (plan == null) {
-            suspense.open(receipt, new.businessDate, actor.actorId)
-        } else {
-            val tenantSet = posting.tenantSet(actor.organisationId)
-            allocating.carryOut(receipt, plan, actor.actorId, tenantSet)
-        }
-        val parts = receipts.partsOf(receipt)
-        auditService.record(ReceiptAuditCommands.recorded(actor.actorId, receipt, parts))
-        return ReceiptWithParts(receipt, parts)
-    }
-
-    /** The receipt a repeat answers with, null when the reference is new. */
-    private fun replayOf(money: IncomingMoney): ReceiptWithParts? {
-        val organisation = money.actor.organisationId
-        val known =
-            receipts.findByReference(organisation, money.account?.id, money.reference)
-                ?: return null
-        val parts = receipts.partsOf(known)
-        val same =
-            known.memberId == money.memberId &&
-                known.branchId == money.branchId &&
-                known.amount.compareTo(money.amount) == 0 &&
-                known.isSplitAs(money.split, parts)
-        if (!same) {
-            conflict(
-                PaymentErrors.RECEIPT_CONFLICT,
-                "This reference was recorded before, with other facts.",
-            )
-        }
-        return ReceiptWithParts(known, parts)
-    }
-
-    private fun Receipt.isSplitAs(
-        asked: RequestedSplit?,
-        parts: List<ReceiptPart>,
-    ): Boolean =
-        if (asked == null) {
-            split != ReceiptSplit.EXPLICIT
-        } else {
-            split == ReceiptSplit.EXPLICIT &&
-                asked.parts
-                    .map { Triple(it.type, it.reference, it.amount.stripTrailingZeros()) }
-                    .toSet() ==
-                parts
-                    .mapNotNull { part ->
-                        part.type.obligation()?.let {
-                            Triple(it, part.reference, part.amount.stripTrailingZeros())
-                        }
-                    }.toSet()
-        }
-
-    private fun planFor(
-        money: IncomingMoney,
-        today: LocalDate,
-        memberId: UUID,
-    ): AllocationPlan =
-        planner.plan(
-            AllocationRequest(
-                query = ObligationQuery(money.actor.organisationId, memberId, today),
-                amount = money.amount,
-                currencyCode = money.currencyCode,
-                split = money.split,
-            ),
-        )
-
-    private fun entry(
-        money: IncomingMoney,
-        receiptId: UUID,
-        number: String,
-        booking: Booking,
-    ): ReceiptEntry {
-        val held = money.account == null
-        return ReceiptEntry(
-            organisationId = money.actor.organisationId,
-            actorId = money.actor.actorId,
-            branchId = money.branchId,
-            event = booking.event,
-            mappingSetId = booking.mappingSetId,
-            sourceId = receiptId,
-            key = "receipt:$receiptId",
-            amount = money.amount,
-            currencyCode = money.currencyCode,
-            facts =
-                listOf(
-                    if (held) {
-                        ReceiptFact(
-                            ReceiptAllocating.HELD,
-                            money.branchId,
-                            money.memberId.toString(),
-                        )
-                    } else {
-                        ReceiptFact(RECEIVED, money.branchId, number)
-                    },
-                ),
-            narrative = if (held) "Receipt $number, from money held" else "Receipt $number",
-        )
-    }
-
     private fun valueDateOf(
         command: RecordReceipt,
         today: LocalDate,
@@ -466,28 +294,6 @@ class ReceiptService(
         return stated
     }
 
-    private fun splitOf(money: IncomingMoney): ReceiptSplit? =
-        when {
-            money.memberId == null -> null
-            money.split == null -> ReceiptSplit.PRIORITY
-            else -> ReceiptSplit.EXPLICIT
-        }
-
-    private fun requireStaying(standing: MemberStandingStatus?) {
-        if (standing == MemberStandingStatus.EXITED) {
-            conflict(PaymentErrors.RECEIPT_MEMBER_LEFT, "The member has left the society.")
-        }
-    }
-
-    private fun requirePayerReference(text: String?) {
-        if (text != null && (text.isBlank() || text.length > MAX_PAYER_REFERENCE)) {
-            invalid(
-                PaymentErrors.RECEIPT_PAYER_INVALID,
-                "What the payer gave is 1 to $MAX_PAYER_REFERENCE characters.",
-            )
-        }
-    }
-
     private fun notApplied(): Nothing =
         conflict(
             PaymentErrors.HELD_MONEY_NOT_APPLIED,
@@ -495,8 +301,6 @@ class ReceiptService(
         )
 
     private companion object {
-        const val RECEIVED = "RECEIVED"
-        const val MAX_PAYER_REFERENCE = 200
         val EARLIEST: LocalDate = LocalDate.of(1900, 1, 1)
     }
 }

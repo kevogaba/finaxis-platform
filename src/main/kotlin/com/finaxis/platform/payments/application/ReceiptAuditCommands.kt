@@ -14,7 +14,7 @@ import java.util.UUID
  * reference of a bank and no typed text, only ids, enumeration names and counts.
  */
 object ReceiptAuditCommands {
-    /** Money recorded, or held money applied. */
+    /** Money recorded, or held money applied; cash over a counter is an act that matters. */
     fun recorded(
         actorId: UUID,
         receipt: Receipt,
@@ -28,7 +28,7 @@ object ReceiptAuditCommands {
             resourceType = "RECEIPT",
             resourceId = receipt.id.toString(),
             outcome = AuditOutcome.SUCCESS,
-            severity = AuditSeverity.INFO,
+            severity = severityOf(receipt),
             branchId = receipt.branchId.toString(),
             metadata =
                 buildMap {
@@ -66,12 +66,16 @@ object ReceiptAuditCommands {
                 },
         )
 
+    private fun severityOf(receipt: Receipt) =
+        if (receipt.tillSessionId == null) AuditSeverity.INFO else AuditSeverity.HIGH
+
     private fun factsOf(receipt: Receipt): Map<String, Any> =
         buildMap {
             put("channel", receipt.channel.name)
             put("status", receipt.status.name)
             receipt.memberId?.let { put("memberId", it.toString()) }
             receipt.settlementAccountId?.let { put("settlementAccountId", it.toString()) }
+            receipt.tillSessionId?.let { put("tillSessionId", it.toString()) }
         }
 
     private const val ACTOR_TYPE_USER = "USER"

@@ -1769,8 +1769,9 @@ tenant's id is `404`.
 ### Authority Limits (#508)
 
 **Tenant authority limits.** Base path: `/api/v1/tenant/authority-limits`. A limit caps the amount
-a role or a user may approve (`JOURNAL_APPROVE`), reverse (`JOURNAL_REVERSE`) or let move between
-tills (`CASH_TRANSFER`, #570), in the tenant's functional currency (ADR 0060 D10, W5, Q11).
+a role or a user may approve (`JOURNAL_APPROVE`), reverse (`JOURNAL_REVERSE`), let move between
+tills (`CASH_TRANSFER`, #570), take from a member in cash (`TELLER_RECEIPT`) or pay in cash
+(`TELLER_PAYOUT`, #578), in the tenant's functional currency (ADR 0060 D10, W5, Q11).
 Opt-in: with no approved limit in force, nothing changes.
 
 | Method and path | Permission | Body | Answer |
@@ -1783,7 +1784,8 @@ Opt-in: with no approved limit in force, nothing changes.
 | `POST /api/v1/tenant/authority-limits/{limit_id}/withdraw` | `authority_limit.propose`, the proposer only | none | `200`, `WITHDRAWN` |
 
 The wire names are snake_case. `subject_type` is `ROLE` or `USER` (a `USER` limit replaces the role
-limits of its user). `operation_class` is `JOURNAL_APPROVE`, `JOURNAL_REVERSE` or `CASH_TRANSFER`.
+limits of its user). `operation_class` is `JOURNAL_APPROVE`, `JOURNAL_REVERSE`, `CASH_TRANSFER`,
+`TELLER_RECEIPT` or `TELLER_PAYOUT`.
 `status` is `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED`. A `status`,
 `subject_type` or `operation_class` outside its set is a `400` `invalid_parameter`. `max_amount` is a decimal string
 of up to seventeen integer digits and six decimals, and it is returned at the stored scale, so `100`
@@ -2922,6 +2924,49 @@ regulatory pack gives none.
 | `409` | `payments.suspense_resolution_already_requested`, `payments.suspense_resolution_not_pending` | A request waits already, or was decided |
 | `409` | `payments.receipt_reversal_already_requested` | Undoing the receipt waits |
 | `422` | `payments.suspense_resolution_invalid`, `payments.reason_required` | The kind lacks what it needs or has more, or no reason is given |
+
+### Teller receipts and payouts (#578)
+
+**Cash a teller takes from a member or pays to one** (ADR 0067 M10, M11), always at the caller's own
+session, open on the current business date.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/till-sessions/{till_session_id}/receipts` | `receipt.record` and `till_session.operate` | `201` the receipt and what it paid |
+| `POST /api/v1/till-sessions/{till_session_id}/payouts` | `till_session.operate`, and `payout.view` at the payout's branch | `200` the payout, `CONFIRMED` |
+| `POST /api/v1/till-sessions/{till_session_id}/teller-approvals` | `till_session.operate` | `201`, `PENDING` |
+| `GET /api/v1/teller-approvals?status&page&size` | `till.view` | `200` page, latest first, of the branches the caller may see |
+| `GET /api/v1/teller-approvals/{teller_approval_id}` | `till.view` | `200` |
+| `POST /api/v1/teller-approvals/{teller_approval_id}/approve` | `teller_transaction.approve`; not the requester, unless the tenant switched `require_maker_checker_for_teller_limits` off | `200` |
+| `POST /api/v1/teller-approvals/{teller_approval_id}/reject` `{reason}` | `teller_transaction.approve`; never the requester | `200` |
+| `POST /api/v1/teller-approvals/{teller_approval_id}/withdraw` | `till_session.operate`; the requester | `200` |
+
+A receipt works as any other (#573): a repeat of its reference with the same facts answers with the
+first receipt. A till above its limit accepts the cash that took it there, and then takes no more
+until some went to the vault. A receipt in cash is undone only while its session is open.
+
+A payout in cash is approved first (#572) and paid once. It cannot be undone. A part or a payout of
+another branch also needs `journal.post_inter_branch`.
+
+An amount above the caller's own `TELLER_RECEIPT` or `TELLER_PAYOUT` limit needs an approval, named
+as `teller_approval_id` in the body. A request is `{operation, member_id, amount}` for a `RECEIPT`
+and `{operation, payout_id}` for a `PAYOUT`. The approver's own limit covers the amount. An approval
+is good once, at the same session, for exactly that member, payout and amount, and is `EXPIRED` when
+the session closes. With no limit set, nothing is above it.
+The answer of a change leaves the reason out (`null`); the reads show it.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `payments.till_session_not_teller` | The caller does not hold the till |
+| `403` | `payments.authority_limit_exceeded` | The amount is above the caller's limit and no approval is named, or above the approver's. Audited `DENIED` |
+| `403` | `payments.teller_approval_self_decision`, `payments.teller_approval_not_requester` | The requester decides; another person withdraws. Audited `DENIED` |
+| `409` | `payments.till_session_not_open`, `payments.till_not_for_members` | The session does not serve members now |
+| `409` | `payments.till_limit_exceeded`, `payments.till_cash_insufficient` | The till holds too much to take more, or too little to pay |
+| `409` | `payments.payout_wrong_status` | The payout is not an `APPROVED` one in cash |
+| `409` | `payments.teller_approval_not_usable`, `payments.teller_approval_not_pending` | The approval is not for this act, or was used, decided or ended |
+| `409` | `payments.teller_approval_not_needed`, `payments.teller_approval_already_requested` | The amount is within the limit; the payout was asked for already |
+| `409` | `payments.receipt_cash_session_over`, `payments.receipt_reference_conflict` | Undoing cash after its session; a reference used with other facts |
+| `422` | `payments.teller_approval_invalid`, `payments.teller_approval_unknown` | The request lacks what its operation needs or has more; no approval has the id |
 
 ### Check-off (#575)
 

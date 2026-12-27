@@ -190,4 +190,25 @@ object PaymentAuditActions {
 
     /** What was said of unidentified money was withdrawn, or a withdrawal was refused. */
     const val SUSPENSE_WITHDRAW = "suspense.withdraw_resolution"
+
+    /** Allowed a payout in cash to be paid (#578). */
+    const val PAYOUT_APPROVE = "payout.approve"
+
+    /** Paid a payout out of a till. */
+    const val PAYOUT_PAY_CASH = "payout.pay_cash"
+
+    /** Asked for cash above one's own limit. */
+    const val TELLER_REQUEST = "teller_approval.request"
+
+    /** Allowed another person's cash above their limit. */
+    const val TELLER_APPROVE = "teller_approval.approve"
+
+    /** Refused it. */
+    const val TELLER_REJECT = "teller_approval.reject"
+
+    /** Took one's own request back. */
+    const val TELLER_WITHDRAW = "teller_approval.withdraw"
+
+    /** Did what was allowed. */
+    const val TELLER_USE = "teller_approval.use"
 }

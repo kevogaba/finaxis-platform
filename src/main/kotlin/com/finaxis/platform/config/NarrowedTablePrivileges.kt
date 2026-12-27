@@ -585,6 +585,22 @@ object NarrowedTablePrivileges {
                             "updated_by",
                         ),
                 ),
+            // V120 (#578): what a teller asked for never changes, only what became of it.
+            "teller_approval" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "receipt_id",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

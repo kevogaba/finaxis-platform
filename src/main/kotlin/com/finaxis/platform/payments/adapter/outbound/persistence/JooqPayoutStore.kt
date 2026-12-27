@@ -125,6 +125,20 @@ class JooqPayoutStore(
         actorId: UUID,
     ): Payout = write(payout, actorId, mapOf(PAYOUT_INSTRUCTION.CHANNEL to channel.name))
 
+    override fun markApproved(
+        payout: Payout,
+        actorId: UUID,
+    ): Payout =
+        write(
+            payout,
+            actorId,
+            mapOf(
+                PAYOUT_INSTRUCTION.STATUS to PayoutStatus.APPROVED.name,
+                PAYOUT_INSTRUCTION.DECIDED_BY to actorId,
+                PAYOUT_INSTRUCTION.DECIDED_AT to DSL.currentOffsetDateTime(),
+            ),
+        )
+
     override fun cancel(
         payout: Payout,
         reason: String,
