@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.application.MemberDocumentChange
 import com.finaxis.platform.member.application.query.MemberDocumentSet
 import com.finaxis.platform.member.domain.MemberDocumentType
@@ -45,10 +46,24 @@ data class MemberDocumentResponse(
     val id: UUID,
     val documentType: MemberDocumentType,
     val paymentReference: String?,
+    @field:Schema(description = "True when a payment reference is recorded but not shown to you.")
+    val paymentReferenceWithheld: Boolean,
     @field:Schema(type = "string", description = "dd-MM-yyyy")
     val expiresOn: LocalDate?,
     val uploadedAt: Instant,
-)
+    val uploadedBy: UUID?,
+    @field:Schema(example = "application/pdf")
+    val contentType: String?,
+    val sizeBytes: Long?,
+    @field:Schema(description = "Whether you may open the file now.")
+    val mayOpen: Boolean,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberDocumentResponse> {
+    override fun personIds() = listOf(uploadedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** A member's current documents and the version a change to them must name. */
 data class MemberDocumentsResponse(
@@ -69,11 +84,16 @@ fun MemberDocumentSet.toResponse() =
         documents =
             documents.map {
                 MemberDocumentResponse(
-                    id = it.id,
-                    documentType = it.type,
-                    paymentReference = it.paymentReference,
-                    expiresOn = it.expiresOn,
-                    uploadedAt = it.createdAt,
+                    id = it.document.id,
+                    documentType = it.document.type,
+                    paymentReference = it.document.paymentReference,
+                    paymentReferenceWithheld = it.referenceWithheld,
+                    expiresOn = it.document.expiresOn,
+                    uploadedAt = it.document.createdAt,
+                    uploadedBy = it.document.createdBy,
+                    contentType = it.file?.contentType,
+                    sizeBytes = it.file?.sizeBytes,
+                    mayOpen = it.mayOpen,
                 )
             },
     )

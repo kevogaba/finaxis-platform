@@ -1886,8 +1886,9 @@ approve, return, reject, withdraw, admit; #543).
 | `PATCH /api/v1/members/{member_id}/documents/{document_id}` | `member.capture`; the author only | `200`, the same |
 | `POST /api/v1/members/{member_id}/documents/{document_id}/remove` | `member.capture`; the author only | `200`, the same |
 | `GET /api/v1/members/{member_id}/documents` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, documents}` |
-| `GET /api/v1/members/{member_id}/documents/{document_id}/content` | `member.view`; also `member_document.view` unless photo or signature | `200`, the file |
+| `GET /api/v1/members/{member_id}/documents/{document_id}/content` | `member.view`; also `member_document.view` unless photo or signature, or the author of a draft | `200`, the file |
 | `GET /api/v1/members/{member_id}/kyc-reviews?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
+| `GET /api/v1/members/{member_id}/kyc-reviews/readiness` | `member.view`, tenant-wide or at the home branch | `200` `{requirements, blocked_by}` of the open review; `404` when none is open |
 | `GET /api/v1/kyc-reviews?status&due_before&overdue&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, earliest due first |
 | `POST .../kyc-reviews/{review_id}/submit`, `/withdraw` | `member.capture` at the home branch | `200` `{id, member_id, status, row_version}` |
 | `POST .../kyc-reviews/{review_id}/approve`, `/return` | `member_change.approve` at the home branch; not the submitter unless `require_maker_checker_for_kyc_reviews` is off | `200`, the same |
@@ -2180,6 +2181,10 @@ withdraw and never approves or returns. The work list holds open reviews only (`
 (`dd-MM-yyyy`) is exclusive and `overdue` needs a business date. A member a legacy import brought
 in is approved only once each current identity number a document proves is verified
 (`422` `member.identifier_not_verified`, naming the type); see "Identity verification".
+`GET .../kyc-reviews/readiness` says what the open review still needs: `requirements`, and in
+`blocked_by` the codes of what else stops it (`member.change_pending`,
+`member.identifier_not_verified`, for an imported member's approval only, or a value the pack
+lacks).
 
 **Documents** (#543). The upload's body is the file itself, a JPEG, PNG or PDF of at most 5 MiB
 named by `Content-Type`; `document_type` is `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`,
@@ -2188,10 +2193,13 @@ company join, required where the pack's `entity_required_documents` names it). A
 signature replaces the current one; the others hold up to five. A file replaced or removed in a draft is destroyed. `row_version` is the
 member's and moves with every change. `PATCH` takes `row_version`, `expires_on` (`dd-MM-yyyy`) and
 `payment_reference` (a proof of payment only, at most 100 characters); an omitted value is cleared.
-Remove takes `row_version`. The list holds `id`, `document_type`, `payment_reference`, `expires_on`
-and `uploaded_at` of the current documents; `payment_reference` is null unless the caller captured
-the member or holds `member_document.view` at the home branch. The file is sent as an attachment with
-`Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, is rate-limited by
+Remove takes `row_version`. The list holds `id`, `document_type`, `payment_reference`, `expires_on`,
+`uploaded_at`, `uploaded_by` (with `people`), `content_type` and `size_bytes` of the current
+documents; `payment_reference` is null unless the caller captured the member or holds
+`member_document.view` at the home branch, and `payment_reference_withheld` is true when one is
+recorded and not shown. `may_open` says whether the caller may open the file now: a photo or
+signature, a holder of the code, or the author while the member is a `DRAFT`. The file is sent as an
+attachment with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, is rate-limited by
 `member-document-content`, and each opening of a type other than photo and signature is audited.
 Refusals: `413` `request_body_too_large`, `422` `document_store.type_not_allowed`,
 `document_store.content_mismatch`, `document_store.empty`, `member.document_type_not_allowed`,
@@ -2200,21 +2208,32 @@ Refusals: `413` `request_body_too_large`, `422` `document_store.type_not_allowed
 `member.not_draft`.
 
 **Changes to admitted members** (#545). The proposal takes `row_version` (the member's) and any of
-`home_branch_id`, `identity` (`person` or `name`), `addresses`, `preferred_language`,
-`identifiers`, `related_parties`, `employments`, `signatories` (`mandate_rule`, `signatories`) and
-`documents: true`. Each section stated replaces what the member holds; an omitted one is left
-alone. The member must be `ACTIVE`, `DORMANT`, `SUSPENDED` or `EXITING`, and nothing on them moves
-until a second person approves (#545c). Every later act takes the change's `row_version`. The detail
-holds `values` (per section `old`, `new`, `changed_fields`; null once the member is erased),
-`documents` and `decision_reason`. Identifier values, payroll numbers and related parties'
-contacts and identification numbers are masked, except that the proposer of a pending change sees
-`new` whole. `GET /api/v1/members/{member_id}` carries `pending_change_id`. Refusals: `409`
-`member.change_not_allowed`, `member.change_pending`, `member.change_not_pending`, `member.stale`,
-`member.change_documents_not_declared`, `member.document_limit_reached`; `403`
-`member.change_not_proposer`, `member.change_checker_is_proposer` (while the member-changes
-switch is on); `422` `member.change_empty`,
-`member.change_too_large`, `member.document_type_not_allowed`, `member.reason_required`,
-`member.document_replacement_invalid`.
+`home_branch_id`, `identity` (`person` or `name`), `addresses`, `preferred_language`, `identifiers`,
+`related_parties`, `employments`, `signatories` (`mandate_rule`, `signatories`) and `documents:
+true`. Each section stated replaces what the member holds; an omitted one is left alone.
+`kept_identifier_ids`, `kept_related_party_ids` and `kept_employment_ids` name entries, by the `id`
+their read gives, that stay as they are, so a masked value is never typed again: an entry neither
+kept nor stated is removed, naming one states the section, and a refusal counts the kept entries
+after the stated ones (`422` `member.kept_entry_unknown`, `member.too_many_entries`).
+`amended_related_parties` (`related_party_id`, `party`) changes current related parties in place: a
+contact, a guardian's contact or an identification number left out stays as held, and stays masked
+to the proposer. The member
+must be `ACTIVE`, `DORMANT`, `SUSPENDED` or `EXITING`, and nothing on them moves until a second
+person approves (#545c). Every later act takes the change's `row_version`. The detail holds `values`
+(per section `old`, `new`, `changed_fields`; null once the member is erased), `documents` and
+`decision_reason`. Identifier values, payroll numbers and related parties' contacts and
+identification numbers are masked, except that the proposer of a pending change sees the changed
+entries of `new` whole. `readiness` says what a pending change still needs, by the rules its
+approval runs: `requirements` (`code`, `section`, `item`, as for a draft) and `blocked_by`, the
+codes of what else stops it (`member.change_stale`, a value the pack lacks, a language it no longer
+offers, an employer that takes no new employments, more documents of a type than a member may
+hold). It does not foresee a number another member holds. `GET /api/v1/members/{member_id}`
+carries `pending_change_id`.
+Refusals: `409` `member.change_not_allowed`, `member.change_pending`, `member.change_not_pending`,
+`member.stale`, `member.change_documents_not_declared`, `member.document_limit_reached`; `403`
+`member.change_not_proposer`, `member.change_checker_is_proposer` (while the member-changes switch
+is on); `422` `member.change_empty`, `member.change_too_large`, `member.document_type_not_allowed`,
+`member.reason_required`, `member.document_replacement_invalid`.
 
 **Replacing a document.** `POST .../changes/{change_id}/documents/{document_type}` takes an
 optional, repeatable query parameter `replaces` (at most five ids,
@@ -2374,6 +2393,7 @@ ones included) is a `403` too.
 | `422` | `member.guardian_incomplete` | A guardian's name or contact without the other |
 | `422` | `member.identification_incomplete` | An identification type or number without the other |
 | `422` | `member.identification_invalid` | A number without the shape of its document |
+| `422` | `member.related_party_contact_invalid` | A contact of digits alone that is not a valid phone number |
 | `409` | `member.admission_branch_not_selected` | A fee is due and the caller is not working in the home branch |
 | `409` | `member.admission_fee_currency` | The entrance fee is not in the functional currency |
 | `409` | `member.payment_reference_missing` | A fee is due and the proof of payment has no reference |

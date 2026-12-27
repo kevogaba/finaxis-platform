@@ -6,6 +6,7 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.documents.StoredDocument
+import com.finaxis.platform.common.documents.StoredDocumentFacts
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberAuditCommands
@@ -16,6 +17,7 @@ import com.finaxis.platform.member.application.MemberSummary
 import com.finaxis.platform.member.application.documentAuditFacts
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberPermissions
+import com.finaxis.platform.member.domain.MemberStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -25,14 +27,27 @@ import java.util.UUID
 data class MemberDocumentSet(
     val memberId: UUID,
     val rowVersion: Long,
-    val documents: List<MemberDocument>,
+    val documents: List<VisibleMemberDocument>,
+)
+
+/** One document as the caller may see it. */
+data class VisibleMemberDocument(
+    /** Its metadata, without a payment reference the caller may not see. */
+    val document: MemberDocument,
+    /** True when a payment reference is recorded and left out. */
+    val referenceWithheld: Boolean,
+    /** The kind and size of its file; null when the store no longer holds it. */
+    val file: StoredDocumentFacts?,
+    /** Whether the caller may open the file now. */
+    val mayOpen: Boolean,
 )
 
 /**
  * The gated reads of a member's documents (ADR 0030 point 5): `member.view` tenant-wide or at the
  * member's home branch. A payment reference is shown only to the member's author and to a holder of
  * `member_document.view` at that branch. Opening any file but the photo or the signature also needs
- * `member_document.view` at that branch, and is audited before the bytes are handed out.
+ * `member_document.view` at that branch, and is audited before the bytes are handed out; a draft's
+ * author may open its files without the code, to check what they attached.
  */
 @Service
 class MemberDocumentQueryService(
@@ -63,12 +78,22 @@ class MemberDocumentQueryService(
     private fun visibleDocuments(
         actor: MemberActor,
         member: MemberSummary,
-    ): List<MemberDocument> {
+    ): List<VisibleMemberDocument> {
         val held = documents.current(actor.organisationId, member.id)
-        if (member.createdBy == actor.actorId || mayOpenScans(actor, member.homeBranchId)) {
-            return held
+        val facts = files.describe(actor.organisationId, held.map { it.storedObjectId })
+        val author = member.createdBy == actor.actorId
+        val scans = mayOpenScans(actor, member.homeBranchId)
+        return held.map {
+            val withheld = it.paymentReference != null && !author && !scans
+            VisibleMemberDocument(
+                document = if (withheld) it.copy(paymentReference = null) else it,
+                referenceWithheld = withheld,
+                file = facts[it.storedObjectId],
+                mayOpen =
+                    it.type.openToViewers || scans ||
+                        (author && member.status == MemberStatus.DRAFT),
+            )
         }
-        return held.map { it.copy(paymentReference = null) }
     }
 
     private fun mayOpenScans(
@@ -105,7 +130,8 @@ class MemberDocumentQueryService(
                 .current(actor.organisationId, member.id)
                 .firstOrNull { it.id == documentId }
                 ?: throw ResourceNotFoundException()
-        if (!document.type.openToViewers) {
+        val ownDraft = member.createdBy == actor.actorId && member.status == MemberStatus.DRAFT
+        if (!document.type.openToViewers && !ownDraft) {
             guard.requireBranchPermission(
                 actor.actorId,
                 actor.organisationId,

@@ -2,6 +2,7 @@ package com.finaxis.platform.member.adapter.inbound.web
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.CONFIGURATION_CHANGE
 import com.finaxis.platform.jooq.tables.references.IDENTITY_VERIFICATION
 import com.finaxis.platform.jooq.tables.references.NOTIFICATION_DISPATCH
@@ -152,6 +153,68 @@ class MemberChangeApprovalApiIntegrationTests
 
             // The old number is free for another member; the first keeps its tax number.
             admittedMember(case.society, OLD_ID, "+255712000333", taxId = "A$NEW_ID")
+        }
+
+        @Test
+        fun `a change keeps an entry by its id and says what it still needs`() {
+            val case = admittedMember()
+            val kept = listOf("NATIONAL_ID", "TAX_ID").map { identifierId(case, it) }
+            val change =
+                propose(
+                    case,
+                    "identifiers" to
+                        listOf(mapOf("identifier_type" to "PHONE", "value" to NEW_PHONE)),
+                    "kept_identifier_ids" to kept,
+                    "documents" to true,
+                )
+
+            fun unmet(): List<String?> {
+                val readiness =
+                    get(case.checker, "${path(case)}/changes/$change")
+                        .expect(200)
+                        .required("readiness")
+                assertEquals(0, readiness.required("blocked_by").size())
+                return readiness.required("requirements").toList().map { it.nullable("item") }
+            }
+
+            assertEquals(listOf<String?>("SIGNED_FORM"), unmet())
+            val signed = upload(case, change, "SIGNED_FORM", 0)
+            assertEquals(emptyList(), unmet())
+
+            // Only the phone is typed again: the numbers kept are not new.
+            approveChange(case.checker, case, change, signed.second, "PHONE" to NEW_PHONE)
+                .expect(200)
+            assertEquals(kept, listOf("NATIONAL_ID", "TAX_ID").map { identifierId(case, it) })
+            val decided = get(case.checker, "${path(case)}/changes/$change").expect(200)
+            assertTrue(decided.required("readiness").isNull)
+        }
+
+        @Test
+        fun `a move to a branch that closed meanwhile is told before the approval`() {
+            val case = admittedMember()
+            val other = branch(case.tenant)
+            val change = propose(case, "home_branch_id" to other)
+
+            fun unmet() =
+                get(case.checker, "${path(case)}/changes/$change")
+                    .expect(200)
+                    .required("readiness")
+                    .required("requirements")
+                    .toList()
+                    .map { it.text("code") }
+
+            assertEquals(emptyList(), unmet())
+            database.ownerDsl
+                .update(BRANCH)
+                .set(BRANCH.STATUS, "SUSPENDED")
+                .where(BRANCH.ID.eq(other))
+                .execute()
+
+            assertEquals(listOf("member.home_branch_not_active"), unmet())
+            assertEquals(
+                "member.home_branch_not_active",
+                approveChange(case.checker, case, change, 0).expect(422).text("code"),
+            )
         }
 
         @Test

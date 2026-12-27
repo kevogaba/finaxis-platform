@@ -16,6 +16,8 @@ internal object MemberPathKinds {
             // A review is of an admitted member (#546).
             "GET /api/{version}/members/{member_id}/kyc-reviews|{member_id}" to
                 resource(ResourceKind.REVIEWED_MEMBER),
+            "GET /api/{version}/members/{member_id}/kyc-reviews/readiness|{member_id}" to
+                resource(ResourceKind.REVIEWED_MEMBER),
             "POST /api/{version}/members/{member_id}" +
                 "/kyc-reviews/{review_id}/submit|{member_id}" to
                 resource(ResourceKind.REVIEWED_MEMBER),

@@ -46,12 +46,29 @@ class MemberDraftRules(
         organisationId: UUID,
         branchId: UUID,
     ) {
-        if (branches.isActive(organisationId, branchId) != true) {
+        if (!isActiveBranch(organisationId, branchId)) {
             throw InvalidOperationException(
                 code = MemberErrors.HOME_BRANCH_NOT_ACTIVE,
                 safeDetail = "The home branch must be an active branch of the organisation.",
             )
         }
+    }
+
+    /** Whether [branchId] is an `ACTIVE` branch of the tenant. */
+    fun isActiveBranch(
+        organisationId: UUID,
+        branchId: UUID,
+    ): Boolean = branches.isActive(organisationId, branchId) == true
+
+    /** Whether the tenant's market offers [language] today; the default one always is. */
+    fun offersLanguage(
+        organisationId: UUID,
+        language: String,
+    ): Boolean {
+        if (language == DEFAULT_LANGUAGE) return true
+        val businessDate =
+            businessDates.currentBusinessDate(organisationId) ?: missingBusinessDate()
+        return language in policy.forTenant(organisationId, businessDate).supportedLanguages()
     }
 
     /**
@@ -88,9 +105,7 @@ class MemberDraftRules(
             preferredLanguage =
                 draft.preferredLanguage
                     ?.also {
-                        if (it != DEFAULT_LANGUAGE && it != heldLanguage) {
-                            requireSupported(organisationId, it)
-                        }
+                        if (it != heldLanguage) requireSupported(organisationId, it)
                     }
                     ?: DEFAULT_LANGUAGE,
             person = draft.person,
@@ -130,9 +145,7 @@ class MemberDraftRules(
         organisationId: UUID,
         language: String,
     ) {
-        val businessDate =
-            businessDates.currentBusinessDate(organisationId) ?: missingBusinessDate()
-        if (language !in policy.forTenant(organisationId, businessDate).supportedLanguages()) {
+        if (!offersLanguage(organisationId, language)) {
             throw InvalidOperationException(
                 code = MemberErrors.LANGUAGE_NOT_SUPPORTED,
                 safeDetail = "The preferred language is not supported in this market.",

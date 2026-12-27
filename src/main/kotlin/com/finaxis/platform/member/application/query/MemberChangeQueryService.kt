@@ -45,6 +45,8 @@ data class MemberChangeDetail(
     val changes: MemberChangeDiff?,
     val documents: List<ProposedDocument>,
     val names: MemberChangeNames = MemberChangeNames(),
+    /** What a pending change still needs; null once it is decided or its values are gone. */
+    val readiness: UpkeepReadiness? = null,
 )
 
 /**
@@ -113,25 +115,31 @@ class MemberChangeQueryService(
     ): MemberChangeDetail {
         val visibility = requireView(actor)
         val member =
-            members.findSummary(actor.organisationId, memberId, visibility.restriction)
+            members.find(actor.organisationId, memberId, visibility.restriction)
                 ?: throw unseenMember(visibility)
         val revision =
             revisions.find(actor.organisationId, member.id, changeId)
                 ?: throw ResourceNotFoundException()
-        val own =
-            revision.proposedBy == actor.actorId &&
-                revision.status == MemberRevisionStatus.PENDING
+        val pending = revision.status == MemberRevisionStatus.PENDING
+        val own = pending && revision.proposedBy == actor.actorId
         val payload = revisions.payload(actor.organisationId, revision.id)
+        val proposed = proposedDocuments(actor, revision, payload)
         val changes = payload?.diff(ChangeMask.ALL, if (own) ChangeMask.NONE else ChangeMask.ALL)
         return MemberChangeDetail(
             revision = revision,
             changes = changes,
-            documents = proposedDocuments(actor, revision, payload),
+            documents = proposed,
             names =
                 changes?.let {
                     reads.names.namesOf(actor.organisationId, it, visibility.restriction)
                 }
                     ?: MemberChangeNames(),
+            readiness =
+                payload
+                    ?.takeIf { pending }
+                    ?.let {
+                        reads.readiness.of(member, it, proposed.map { file -> file.document })
+                    },
         )
     }
 

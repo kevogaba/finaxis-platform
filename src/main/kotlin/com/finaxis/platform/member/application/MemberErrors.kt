@@ -113,6 +113,9 @@ object MemberErrors {
     /** An identification number without the general shape of its document. */
     const val IDENTIFICATION_INVALID = "member.identification_invalid"
 
+    /** A related party's contact that can only be a phone number, and is not a valid one. */
+    const val RELATED_PARTY_CONTACT_INVALID = "member.related_party_contact_invalid"
+
     /** An individual with no next of kin, at submission. */
     const val NEXT_OF_KIN_REQUIRED = "member.next_of_kin_required"
 
@@ -247,6 +250,12 @@ object MemberErrors {
 
     /** A change that states nothing, or a section equal to what the member holds. */
     const val CHANGE_EMPTY = "member.change_empty"
+
+    /** A change keeps an entry the member does not hold in that section, or keeps one twice. */
+    const val KEPT_ENTRY_UNKNOWN = "member.kept_entry_unknown"
+
+    /** The entries a change states and keeps are more than one section holds. */
+    const val TOO_MANY_ENTRIES = "member.too_many_entries"
 
     /** The old and new values of a change exceed what one record holds. */
     const val CHANGE_TOO_LARGE = "member.change_too_large"

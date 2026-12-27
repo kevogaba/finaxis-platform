@@ -6,8 +6,10 @@ import com.fasterxml.jackson.annotation.Nulls
 import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.application.MemberDocument
+import com.finaxis.platform.member.application.change.AmendedParty
 import com.finaxis.platform.member.application.change.ChangeConfirmation
 import com.finaxis.platform.member.application.change.IdentityValues
+import com.finaxis.platform.member.application.change.KeptEntries
 import com.finaxis.platform.member.application.change.MemberChangeDocumentResult
 import com.finaxis.platform.member.application.change.MemberChangeProposal
 import com.finaxis.platform.member.application.change.MemberRevision
@@ -45,6 +47,9 @@ private const val MAX_EMPLOYMENTS = 20
 private const val MAX_SIGNATORIES = 50
 private const val MAX_CONFIRMATIONS = 5
 private const val MAX_TYPED = 254
+private const val KEPT =
+    "The ids of current entries that stay as they are, without their values. An entry neither " +
+        "kept nor stated is removed."
 
 /** An individual's personal details, or an entity's name, as they are to be. */
 data class MemberIdentityChangeRequest(
@@ -70,8 +75,22 @@ data class MemberSignatoriesChangeRequest(
 )
 
 /**
- * A proposed change. Each section stated replaces what the member holds there; an omitted or null
- * one is left alone. The string form holds no value.
+ * A related party the member holds, as they are to be. A `contact`, or a `guardian_contact` with
+ * its `guardian_name`, or an `identification_number` with its unchanged `identification_type`,
+ * stays as held when it is left out, so a value the proposer sees masked is not typed again.
+ */
+data class AmendedRelatedPartyRequest(
+    @field:NotNull
+    @field:Schema(description = "The current related party this changes.")
+    val relatedPartyId: UUID?,
+    @field:NotNull
+    @field:Valid
+    val party: MemberRelatedPartyRequest?,
+)
+
+/**
+ * A proposed change. Each section stated replaces what the member holds there, but for the entries
+ * it keeps by id; an omitted or null one is left alone. The string form holds no value.
  */
 data class ProposeMemberChangeRequest(
     /** The member's version. */
@@ -95,6 +114,22 @@ data class ProposeMemberChangeRequest(
     @field:Size(max = MAX_EMPLOYMENTS)
     @param:JsonSetter(contentNulls = Nulls.FAIL)
     val employments: List<@Valid MemberEmploymentRequest>? = null,
+    @field:Size(max = MAX_IDENTIFIERS)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
+    @field:Schema(description = KEPT)
+    val keptIdentifierIds: List<UUID>? = null,
+    @field:Size(max = MAX_PARTIES)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
+    @field:Schema(description = KEPT)
+    val keptRelatedPartyIds: List<UUID>? = null,
+    @field:Size(max = MAX_PARTIES)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
+    @field:Schema(description = "The current related parties to change in place.")
+    val amendedRelatedParties: List<@Valid AmendedRelatedPartyRequest>? = null,
+    @field:Size(max = MAX_EMPLOYMENTS)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
+    @field:Schema(description = KEPT)
+    val keptEmploymentIds: List<UUID>? = null,
     @field:Valid
     val signatories: MemberSignatoriesChangeRequest? = null,
     @field:Schema(description = "True to attach files to the change after proposing it.")
@@ -120,6 +155,19 @@ data class ProposeMemberChangeRequest(
                     )
                 },
             documents = documents == true,
+            kept =
+                KeptEntries(
+                    identifiers = keptIdentifierIds,
+                    relatedParties = keptRelatedPartyIds,
+                    amendedParties =
+                        amendedRelatedParties?.map {
+                            AmendedParty(
+                                checkNotNull(it.relatedPartyId),
+                                checkNotNull(it.party).toParty(),
+                            )
+                        },
+                    employments = keptEmploymentIds,
+                ),
         )
 
     override fun toString(): String = "ProposeMemberChangeRequest([redacted])"
@@ -361,6 +409,8 @@ data class MemberChangeDetailResponse(
     val values: MemberChangeSectionsResponse?,
     @field:Schema(description = "The files waiting with a pending change.")
     val documents: List<ChangeDocumentResponse>,
+    @field:Schema(description = "What a pending change still needs; null once it is decided.")
+    val readiness: UpkeepReadinessResponse?,
     @field:Schema(description = PEOPLE_NOTE)
     val people: List<ActorRefResponse>? = null,
 ) : NamesPeople<MemberChangeDetailResponse> {
@@ -426,6 +476,7 @@ fun MemberChangeDetail.toResponse() =
         decisionReason = revision.decisionReason,
         values = changes?.toResponse(names),
         documents = documents.map { it.toChangeResponse() },
+        readiness = readiness?.toResponse(),
     )
 
 private fun ProposedDocument.toChangeResponse() =

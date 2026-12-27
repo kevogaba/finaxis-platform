@@ -28,8 +28,9 @@ class MemberRelatedPartyApplier(
         member: MemberRecord,
         stated: List<RelatedParty>,
     ): RelatedPartyPlan {
-        val wanted = rules.prepare(member.organisationId, stated)
         val ended = parties.current(member.organisationId, member.id).toMutableList()
+        val held = ended.map { it.party }.toSet()
+        val wanted = rules.prepare(member.organisationId, stated, held)
         // Matched one for one, so two identical entries are two rows.
         val added = wanted.filterNot { party -> ended.removeOneStating(party) }
         return RelatedPartyPlan(wanted, ended, added)

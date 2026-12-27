@@ -2,6 +2,7 @@ package com.finaxis.platform.common.documents.adapter.outbound.persistence
 
 import com.finaxis.platform.common.documents.PurgeCandidate
 import com.finaxis.platform.common.documents.StoredContent
+import com.finaxis.platform.common.documents.StoredDocumentFacts
 import com.finaxis.platform.common.documents.StoredObject
 import com.finaxis.platform.common.documents.StoredObjectPurgeStore
 import com.finaxis.platform.common.documents.StoredObjectStatus
@@ -45,6 +46,22 @@ class JooqStoredObjectStore(
             .set(STORED_OBJECT.UPDATED_BY, actorId)
             .execute()
     }
+
+    override fun describe(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, StoredDocumentFacts> =
+        dsl
+            .select(STORED_OBJECT.ID, STORED_OBJECT.CONTENT_TYPE, STORED_OBJECT.SIZE_BYTES)
+            .from(STORED_OBJECT)
+            .where(STORED_OBJECT.ORGANISATION_ID.eq(organisationId))
+            .and(STORED_OBJECT.ID.`in`(ids))
+            .and(STORED_OBJECT.STATUS.eq(StoredObjectStatus.STORED.name))
+            .fetch()
+            .associate {
+                checkNotNull(it.value1()) to
+                    StoredDocumentFacts(checkNotNull(it.value2()), checkNotNull(it.value3()))
+            }
 
     override fun markStored(
         organisationId: UUID,

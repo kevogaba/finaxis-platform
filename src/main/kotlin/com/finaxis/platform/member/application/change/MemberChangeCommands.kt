@@ -26,6 +26,8 @@ data class MemberChangeProposal(
     val employments: List<MemberEmploymentInput>? = null,
     val signatories: SignatoryValues? = null,
     val documents: Boolean = false,
+    /** What the three list sections keep as they are; naming one entry states the section. */
+    val kept: KeptEntries = KeptEntries(),
 ) {
     override fun toString(): String = "MemberChangeProposal([redacted])"
 }

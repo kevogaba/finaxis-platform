@@ -4,6 +4,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.member.MemberBusinessDateLookup
+import com.finaxis.platform.member.MemberCountryLookup
 import com.finaxis.platform.member.domain.IdentificationType
 import com.finaxis.platform.member.domain.IdentifierNormalisation
 import com.finaxis.platform.member.domain.RelatedParty
@@ -17,16 +18,24 @@ import java.util.UUID
 @Component
 class MemberRelatedPartyRules(
     private val businessDates: MemberBusinessDateLookup,
+    private val countries: MemberCountryLookup,
 ) {
     /**
-     * The values to write for [parties]. A refusal about one entry names its position, never a
-     * person or a value.
+     * The values to write for [parties]. A contact stated exactly as one is [held] stays as it is,
+     * so one recorded before phone numbers were normalised is not a change. A refusal about one
+     * entry names its position, never a person or a value.
      */
     fun prepare(
         organisationId: UUID,
         parties: List<RelatedParty>,
+        held: Set<RelatedParty> = emptySet(),
     ): List<RelatedParty> {
-        val normalised = parties.mapIndexed { index, party -> normalised(party, entry(index)) }
+        val region by lazy { countries.countryCode(organisationId) }
+        val contacts = held.flatMap { listOfNotNull(it.contact, it.guardianContact) }.toSet()
+        val normalised =
+            parties.mapIndexed { index, party ->
+                if (party in held) party else normalised(party, entry(index), contacts) { region }
+            }
         val businessDate by lazy { businessDate(organisationId) }
         requireRules(normalised) { businessDate }
         return normalised
@@ -54,29 +63,50 @@ class MemberRelatedPartyRules(
     private fun entry(position: Int) = "related_parties[$position]"
 
     /**
-     * Trimmed text, two decimals on a share and a canonical identification number. An optional
+     * Trimmed text, two decimals on a share, a canonical identification number, and a phone
+     * number in E.164 as the member's own is (MG-19). An optional
      * text that trims to nothing (Unicode spaces pass `@NotBlank`) is absent.
      */
     private fun normalised(
         party: RelatedParty,
         field: String,
+        heldContacts: Set<String>,
+        region: () -> String,
     ): RelatedParty =
         party.copy(
             fullName = required(party.fullName, field),
             relationship = required(party.relationship, field),
-            contact = optional(party.contact),
+            contact =
+                party.contact.takeIf { it in heldContacts }
+                    ?: contact(party.contact, field, region),
             allocationPercent =
                 party.allocationPercent?.let {
                     if (it.stripTrailingZeros().scale() > DECIMALS) it else it.setScale(DECIMALS)
                 },
             guardianName = optional(party.guardianName),
-            guardianContact = optional(party.guardianContact),
+            guardianContact =
+                party.guardianContact.takeIf { it in heldContacts }
+                    ?: contact(party.guardianContact, field, region),
             identificationNumber =
                 optional(party.identificationNumber)
                     ?.let { number(party.identificationType, it, field) },
         )
 
     private fun optional(text: String?): String? = text?.trim()?.ifEmpty { null }
+
+    private fun contact(
+        text: String?,
+        field: String,
+        region: () -> String,
+    ): String? =
+        optional(text)?.let {
+            IdentifierNormalisation.contact(it, region)
+                ?: throw InvalidOperationException(
+                    code = MemberErrors.RELATED_PARTY_CONTACT_INVALID,
+                    safeDetail = "A contact that is a phone number is not a valid one.",
+                    field = field,
+                )
+        }
 
     private fun required(
         text: String,

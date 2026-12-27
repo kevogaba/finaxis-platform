@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
+import tools.jackson.databind.JsonNode
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -81,6 +82,10 @@ class MemberDocumentApiIntegrationTests
 
             val listed = list(draft).expect(200)
             assertEquals(3L, listed.required("row_version").asLong())
+            val scan = listed.required("documents").toList().first()
+            assertEquals("application/pdf", scan.text("content_type"))
+            assertEquals(PDF.size.toLong(), scan.required("size_bytes").asLong())
+            assertEquals(listOf(draft.tenant.maker.principal.userId), scan.people())
             assertEquals(
                 listOf("ID_SCAN", "PHOTO", "SIGNATURE"),
                 listed.required("documents").toList().map { it.text("document_type") },
@@ -252,7 +257,27 @@ class MemberDocumentApiIntegrationTests
             content(draft, scan, viewer(draft, MemberPermissions.DOCUMENT_VIEW))
                 .andExpect { status { isOk() } }
             assertEquals(1, openings(draft))
+
+            // The author checks what they attached while it is a draft, and that is recorded too.
+            content(draft, scan, draft.tenant.maker).andExpect { status { isOk() } }
+            assertEquals(2, openings(draft))
+            assertEquals(listOf(true, true), mayOpen(draft, draft.tenant.maker))
+            assertEquals(listOf(false, true), mayOpen(draft, viewer))
+            submit(draft)
+            content(draft, scan, draft.tenant.maker).expect(403)
+            assertEquals(listOf(false, true), mayOpen(draft, draft.tenant.maker))
         }
+
+        /** Whether [token] may open each document of [draft], by type. */
+        private fun mayOpen(
+            draft: DraftMember,
+            token: AppPrincipalAuthenticationToken,
+        ): List<Boolean> =
+            list(draft, token)
+                .expect(200)
+                .required("documents")
+                .toList()
+                .map { it.required("may_open").asBoolean() }
 
         @Test
         fun `a viewer of another branch sees nothing, and unknown ids answer alike`() {
@@ -329,11 +354,19 @@ class MemberDocumentApiIntegrationTests
             val proof = added(upload(draft, "PROOF_OF_PAYMENT", 0, File(PDF)))
             update(draft, proof, 1, "01-01-2030", "REF-9").expect(200)
 
-            fun reference(token: AppPrincipalAuthenticationToken): String? {
+            fun document(token: AppPrincipalAuthenticationToken): JsonNode {
                 val document = list(draft, token).expect(200).required("documents").single()
                 assertEquals("01-01-2030", document.text("expires_on"))
-                val reference = document.get("payment_reference")
-                return reference?.takeUnless { it.isNull }?.asString()
+                return document
+            }
+
+            fun reference(token: AppPrincipalAuthenticationToken): String? {
+                val document = document(token)
+                val shown = document.nullable("payment_reference")
+                // A reference that is not shown is said to exist.
+                val withheld = document.required("payment_reference_withheld").asBoolean()
+                assertEquals(shown == null, withheld)
+                return shown
             }
 
             assertEquals("REF-9", reference(draft.tenant.maker))

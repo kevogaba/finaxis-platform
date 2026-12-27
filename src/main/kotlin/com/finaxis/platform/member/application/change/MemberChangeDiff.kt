@@ -56,7 +56,7 @@ data class ChangeMask(
         /** Everything sensitive hidden. */
         val ALL = ChangeMask(own = true, relatives = true)
 
-        /** Nothing hidden: the proposer reading what they stated. */
+        /** Nothing hidden: the proposer reading the new entries they stated. */
         val NONE = ChangeMask(own = false, relatives = false)
     }
 }
@@ -80,8 +80,9 @@ fun MemberChangePayload.diff(
                 }
             },
         relatedParties =
-            relatedParties?.let {
-                listDiff(it) { party, old -> party.masked(side(old)) }
+            relatedParties?.let { change ->
+                val held = change.before.flatMap(RelatedParty::hiddenValues).toSet()
+                listDiff(change) { party, old -> party.masked(side(old), held) }
             },
         employments =
             employments?.let {
@@ -101,7 +102,26 @@ private fun identityDiff(change: SectionChange<IdentityValues>) =
 private fun addressDiff(change: SectionChange<List<MemberAddress>>) =
     listDiff(change, keyed(change.before, change.after, ::addressFields)) { value, _ -> value }
 
-private fun RelatedParty.masked(mask: ChangeMask) = if (mask.relatives) masked() else this
+/**
+ * A changed entry may hold a value kept from the record, which its proposer sees masked there: one
+ * the record already [held] stays masked for them here.
+ */
+private fun RelatedParty.masked(
+    mask: ChangeMask,
+    held: Set<String>,
+): RelatedParty {
+    val hidden = masked()
+    if (mask.relatives) return hidden
+    return copy(
+        contact = if (contact in held) hidden.contact else contact,
+        guardianContact = if (guardianContact in held) hidden.guardianContact else guardianContact,
+        identificationNumber =
+            if (identificationNumber in held) hidden.identificationNumber else identificationNumber,
+    )
+}
+
+private fun RelatedParty.hiddenValues() =
+    listOfNotNull(contact, guardianContact, identificationNumber)
 
 private fun IdentifierValues.masked(mask: ChangeMask) =
     if (mask.own) copy(value = type.mask(value)) else this
@@ -117,7 +137,10 @@ private fun <T> listDiff(
 ): SectionDiff<List<DiffEntry<T>>> =
     SectionDiff(
         entries(change.before, change.after).map { DiffEntry(show(it.values, true), it.changed) },
-        entries(change.after, change.before).map { DiffEntry(show(it.values, false), it.changed) },
+        entries(change.after, change.before).map {
+            // An entry that stays may have been kept by its id: its proposer never saw it whole.
+            DiffEntry(show(it.values, !it.changed), it.changed)
+        },
         changedFields,
     )
 

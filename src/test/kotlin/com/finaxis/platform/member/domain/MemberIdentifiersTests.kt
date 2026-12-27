@@ -134,6 +134,18 @@ class MemberIdentifiersTests {
     }
 
     @Test
+    fun `a contact that can only be a phone number is one, and any other text is kept`() {
+        val tanzania = { "TZ" }
+        assertEquals("+255712000222", IdentifierNormalisation.contact("0712 000 222", tanzania))
+        listOf("0712000", "+255 712 000 22", "0712000222000").forEach {
+            assertNull(IdentifierNormalisation.contact(it, tanzania), it)
+        }
+        listOf("neema@example.test", "P.O. Box 1234567 Moshi", "123456").forEach {
+            assertEquals(it, IdentifierNormalisation.contact(it, tanzania))
+        }
+    }
+
+    @Test
     fun `text that is not a whole phone number is refused`() {
         listOf("", "12", "07123", "0712-FLOWERS", "0712 345 678 ext 9", "++255712345678")
             .forEach { assertNull(IdentifierNormalisation.phone(it, "TZ"), it) }

@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application.query
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.MissingPermissionException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberBusinessDateLookup
@@ -45,6 +46,7 @@ class KycReviewQueryService(
     private val members: MemberStore,
     private val reviews: KycReviewStore,
     private val businessDates: MemberBusinessDateLookup,
+    private val readiness: KycReviewReadiness,
 ) {
     /** A page of the member's reviews, newest first. */
     @GatedRead
@@ -61,6 +63,22 @@ class KycReviewQueryService(
             members.findSummary(actor.organisationId, memberId, visibility.restriction)
                 ?: throw unseenMember(visibility)
         return reviews.ofMember(actor.organisationId, member.id, page, size)
+    }
+
+    /** What the member's open review still needs; not found when none is open. */
+    @GatedRead
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun readiness(
+        actor: MemberActor,
+        memberId: UUID,
+    ): UpkeepReadiness {
+        val visibility = requireView(actor)
+        val member =
+            members.find(actor.organisationId, memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        val latest = reviews.ofMember(actor.organisationId, member.id, 0, 1).items.firstOrNull()
+        if (latest?.status?.open != true) throw ResourceNotFoundException()
+        return readiness.of(member)
     }
 
     /** A page of the open reviews of the members the caller may see, earliest due first. */

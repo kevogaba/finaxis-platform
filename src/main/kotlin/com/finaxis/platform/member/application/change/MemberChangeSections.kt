@@ -65,12 +65,14 @@ class MemberChangeSections(
     private val rules: MemberDraftRules,
     private val planners: MemberSectionPlanners,
     private val held: MemberHeldSections,
+    private val kept: MemberChangeKeptEntries,
 ) {
-    /** The values of [proposal] against the locked [member]. */
+    /** The values of [stated], and of the entries it keeps, against the locked [member]. */
     fun payload(
         member: MemberRecord,
-        proposal: MemberChangeProposal,
+        stated: MemberChangeProposal,
     ): ProposedChange {
+        val proposal = kept.resolve(member, stated)
         val details = detailsOf(member, proposal)
         val compared = Comparison()
         val payload =
