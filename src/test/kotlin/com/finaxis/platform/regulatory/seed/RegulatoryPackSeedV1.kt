@@ -377,6 +377,11 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "Not published yet",
             ),
+            OmittedKey(
+                key = "deposit_product_types_allowed",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

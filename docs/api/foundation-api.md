@@ -3193,6 +3193,62 @@ and the cycle `RECONCILED`. What stayed unpaid is still owed and is asked for ag
 | `422` | `payments.file_profile_not_usable` | Not an active layout of the kind `CHECKOFF_REMITTANCE` |
 | `503` | `document_store.unavailable` | The document store cannot be used; try again |
 
+### Deposit and savings products (#587)
+
+**The tenant's products of members' money and their versioned terms** (ADR 0068 D3, D4, N1, N2).
+BOSA products (member deposits, never withdrawn) and savings products (withdrawable savings and term
+deposits) are two sets of routes with their own permissions, and neither finds the other's products
+or versions. A product states what never changes: code, name, type and currency (always the tenant's
+own). Its terms are versions, proposed whole by one person and approved or rejected by another; an
+approval supersedes the approved version the day before the new one starts. Every mutation is an
+idempotent tenant mutation in the default transaction.
+
+`{family}` is `bosa` or `savings`; the permissions are `bosa_product.*` or `savings_product.*`.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/{family}-products?page&size` | `.view` | `200` page, by code |
+| `GET /api/v1/tenant/{family}-products/{id}` | `.view` | `200` |
+| `POST /api/v1/tenant/bosa-products` `{code, name}` | `.propose` | `201` |
+| `POST /api/v1/tenant/savings-products` `{code, name, product_type}` | `.propose` | `201` |
+| `GET /api/v1/tenant/{family}-products/{id}/versions?page&size` | `.view` | `200` page, highest number first |
+| `POST /api/v1/tenant/{family}-products/{id}/versions` | `.propose` | `201` the `PENDING` version |
+| `GET /api/v1/tenant/{family}-product-versions/{id}` | `.view` | `200` |
+| `POST /api/v1/tenant/{family}-product-versions/{id}/approve` | `.approve`; not the proposer, unless the tenant switched `require_maker_checker_for_deposit_products` off | `200` |
+| `POST /api/v1/tenant/{family}-product-versions/{id}/reject` `{reason}` | `.approve`; not the proposer | `200` |
+| `POST /api/v1/tenant/{family}-product-versions/{id}/withdraw` | `.propose`; the proposer only | `200` |
+
+A code is `^[A-Z][A-Z0-9_]{0,19}$`, unique among both families. A savings product's `product_type`
+is `ORDINARY`, `TARGET`, `CHILDREN`, `HOLIDAY`, `FIXED` or `CALL`.
+
+A BOSA version is `{effective_from, day_count, minimum_interest_balance, mapping_set_id}`: its rate
+is declared once a year, not here. A savings version adds `interest_payment` (`AT_MATURITY` exactly
+for `FIXED` and `CALL`), `rate_tiers` `[{from, rate}]` with `tier_method` (`WHOLE` or `SLICE`; both
+left out with `NONE`), `minimum_balance`, `withdrawal_limit_count` (a month), `withdrawals_from` and
+`withdrawals_to` (months, `HOLIDAY` only), `charges` `{withdrawal, monthly, below_minimum}`,
+`dormancy_months` (required but for `FIXED` and `CALL`), `term_months_min` and `term_months_max`
+(`FIXED`), `call_notice_days` (`CALL`) and `early_interest_percent` (`FIXED` and `CALL`: the part of
+the interest kept when ended early). Amounts and percents are decimal strings; `effective_from` is
+`dd-MM-yyyy`, from the business date to one year after it. The terms are checked again at approval.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `deposits.version_self_decision` | The proposer approves while a second person is required, or rejects; audited `DENIED` |
+| `403` | `deposits.version_not_proposer` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | No product or version of this family has this id in the tenant |
+| `404` | `accounting.mapping_set_not_found` | The mapping set is not the tenant's |
+| `409` | `deposits.product_code_taken` | A product of either family has the code |
+| `409` | `deposits.version_pending_exists`, `deposits.version_not_pending` | One proposal waits at a time, and is decided once |
+| `409` | `deposits.receipts_required` | The tenant does not take members' money through receipts yet |
+| `409` | `deposits.business_date_missing` | The tenant has no business date |
+| `409` | `regulatory.parameter_missing` | The pack does not state `deposit_product_types_allowed` |
+| `422` | `deposits.product_invalid`, `deposits.terms_invalid` | A value the product or its type does not admit |
+| `422` | `deposits.product_type_not_allowed` | The licence does not admit the type on the start date |
+| `422` | `deposits.control_account_wrong` | The mapping set does not map the family's role to the family's control account |
+| `422` | `accounting.mapping_role_missing` | An event of the terms has no account in the mapping set |
+| `422` | `deposits.effective_from_past`, `deposits.effective_from_too_far`, `deposits.starts_before_predecessor` | The start is out of range |
+| `422` | `deposits.reason_required`, `deposits.reason_too_long` | A rejection's reason is 1 to 500 characters |
+
 ### Share products (#553)
 
 **The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what

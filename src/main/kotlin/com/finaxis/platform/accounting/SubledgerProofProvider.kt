@@ -12,8 +12,11 @@ import java.util.UUID
  * through [SubledgerProofProvider].
  */
 enum class ControlSubledgerKind {
-    /** Member savings and deposit balances - a liability control. */
+    /** Withdrawable savings and term deposits (FOSA) - a liability control. */
     SAVINGS_DEPOSITS,
+
+    /** Non-withdrawable member deposits (BOSA) - a liability control (ADR 0068 N2). */
+    MEMBER_DEPOSITS,
 
     /** Member share capital - an equity control. */
     SHARE_CAPITAL,

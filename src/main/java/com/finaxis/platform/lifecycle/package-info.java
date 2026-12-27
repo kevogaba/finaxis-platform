@@ -28,6 +28,7 @@
       "common::transitions",
       "common::web-api",
       "common::web-idempotency",
+      "deposits",
       "member",
       "notifications",
       "notifications::email",

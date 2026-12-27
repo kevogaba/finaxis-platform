@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.mapping
 
+import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -86,6 +87,17 @@ class DefaultAccountMappingSets(
         return mapped != null &&
             mapped == accounts.findDesignated(organisationId, designation)?.id
     }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun mapsControl(
+        organisationId: UUID,
+        mappingSetId: UUID,
+        role: AccountRole,
+        kind: ControlSubledgerKind,
+    ): Boolean =
+        accountOf(organisationId, mappingSetId, role)
+            ?.let { accounts.findById(organisationId, it) }
+            ?.controlSubledgerKind == kind
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun postsOnly(

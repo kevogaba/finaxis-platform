@@ -1518,6 +1518,8 @@ definition byte for byte and names no figure.
   Not published yet
 - `reconciliation_escalate_days`: GAP
   Not published yet
+- `deposit_product_types_allowed`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1583,6 +1585,8 @@ definition byte for byte and names no figure.
   Not published yet
 - `reconciliation_escalate_days`: GAP
   Not published yet
+- `deposit_product_types_allowed`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1647,6 +1651,8 @@ definition byte for byte and names no figure.
 - `reconciliation_resolve_days`: GAP
   Not published yet
 - `reconciliation_escalate_days`: GAP
+  Not published yet
+- `deposit_product_types_allowed`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
@@ -1726,6 +1732,8 @@ definition byte for byte and names no figure.
 - `reconciliation_resolve_days`: GAP
   Not published yet
 - `reconciliation_escalate_days`: GAP
+  Not published yet
+- `deposit_product_types_allowed`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
@@ -2855,6 +2863,7 @@ after those, which are E3's (#553 to #562), and the last two, which are E4's (#5
 | `dividend_withholding_tax_percent` | `PERCENT` | % | GAP | GAP | GAP | GAP |
 | `reconciliation_resolve_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 | `reconciliation_escalate_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
+| `deposit_product_types_allowed` | `ENUM` list | | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -2921,6 +2930,11 @@ version carries both, no dividend is submitted.
 first) are #577's (ADR 0067 M8): the business days to explain money that does not match, and those
 after which it is escalated. Until a version carries them, such money gets no date and is never
 escalated.
+
+`deposit_product_types_allowed` (a list of `MEMBER_DEPOSIT`, `ORDINARY`, `TARGET`, `CHILDREN`,
+`HOLIDAY`, `FIXED` and `CALL`) is #587's (ADR 0068 N1): the products of members' money the licence
+admits. Until a version carries it, no terms of a deposit or savings product are proposed or
+approved.
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the

@@ -1,0 +1,22 @@
+package com.finaxis.platform.deposits.application
+
+import java.util.UUID
+
+/** The deposit acts whose second person a tenant may switch off (ADR 0068 N13). */
+enum class DepositApprovalAct {
+    /** The approval of a deposit product's terms. */
+    PRODUCT_TERMS,
+}
+
+/** Whether a tenant keeps the second person on a deposit approval (ADR 0068 N13, ADR 0066). */
+interface DepositApprovalControls {
+    /**
+     * Whether [act] refuses the person who asked for it in [organisationId]. It holds the
+     * organisation row `FOR SHARE` until the caller's transaction ends, so an approval never acts
+     * on a value that a committed change replaced. Requires a transaction.
+     */
+    fun requiresSecondPerson(
+        organisationId: UUID,
+        act: DepositApprovalAct,
+    ): Boolean
+}

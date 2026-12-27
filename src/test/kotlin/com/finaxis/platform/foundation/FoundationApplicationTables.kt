@@ -59,6 +59,8 @@ val APPLICATION_TABLES =
         "control_account_reconciliation_run",
         "data_subject_request",
         "day_end_carry_forward",
+        "deposit_product",
+        "deposit_product_version",
         "dividend_allocation",
         "dividend_declaration",
         "dividend_product_rate",

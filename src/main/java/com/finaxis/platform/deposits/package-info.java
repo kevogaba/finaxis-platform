@@ -1,0 +1,31 @@
+/**
+ * Member deposits and savings (epic #585, ADR 0068): non-withdrawable member deposits (BOSA) and
+ * withdrawable savings (FOSA) on one engine, with a ledger, a control account and permissions of
+ * their own.
+ *
+ * <p>What differs between the two families is in {@code FamilyPolicy} and nowhere else. #587 holds
+ * the products and their versioned terms. The base package is what other modules may use: {@code
+ * iam} implements {@code DepositPermissionGuard} and {@code lifecycle} implements {@code
+ * DepositTenantLookup} there, and this module depends on neither.
+ *
+ * <p>BIAN: Savings Account (adapted), Term Deposit (adapted). See
+ * docs/architecture/bian-service-landscape.md.
+ */
+@org.springframework.modulith.ApplicationModule(
+    displayName = "Deposits",
+    allowedDependencies = {
+      "accounting",
+      "accounting::domain",
+      "accounting::posting",
+      "common::application",
+      "common::audit",
+      "common::context",
+      "common::maker-checker",
+      "common::payments",
+      "common::web-api",
+      "common::web-idempotency",
+      "common::web-versioning",
+      "regulatory::policy",
+      "jooq"
+    })
+package com.finaxis.platform.deposits;

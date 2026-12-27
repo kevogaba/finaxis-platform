@@ -814,6 +814,21 @@ decision, and a day ended by who authorised its override (under the action of th
 `DENIED` row written independently. `day_end.carry_forward` names what stays open and the day, not
 why.
 
+## Deposit and savings products (#587)
+
+`DepositAuditCommands` is the only builder of a deposits audit row (`DepositAuditFreeTextRuleTests`):
+no amount, no rate, no reason and no typed text.
+
+- `deposit_product.create`, resource type `DEPOSIT_PRODUCT`, with the facts `family` and
+  `productType`.
+- `deposit_product.propose`, `.approve`, `.reject` and `.withdraw`, resource type
+  `DEPOSIT_PRODUCT_VERSION`, severity `HIGH`, with `family`, `depositProductId`, `versionNumber`,
+  `status` and `effectiveFrom`, and `selfApproved` where the proposer approved. A self-decision or a
+  withdrawal by another person is one `DENIED` row with `refusalCode`, written independently.
+
+The terms go to the change log (module `deposits`, entity types `deposit_product` and
+`deposit_product_version`), as a share product's do. A rejection's reason stays on the version.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

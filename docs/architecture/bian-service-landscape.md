@@ -114,13 +114,12 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 ### Current modules
 
 `accounting`, `iam`, `lifecycle`, `member`, `notifications`, `payments` (see
-[below](#payments)), `regulatory`, `shares`, `common`,
+[below](#payments)), `deposits` (see [below](#deposits)), `regulatory`, `shares`, `common`,
 `config`, `jooq`.
 
 ### Planned modules
 
-deposits (BOSA deposits and FOSA savings, see [below](#deposits-planned)), loans, billing/fees and
-financial statements as the product phases land.
+loans, billing/fees and financial statements as the product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -351,10 +350,10 @@ the day-end checks (`V124`) and #583 the cut-over to receipts.
 Tills, treasury, channel reconciliation and check-off are one module, not four: they share one
 receipt and one clearing account. BIAN has no domain for payroll check-off.
 
-### deposits (planned)
+### deposits
 
-Designed by #586 (epic #585, [ADR 0068](../adr/0068-member-deposits-and-savings.md)), to be declared
-by #587. Nothing of it is built.
+Epic #585, [ADR 0068](../adr/0068-member-deposits-and-savings.md). Partly built: the products and
+their terms (#587); accounts and interest follow.
 
 | Field | Value |
 | --- | --- |

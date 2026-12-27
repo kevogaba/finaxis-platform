@@ -280,6 +280,12 @@ object CatalogueSamples {
                     ),
                 refused = listOf("""["MONTHLY"]""", "\"YEAR_END_BALANCE\"", "[]"),
             ),
+            KeySample(
+                RegulatoryParameterCatalog.DEPOSIT_PRODUCT_TYPES_ALLOWED,
+                OWNER_DECISION,
+                accepted = listOf("""["MEMBER_DEPOSIT"]""", """["MEMBER_DEPOSIT","FIXED"]"""),
+                refused = listOf("""["CURRENT"]""", "\"ORDINARY\"", "[]"),
+            ),
             percent(
                 RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
                 citation = INSTRUMENT_NWDT,

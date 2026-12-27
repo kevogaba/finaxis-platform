@@ -131,6 +131,18 @@ object ApiPaths {
         /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
         const val SHARE_PRODUCT_VERSIONS = "$TENANT/share-product-versions"
 
+        /** Non-withdrawable member deposit products (#587). */
+        const val BOSA_PRODUCTS = "$TENANT/bosa-products"
+
+        /** Versions of the terms of member deposit products (#587). */
+        const val BOSA_PRODUCT_VERSIONS = "$TENANT/bosa-product-versions"
+
+        /** Savings and term deposit products (#587). */
+        const val SAVINGS_PRODUCTS = "$TENANT/savings-products"
+
+        /** Versions of the terms of savings products (#587). */
+        const val SAVINGS_PRODUCT_VERSIONS = "$TENANT/savings-product-versions"
+
         /** The accounts money moves through (#568, ADR 0067 M2). */
         const val SETTLEMENT_ACCOUNTS = "$TENANT/settlement-accounts"
 
@@ -407,6 +419,18 @@ object ApiPaths {
 
     /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
     const val SHARE_PRODUCT_VERSIONS = "$API_V1${Routes.SHARE_PRODUCT_VERSIONS}"
+
+    /** Absolute URL of [Routes.BOSA_PRODUCTS]. */
+    const val BOSA_PRODUCTS = "$API_V1${Routes.BOSA_PRODUCTS}"
+
+    /** Absolute URL of [Routes.BOSA_PRODUCT_VERSIONS]. */
+    const val BOSA_PRODUCT_VERSIONS = "$API_V1${Routes.BOSA_PRODUCT_VERSIONS}"
+
+    /** Absolute URL of [Routes.SAVINGS_PRODUCTS]. */
+    const val SAVINGS_PRODUCTS = "$API_V1${Routes.SAVINGS_PRODUCTS}"
+
+    /** Absolute URL of [Routes.SAVINGS_PRODUCT_VERSIONS]. */
+    const val SAVINGS_PRODUCT_VERSIONS = "$API_V1${Routes.SAVINGS_PRODUCT_VERSIONS}"
 
     /** The accounts money moves through (#568, ADR 0067 M2). */
     const val SETTLEMENT_ACCOUNTS = "$API_V1${Routes.SETTLEMENT_ACCOUNTS}"

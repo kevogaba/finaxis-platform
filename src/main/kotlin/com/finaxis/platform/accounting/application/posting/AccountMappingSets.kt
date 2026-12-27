@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.posting
 
+import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.PostingSide
@@ -59,6 +60,18 @@ interface AccountMappingSets {
         mappingSetId: UUID,
         role: AccountRole,
         designation: GlAccountDesignation,
+    ): Boolean
+
+    /**
+     * Whether the `APPROVED` set [mappingSetId] maps [role] to a control account of [kind]. A
+     * product whose balances a control account proves asks it, so that they are never posted to
+     * the control account of another product, whose proof would then always break (ADR 0068 N2).
+     */
+    fun mapsControl(
+        organisationId: UUID,
+        mappingSetId: UUID,
+        role: AccountRole,
+        kind: ControlSubledgerKind,
     ): Boolean
 
     /**

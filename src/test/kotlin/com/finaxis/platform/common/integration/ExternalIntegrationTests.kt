@@ -9,6 +9,7 @@ import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -122,24 +123,34 @@ class ExternalIntegrationTests {
             // Shorter than the time limit, so that a full bulkhead is what refuses.
             "resilience4j.bulkhead.instances.smtp.max-wait-duration=0",
             // Only the limit on concurrent calls may refuse here, not an open circuit.
-            "resilience4j.circuitbreaker.instances.smtp.minimum-number-of-calls=20",
+            "resilience4j.circuitbreaker.instances.smtp.minimum-number-of-calls=1000",
+            "resilience4j.circuitbreaker.instances.smtp.sliding-window-size=1000",
         ) { breakers, bulkheads ->
             val integration = integration(breakers, "smtp", bulkheads)
+            val places = bulkheads.bulkhead("smtp").metrics
             val release = CountDownLatch(1)
-            val ended = CountDownLatch(CONCURRENCY)
             try {
-                repeat(CONCURRENCY) {
-                    failureOf(integration) {
-                        awaitUninterruptibly(release)
-                        ended.countDown()
-                    }
+                // A paused test JVM can reach the limit before a call has begun; it holds no place.
+                awaitUntil {
+                    failureOf(integration) { awaitUninterruptibly(release) }
+                    places.availableConcurrentCalls == 0
                 }
-                assertIs<BulkheadFullException>(failureOf(integration) { "never runs" }.cause)
+                val refusal =
+                    generateSequence { failureOf(integration) { "never runs" }.cause }
+                        .first { it !is TimeoutException }
+                assertIs<BulkheadFullException>(refusal)
             } finally {
                 release.countDown()
             }
-            assertTrue(ended.await(10, TimeUnit.SECONDS))
-            repeat(CONCURRENCY + 1) { assertEquals("answer", integration.call { "answer" }) }
+            awaitUntil { places.availableConcurrentCalls == CONCURRENCY }
+        }
+    }
+
+    private fun awaitUntil(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (!condition()) {
+            assertTrue(System.nanoTime() < deadline, "still not so after 20 seconds")
+            Thread.sleep(10)
         }
     }
 

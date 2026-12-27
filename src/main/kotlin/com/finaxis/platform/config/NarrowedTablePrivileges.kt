@@ -719,6 +719,27 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V126 (#587): a deposit product never changes, so it can never move to the other
+            // family, and of a version only the decision and the supersession do.
+            "deposit_product" to
+                appendOnly.copy(
+                    updatableColumns = setOf("updated_at", "updated_by", "row_version"),
+                ),
+            "deposit_product_version" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V102 (#554): a movement is never rewritten, but erasure overwrites its typed reason.
             "share_movement" to appendOnly.copy(updatableColumns = setOf("reason")),
             "share_account" to

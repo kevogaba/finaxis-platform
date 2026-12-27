@@ -7,7 +7,7 @@ import com.finaxis.platform.shares.application.query.ShareActor
 import org.jooq.DSLContext
 import java.util.UUID
 
-/** Seeds what one tenant holds in the shares module (#551). */
+/** Seeds what one tenant holds in the shares (#551) and deposits (#585) modules. */
 internal class SocietySharesSeeder(
     private val dsl: DSLContext,
     private val dividends: DividendApprovalService,
@@ -23,6 +23,14 @@ internal class SocietySharesSeeder(
         val today = requireNotNull(businessDates.currentBusinessDate(organisation))
         val products =
             ShareResourceSeeder(dsl).seed(
+                organisation,
+                admin,
+                marker,
+                seeded.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
+                today.plusMonths(1),
+            )
+        val deposits =
+            DepositResourceSeeder(dsl).seed(
                 organisation,
                 admin,
                 marker,
@@ -59,7 +67,20 @@ internal class SocietySharesSeeder(
                 product,
                 shares.getValue(ResourceKind.SHARE_ACCOUNT),
             )
-        // Its evidence is a real file, so that a tenant reads its own.
+        attachEvidence(organisation, admin, dividend)
+        return products + deposits + shares +
+            mapOf(
+                ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
+                ResourceKind.DIVIDEND_DECLARATION to dividend,
+            )
+    }
+
+    /** The evidence of [dividend] is a real file, so that a tenant reads its own. */
+    private fun attachEvidence(
+        organisation: UUID,
+        admin: UUID,
+        dividend: UUID,
+    ) {
         TenantDataScope.within(organisation) {
             dividends.attachEvidence(
                 ShareActor(admin, organisation),
@@ -68,10 +89,5 @@ internal class SocietySharesSeeder(
                 "application/pdf",
             )
         }
-        return products + shares +
-            mapOf(
-                ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
-                ResourceKind.DIVIDEND_DECLARATION to dividend,
-            )
     }
 }

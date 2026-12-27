@@ -54,6 +54,9 @@ class ChartTemplateSeed(
             .select(CHART_TEMPLATE.ID)
             .from(CHART_TEMPLATE)
             .where(CHART_TEMPLATE.PACK_ID.eq(packId))
+            .and(CHART_TEMPLATE.STATUS.eq("ACTIVE"))
+            // The seeded one: a class that ran before on this database may have left others.
+            .orderBy(CHART_TEMPLATE.CREATED_AT)
             .limit(1)
             .fetchOne(CHART_TEMPLATE.ID)
             ?: ChartTemplateFixture(dsl).template(

@@ -465,7 +465,7 @@ object SegregationBodySamples {
         ) + PlatformBodySamples.BODY_SAMPLES + OpeningBodySamples.SAMPLES +
             AppropriationBodySamples.SAMPLES + BylawBodySamples.SAMPLES +
             NotificationBodySamples.SAMPLES + MemberBodySamples.BODY_SAMPLES +
-            ShareBodySamples.SAMPLES + PaymentBodySamples.SAMPLES
+            ShareBodySamples.SAMPLES + PaymentBodySamples.SAMPLES + DepositBodySamples.SAMPLES
 
     /**
      * A second request body for a route whose schema names more than one subject (review item 1):

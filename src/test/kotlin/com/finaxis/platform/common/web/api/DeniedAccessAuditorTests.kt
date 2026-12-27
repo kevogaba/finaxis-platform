@@ -183,6 +183,8 @@ class DeniedAccessAuditorTests {
                 "shares.transfer_not_requester",
                 "shares.offset_self_decision",
                 "shares.offset_not_requester",
+                "deposits.version_self_decision",
+                "deposits.version_not_proposer",
             ).forEach {
                 auditor().applicationDenial(request, ForbiddenOperationException(it, "no"))
             }

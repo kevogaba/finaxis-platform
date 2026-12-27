@@ -1,0 +1,71 @@
+package com.finaxis.platform.architecture
+
+import com.tngtech.archunit.core.domain.JavaClass
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * One engine serves two families (ADR 0068 D3), so what differs between them has one home: only
+ * the family policies name a family, and only the web adapter picks a policy. A service that asked
+ * "is this BOSA?" would be a second place where the families' rules live.
+ */
+class DepositFamilyRuleTests {
+    private val others: List<JavaClass> =
+        ProductionClasses.all.filterNot { type ->
+            HOMES.any { type.name == it || type.name.startsWith("$it$") }
+        }
+
+    @Test
+    fun `only the family policies name a family`() {
+        val offenders =
+            others.flatMap { owner ->
+                owner.fieldAccessesFromSelf
+                    .filter { it.targetOwner.name == FAMILY && it.target.name in FAMILIES }
+                    .map { "${owner.name} line ${it.lineNumber}" }
+            }
+
+        assertEquals(emptyList(), offenders, "ask the FamilyPolicy instead")
+    }
+
+    @Test
+    fun `only a web adapter picks a policy`() {
+        val offenders =
+            others
+                .filterNot { it.packageName == WEB }
+                .flatMap { owner ->
+                    owner.fieldAccessesFromSelf
+                        .filter { it.targetOwner.name in POLICIES }
+                        .map { "${owner.name} line ${it.lineNumber}" }
+                }
+
+        assertEquals(emptyList(), offenders, "take the FamilyPolicy as a parameter instead")
+    }
+
+    @Test
+    fun `the rules see the uses they allow`() {
+        // Non-vacuity: a rename would otherwise leave the rules above passing over nothing.
+        val homes = ProductionClasses.all - others.toSet()
+        assertTrue(
+            homes.any { home -> home.fieldAccessesFromSelf.any { it.target.name in FAMILIES } },
+        )
+        POLICIES.forEach { policy ->
+            assertTrue(
+                others.any { other ->
+                    other.fieldAccessesFromSelf.any { it.targetOwner.name == policy }
+                },
+                policy,
+            )
+        }
+    }
+
+    private companion object {
+        const val DOMAIN = "com.finaxis.platform.deposits.domain"
+        const val WEB = "com.finaxis.platform.deposits.adapter.inbound.web"
+        const val FAMILY = "$DOMAIN.DepositFamily"
+
+        val FAMILIES = setOf("BOSA", "FOSA")
+        val POLICIES = setOf("$DOMAIN.BosaPolicy", "$DOMAIN.SavingsPolicy")
+        val HOMES = POLICIES + "$DOMAIN.FamilyPolicy" + FAMILY
+    }
+}

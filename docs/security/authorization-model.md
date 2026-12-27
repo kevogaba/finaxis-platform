@@ -280,6 +280,15 @@ Holding it is not enough: whoever recorded, approved or imported what the except
 posted to the account since it was last reconciled, is refused while
 `require_maker_checker_for_payment_exceptions` is on. The catalogue is now 193 codes, 192 `ACTIVE`.
 
+`V126__deposit_products.sql` (#587, ADR 0068) opens the block `46000000-…` with six `TENANT`-scope
+codes in module `deposits`, held by the same administrators only and checked tenant-wide, three for
+each family so that one person may run BOSA and another FOSA: `bosa_product.view` (`…001`, `VIEW`,
+`LOW`), `bosa_product.propose` (`…002`, `MUTATION`, `MEDIUM`), `bosa_product.approve` (`…003`,
+`MUTATION`, `HIGH`), and `savings_product.view`, `.propose` and `.approve` (`…004` to `…006`, the
+same), each mutation requiring its own family's view. The proposer approves their own terms only
+while the tenant's switch is off, never rejects them, and alone withdraws them. The catalogue is now
+202 codes, 201 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).
