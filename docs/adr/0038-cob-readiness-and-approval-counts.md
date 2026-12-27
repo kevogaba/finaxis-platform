@@ -6,6 +6,10 @@ Accepted, **implemented** in the release containing this change (issues #168 and
 
 Date: 2026-10-25
 
+Amendment proposed 2026-12-26 by [ADR 0067](0067-payments-teller-and-check-off.md) (M14): the
+blocking checks will stop `cob/start` and a manual advance, unless a second person overrides them.
+It takes effect with #582; until then the readiness is advice, as decided below.
+
 Amended 2026-12-24: accounting has a list of its pending approvals; see "Amendment: accounting
 approvals".
 
@@ -108,6 +112,9 @@ documented override (with a reason, audited, behind a permission) would be neede
 that must close anyway, and `completeCob` would need the same treatment or an explicit statement
 that it does not. The check list and the `BLOCKING` / `ADVISORY` split are written so that this is
 a change to who reads them, not to what they say.
+
+[ADR 0067](0067-payments-teller-and-check-off.md) (M14) makes that decision and answers each of these
+points; #582 builds it.
 
 #### Checks that are not there, and why
 

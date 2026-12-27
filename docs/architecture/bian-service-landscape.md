@@ -118,8 +118,8 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Planned modules
 
-savings/deposits, loans, teller/cash, payments,
-billing/fees, reconciliation and financial statements as the product phases land.
+savings/deposits, loans, payments (with tills, statements, channel reconciliation and check-off, see
+[below](#payments-planned)), billing/fees and financial statements as the product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -151,8 +151,7 @@ flowchart TB
       savings["savings<br/>BIAN: Savings Account, Current Account"]
       shares["shares<br/>BIAN: Position Keeping,<br/>Corporate Action (adapted)"]
       loans["loans<br/>BIAN: Consumer Loan"]
-      teller["teller<br/>BIAN: no direct SD;<br/>nearest Branch Currency Management"]
-      payments["payments<br/>BIAN: Payment Order Initiation"]
+      payments["payments<br/>BIAN: Payment Order Initiation,<br/>Branch Currency Management,<br/>Account Reconciliation,<br/>Cheque Processing (adapted)"]
       billing["billing<br/>BIAN: Customer Billing"]
       recon["reconciliation<br/>BIAN: none - GL-to-subledger proofs"]
       statements["statements<br/>BIAN: Financial Statement Assessment"]
@@ -163,7 +162,6 @@ flowchart TB
   savings -->|accounting::posting| accounting
   shares -->|accounting::posting| accounting
   loans -->|accounting::posting| accounting
-  teller -->|accounting::posting| accounting
   payments -->|accounting::posting| accounting
   billing -->|accounting::posting| accounting
   recon -->|accounting::posting| accounting
@@ -327,6 +325,22 @@ members' opening shares from a file.
 BIAN has no domain for a member's equity in the society (FX-DEV-006). Finaxis **adapts** Position
 Keeping to the member's share position and Corporate Action to the dividend on it.
 
+### payments (planned)
+
+Designed by #567 (epic #566, [ADR 0067](../adr/0067-payments-teller-and-check-off.md)), to be
+declared by #568. Nothing of it is built.
+
+| Field | Value |
+| --- | --- |
+| BIAN Service Domain(s) | Payment Order Initiation; Branch Currency Management; Account Reconciliation; Cheque Processing |
+| Qualifier | **adapted** |
+| Accounting relationship | Every receipt, payout, cash movement and transfer is a journal posted through `accounting::posting`, by way of clearing accounts |
+| Tenant scoping | Every row is tenant-scoped |
+| `package-info.java` BIAN line | `BIAN: Payment Order Initiation (adapted), Branch Currency Management (adapted), Account Reconciliation (adapted), Cheque Processing (adapted)` |
+
+Tills, treasury, channel reconciliation and check-off are one module, not four: they share one
+receipt and one clearing account. BIAN has no domain for payroll check-off.
+
 ## Accounting semantic anchor: BIAN Financial Accounting
 
 ### BIAN definition, quoted
@@ -488,12 +502,13 @@ Names verified to exist in v14.0.0 (2026-08-31): `FinancialAccounting`, `Positio
 `SavingsAccount`, `TermDeposit`, `ConsumerLoan`, `CorporateLoan`, `PaymentOrderInitiation`,
 `BranchCurrencyManagement`, `BranchLocationOperations`, `CustomerBilling`, `ProductDirectory`,
 `FinancialStatementAssessment`, `FinancialInstrumentValuation`, `RegulatoryReporting`,
-`ContactHandler`, `CorporateTreasury`. Verified on 2026-12-23: `CorporateAction`.
+`ContactHandler`, `CorporateTreasury`. Verified on 2026-12-23: `CorporateAction`. Verified on
+2026-12-26: `AccountReconciliation`, `ChequeProcessing`.
 
 Names verified **not** to exist in v14.0.0 — do not invent them: `TellerOperations`,
 `CashManagement`, `CashHandling`, `FinancialStatements`, `FinancialControl`, `SubLedgerAccounting`,
 `LedgerAccounting`, `ManagementAccounting`, `ShareCapital`, `MemberEquity`, `Reconciliation`,
-`LoanArrangement`, `PaymentInitiation`.
+`LoanArrangement`, `PaymentInitiation`, `PaymentOrder`, `PaymentExecution`.
 
 Teller/cash and member equity therefore have **no** direct v14.0.0 Service Domain. Record them as
 `BIAN: none — nearest is <X>`, or name the published domain they adapt (as `shares` does, see

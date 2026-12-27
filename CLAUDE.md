@@ -377,6 +377,12 @@ rule, ADR 0066's shape): off, the asker may approve if they hold the approval pe
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
 outside this epic yet.
 
+**Designed, not built:** the `payments` module (epic #566, E4: receipts, payouts, tills, statements,
+suspense, cheques and check-off). The design is `docs/adr/0067-payments-teller-and-check-off.md`
+(proposed until merged) and `docs/database/payments-erd.md`, which every E4 migration transcribes.
+Payments moves money and never posts a product's entry: the ports a product implements or calls are
+in `common::payments`, so no product depends on `payments`.
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
