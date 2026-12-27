@@ -50,6 +50,20 @@ internal class PaymentRequests(
             content = body?.let(codec.mapper::writeValueAsString).orEmpty()
         }
 
+    /** Uploads [file] to [path] under the idempotency key [key]. */
+    fun upload(
+        caller: Caller,
+        path: String,
+        file: ByteArray,
+        key: UUID = uuidV7(),
+    ): ResultActionsDsl =
+        mockMvc.request(HttpMethod.POST, path) {
+            with(authentication(token(caller)))
+            header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, key.toString())
+            contentType = MediaType.APPLICATION_OCTET_STREAM
+            content = file
+        }
+
     /** The body of an answer that must have the status [expected]. */
     fun ResultActionsDsl.expect(expected: Int): JsonNode {
         val response = andReturn().response
@@ -85,6 +99,8 @@ internal class PaymentRequests(
                         PaymentPermissions.SESSION_SUPERVISE,
                         PaymentPermissions.TRANSFER_REQUEST,
                         PaymentPermissions.TRANSFER_APPROVE,
+                        PaymentPermissions.STATEMENT_VIEW,
+                        PaymentPermissions.STATEMENT_IMPORT,
                     ),
             ),
         )
@@ -95,3 +111,14 @@ internal fun JsonNode.text(field: String): String = required(field).asString()
 
 /** The id of a record. */
 internal fun JsonNode.id(): UUID = UUID.fromString(text("id"))
+
+/**
+ * This text without its identifiers and times, whose random digits would now and then hold the
+ * amount a test looks for.
+ */
+internal fun String.withoutIdsAndTimes(): String = replace(IDS_AND_TIMES, "")
+
+private val IDS_AND_TIMES =
+    Regex(
+        """[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}[T ][\d:.]+""",
+    )

@@ -196,6 +196,7 @@ class TillApiIntegrationTests
                         .where(AUDIT_EVENT.ORGANISATION_ID.eq(society.tenant.id))
                         .fetch()
                         .formatJSON()
+                        .withoutIdsAndTimes()
                 assertTrue("till_session.count" in audit)
                 assertTrue("Miscounted" !in audit && "1550" !in audit)
             }

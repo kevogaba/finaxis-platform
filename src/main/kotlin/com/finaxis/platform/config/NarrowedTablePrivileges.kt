@@ -404,6 +404,35 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V115 (#571): a statement changes only its outcome; a line changes its match and what
+            // key rotation and erasure rewrite.
+            "statement_import" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "closing_balance",
+                            "line_count",
+                            "new_line_count",
+                            "findings",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "statement_line" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "match_status",
+                            "receipt_id",
+                            "payout_instruction_id",
+                            "cash_transfer_id",
+                            "matched_at",
+                            "details_enc",
+                            "payer_index",
+                        ),
+                ),
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

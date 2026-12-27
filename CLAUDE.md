@@ -406,6 +406,15 @@ transfer is asked by who holds the source, approved by a second person (while
 posts once, on receipt (`CASH_TRANSFERRED`, the setting `payments_mapping_set_id`; the receive route
 is `SERIALIZABLE`). **`TillCash` is the one writer of `till_movement` and `till.cash_balance`**, in
 the posting transaction; locks: the transfer, the sessions, the tills, the business date.
+#571 built the statements (`V115`; `POST /api/v1/tenant/settlement-accounts/{id}/statement-imports`,
+the file as the body and its period stated; `/api/v1/tenant/statement-imports` reads them;
+`StatementImportService`, `StatementQueryService`, tenant-wide, no second person): the stored file is
+read by `ReadStatementJob` (`StatementParsing`, no permission check, one caller) with the account's
+statement profile (`CsvStatementReader`, `CamtStatementReader`, `Mt940StatementReader`), kept whole
+or `REFUSED` with line numbers and codes only, and destroyed when refused. **A transaction is kept
+once for an account** (date, direction, amount, reference, and which of the file's equal lines it
+is), so files may overlap. What names a person is sealed (`details_enc`), and the member number is
+blind-indexed (`payer_index`). Nothing matches a line yet (#573, #579).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1970,6 +1979,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `till_session.supervise` and `cash_transfer.approve` (`HIGH`, `…008`, `…010`), `TENANT` scope, held
   by the administrators only. The catalogue is now 176 codes, 175 `ACTIVE`.
   `TillPermissionMigrationTests` re-runs the permission section.
+- `V115__statements.sql` — **two tables, two permissions, no trigger** (#571, ADR 0067 M9):
+  `statement_import` (`UPLOADED`, `PARSED`, `REFUSED`, `MATCHED`; one file once per account unless
+  refused) and `statement_line` (`uq_statement_line_identity`, `NULLS NOT DISTINCT`; its envelope is
+  a `TenantCiphertextSource`). The application role holds `SELECT, INSERT` and a column-level
+  `UPDATE` of an import's outcome and of a line's match, envelope and payer index. `statement.view`
+  and `statement.import` (`MEDIUM`, `45000000-…-011`, `…012`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 178 codes, 177 `ACTIVE`.
+  `StatementPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2095,6 +2112,7 @@ on a line, two settlement flags).
 `V113` is the file profiles and settlement accounts (two tables, three designations, four
 permissions).
 `V114` is the tills, their sessions and the cash transfers (four tables, six permissions).
+`V115` is the statement imports and their lines (two tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

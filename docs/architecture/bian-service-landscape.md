@@ -329,8 +329,9 @@ Keeping to the member's share position and Corporate Action to the dividend on i
 
 Designed by #567 (epic #566, [ADR 0067](../adr/0067-payments-teller-and-check-off.md)) and declared
 by #568, which adds the file profiles and the settlement accounts (`V113`). #570 adds the tills, their
-sessions and the cash transfers between them (`V114`): Branch Currency Management. Receipts, payouts,
-statements and check-off follow in #571 to #584.
+sessions and the cash transfers between them (`V114`): Branch Currency Management. #571 adds the bank
+and mobile-money statements (`V115`): Account Reconciliation. Receipts, payouts and check-off follow
+in #572 to #584.
 
 | Field | Value |
 | --- | --- |

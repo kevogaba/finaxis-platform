@@ -157,4 +157,13 @@ object PaymentErrors {
 
     /** Only the proposer may withdraw (403). */
     const val SETTLEMENT_NOT_PROPOSER = "payments.settlement_account_not_proposer"
+
+    /** A statement's period is upside down or longer than a year (422). */
+    const val STATEMENT_PERIOD_INVALID = "payments.statement_period_invalid"
+
+    /** The settlement account has no statement profile (409). */
+    const val STATEMENT_PROFILE_MISSING = "payments.statement_profile_missing"
+
+    /** The account's statement was imported from this very file already (409). */
+    const val STATEMENT_DUPLICATE = "payments.statement_duplicate"
 }

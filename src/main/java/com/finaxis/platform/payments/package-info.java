@@ -15,6 +15,9 @@
  * <p>#570 holds the tills, their sessions and the cash that moves between them, posted when it is
  * received. A transfer's approver is held to the authority limit of {@code common::authority}.
  *
+ * <p>#571 takes in the statements of settlement accounts. A file is kept encrypted, read by a job
+ * and kept whole or refused, and a transaction is kept once however many files repeat it.
+ *
  * <p>BIAN: Payment Order Initiation (adapted), Branch Currency Management (adapted), Account
  * Reconciliation (adapted), Cheque Processing (adapted) — settlement accounts and file profiles are
  * the ground each of them stands on. See docs/architecture/bian-service-landscape.md.
@@ -30,10 +33,13 @@
       "common::authority",
       "common::context",
       "common::data-keys",
+      "common::documents",
       "common::id",
+      "common::jobs",
       "common::maker-checker",
       "common::payments",
       "common::persistence",
+      "common::transitions",
       "common::web-api",
       "common::web-idempotency",
       "common::web-versioning",

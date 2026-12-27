@@ -48,12 +48,13 @@ internal class PaymentResourceSeeder(
     ): Map<ResourceKind, UUID> {
         val profile = profile(organisation, admin, marker, "SEG", STATEMENT)
         val payout = profile(organisation, admin, marker, "SEG_PAYOUT", PAYOUT)
+        val account = account(organisation, admin, marker, seeded, profile)
         return mapOf(
             ResourceKind.FILE_PROFILE to profile,
             ResourceKind.PAYOUT_FILE_PROFILE to payout,
-            ResourceKind.SETTLEMENT_ACCOUNT to
-                account(organisation, admin, marker, seeded, profile),
-        ) + cash(organisation, admin, marker, seeded)
+            ResourceKind.SETTLEMENT_ACCOUNT to account,
+        ) + StatementResourceSeeder(dsl).seed(organisation, account, profile, marker) +
+            cash(organisation, admin, marker, seeded)
     }
 
     /** A till in the administrator's hands, the vault, and cash asked for between them. */

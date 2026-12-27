@@ -20,7 +20,9 @@ import com.finaxis.platform.member.adapter.outbound.persistence.MemberPersonCiph
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRelatedPartyCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRevisionCiphertextSource
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqSettlementAccountStore
+import com.finaxis.platform.payments.adapter.outbound.persistence.JooqStatementStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.SettlementAccountCiphertextSource
+import com.finaxis.platform.payments.adapter.outbound.persistence.StatementLineCiphertextSource
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaAccess
 import com.tngtech.archunit.core.domain.JavaClass
@@ -155,6 +157,9 @@ class TenantDataCipherCallerRuleTests {
                 // The society's own account numbers at its banks and providers (#568).
                 JooqSettlementAccountStore::class.java.name,
                 SettlementAccountCiphertextSource::class.java.name,
+                // Who paid and what a statement line says about it (#571).
+                JooqStatementStore::class.java.name,
+                StatementLineCiphertextSource::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;
                 // the source re-seals them on a rotation (#535).
                 DocumentStoreService::class.java.name,

@@ -138,6 +138,8 @@ val APPLICATION_TABLES =
         "share_product_version",
         "share_reversal",
         "share_transfer",
+        "statement_import",
+        "statement_line",
         "stored_object",
         "surplus_appropriation",
         "surplus_appropriation_line",

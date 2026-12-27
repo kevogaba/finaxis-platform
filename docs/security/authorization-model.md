@@ -227,6 +227,11 @@ A teller's role needs `till_session.operate` and `cash_transfer.request` at thei
 person who holds a till acts on its session, and only another reopens it. The catalogue is now 176
 codes, 175 `ACTIVE`.
 
+`V115__statements.sql` (#571, ADR 0067) adds two more, held by the same administrators only and
+checked tenant-wide: `statement.view` (`…011`, `VIEW`, `MEDIUM`, because a line names who paid) and
+`statement.import` (`…012`, `MUTATION`, `MEDIUM`, requiring the view). An import needs no second
+person, because a statement moves nothing by itself. The catalogue is now 178 codes, 177 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).
