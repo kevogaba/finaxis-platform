@@ -29,6 +29,10 @@ data class NewReceipt(
     val tillSessionId: UUID?,
     /** Null when nobody knows whose money it is. */
     val memberId: UUID?,
+    /** Set exactly for the payment of an employer, which is shared among its staff (M15). */
+    val employerId: UUID?,
+    /** Set exactly for `CHECK_OFF`: the employer's payment this is a part of. */
+    val parentReceiptId: UUID?,
     val amount: BigDecimal,
     val currencyCode: String,
     val businessDate: LocalDate,
@@ -37,7 +41,8 @@ data class NewReceipt(
     val payerReference: String?,
     /** Set exactly for `ALLOCATED`. */
     val split: ReceiptSplit?,
-    val settlementJournalId: UUID,
+    /** Null exactly for `CHECK_OFF`, whose money came with the employer's payment. */
+    val settlementJournalId: UUID?,
     val status: ReceiptStatus,
     val source: ReceiptSource = ReceiptSource.CAPTURED,
 ) {
@@ -54,6 +59,10 @@ data class Receipt(
     val settlementAccountId: UUID?,
     val tillSessionId: UUID?,
     val memberId: UUID?,
+    /** The employer that paid, for its staff to share. */
+    val employerId: UUID?,
+    /** The employer's payment this is a member's part of. */
+    val parentReceiptId: UUID?,
     val amount: BigDecimal,
     val currencyCode: String,
     val businessDate: LocalDate,
@@ -207,6 +216,13 @@ interface ReceiptStore {
         receipt: Receipt,
         memberId: UUID,
         split: ReceiptSplit,
+        actorId: UUID,
+    ): Receipt
+
+    /** Records that the locked [receipt], in suspense until now, is a payment of [employerId]. */
+    fun identifyEmployer(
+        receipt: Receipt,
+        employerId: UUID,
         actorId: UUID,
     ): Receipt
 

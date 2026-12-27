@@ -2,6 +2,8 @@ package com.finaxis.platform.segregation
 
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.CHECKOFF_CYCLE
+import com.finaxis.platform.jooq.tables.references.CHECKOFF_REMITTANCE
+import com.finaxis.platform.jooq.tables.references.CHECKOFF_REMITTANCE_LINE
 import com.finaxis.platform.jooq.tables.references.CHECKOFF_SCHEDULE_LINE
 import org.jooq.DSLContext
 import java.math.BigDecimal
@@ -62,12 +64,63 @@ internal class CheckoffResourceSeeder(
             .set(CHECKOFF_SCHEDULE_LINE.OVERDUE_AMOUNT, BigDecimal.ZERO)
             .set(CHECKOFF_SCHEDULE_LINE.CREATED_AT, OffsetDateTime.now())
             .execute()
+        val remittance = remittance(organisation, admin, built, seeded, file)
         return mapOf(
             ResourceKind.CHECKOFF_CYCLE to built,
+            ResourceKind.CHECKOFF_REMITTANCE to remittance,
+            ResourceKind.CHECKOFF_REMITTANCE_LINE to
+                line(organisation, remittance, seeded.getValue(ResourceKind.CHANGED_MEMBER)),
             ResourceKind.OPEN_CHECKOFF_CYCLE to
                 cycle(organisation, employer, month.plusMonths(1)),
         )
     }
+
+    private fun remittance(
+        organisation: UUID,
+        admin: UUID,
+        cycle: UUID,
+        seeded: Map<ResourceKind, UUID>,
+        file: UUID,
+    ): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(CHECKOFF_REMITTANCE)
+            .set(CHECKOFF_REMITTANCE.ORGANISATION_ID, organisation)
+            .set(CHECKOFF_REMITTANCE.CHECKOFF_CYCLE_ID, cycle)
+            .set(
+                CHECKOFF_REMITTANCE.FILE_PROFILE_ID,
+                seeded.getValue(ResourceKind.CHECKOFF_FILE_PROFILE),
+            ).set(CHECKOFF_REMITTANCE.STORED_OBJECT_ID, file)
+            .set(CHECKOFF_REMITTANCE.CONTENT_DIGEST, ByteArray(DIGEST_BYTES))
+            .set(CHECKOFF_REMITTANCE.STATUS, "READ")
+            .set(CHECKOFF_REMITTANCE.LINE_COUNT, 1)
+            .set(CHECKOFF_REMITTANCE.FILE_AMOUNT, BigDecimal.TEN)
+            .set(CHECKOFF_REMITTANCE.CREATED_AT, now)
+            .set(CHECKOFF_REMITTANCE.CREATED_BY, admin)
+            .set(CHECKOFF_REMITTANCE.UPDATED_AT, now)
+            .returning(CHECKOFF_REMITTANCE.ID)
+            .fetchSingle()
+            .id!!
+    }
+
+    private fun line(
+        organisation: UUID,
+        remittance: UUID,
+        member: UUID,
+    ): UUID =
+        dsl
+            .insertInto(CHECKOFF_REMITTANCE_LINE)
+            .set(CHECKOFF_REMITTANCE_LINE.ORGANISATION_ID, organisation)
+            .set(CHECKOFF_REMITTANCE_LINE.CHECKOFF_REMITTANCE_ID, remittance)
+            .set(CHECKOFF_REMITTANCE_LINE.LINE_NUMBER, 1)
+            .set(CHECKOFF_REMITTANCE_LINE.MEMBER_ID, member)
+            .set(CHECKOFF_REMITTANCE_LINE.AMOUNT, BigDecimal.TEN)
+            .set(CHECKOFF_REMITTANCE_LINE.EXPECTED_AMOUNT, BigDecimal.TEN)
+            .set(CHECKOFF_REMITTANCE_LINE.VARIANCE_KIND, "NONE")
+            .set(CHECKOFF_REMITTANCE_LINE.CREATED_AT, OffsetDateTime.now())
+            .returning(CHECKOFF_REMITTANCE_LINE.ID)
+            .fetchSingle()
+            .id!!
 
     private fun cycle(
         organisation: UUID,

@@ -260,6 +260,10 @@ class SegregationSeederIntegrationTests(
                     Locator("checkoff_cycle", "id", "organisation_id"),
                 ResourceKind.OPEN_CHECKOFF_CYCLE to
                     Locator("checkoff_cycle", "id", "organisation_id"),
+                ResourceKind.CHECKOFF_REMITTANCE to
+                    Locator("checkoff_remittance", "id", "organisation_id"),
+                ResourceKind.CHECKOFF_REMITTANCE_LINE to
+                    Locator("checkoff_remittance_line", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT to Locator("share_product", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT_VERSION to
                     Locator("share_product_version", "id", "organisation_id"),

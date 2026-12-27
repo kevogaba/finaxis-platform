@@ -47,6 +47,8 @@ data class IncomingMoney(
     val currencyCode: String,
     val reference: String,
     val split: RequestedSplit?,
+    /** The employer that paid it for its staff; the money is then nobody's own. */
+    val employerId: UUID? = null,
 ) {
     override fun toString(): String = "IncomingMoney(memberId=$memberId, place=$place)"
 }
@@ -107,6 +109,8 @@ class ReceiptBooking(
                     settlementAccountId = money.place.settlementAccountId,
                     tillSessionId = money.place.tillSessionId,
                     memberId = money.memberId,
+                    employerId = money.employerId,
+                    parentReceiptId = null,
                     amount = money.amount,
                     currencyCode = money.currencyCode,
                     businessDate = booking.businessDate,
@@ -116,18 +120,25 @@ class ReceiptBooking(
                     split = if (booking.uncleared) null else splitOf(money),
                     settlementJournalId = journal,
                     source = booking.source,
-                    status =
-                        when {
-                            booking.uncleared -> ReceiptStatus.UNCLEARED
-                            money.memberId == null -> ReceiptStatus.IN_SUSPENSE
-                            else -> ReceiptStatus.ALLOCATED
-                        },
+                    status = statusOf(money, booking),
                 ),
             )
         }
     }
 
-    private fun store(
+    private fun statusOf(
+        money: IncomingMoney,
+        booking: Booking,
+    ): ReceiptStatus =
+        when {
+            booking.uncleared -> ReceiptStatus.UNCLEARED
+            money.employerId != null -> ReceiptStatus.SPLIT
+            money.memberId == null -> ReceiptStatus.IN_SUSPENSE
+            else -> ReceiptStatus.ALLOCATED
+        }
+
+    /** Stores [new], whose money is in clearing, and pays what [plan] says. */
+    fun store(
         money: IncomingMoney,
         plan: AllocationPlan?,
         new: NewReceipt,
@@ -164,6 +175,7 @@ class ReceiptBooking(
         val parts = receipts.partsOf(known)
         val same =
             known.memberId == money.memberId &&
+                known.employerId == money.employerId &&
                 known.branchId == money.branchId &&
                 known.amount.compareTo(money.amount) == 0 &&
                 known.isSplitAs(money.split, parts)

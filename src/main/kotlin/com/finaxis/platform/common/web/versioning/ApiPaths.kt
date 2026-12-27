@@ -167,6 +167,9 @@ object ApiPaths {
         /** What employers deduct from their staff (#575). */
         const val CHECKOFF_CYCLES = "/checkoff-cycles"
 
+        /** What employers say they deducted, and their payments for it. */
+        const val CHECKOFF_REMITTANCES = "/checkoff-remittances"
+
         /** Members' share accounts and their movements (#554, ADR 0064). */
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
@@ -449,6 +452,9 @@ object ApiPaths {
 
     /** What employers deduct from their staff (#575). */
     const val CHECKOFF_CYCLES = "$API_V1${Routes.CHECKOFF_CYCLES}"
+
+    /** What employers say they deducted, as clients call it. */
+    const val CHECKOFF_REMITTANCES = "$API_V1${Routes.CHECKOFF_REMITTANCES}"
 
     /** The payments for shares an officer records (#555). */
     const val SHARE_CONTRIBUTIONS = "$API_V1${Routes.SHARE_CONTRIBUTIONS}"

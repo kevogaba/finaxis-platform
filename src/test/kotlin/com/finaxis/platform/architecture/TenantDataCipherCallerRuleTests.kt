@@ -20,7 +20,9 @@ import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifier
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberPersonCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRelatedPartyCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRevisionCiphertextSource
+import com.finaxis.platform.payments.adapter.outbound.persistence.CheckoffRemittanceLineCiphertextSource
 import com.finaxis.platform.payments.adapter.outbound.persistence.ChequeCiphertextSource
+import com.finaxis.platform.payments.adapter.outbound.persistence.JooqCheckoffRemittanceStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqChequeStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqReceiptStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqSettlementAccountStore
@@ -181,6 +183,9 @@ class TenantDataCipherCallerRuleTests {
                 // A member's cheque: who drew it and the bank it is on (#580).
                 JooqChequeStore::class.java.name,
                 ChequeCiphertextSource::class.java.name,
+                // An employer's list: whom each line pays (#581).
+                JooqCheckoffRemittanceStore::class.java.name,
+                CheckoffRemittanceLineCiphertextSource::class.java.name,
                 // What a statement line says of who paid, read to find the member (#579).
                 JooqStatementLineMatches::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;

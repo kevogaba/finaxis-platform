@@ -152,6 +152,46 @@ class CheckoffCycleController(
                 checkNotNull(request.scheduleProfileId),
             ).toResponse()
 
+    /** Closes a cycle for good. */
+    @PostMapping("/{checkoff_cycle_id}/close")
+    @PreAuthorize("hasAuthority('${PaymentPermissions.CHECKOFF_PREPARE}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Close a check-off cycle",
+        description =
+            "Closes the cycle for good, from the last day of its month: it takes no remittance " +
+                "any more and its files are destroyed. What stayed unpaid is overdue on the " +
+                "next schedule. Requires `checkoff.prepare` tenant-wide.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "The cycle, CLOSED",
+            content = [Content(schema = Schema(implementation = CheckoffCycleResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "No check-off cycle has this id in the tenant",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description =
+                "The cycle is BUILDING or CLOSED, its month is not over, a remittance of it is " +
+                    "not finished, or the business day is not open",
+        ),
+    )
+    fun close(
+        @PathVariable("checkoff_cycle_id") cycleId: UUID,
+    ): CheckoffCycleResponse = service.close(PaymentCaller.tenant(), cycleId).toResponse()
+
     /** Lists the tenant's cycles. */
     @GetMapping
     @Operation(

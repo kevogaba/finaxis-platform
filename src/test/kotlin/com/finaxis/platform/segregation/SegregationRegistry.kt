@@ -99,6 +99,12 @@ enum class ResourceKind {
     /** The month after it, OPEN (#575). */
     OPEN_CHECKOFF_CYCLE,
 
+    /** The file its employer sent for [CHECKOFF_CYCLE], read and about to be paid (#581). */
+    CHECKOFF_REMITTANCE,
+
+    /** The one person in [CHECKOFF_REMITTANCE] (#581). */
+    CHECKOFF_REMITTANCE_LINE,
+
     /** A share product the tenant's administrator created (#553). */
     SHARE_PRODUCT,
 
@@ -343,6 +349,7 @@ object SegregationRegistry {
             "{exception_id}" to resource(ResourceKind.RECONCILIATION_EXCEPTION),
             "{teller_approval_id}" to resource(ResourceKind.TELLER_APPROVAL),
             "{checkoff_cycle_id}" to resource(ResourceKind.CHECKOFF_CYCLE),
+            "{checkoff_remittance_id}" to resource(ResourceKind.CHECKOFF_REMITTANCE),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -472,6 +479,8 @@ object SegregationRegistry {
             "settlement_account_id" to ResourceKind.SETTLEMENT_ACCOUNT,
             "payout_batch_id" to ResourceKind.PAYOUT_BATCH,
             "employer_id" to ResourceKind.EMPLOYER,
+            "checkoff_cycle_id" to ResourceKind.CHECKOFF_CYCLE,
+            "file_profile_id" to ResourceKind.CHECKOFF_FILE_PROFILE,
         )
 
     /**
@@ -614,6 +623,8 @@ object SegregationRegistry {
             "POST /api/{version}/tenant/settlement-accounts/{settlement_account_id}" +
                 "/statement-imports" to
                 RawBodySample("application/octet-stream", "probe"),
+            "POST /api/{version}/checkoff-remittances" to
+                RawBodySample("application/octet-stream", "probe"),
         )
 
     /**
@@ -663,6 +674,9 @@ object SegregationRegistry {
             "POST /api/{version}/treasury-transfers/{treasury_transfer_id}/receive" to
                 "a line is read once the transfer was sent, which the suite does not do; " +
                 "TreasuryTransferApiIntegrationTests refuses another tenant's line",
+            "POST /api/{version}/suspense-items/{suspense_item_id}/resolutions" to
+                "an item takes one resolution at a time, and the member's probe asked for it; " +
+                "CheckoffRemittanceApiIntegrationTests refuses another tenant's employer",
             "POST /api/{version}/members/{member_id}/changes/{change_id}" +
                 "/documents/{document_type}" to
                 "`replaces` is read after the change's row_version, which a probe cannot state; " +
@@ -676,6 +690,9 @@ object SegregationRegistry {
             "POST /api/{version}/payout-batches" to
                 "the payouts are read after the posting rule of the account, which the suite " +
                 "does not set up; PayoutApiIntegrationTests refuses another tenant's payout",
+            "POST /api/{version}/checkoff-remittances" to
+                "a layout of another tenant is refused as an inactive one is; " +
+                "CheckoffRemittanceApiIntegrationTests refuses another tenant's layout",
         )
 
     /**
@@ -733,6 +750,9 @@ object SegregationRegistry {
             // A layout that is not the caller's is refused as one of another kind is (#575).
             "POST /api/{version}/checkoff-cycles/{checkoff_cycle_id}/schedule" to
                 setOf(ResourceKind.CHECKOFF_FILE_PROFILE),
+            // The seeded receipt is a member's, which is refused as another tenant's is (#581).
+            "POST /api/{version}/checkoff-remittances/{checkoff_remittance_id}/submit" to
+                setOf(ResourceKind.RECEIPT, ResourceKind.CHECKOFF_REMITTANCE_LINE),
         )
 
     /**
@@ -905,6 +925,9 @@ object SegregationRegistry {
             // A line shows no id of its own, but the member it is about.
             "GET /api/{version}/checkoff-cycles/{checkoff_cycle_id}/lines" to
                 ResourceKind.CHANGED_MEMBER,
+            "GET /api/{version}/checkoff-remittances" to ResourceKind.CHECKOFF_REMITTANCE,
+            "GET /api/{version}/checkoff-remittances/{checkoff_remittance_id}/lines" to
+                ResourceKind.CHECKOFF_REMITTANCE_LINE,
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,

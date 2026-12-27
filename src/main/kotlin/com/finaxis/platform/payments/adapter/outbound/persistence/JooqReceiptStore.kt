@@ -70,6 +70,8 @@ class JooqReceiptStore(
             .set(RECEIPT.SETTLEMENT_ACCOUNT_ID, receipt.settlementAccountId)
             .set(RECEIPT.TILL_SESSION_ID, receipt.tillSessionId)
             .set(RECEIPT.MEMBER_ID, receipt.memberId)
+            .set(RECEIPT.EMPLOYER_ID, receipt.employerId)
+            .set(RECEIPT.PARENT_RECEIPT_ID, receipt.parentReceiptId)
             .set(RECEIPT.AMOUNT, receipt.amount)
             .set(RECEIPT.CURRENCY_CODE, receipt.currencyCode)
             .set(RECEIPT.BUSINESS_DATE, receipt.businessDate)
@@ -242,7 +244,9 @@ class JooqReceiptStore(
     }
 
     override fun isMatched(receipt: Receipt): Boolean =
-        (receipt.channel == ReceiptChannel.CHEQUE && receipt.status in CLEARED) ||
+        // A member's part of an employer's payment came with it.
+        receipt.channel == ReceiptChannel.CHECK_OFF ||
+            (receipt.channel == ReceiptChannel.CHEQUE && receipt.status in CLEARED) ||
             dsl.fetchExists(
                 STATEMENT_LINE,
                 STATEMENT_LINE.ORGANISATION_ID
@@ -300,6 +304,20 @@ class JooqReceiptStore(
             ),
         )
 
+    override fun identifyEmployer(
+        receipt: Receipt,
+        employerId: UUID,
+        actorId: UUID,
+    ): Receipt =
+        change(
+            receipt,
+            actorId,
+            mapOf(
+                RECEIPT.STATUS to ReceiptStatus.SPLIT.name,
+                RECEIPT.EMPLOYER_ID to employerId,
+            ),
+        )
+
     override fun toSuspense(
         receipt: Receipt,
         actorId: UUID,
@@ -310,6 +328,7 @@ class JooqReceiptStore(
             mapOf(
                 RECEIPT.STATUS to ReceiptStatus.IN_SUSPENSE.name,
                 RECEIPT.MEMBER_ID to null,
+                RECEIPT.EMPLOYER_ID to null,
                 RECEIPT.SPLIT_BY to null,
             ),
         )

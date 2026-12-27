@@ -83,7 +83,8 @@ internal fun StatementImport.toResponse() =
         rowVersion = rowVersion,
     )
 
-private fun StatementFinding.toResponse() = StatementFindingResponse(line, code)
+/** What is wrong with a line of a file. */
+internal fun StatementFinding.toResponse() = StatementFindingResponse(line, code)
 
 /** The line, its amount in [currencyCode]. */
 internal fun StatementLine.toResponse(currencyCode: String) =

@@ -63,6 +63,7 @@ data class CheckoffCycleResponse(
     val schedule: CheckoffScheduleResponse?,
     val openedBy: UUID?,
     val openedAt: OffsetDateTime,
+    val closedAt: OffsetDateTime?,
     val rowVersion: Long,
 )
 
@@ -101,6 +102,7 @@ internal fun CheckoffCycle.toResponse() =
             },
         openedBy = openedBy,
         openedAt = openedAt.atOffset(ZoneOffset.UTC),
+        closedAt = closedAt?.atOffset(ZoneOffset.UTC),
         rowVersion = rowVersion,
     )
 

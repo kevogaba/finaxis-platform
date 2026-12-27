@@ -3,6 +3,7 @@ package com.finaxis.platform.payments.application.receipt
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberStandings
+import com.finaxis.platform.member.application.checkoff.CheckOffPayroll
 import com.finaxis.platform.payments.PaymentPermissionGuard
 import com.finaxis.platform.payments.PaymentTenantLookup
 import com.finaxis.platform.payments.application.PaymentErrors
@@ -33,6 +34,8 @@ data class RecordReceipt(
     val settlementAccountId: UUID,
     /** Null when nobody knows who paid: the money then waits in suspense (M8). */
     val memberId: UUID?,
+    /** The employer that paid it for its staff (M15); then no member and no split. */
+    val employerId: UUID?,
     val amount: BigDecimal,
     /** The bank's or provider's own reference. */
     val reference: String,
@@ -72,7 +75,16 @@ class ReceiptChecks(
     private val tenants: PaymentTenantLookup,
     private val standings: MemberStandings,
     private val accounts: SettlementAccountStore,
+    private val payroll: CheckOffPayroll,
 ) {
+    /** Requires an employer of the tenant; one no longer in use may still pay what it owes. */
+    fun requireEmployer(
+        organisationId: UUID,
+        employerId: UUID,
+    ) {
+        payroll.employer(organisationId, employerId) ?: throw ResourceNotFoundException()
+    }
+
     /** The account, in a branch where [actor] may record receipts. */
     fun accountFor(
         actor: PaymentActor,
@@ -185,11 +197,10 @@ class ReceiptService(
                 currencyCode = currency,
                 reference = checks.reference(command.reference),
                 split = command.split,
+                employerId = command.employerId,
             )
         booking.requirePayerReference(command.payerReference)
-        if (command.memberId == null && command.split != null) {
-            invalid(PaymentErrors.SPLIT_WITHOUT_MEMBER, "Only a member's money is split.")
-        }
+        requirePayer(command, actor.organisationId)
         val standing = command.memberId?.let { checks.holdMember(actor, it) }
         booking.replayOf(money)?.let { return it }
         checks.requireStaying(standing)
@@ -278,6 +289,24 @@ class ReceiptService(
                 PaymentPermissions.RECEIPT_RECORD,
             )
         if (!visibility.covers(branchId)) throw unseen(visibility)
+    }
+
+    private fun requirePayer(
+        command: RecordReceipt,
+        organisationId: UUID,
+    ) {
+        if (command.memberId == null && command.split != null) {
+            invalid(PaymentErrors.SPLIT_WITHOUT_MEMBER, "Only a member's money is split.")
+        }
+        command.employerId?.let {
+            if (command.memberId != null) {
+                invalid(
+                    PaymentErrors.RECEIPT_PAYER_INVALID,
+                    "A payment is a member's or an employer's, not both.",
+                )
+            }
+            checks.requireEmployer(organisationId, it)
+        }
     }
 
     private fun valueDateOf(

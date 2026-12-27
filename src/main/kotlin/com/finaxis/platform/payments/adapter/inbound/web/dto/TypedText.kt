@@ -17,5 +17,8 @@ internal fun ReceiptReversalResponse.withoutTypedText() =
 internal fun SuspenseResolutionResponse.withoutTypedText() =
     copy(requestReason = null, decisionReason = null)
 
+/** The remittance as the answer of a change. */
+internal fun CheckoffRemittanceResponse.withoutTypedText() = copy(decisionReason = null)
+
 /** The approval as the answer of a change. */
 internal fun TellerApprovalResponse.withoutTypedText() = copy(decisionReason = null)

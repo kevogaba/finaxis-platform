@@ -134,6 +134,8 @@ class PaymentBoundaryRuleTests {
                 "CheckoffCycle",
                 "CheckoffScheduleLine",
                 "Cheque",
+                "CheckoffRemittance",
+                "CheckoffRemittanceLine",
                 "FileProfile",
                 "MemberPayoutAccount",
                 "PayoutBatch",

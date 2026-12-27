@@ -93,8 +93,7 @@ waiting AS (
         (SELECT pg_catalog.sum(credited.amount)
          FROM public.receipt credited
          WHERE credited.organisation_id = r.organisation_id
-           AND credited.parent_receipt_id = r.id
-           AND credited.status <> 'REVERSED'), 0)) AS amount
+           AND credited.parent_receipt_id = r.id), 0)) AS amount
     FROM public.receipt r
     WHERE r.organisation_id = :organisation_id AND r.status IN ('UNCLEARED', 'SPLIT')
     GROUP BY r.branch_id

@@ -380,6 +380,11 @@ operations guide says to set limits first.
   whole. The employer's money stays in clearing until the last is done, and the gate blocks until
   then. This amends W5.
 - A closed cycle takes no more. A late payment belongs to the next one.
+- **As built (#581).** The file and the payment are joined by a person, never guessed. Part of a
+  member's line may stay unpaid, not only all of it. A month may have several files, one after
+  another, each with its own payment. The second person is the tenant's switch
+  `require_maker_checker_for_checkoff_shortfalls` (ADR 0066). A month closes once it is over and no
+  file of it waits.
 
 ### M16. The cut-over (O1)
 

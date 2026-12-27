@@ -9,6 +9,7 @@ import com.finaxis.platform.payments.PaymentPermissionGuard
 import com.finaxis.platform.payments.application.PaymentAuditCommands
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.query.PaymentActor
+import com.finaxis.platform.payments.domain.CheckoffCycleStatus
 import com.finaxis.platform.payments.domain.CheckoffLine
 import com.finaxis.platform.payments.domain.PaymentAuditActions
 import com.finaxis.platform.payments.domain.PaymentPermissions
@@ -77,7 +78,9 @@ class CheckoffQueryService(
     ): ByteArray {
         require(actor, PaymentPermissions.CHECKOFF_PREPARE)
         val cycle = find(actor, cycleId)
-        val schedule = cycle.schedule ?: throw ResourceNotFoundException()
+        val schedule =
+            cycle.schedule?.takeIf { cycle.status != CheckoffCycleStatus.CLOSED }
+                ?: throw ResourceNotFoundException()
         val content = documents.read(actor.organisationId, schedule.storedObjectId).content
         auditService.record(
             PaymentAuditCommands.checkoff(

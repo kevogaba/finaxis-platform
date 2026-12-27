@@ -465,6 +465,24 @@ object SegregationBodySamples {
      */
     val BODY_SAMPLE_VARIANTS: Map<String, List<String>> =
         mapOf(
+            // Money comes from a member or from an employer (#581).
+            "POST /api/{version}/receipts" to
+                listOf(
+                    """
+                    {
+                      "settlement_account_id": "{{SETTLEMENT_ACCOUNT}}",
+                      "employer_id": "{{EMPLOYER}}",
+                      "amount": "10.00",
+                      "reference": "SEG-EMPLOYER"
+                    }
+                    """.trimIndent(),
+                ),
+            "POST /api/{version}/suspense-items/{suspense_item_id}/resolutions" to
+                listOf(
+                    """
+                    {"kind": "EMPLOYER", "employer_id": "{{EMPLOYER}}", "reason": "Segregation"}
+                    """.trimIndent(),
+                ),
             // The amend's mappings name an account: the account is B's in the probe, so the account
             // lookup of an amend is probed. The name-only sample stays the primary shape.
             ACCOUNT_MAPPING_AMEND_ROUTE to

@@ -17,7 +17,7 @@ import javax.xml.stream.XMLStreamReader
 internal class CamtStatementReader(
     private val currencyCode: String,
 ) {
-    private val collector = StatementCollector()
+    private val collector = LineCollector<StatementEntry>()
     private var entries = 0
     private var closing: BigDecimal? = null
 

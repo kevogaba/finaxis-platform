@@ -21,6 +21,7 @@ import com.finaxis.platform.lifecycle.application.UserProvisioningService
 import com.finaxis.platform.member.adapter.inbound.web.MemberCaller
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.payments.adapter.inbound.web.PaymentCaller
+import com.finaxis.platform.payments.application.checkoff.CheckoffCrediting
 import com.finaxis.platform.payments.application.query.ActorOnRecord
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.reconciliation.StatementMatching
@@ -83,6 +84,8 @@ internal object ReadGateRules {
         setOf(
             // Credits what a statement shows, for the person who uploaded it (#579).
             StatementMatching::class.java.name,
+            // Credits an employer's list, for whoever approved it (#581).
+            CheckoffCrediting::class.java.name,
         )
 
     /**

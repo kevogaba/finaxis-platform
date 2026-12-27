@@ -31,6 +31,7 @@ class JooqSuspenseResolutionStore(
             .set(SUSPENSE_RESOLUTION.SUSPENSE_ITEM_ID, item.id)
             .set(SUSPENSE_RESOLUTION.KIND, claim.kind.name)
             .set(SUSPENSE_RESOLUTION.MEMBER_ID, claim.memberId)
+            .set(SUSPENSE_RESOLUTION.EMPLOYER_ID, claim.employerId)
             .set(SUSPENSE_RESOLUTION.SPLIT, claim.split?.toJson())
             .set(SUSPENSE_RESOLUTION.REFUND_REFERENCE, claim.refundReference)
             .set(SUSPENSE_RESOLUTION.REQUEST_REASON, claim.reason)

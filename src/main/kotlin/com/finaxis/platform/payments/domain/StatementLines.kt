@@ -100,16 +100,19 @@ internal object StatementLines {
 }
 
 /** Collects the lines of one file, with everything wrong with them. */
-internal class StatementCollector {
-    private val entries = ArrayList<StatementEntry>()
-    private val findings = ArrayList<StatementFinding>()
+internal class LineCollector<T : Any> {
+    /** What was read. */
+    val entries = ArrayList<T>()
 
-    /** How many transactions were met, readable or not. */
+    /** What is wrong. */
+    val findings = ArrayList<StatementFinding>()
+
+    /** How many lines were met, readable or not. */
     private var met = 0
     private var account: String? = null
 
-    /** Keeps what [read] gives; null is a line without a transaction, a refusal a finding. */
-    fun collect(read: () -> StatementEntry?) {
+    /** Keeps what [read] gives; null is a line that says nothing, a refusal a finding. */
+    fun collect(read: () -> T?) {
         try {
             read()?.let { entries += it }
         } catch (unreadable: UnreadableStatementException) {
@@ -127,8 +130,8 @@ internal class StatementCollector {
         val first = account ?: number.also { account = it }
         if (first != number) StatementLines.refuse(0, StatementFindingCode.ACCOUNTS_MIXED)
     }
-
-    /** What was read. */
-    fun reading(closingBalance: BigDecimal?): StatementReading =
-        StatementReading(entries, closingBalance, findings)
 }
+
+/** What a statement says, with the balance it ends on. */
+internal fun LineCollector<StatementEntry>.reading(closingBalance: BigDecimal?): StatementReading =
+    StatementReading(entries, closingBalance, findings)

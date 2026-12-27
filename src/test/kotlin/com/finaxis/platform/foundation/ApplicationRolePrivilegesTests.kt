@@ -390,6 +390,8 @@ class ApplicationRolePrivilegesTests(
                 "teller_approval",
                 "reconciliation_exception",
                 "cheque",
+                "checkoff_remittance",
+                "checkoff_remittance_line",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

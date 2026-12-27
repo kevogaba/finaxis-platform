@@ -155,6 +155,8 @@ class ProbeSender(
                 "payments.reconciliation_journal_unknown",
                 "payments.reconciliation_record_unknown",
                 "payments.teller_approval_unknown",
+                "payments.checkoff_receipt_invalid",
+                "payments.checkoff_unpaid_invalid",
                 "shares.dividend_not_appropriated",
                 "shares.dividend_product_unknown",
                 "shares.opening_product_unknown",

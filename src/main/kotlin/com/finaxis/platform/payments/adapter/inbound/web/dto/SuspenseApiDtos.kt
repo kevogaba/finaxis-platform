@@ -20,10 +20,14 @@ import java.util.UUID
 /** What somebody says unidentified money is. [toString] leaves the reason out. */
 data class ResolveSuspenseRequest(
     @field:NotNull
-    @field:Schema(description = "IDENTIFY for a member's money, REFUND for money sent back.")
+    @field:Schema(
+        description = "IDENTIFY for a member's money, EMPLOYER for an employer's, or REFUND.",
+    )
     val kind: SuspenseResolutionKind?,
     @field:Schema(description = "Whose money it is; with IDENTIFY, and only with it.")
     val memberId: UUID?,
+    @field:Schema(description = "Which employer paid it; with EMPLOYER, and only with it.")
+    val employerId: UUID?,
     @field:Size(max = MAX_PARTS)
     @field:Schema(
         description =
@@ -84,6 +88,7 @@ data class SuspenseResolutionResponse(
     val suspenseItemId: UUID,
     val kind: SuspenseResolutionKind,
     val memberId: UUID?,
+    val employerId: UUID?,
     val parts: List<SuspensePartResponse>?,
     val refundReference: String?,
     @field:Schema(description = "Null in the answer of a change; the reads show it.")
@@ -113,6 +118,7 @@ internal fun ResolveSuspenseRequest.toClaim() =
     SuspenseClaim(
         kind = checkNotNull(kind),
         memberId = memberId,
+        employerId = employerId,
         split = parts?.map { it.toPart() },
         refundReference = refundReference,
         reason = reason.orEmpty(),
@@ -142,6 +148,7 @@ internal fun SuspenseResolution.toResponse() =
         suspenseItemId = itemId,
         kind = claim.kind,
         memberId = claim.memberId,
+        employerId = claim.employerId,
         parts =
             claim.split?.map {
                 SuspensePartResponse(it.type, it.reference, it.amount.toPlainString())

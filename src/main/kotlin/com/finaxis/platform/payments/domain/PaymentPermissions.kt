@@ -82,4 +82,7 @@ object PaymentPermissions {
 
     /** Settle what a statement and the books do not agree on (`V121`). */
     const val RECONCILIATION_RESOLVE = "reconciliation_exception.resolve"
+
+    /** Approve or reject who stays unpaid when an employer pays less than its file (`V123`). */
+    const val CHECKOFF_APPROVE = "checkoff.approve"
 }

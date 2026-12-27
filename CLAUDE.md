@@ -512,8 +512,18 @@ there. **A new kind of record that moves a settlement account joins `StatementLi
 or a statement says the bank has it; a bounce reverses exactly what was posted, and the optional
 by-law `cheque_bounce_fee` is then an obligation that payments itself provides (`ChequeBounceFees`).
 A cheque of the society pays one approved payout, which it confirms once presented and fails when
-cancelled. No permission and no switch of its own: whoever recorded or drew a cheque never bounces
-or cancels it.
+cancelled. No permission and no switch of its own: whoever recorded or drew a cheque never bounces or
+cancels it.
+#581 built what an employer sends back (`V123`; `/api/v1/checkoff-remittances`,
+`CheckoffRemittanceService`). `ReadRemittanceJob` compares a file with the month's schedule by
+payroll number and says how each person differs; a person joins it to the employer's one receipt
+(`SPLIT`, an `employer_id`), and the file less who stays unpaid is exactly that receipt. A shortfall
+takes a second person (`checkoff.approve`, `require_maker_checker_for_checkoff_shortfalls`).
+`CreditRemittanceJob` (`CheckoffCrediting`, no permission check, one caller) then makes one
+`CHECK_OFF` receipt for each member, each in its own posting transaction, and goes on where it
+stopped. A number nobody has goes to suspense, and what a product refuses is held for the member. A
+closed month takes no more. The port `DeductionVariances` (`common::payments`) tells a product which
+of its members an employer did not pay for.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2148,6 +2158,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   role may update `receipt.settlement_account_id` and `.value_date`, which clearing moves to the
   bank. On `cheque` it holds `SELECT, INSERT` and a column-level `UPDATE` of what became of it, its
   fee and the drawer, which erasure removes.
+- `V123__checkoff_remittances.sql` — **two tables, one column, two loosened CHECKs, one permission,
+  no trigger** (#581, ADR 0067 M15): `checkoff_remittance` (an employer's file, the payment it
+  explains and the decision when that is short; one at work per cycle; a payment explains one file;
+  the decision rules are CHECKs) and `checkoff_remittance_line` (a person of it, how they differ and
+  their receipt). `suspense_resolution.employer_id` and its kind `EMPLOYER`, and an `UPDATE` of
+  `receipt.employer_id`. The application role holds `SELECT, INSERT` and a column-level `UPDATE`
+  that reaches nothing the file says. `checkoff.approve` (`HIGH`, `45000000-…-028`, requires
+  `checkoff.view`), `TENANT` scope, held by the administrators only. The catalogue is now 194 codes,
+  193 `ACTIVE`. `CheckoffApprovalPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2281,6 +2300,7 @@ permissions).
 `V120` is the approvals of cash above a teller's limit (one table, one permission).
 `V121` is the exceptions of the statements (one table, two columns, one permission).
 `V122` is the cheques (one table, one CHECK).
+`V123` is the employers' payments for deductions (two tables, one column, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

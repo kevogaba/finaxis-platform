@@ -113,6 +113,9 @@ class SuspenseSchemaIntegrationTests(
             "facts" to arrayOf("member_id" to null),
             "facts" to arrayOf("refund_reference" to "RV1"),
             "facts" to refund + ("split" to parts),
+            // An employer's money names the employer, and nothing else (V123, #581).
+            "facts" to arrayOf("kind" to "EMPLOYER", "member_id" to null),
+            "facts" to arrayOf("employer_id" to uuidV7()),
             "split" to arrayOf("split" to JSONB.jsonb(List(51) { "{}" }.toString())),
             "split" to arrayOf("split" to JSONB.jsonb("{}")),
             "refund_reference" to refund + ("refund_reference" to " "),

@@ -12,7 +12,7 @@ import kotlin.math.abs
 internal class Mt940StatementReader(
     private val currencyCode: String,
 ) {
-    private val collector = StatementCollector()
+    private val collector = LineCollector<StatementEntry>()
     private var closing: BigDecimal? = null
 
     /** Everything [content] says. */
