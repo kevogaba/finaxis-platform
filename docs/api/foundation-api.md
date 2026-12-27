@@ -2888,6 +2888,41 @@ left, whose session must be open.
 | `409` | `payments.settlement_account_in_use` | An account is closed while a transfer to or from it is open |
 | `422` | `payments.cash_transfer_invalid` | An end, the amount or the day is not admissible |
 
+### Suspense (#577)
+
+**Money that came and whose owner nobody knows** (ADR 0067 M8). A receipt recorded with no
+`member_id` is `IN_SUSPENSE` and opens an item. Nothing leaves suspense until a second person
+agrees whose the money is, or that the bank or provider sent it back.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/suspense-items?status&branch_id&escalated&overdue_on&page&size` | `receipt.view` | `200` page, oldest first, of the branches the caller may see |
+| `GET /api/v1/suspense-items/{suspense_item_id}` | `receipt.view` | `200` the item and what was said of it |
+| `POST /api/v1/suspense-items/{suspense_item_id}/resolutions` | `suspense.resolve` | `201`, `PENDING` |
+| `GET /api/v1/suspense-resolutions?status&page&size` | `receipt.view` | `200` page, latest first |
+| `POST /api/v1/suspense-resolutions/{suspense_resolution_id}/approve` | `suspense.approve`; not the requester, unless the tenant switched `require_maker_checker_for_suspense_resolutions` off | `200` |
+| `POST /api/v1/suspense-resolutions/{suspense_resolution_id}/reject` `{reason}` | `suspense.approve`; never the requester | `200` |
+| `POST /api/v1/suspense-resolutions/{suspense_resolution_id}/withdraw` | `suspense.resolve`; the requester | `200` |
+
+A request is `{kind, member_id, parts, refund_reference, reason}`. `IDENTIFY` names the member, and
+`parts` when a person states what the money pays; without them it follows the by-laws' order.
+`parts` has at most 50, and what it leaves out, or all of it when it is empty, is held for them.
+`REFUND` names the reference under which the money went back, and nothing else; the account the
+money came to may have closed since.
+The answer of a change leaves both reasons out (`null`); the reads show them.
+
+`overdue_on` is a business date (`dd-MM-yyyy`) and keeps the open items whose `resolve_by` is before
+it. `escalated=true` lists what the daily run brought to management. Both days are absent while the
+regulatory pack gives none.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `payments.suspense_resolution_self_decision`, `payments.suspense_resolution_not_requester` | The requester decides; another person withdraws. Audited `DENIED` |
+| `409` | `payments.suspense_wrong_status` | The item was settled |
+| `409` | `payments.suspense_resolution_already_requested`, `payments.suspense_resolution_not_pending` | A request waits already, or was decided |
+| `409` | `payments.receipt_reversal_already_requested` | Undoing the receipt waits |
+| `422` | `payments.suspense_resolution_invalid`, `payments.reason_required` | The kind lacks what it needs or has more, or no reason is given |
+
 ### Check-off (#575)
 
 **What an employer is asked to deduct from its staff in one month** (ADR 0067 M15). Every route is

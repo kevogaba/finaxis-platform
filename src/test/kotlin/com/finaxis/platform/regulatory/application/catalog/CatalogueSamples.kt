@@ -291,6 +291,18 @@ object CatalogueSamples {
                 accepted = listOf("24", "0", "1200"),
                 refused = listOf("-1", "1201", "\"24\"", "1.5"),
             ),
+            KeySample(
+                RegulatoryParameterCatalog.RECONCILIATION_RESOLVE_DAYS,
+                OWNER_DECISION,
+                accepted = listOf("2", "1", "30"),
+                refused = listOf("0", "31", "\"2\"", "1.5"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS,
+                OWNER_DECISION,
+                accepted = listOf("7", "1", "60"),
+                refused = listOf("0", "61", "\"7\"", "1.5"),
+            ),
         )
 
     /**

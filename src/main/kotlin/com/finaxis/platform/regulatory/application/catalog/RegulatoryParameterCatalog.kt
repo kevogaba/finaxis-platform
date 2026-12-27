@@ -178,6 +178,12 @@ object RegulatoryParameterCatalog {
     /** The tax withheld from a dividend (ADR 0064 S21). */
     const val DIVIDEND_WITHHOLDING_TAX_PERCENT = "dividend_withholding_tax_percent"
 
+    /** The business days to explain money that does not match (ADR 0067 M8). */
+    const val RECONCILIATION_RESOLVE_DAYS = "reconciliation_resolve_days"
+
+    /** The business days after which it is escalated (ADR 0067 M8). */
+    const val RECONCILIATION_ESCALATE_DAYS = "reconciliation_escalate_days"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

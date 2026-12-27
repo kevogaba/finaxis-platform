@@ -22,9 +22,11 @@ import com.finaxis.platform.payments.domain.ReceiptChannel
 import com.finaxis.platform.payments.domain.ReceiptNumbers
 import com.finaxis.platform.payments.domain.ReceiptPartType
 import com.finaxis.platform.payments.domain.ReceiptSource
+import com.finaxis.platform.payments.domain.ReceiptSplit
 import com.finaxis.platform.payments.domain.ReceiptStatus
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.Record2
 import org.jooq.Result
 import org.jooq.impl.DSL
@@ -81,8 +83,14 @@ class JooqReceiptStore(
                     )
                 },
             ).set(RECEIPT.SOURCE, ReceiptSource.CAPTURED.name)
-            .set(RECEIPT.STATUS, ReceiptStatus.ALLOCATED.name)
-            .set(RECEIPT.SPLIT_BY, receipt.split.name)
+            .set(
+                RECEIPT.STATUS,
+                if (receipt.memberId == null) {
+                    ReceiptStatus.IN_SUSPENSE.name
+                } else {
+                    ReceiptStatus.ALLOCATED.name
+                },
+            ).set(RECEIPT.SPLIT_BY, receipt.split?.name)
             .set(RECEIPT.SETTLEMENT_JOURNAL_ID, receipt.settlementJournalId)
             .set(RECEIPT.CREATED_AT, now)
             .set(RECEIPT.CREATED_BY, actorId)
@@ -268,12 +276,55 @@ class JooqReceiptStore(
     override fun markReversed(
         receipt: Receipt,
         actorId: UUID,
+    ): Receipt =
+        change(
+            receipt,
+            actorId,
+            mapOf(
+                RECEIPT.STATUS to ReceiptStatus.REVERSED.name,
+                RECEIPT.REVERSED_AT to DSL.currentOffsetDateTime(),
+            ),
+        )
+
+    override fun identify(
+        receipt: Receipt,
+        memberId: UUID,
+        split: ReceiptSplit,
+        actorId: UUID,
+    ): Receipt =
+        change(
+            receipt,
+            actorId,
+            mapOf(
+                RECEIPT.STATUS to ReceiptStatus.ALLOCATED.name,
+                RECEIPT.MEMBER_ID to memberId,
+                RECEIPT.SPLIT_BY to split.name,
+            ),
+        )
+
+    override fun toSuspense(
+        receipt: Receipt,
+        actorId: UUID,
+    ): Receipt =
+        change(
+            receipt,
+            actorId,
+            mapOf(
+                RECEIPT.STATUS to ReceiptStatus.IN_SUSPENSE.name,
+                RECEIPT.MEMBER_ID to null,
+                RECEIPT.SPLIT_BY to null,
+            ),
+        )
+
+    private fun change(
+        receipt: Receipt,
+        actorId: UUID,
+        values: Map<Field<*>, Any?>,
     ): Receipt {
         val rows =
             dsl
                 .update(RECEIPT)
-                .set(RECEIPT.STATUS, ReceiptStatus.REVERSED.name)
-                .set(RECEIPT.REVERSED_AT, DSL.currentOffsetDateTime())
+                .set(values)
                 .set(RECEIPT.UPDATED_AT, DSL.currentOffsetDateTime())
                 .set(RECEIPT.UPDATED_BY, actorId)
                 .set(RECEIPT.ROW_VERSION, RECEIPT.ROW_VERSION.plus(1))

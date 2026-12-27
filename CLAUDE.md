@@ -470,6 +470,16 @@ by somebody else. An account with an open transfer is not closed. `GET
 /api/v1/tenant/settlement-accounts/{id}/float` tells the balance (`LedgerAccountBalances`,
 accounting's base package) against the account's limits, and `payments-clearing.sql` proves the
 transit account.
+#577 built the money whose owner nobody knows (`V119`; `SuspenseService`, `SuspenseKeeping`;
+`/api/v1/suspense-items`, `/api/v1/suspense-resolutions`). A receipt may name no member: its money
+then waits in the `SUSPENSE` control account, one open `suspense_item` for each receipt. One person
+says whose it is or that the bank sent it back, and another approves, which moves it
+(`require_maker_checker_for_suspense_resolutions`). A receipt that a statement names is never
+undone: its money goes to suspense, to be given to its owner. The last days come from the pack when
+an item opens (`reconciliation_resolve_days`, `reconciliation_escalate_days`), and the job
+`suspense-daily` (`SuspenseDaily`) marks what is past them. `JooqSuspenseProof` proves the account;
+it has no opening detail, so an opening balance on `SUSPENSE` is refused. A waiting resolution holds
+its member's exit.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -487,7 +497,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 40 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 42 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -2071,6 +2081,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `45000000-…-022`) and `checkoff.prepare` (`MEDIUM`, `…023`), `TENANT` scope, held by the
   administrators only. The catalogue is now 189 codes, 188 `ACTIVE`.
   `CheckoffPermissionMigrationTests` re-runs the permission section.
+- `V119__payment_suspense.sql` — **two tables, two permissions, no trigger** (#577, ADR 0067 M8):
+  `suspense_item` (the money of a receipt while nobody is known to own it; one `OPEN` per receipt;
+  escalation is a mark, not a state) and `suspense_resolution` (what somebody says of it and the
+  decision; one `PENDING` per item; the decision rules are CHECKs). The application role holds
+  `SELECT, INSERT` on both and a column-level `UPDATE` on the item's progress and on the
+  resolution's decision and `request_reason`, which erasure overwrites. `suspense.resolve`
+  (`MEDIUM`, `45000000-…-024`) and `suspense.approve` (`HIGH`, `…025`), requiring `receipt.view`,
+  `TENANT` scope, held by the administrators only. The catalogue is now 191 codes, 190 `ACTIVE`.
+  `SuspensePermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2200,6 +2219,7 @@ permissions).
 `V116` is the payout accounts, batches and payouts (three tables, five permissions).
 `V117` is the receipts, their parts and reversals (three tables, four permissions).
 `V118` is the check-off cycles and their deduction schedules (two tables, two permissions).
+`V119` is the money in suspense and what is said of it (two tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

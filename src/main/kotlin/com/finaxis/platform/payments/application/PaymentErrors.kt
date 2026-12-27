@@ -313,4 +313,28 @@ object PaymentErrors {
 
     /** The month of the cycle is over (409). */
     const val CHECKOFF_PERIOD_OVER = "payments.checkoff_period_over"
+
+    /** Money whose member is not stated cannot be split (422). */
+    const val SPLIT_WITHOUT_MEMBER = "payments.split_without_member"
+
+    /** The unidentified money was settled already (409). */
+    const val SUSPENSE_STATE = "payments.suspense_wrong_status"
+
+    /** What a resolution states does not fit its kind (422). */
+    const val SUSPENSE_CLAIM_INVALID = "payments.suspense_resolution_invalid"
+
+    /** A resolution of the money already waits (409). */
+    const val SUSPENSE_WAITING = "payments.suspense_resolution_already_requested"
+
+    /** The resolution was decided already (409). */
+    const val SUSPENSE_NOT_PENDING = "payments.suspense_resolution_not_pending"
+
+    /** The requester may not decide on a resolution (403). */
+    const val SUSPENSE_SELF_DECISION = "payments.suspense_resolution_self_decision"
+
+    /** Only the requester may withdraw a resolution (403). */
+    const val SUSPENSE_NOT_REQUESTER = "payments.suspense_resolution_not_requester"
+
+    /** The mapping sets do not keep unidentified money in one account (409). */
+    const val SUSPENSE_NOT_MAPPED = "payments.suspense_not_mapped"
 }

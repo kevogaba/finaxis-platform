@@ -153,6 +153,10 @@ object ApiPaths {
         const val RECEIPTS = "/receipts"
         const val RECEIPT_REVERSALS = "/receipt-reversals"
 
+        /** Money nobody recognises and whose it is said to be (#577). */
+        const val SUSPENSE_ITEMS = "/suspense-items"
+        const val SUSPENSE_RESOLUTIONS = "/suspense-resolutions"
+
         /** What employers deduct from their staff (#575). */
         const val CHECKOFF_CYCLES = "/checkoff-cycles"
 
@@ -422,6 +426,10 @@ object ApiPaths {
 
     /** Requests to undo a receipt (#573). */
     const val RECEIPT_REVERSALS = "$API_V1${Routes.RECEIPT_REVERSALS}"
+
+    /** Items in suspense and their resolutions, as absolute URLs (#577). */
+    const val SUSPENSE_ITEMS = "$API_V1${Routes.SUSPENSE_ITEMS}"
+    const val SUSPENSE_RESOLUTIONS = "$API_V1${Routes.SUSPENSE_RESOLUTIONS}"
 
     /** What employers deduct from their staff (#575). */
     const val CHECKOFF_CYCLES = "$API_V1${Routes.CHECKOFF_CYCLES}"

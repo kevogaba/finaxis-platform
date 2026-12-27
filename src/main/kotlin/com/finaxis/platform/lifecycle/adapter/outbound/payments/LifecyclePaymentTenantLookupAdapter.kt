@@ -37,6 +37,9 @@ class LifecyclePaymentTenantLookupAdapter(
             ?.takeIf { it.status == OPEN }
             ?.currentBusinessDate
 
+    override fun currentBusinessDate(organisationId: UUID): LocalDate? =
+        businessDates.current(organisationId)?.currentBusinessDate
+
     override fun paymentsMappingSetId(organisationId: UUID): UUID? =
         setting(organisationId, TenantSettingCatalog.PAYMENTS_MAPPING_SET_KEY)
             ?.let(UUID::fromString)

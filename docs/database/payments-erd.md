@@ -485,7 +485,8 @@ Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns, `outcome`, `requ
   member's row is held first, so two acts never spend the same money.
 - Within a receipt the product takes its part before `CLEARING_MOVED` is posted. Locks: the member,
   the receipt, the request, the business date, then what each product locks.
-- `TO_SUSPENSE` waits for #577: until then a receipt that a statement line names is not undone.
+- `TO_SUSPENSE` is what becomes of a receipt that a statement line names (#577): its parts are
+  undone and its money goes to suspense, because it did arrive.
 
 ## Suspense (#577)
 
@@ -497,6 +498,7 @@ STD, TENANT. `OPEN`, `IDENTIFIED`, `REFUNDED`.
 | --- | --- | --- | --- |
 | `receipt_id` | `UUID` | no | FK(receipt); one `OPEN` item per receipt |
 | `branch_id` | `UUID` | no | FK(branch) |
+| `former_member_id` | `UUID` | yes | FK(member); whom the receipt named until its money was moved here |
 | `amount`, `currency_code` | | no | `> 0` |
 | `opened_on` | `DATE` | no | Business date |
 | `resolve_by`, `escalate_on` | `DATE` | yes | From the pack's days when it opened; null when the pack has none |
@@ -516,12 +518,32 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`.
 | `suspense_item_id` | `UUID` | no | FK(suspense_item); one `PENDING` per item |
 | `kind` | `TEXT` | no | `IDENTIFY`, `REFUND` |
 | `member_id` | `UUID` | yes | FK(member); exactly for `IDENTIFY` |
-| `split` | `JSONB` | yes | An explicit split, 1-20 parts of type, reference and amount |
+| `split` | `JSONB` | yes | An explicit split, at most 50 parts of type, reference and amount |
 | `refund_reference` | `TEXT` | yes | 1-100; exactly for `REFUND`: how the bank or provider returned it |
 | `request_reason` | `TEXT` | no | 1-500 |
 
 A refund has no payout (M8). Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns and
 `request_reason` (reason).
+
+**As built (`V119`).**
+
+- `suspense_item` has a fourth status, `REVERSED`: the receipt was recorded by mistake and was
+  undone. A receipt whose money was sent back is `REVERSED`, and its item `REFUNDED`.
+- `uq_suspense_item_open` allows one `OPEN` item for each receipt: money identified wrongly waits
+  again, on an item of its own.
+- The days are the pack's `reconciliation_resolve_days` and `reconciliation_escalate_days`, counted
+  in business days of the branch from the day the item opened. With no value the item has no last
+  day and is never escalated.
+- An item past its day stays `OPEN`: `escalated_on` puts it on the list management reads. The job
+  `suspense-daily` sets it once.
+- The split of a resolution is checked against what the member owes when it is asked and again when
+  it is approved. Locks: the member, the receipt, the item, the resolution, the business date.
+- While a receipt waits in suspense it names no member, also when it named one before: the item
+  keeps that one as `former_member_id`. Their access export and erasure cover what was paid and
+  typed while the receipt named them, whoever it is given to next (`ReceiptNaming`).
+- `self_approved` marks an approval by the person who asked (ADR 0066).
+- The open items equal the `SUSPENSE` control account for each branch (`JooqSuspenseProof`). No
+  opening detail exists for it, so an opening balance on that account is refused.
 
 ## Teller approvals (#578)
 

@@ -70,4 +70,10 @@ object PaymentPermissions {
 
     /** Open an employer's month, ask for its deduction schedule and download the file. */
     const val CHECKOFF_PREPARE = "checkoff.prepare"
+
+    /** Say whose unidentified money it is or that it was sent back, and withdraw that (`V119`). */
+    const val SUSPENSE_RESOLVE = "suspense.resolve"
+
+    /** Approve or reject what is said of unidentified money. */
+    const val SUSPENSE_APPROVE = "suspense.approve"
 }

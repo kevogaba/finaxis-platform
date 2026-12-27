@@ -2,12 +2,15 @@ package com.finaxis.platform.regulatory.application.catalog
 
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.DEFAULT_LANGUAGE
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.MARKET_CURRENCY
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.RECONCILIATION_RESOLVE_DAYS
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.SUPPORTED_LANGUAGES
 import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
 
 /**
  * The cross-key rules of a version: the default language is one of the supported languages
- * (ADR 0060 W1), and a MONEY value's currency is the market currency (#506 decision D). A rule
+ * (ADR 0060 W1), a MONEY value's currency is the market currency (#506 decision D), and
+ * unexplained money is not escalated before it is late (ADR 0067 M8). A rule
  * reads only a key that was given exactly once and passed its own check, so a refused value never
  * produces a second, derived violation.
  */
@@ -20,6 +23,9 @@ internal object ParameterCrossKeyRules {
 
     private const val MARKET_CURRENCY_NOT_GIVEN =
         "The currency must be the version's market_currency, which is not given."
+
+    private const val ESCALATED_BEFORE_LATE =
+        "reconciliation_escalate_days must not be below reconciliation_resolve_days."
 
     /**
      * The violations of the cross-key rules over the [accepted] parameters.
@@ -35,7 +41,8 @@ internal object ParameterCrossKeyRules {
                 .groupBy { it.parameterKey }
                 .filterValues { it.size == 1 }
                 .mapValues { it.value.single() }
-        return defaultLanguage(single) + money(accepted, single, submittedKeys)
+        return defaultLanguage(single) + escalation(single) +
+            money(accepted, single, submittedKeys)
     }
 
     private fun defaultLanguage(single: Map<String, ValidatedParameter>): List<ParameterViolation> {
@@ -53,6 +60,25 @@ internal object ParameterCrossKeyRules {
                     DEFAULT_OUTSIDE_SUPPORTED,
                 ),
             )
+        }
+    }
+
+    private fun escalation(single: Map<String, ValidatedParameter>): List<ParameterViolation> {
+        val resolve = single[RECONCILIATION_RESOLVE_DAYS] ?: return emptyList()
+        val escalate = single[RECONCILIATION_ESCALATE_DAYS] ?: return emptyList()
+        // Both passed their own check, so each is a whole number.
+        return if (escalate.canonicalValueJson.toBigDecimal() <
+            resolve.canonicalValueJson.toBigDecimal()
+        ) {
+            listOf(
+                ParameterViolation(
+                    RECONCILIATION_ESCALATE_DAYS,
+                    RegulatoryParameterErrors.INCONSISTENT,
+                    ESCALATED_BEFORE_LATE,
+                ),
+            )
+        } else {
+            emptyList()
         }
     }
 

@@ -19,6 +19,7 @@ import com.finaxis.platform.payments.application.invalid
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
 import com.finaxis.platform.payments.application.settlement.SettlementAccountStore
+import com.finaxis.platform.payments.application.suspense.SuspenseKeeping
 import com.finaxis.platform.payments.application.unseen
 import com.finaxis.platform.payments.domain.AllocationPlan
 import com.finaxis.platform.payments.domain.PaymentAmounts
@@ -42,7 +43,8 @@ import java.util.UUID
 /** Money a person says arrived. Text of the payer is personal data: [toString] shows neither. */
 data class RecordReceipt(
     val settlementAccountId: UUID,
-    val memberId: UUID,
+    /** Null when nobody knows who paid: the money then waits in suspense (M8). */
+    val memberId: UUID?,
     val amount: BigDecimal,
     /** The bank's or provider's own reference. */
     val reference: String,
@@ -77,7 +79,7 @@ data class ReceiptWithParts(
 /** What is known of the money of a receipt before any of it is posted. */
 internal data class IncomingMoney(
     val actor: PaymentActor,
-    val memberId: UUID,
+    val memberId: UUID?,
     val branchId: UUID,
     val account: SettlementAccount?,
     val amount: BigDecimal,
@@ -185,19 +187,20 @@ class ReceiptChecks(
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-@Suppress("LongParameterList") // The collaborators of one act; each is used directly.
+@Suppress("LongParameterList") // The collaborators of two acts; each is used directly.
 class ReceiptService(
     private val guard: PaymentPermissionGuard,
     private val checks: ReceiptChecks,
     private val planner: AllocationPlanner,
     private val posting: ReceiptPosting,
     private val allocating: ReceiptAllocating,
+    private val suspense: SuspenseKeeping,
     private val receipts: ReceiptStore,
     private val auditService: AuditService,
 ) {
     /**
-     * Records money that arrived in a settlement account. A repeat of a reference with the same
-     * facts answers with the first receipt and writes nothing.
+     * Records money that arrived in a settlement account, in suspense when no member is named. A
+     * repeat of a reference with the same facts answers with the first receipt and writes nothing.
      */
     fun record(
         actor: PaymentActor,
@@ -217,7 +220,10 @@ class ReceiptService(
                 split = command.split,
             )
         requirePayerReference(command.payerReference)
-        val standing = checks.holdMember(actor, command.memberId)
+        if (command.memberId == null && command.split != null) {
+            invalid(PaymentErrors.SPLIT_WITHOUT_MEMBER, "Only a member's money is split.")
+        }
+        val standing = command.memberId?.let { checks.holdMember(actor, it) }
         replayOf(money)?.let { return it }
         requireStaying(standing)
         val channel = checks.requireReceiving(account)
@@ -226,7 +232,7 @@ class ReceiptService(
         posting.requireClearing(actor.organisationId, account.mappingSetId)
         return book(
             money,
-            planFor(money, today),
+            command.memberId?.let { planFor(money, today, it) },
             Booking(
                 channel = channel,
                 businessDate = today,
@@ -265,7 +271,7 @@ class ReceiptService(
         requireStaying(standing)
         val today = checks.openDay(organisation)
         receipts.requireHeld(organisation, command.memberId, command.branchId, money.amount)
-        val plan = planFor(money, today)
+        val plan = planFor(money, today, command.memberId)
         if (plan.held.signum() > 0) notApplied()
         val stored =
             book(
@@ -300,7 +306,7 @@ class ReceiptService(
     /** Posts the money itself, then the receipt it names and everything it pays. */
     private fun book(
         money: IncomingMoney,
-        plan: AllocationPlan,
+        plan: AllocationPlan?,
         booking: Booking,
     ): ReceiptWithParts {
         val actor = money.actor
@@ -324,7 +330,7 @@ class ReceiptService(
                     valueDate = booking.valueDate,
                     reference = money.reference,
                     payerReference = booking.payerReference,
-                    split = splitOf(money.split),
+                    split = splitOf(money),
                     settlementJournalId = journal,
                 ),
             )
@@ -333,7 +339,7 @@ class ReceiptService(
 
     private fun store(
         money: IncomingMoney,
-        plan: AllocationPlan,
+        plan: AllocationPlan?,
         new: NewReceipt,
     ): ReceiptWithParts {
         val actor = money.actor
@@ -348,7 +354,12 @@ class ReceiptService(
                     cause = ex,
                 )
             }
-        allocating.carryOut(receipt, plan, actor.actorId, posting.tenantSet(actor.organisationId))
+        if (plan == null) {
+            suspense.open(receipt, new.businessDate, actor.actorId)
+        } else {
+            val tenantSet = posting.tenantSet(actor.organisationId)
+            allocating.carryOut(receipt, plan, actor.actorId, tenantSet)
+        }
         val parts = receipts.partsOf(receipt)
         auditService.record(ReceiptAuditCommands.recorded(actor.actorId, receipt, parts))
         return ReceiptWithParts(receipt, parts)
@@ -380,7 +391,7 @@ class ReceiptService(
         parts: List<ReceiptPart>,
     ): Boolean =
         if (asked == null) {
-            split == ReceiptSplit.PRIORITY
+            split != ReceiptSplit.EXPLICIT
         } else {
             split == ReceiptSplit.EXPLICIT &&
                 asked.parts
@@ -397,10 +408,11 @@ class ReceiptService(
     private fun planFor(
         money: IncomingMoney,
         today: LocalDate,
+        memberId: UUID,
     ): AllocationPlan =
         planner.plan(
             AllocationRequest(
-                query = ObligationQuery(money.actor.organisationId, money.memberId, today),
+                query = ObligationQuery(money.actor.organisationId, memberId, today),
                 amount = money.amount,
                 currencyCode = money.currencyCode,
                 split = money.split,
@@ -454,10 +466,14 @@ class ReceiptService(
         return stated
     }
 
-    private fun splitOf(split: RequestedSplit?) =
-        if (split == null) ReceiptSplit.PRIORITY else ReceiptSplit.EXPLICIT
+    private fun splitOf(money: IncomingMoney): ReceiptSplit? =
+        when {
+            money.memberId == null -> null
+            money.split == null -> ReceiptSplit.PRIORITY
+            else -> ReceiptSplit.EXPLICIT
+        }
 
-    private fun requireStaying(standing: MemberStandingStatus) {
+    private fun requireStaying(standing: MemberStandingStatus?) {
         if (standing == MemberStandingStatus.EXITED) {
             conflict(PaymentErrors.RECEIPT_MEMBER_LEFT, "The member has left the society.")
         }

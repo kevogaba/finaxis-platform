@@ -59,6 +59,15 @@ class JooqPaymentsClearingProof(
                     ra.journal_entry_id, ra.clearing_journal_id, ra.reversal_journal_id
                 ]) AS journal_id
                 WHERE journal_id IS NOT NULL
+                UNION
+                SELECT si.organisation_id, si.receipt_id, journal_id
+                FROM proven p
+                JOIN public.suspense_item si
+                  ON si.organisation_id = p.organisation_id AND si.receipt_id = p.id
+                CROSS JOIN LATERAL pg_catalog.unnest(ARRAY[
+                    si.opening_journal_id, si.release_journal_id
+                ]) AS journal_id
+                WHERE journal_id IS NOT NULL
             ),
             posted AS (
                 SELECT DISTINCT n.organisation_id, n.receipt_id, je.id AS journal_id

@@ -140,6 +140,8 @@ class PaymentBoundaryRuleTests {
                 "Receipt",
                 "ReceiptAllocation",
                 "ReceiptReversal",
+                "SuspenseItem",
+                "SuspenseResolution",
                 "SettlementAccount",
                 "StatementImport",
                 "StatementLine",

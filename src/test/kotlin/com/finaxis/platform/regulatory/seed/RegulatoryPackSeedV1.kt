@@ -367,6 +367,16 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "Not published yet",
             ),
+            OmittedKey(
+                key = "reconciliation_resolve_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "reconciliation_escalate_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

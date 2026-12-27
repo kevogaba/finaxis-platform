@@ -34,6 +34,10 @@ internal object RegulatoryParameterEntries {
     private val MAXIMUM_OFFSET_NOTICE_DAYS = BigDecimal("3650")
     private val MAXIMUM_RESPONSE_DAYS = BigDecimal("3650")
 
+    // Business days, each of them asked of the calendar.
+    private val MAXIMUM_RESOLVE_DAYS = BigDecimal("30")
+    private val MAXIMUM_ESCALATE_DAYS = BigDecimal("60")
+
     /** The widest values a by-law itself may state. */
     private val MAXIMUM_NOTICE_DAYS = BigDecimal("365")
     private val MAXIMUM_DORMANCY_MONTHS = BigDecimal("120")
@@ -409,6 +413,22 @@ internal object RegulatoryParameterEntries {
             owningEpic = "E3",
         )
 
+    private val reconciliationResolveDays =
+        period(
+            key = RegulatoryParameterCatalog.RECONCILIATION_RESOLVE_DAYS,
+            unit = "days",
+            description = "The business days to explain money that does not match.",
+            maximum = MAXIMUM_RESOLVE_DAYS,
+        ).copy(owningEpic = "E4")
+
+    private val reconciliationEscalateDays =
+        period(
+            key = RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS,
+            unit = "days",
+            description = "The business days after which unexplained money is escalated.",
+            maximum = MAXIMUM_ESCALATE_DAYS,
+        ).copy(owningEpic = "E4")
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -452,6 +472,8 @@ internal object RegulatoryParameterEntries {
             shareBuildupMonths,
             dividendRequiresRegulatorApproval,
             dividendWithholdingTaxPercent,
+            reconciliationResolveDays,
+            reconciliationEscalateDays,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */

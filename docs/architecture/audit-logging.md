@@ -760,6 +760,14 @@ the ends, the expected day and the journals: no amount, reference or reason. An 
 requester carries `selfApproved`, and a refused decision is a `DENIED` row with `refusalCode`,
 written independently.
 
+## Suspense (#577)
+
+`suspense.request_resolution`, `.approve_resolution`, `.reject_resolution` and
+`.withdraw_resolution`, severity `HIGH`, built by `SuspenseAuditCommands`: no amount, reason or
+refund reference. An approval by the requester carries `selfApproved`, and a refused decision is a
+`DENIED` row with `refusalCode`, written independently. The daily escalation writes no row: the item
+keeps the day.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

@@ -261,6 +261,13 @@ checked tenant-wide. A schedule needs no second person, because it moves no mone
 members with their payroll numbers, so downloading it takes `checkoff.prepare` and is audited. The
 catalogue is now 189 codes, 188 `ACTIVE`.
 
+`V119__suspense.sql` (#577, ADR 0067) adds two, held by the same administrators only:
+`suspense.resolve` (`…024`, `MUTATION`, `MEDIUM`) and `suspense.approve` (`…025`, `MUTATION`,
+`HIGH`), both requiring `receipt.view` and checked at the branch of the money, tenant-wide or there.
+The person who asked approves only while the tenant's switch is off, and never rejects. Money given
+to a loan or an account of another branch also needs `journal.post_inter_branch`. The catalogue is
+now 191 codes, 190 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

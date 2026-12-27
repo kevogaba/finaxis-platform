@@ -202,6 +202,7 @@ class MemberErasureApiIntegrationTests
                     "member_payout_account",
                     "payout_instruction",
                     "receipt",
+                    "suspense_resolution",
                 )
             // What a person typed about shares is on the account's movements and reversals.
             val nothingPersonal =
@@ -210,6 +211,7 @@ class MemberErasureApiIntegrationTests
                     "member_transition_log",
                     "share_account",
                     "checkoff_schedule_line",
+                    "suspense_item",
                 )
 
             assertEquals(erased + nothingPersonal, referring)

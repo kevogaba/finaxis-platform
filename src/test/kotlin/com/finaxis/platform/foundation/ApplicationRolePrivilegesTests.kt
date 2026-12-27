@@ -385,6 +385,8 @@ class ApplicationRolePrivilegesTests(
                 "receipt_allocation",
                 "receipt_reversal",
                 "checkoff_cycle",
+                "suspense_item",
+                "suspense_resolution",
                 "share_product",
                 "share_product_version",
                 "share_reversal",
