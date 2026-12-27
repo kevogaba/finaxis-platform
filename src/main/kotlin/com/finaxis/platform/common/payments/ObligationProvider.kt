@@ -108,7 +108,10 @@ interface ObligationProvider {
     /** What this product is owed. */
     val type: ObligationType
 
-    /** What the member can pay, in any order, one entry for each reference. */
+    /**
+     * What the member can pay, in any order, one entry for each reference. A deduction schedule
+     * asks too (#575), with nothing locked, for a date that may be the first of next month.
+     */
     fun obligationsOf(query: ObligationQuery): List<Obligation>
 
     /**

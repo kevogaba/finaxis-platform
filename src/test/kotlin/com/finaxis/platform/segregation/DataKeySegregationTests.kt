@@ -319,6 +319,10 @@ class DataKeySegregationTests(
                 // the employment routes are probed (#540).
                 "com.finaxis.platform.member.adapter.outbound.persistence" +
                     ".JooqMemberEmploymentStore",
+                // What an employer calls its staff: opens those numbers for the deduction list,
+                // whose routes are probed (#575).
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".JooqCheckOffPayroll",
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.member.adapter.outbound.persistence" +
                     ".MemberEmploymentCiphertextSource",

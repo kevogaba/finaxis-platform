@@ -131,6 +131,8 @@ class PaymentBoundaryRuleTests {
         val PAYMENT_TABLES =
             setOf(
                 "CashTransfer",
+                "CheckoffCycle",
+                "CheckoffScheduleLine",
                 "FileProfile",
                 "MemberPayoutAccount",
                 "PayoutBatch",

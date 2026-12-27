@@ -33,6 +33,9 @@ enum class ResourceKind {
     /** A layout for a file of payouts, which a settlement account may name beside a statement's. */
     PAYOUT_FILE_PROFILE,
 
+    /** The ACTIVE layout of a deduction schedule (#575). */
+    CHECKOFF_FILE_PROFILE,
+
     /** A PENDING settlement account the tenant's administrator proposed (#568). */
     SETTLEMENT_ACCOUNT,
 
@@ -71,6 +74,12 @@ enum class ResourceKind {
 
     /** The PENDING request to undo it (#573). */
     RECEIPT_REVERSAL,
+
+    /** The month of [EMPLOYER] whose deduction schedule is built (#575). */
+    CHECKOFF_CYCLE,
+
+    /** The month after it, OPEN (#575). */
+    OPEN_CHECKOFF_CYCLE,
 
     /** A share product the tenant's administrator created (#553). */
     SHARE_PRODUCT,
@@ -309,6 +318,7 @@ object SegregationRegistry {
             "{payout_batch_id}" to resource(ResourceKind.PAYOUT_BATCH),
             "{receipt_id}" to resource(ResourceKind.RECEIPT),
             "{reversal_id}" to resource(ResourceKind.RECEIPT_REVERSAL),
+            "{checkoff_cycle_id}" to resource(ResourceKind.CHECKOFF_CYCLE),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -331,6 +341,8 @@ object SegregationRegistry {
 
     private val ROUTE_PATH_KINDS: Map<String, PathKind> =
         mapOf(
+            "POST /api/{version}/checkoff-cycles/{checkoff_cycle_id}/schedule" +
+                "|{checkoff_cycle_id}" to resource(ResourceKind.OPEN_CHECKOFF_CYCLE),
             // An admitted member is paid (#572).
             "GET /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -435,6 +447,7 @@ object SegregationRegistry {
             "share_product_id" to ResourceKind.SHARE_PRODUCT,
             "settlement_account_id" to ResourceKind.SETTLEMENT_ACCOUNT,
             "payout_batch_id" to ResourceKind.PAYOUT_BATCH,
+            "employer_id" to ResourceKind.EMPLOYER,
         )
 
     /**
@@ -686,6 +699,9 @@ object SegregationRegistry {
             "POST /api/{version}/cash-transfers" to setOf(ResourceKind.VAULT),
             // A payout that is not the caller's is refused as one that cannot be paid is (#572).
             "POST /api/{version}/payout-batches" to setOf(ResourceKind.PAYOUT),
+            // A layout that is not the caller's is refused as one of another kind is (#575).
+            "POST /api/{version}/checkoff-cycles/{checkoff_cycle_id}/schedule" to
+                setOf(ResourceKind.CHECKOFF_FILE_PROFILE),
         )
 
     /**
@@ -847,6 +863,10 @@ object SegregationRegistry {
             "GET /api/{version}/payout-batches" to ResourceKind.PAYOUT_BATCH,
             "GET /api/{version}/receipts" to ResourceKind.RECEIPT,
             "GET /api/{version}/receipt-reversals" to ResourceKind.RECEIPT_REVERSAL,
+            "GET /api/{version}/checkoff-cycles" to ResourceKind.CHECKOFF_CYCLE,
+            // A line shows no id of its own, but the member it is about.
+            "GET /api/{version}/checkoff-cycles/{checkoff_cycle_id}/lines" to
+                ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,

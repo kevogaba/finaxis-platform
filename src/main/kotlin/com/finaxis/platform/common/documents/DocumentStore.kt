@@ -86,7 +86,10 @@ enum class DocumentContentType(
     /** UTF-8 text with no NUL byte; only the member import accepts it (#549). */
     CSV("text/csv", null),
 
-    /** Text of any encoding, without a NUL byte; only the statement import accepts it (#571). */
+    /**
+     * Text of any encoding, which holds no NUL byte: a statement (#571), and the payout and
+     * check-off files the platform writes (#572, #575). No upload of a document takes it.
+     */
     DATA_FILE("application/octet-stream", null),
     ;
 

@@ -480,7 +480,8 @@ Privileges: `SELECT, INSERT`, and `UPDATE` of `payroll_number_enc` (re-key), `en
   decision.
 - An employment read gives each employer's approved code and name, under `member.view` alone.
 - The check-off read port is `CheckOffMembers` (named interface `member::check-off`): admitted
-  members employed on a date, by employer or check-off code, as ids only.
+  members employed on a date, by employer or check-off code, as ids only. `CheckOffPayroll` (#575)
+  adds the payroll number and name for a deduction schedule, and only `payments` may use it.
 - A withdrawn or abandoned draft's open employments keep their payroll numbers held until the
   application lifecycle (#543) ends them.
 

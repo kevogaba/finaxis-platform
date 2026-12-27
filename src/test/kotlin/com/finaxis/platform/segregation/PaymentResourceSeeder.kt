@@ -35,7 +35,8 @@ internal fun approvedMappings(
 
 /**
  * Plants a tenant's file profiles and an APPROVED settlement account that uses one (#568), and its
- * cash (#570), what it pays its members (#572) and what they paid it (#573).
+ * cash (#570), what it pays its members (#572), what they paid it (#573) and what their employer is
+ * asked for (#575).
  */
 internal class PaymentResourceSeeder(
     private val dsl: DSLContext,
@@ -51,6 +52,8 @@ internal class PaymentResourceSeeder(
     ): Map<ResourceKind, UUID> {
         val profile = profile(organisation, admin, marker, "SEG", STATEMENT)
         val payout = profile(organisation, admin, marker, "SEG_PAYOUT", PAYOUT)
+        val schedule = profile(organisation, admin, marker, "SEG_CHECKOFF", CHECKOFF)
+        val statements = StatementResourceSeeder(dsl)
         val account =
             account(
                 organisation,
@@ -66,17 +69,26 @@ internal class PaymentResourceSeeder(
             seeded +
                 mapOf(
                     ResourceKind.PAYOUT_FILE_PROFILE to payout,
+                    ResourceKind.CHECKOFF_FILE_PROFILE to schedule,
                     ResourceKind.SETTLEMENT_ACCOUNT to account,
                 )
         return mapOf(
             ResourceKind.FILE_PROFILE to profile,
             ResourceKind.PAYOUT_FILE_PROFILE to payout,
+            ResourceKind.CHECKOFF_FILE_PROFILE to schedule,
             ResourceKind.SETTLEMENT_ACCOUNT to account,
-        ) + StatementResourceSeeder(dsl).seed(organisation, account, profile, marker) +
+        ) + statements.seed(organisation, account, profile, marker) +
             PayoutResourceSeeder(dsl, payoutAccounts, files)
                 .seed(organisation, admin, marker, paid) +
             ReceiptResourceSeeder(dsl).seed(organisation, admin, marker, paid) +
-            cash(organisation, admin, marker, seeded)
+            cash(organisation, admin, marker, seeded) +
+            CheckoffResourceSeeder(dsl).seed(
+                organisation,
+                admin,
+                marker,
+                paid,
+                files.store(organisation, admin, "$marker schedule"),
+            )
     }
 
     /** A till in the administrator's hands, the vault, and cash asked for between them. */
@@ -243,5 +255,6 @@ internal class PaymentResourceSeeder(
     private companion object {
         val STATEMENT = SeededFile("STATEMENT", "MT940", "{}")
         val PAYOUT = SeededFile("PAYOUT_BATCH", "CSV", """{"columns": []}""")
+        val CHECKOFF = SeededFile("CHECKOFF_SCHEDULE", "CSV", """{"columns": []}""")
     }
 }

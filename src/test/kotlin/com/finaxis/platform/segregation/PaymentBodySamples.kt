@@ -99,6 +99,10 @@ object PaymentBodySamples {
                 }
                 """.trimIndent(),
             "ReceiptReasonRequest" to """{"reason": "Segregation"}""",
+            "OpenCheckoffCycleRequest" to
+                """{"employer_id": "{{EMPLOYER}}", "period": "01-01-2099"}""",
+            "RequestCheckoffScheduleRequest" to
+                """{"schedule_profile_id": "{{CHECKOFF_FILE_PROFILE}}"}""",
             "ApplyHeldMoneyRequest" to HELD_MONEY,
             "PayHeldMoneyBackRequest" to HELD_MONEY,
         )

@@ -13,9 +13,11 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ACKNOWLEDGEMENT
+import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
@@ -27,6 +29,9 @@ import com.finaxis.platform.member.MemberAcknowledgements
 import com.finaxis.platform.member.MemberExitClearance
 import com.finaxis.platform.member.MemberExitFacts
 import com.finaxis.platform.member.RequestAcknowledgement
+import com.finaxis.platform.member.application.checkoff.CheckOffPayroll
+import com.finaxis.platform.member.application.checkoff.CheckOffPayrollQuery
+import com.finaxis.platform.member.application.checkoff.CheckOffStanding
 import com.finaxis.platform.member.domain.MemberEvents
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.jooq.DSLContext
@@ -45,6 +50,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -74,6 +80,8 @@ class MemberExitCompletionApiIntegrationTests
         @Autowired private lateinit var acknowledgements: MemberAcknowledgements
 
         @Autowired private lateinit var recipients: RecipientDirectory
+
+        @Autowired private lateinit var payroll: CheckOffPayroll
 
         @Test
         fun `a voluntary exit completes after the notice, once every product has cleared`() {
@@ -124,6 +132,75 @@ class MemberExitCompletionApiIntegrationTests
             val held = list(society.officer, member).single()
             assertEquals(4, held.required("clearance").size())
             assertCode("member.exit_not_pending", complete(checker, member, exit), 409)
+        }
+
+        @Test
+        fun `whoever left is still named to the employer they had, never to an earlier one`() {
+            val society = society(refreshMonths = 12)
+            val member = admitted(society)
+            val employer = employment(society, member, "NOW")
+            val former = employment(society, member, "FORMER", ended = OffsetDateTime.now())
+            val exit = ask(leaver(society), member, "VOLUNTARY").expect(201).text("id")
+            dateOnly(society.tenant.id, TODAY.plusDays(NOTICE))
+            val checker = society.holder(MemberPermissions.EXIT_APPROVE)
+            complete(checker, member, exit).expect(200)
+
+            fun staff(
+                of: UUID,
+                leftSince: LocalDate,
+            ) = payroll
+                .employees(
+                    CheckOffPayrollQuery(
+                        society.tenant.id,
+                        of,
+                        on = TODAY.plusDays(NOTICE),
+                        leftSince,
+                    ),
+                    after = null,
+                    limit = 10,
+                ).map { it.memberId to it.standing }
+
+            assertEquals(
+                listOf(member to CheckOffStanding.NOT_ACTIVE),
+                staff(employer, TODAY.plusDays(NOTICE)),
+            )
+            assertEquals(emptyList(), staff(employer, TODAY.plusDays(NOTICE + 1)))
+            assertEquals(emptyList(), staff(former, TODAY))
+        }
+
+        private fun employment(
+            society: Society,
+            member: UUID,
+            code: String,
+            ended: OffsetDateTime? = null,
+        ): UUID {
+            val now = OffsetDateTime.now()
+            val employer =
+                dsl
+                    .insertInto(EMPLOYER)
+                    .set(EMPLOYER.ORGANISATION_ID, society.tenant.id)
+                    .set(EMPLOYER.CODE, code)
+                    .set(EMPLOYER.NAME, "Employer $code")
+                    .set(EMPLOYER.STATUS, "ACTIVE")
+                    .set(EMPLOYER.PROPOSED_BY, uuidV7())
+                    .set(EMPLOYER.DECIDED_BY, uuidV7())
+                    .set(EMPLOYER.DECIDED_AT, now)
+                    .set(EMPLOYER.CREATED_AT, now)
+                    .set(EMPLOYER.UPDATED_AT, now)
+                    .returning(EMPLOYER.ID)
+                    .fetchSingle()
+                    .id!!
+            dsl
+                .insertInto(MEMBER_EMPLOYMENT)
+                .set(MEMBER_EMPLOYMENT.ORGANISATION_ID, society.tenant.id)
+                .set(MEMBER_EMPLOYMENT.MEMBER_ID, member)
+                .set(MEMBER_EMPLOYMENT.EMPLOYER_ID, employer)
+                .set(MEMBER_EMPLOYMENT.FROM_DATE, LocalDate.of(2020, 1, 1))
+                .set(MEMBER_EMPLOYMENT.ENDED_AT, ended)
+                .set(MEMBER_EMPLOYMENT.CREATED_AT, now)
+                .set(MEMBER_EMPLOYMENT.UPDATED_AT, now)
+                .execute()
+            return employer
         }
 
         @Test

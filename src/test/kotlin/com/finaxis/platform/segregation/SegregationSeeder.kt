@@ -293,7 +293,8 @@ class SegregationSeeder(
                 organisation,
                 admin,
                 marker,
-                seeded.ids + planted.ids + memberIds + changes.ids,
+                seeded.ids + planted.ids + memberIds + changes.ids +
+                    (ResourceKind.EMPLOYER to employer.id),
             )
         return SegregationTenant(
             organisationId = organisation,

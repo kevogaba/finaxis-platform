@@ -150,6 +150,9 @@ object ApiPaths {
         const val RECEIPTS = "/receipts"
         const val RECEIPT_REVERSALS = "/receipt-reversals"
 
+        /** What employers deduct from their staff (#575). */
+        const val CHECKOFF_CYCLES = "/checkoff-cycles"
+
         /** Members' share accounts and their movements (#554, ADR 0064). */
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
@@ -413,6 +416,9 @@ object ApiPaths {
 
     /** Requests to undo a receipt (#573). */
     const val RECEIPT_REVERSALS = "$API_V1${Routes.RECEIPT_REVERSALS}"
+
+    /** What employers deduct from their staff (#575). */
+    const val CHECKOFF_CYCLES = "$API_V1${Routes.CHECKOFF_CYCLES}"
 
     /** The payments for shares an officer records (#555). */
     const val SHARE_CONTRIBUTIONS = "$API_V1${Routes.SHARE_CONTRIBUTIONS}"
