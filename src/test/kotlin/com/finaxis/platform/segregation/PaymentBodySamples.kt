@@ -2,6 +2,9 @@ package com.finaxis.platform.segregation
 
 /** The payment request bodies of the segregation suite (#568, #570), added to the main map. */
 object PaymentBodySamples {
+    private const val HELD_MONEY =
+        """{"branch_id": "{{BRANCH}}", "amount": "10.00", "reference": "SEG"}"""
+
     /** Request DTO simple name to its body template. */
     val SAMPLES: Map<String, String> =
         mapOf(
@@ -86,5 +89,17 @@ object PaymentBodySamples {
                   "payout_ids": ["{{PAYOUT}}"]
                 }
                 """.trimIndent(),
+            "RecordReceiptRequest" to
+                """
+                {
+                  "settlement_account_id": "{{SETTLEMENT_ACCOUNT}}",
+                  "member_id": "{{CHANGED_MEMBER}}",
+                  "amount": "10.00",
+                  "reference": "SEG-NEW"
+                }
+                """.trimIndent(),
+            "ReceiptReasonRequest" to """{"reason": "Segregation"}""",
+            "ApplyHeldMoneyRequest" to HELD_MONEY,
+            "PayHeldMoneyBackRequest" to HELD_MONEY,
         )
 }

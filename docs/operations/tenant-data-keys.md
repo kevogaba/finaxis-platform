@@ -10,7 +10,8 @@ Every tenant has its own AES-256-GCM data key (DEK), one per version. A DEK is s
 by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is encrypted as
 `fdk1.<version>.<payload>`, with the tenant, the version and a context bound into the ciphertext.
 
-- Twelve kinds of data are encrypted: **where a member is paid**
+- Thirteen kinds of data are encrypted: **what a payer typed with a payment**
+  (`receipt.payer_reference_enc`, #573, ciphertext source `receipt`; erasure destroys it), **where a member is paid**
   (`member_payout_account.beneficiary_enc`, #572, ciphertext source `member_payout_account`) and **the
   copy of it a payout was approved with** (`payout_instruction.beneficiary_enc`, #572, ciphertext
   source `payout_instruction`; erasure destroys both once nothing is left to pay), **the text of a statement line** (narrative, counterparty and

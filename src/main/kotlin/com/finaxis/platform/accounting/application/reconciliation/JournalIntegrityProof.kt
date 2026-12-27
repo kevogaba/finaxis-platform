@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.reconciliation
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
+import com.finaxis.platform.accounting.ModuleLedgerProof
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -302,6 +303,8 @@ enum class JournalProofOutcome {
  * [JournalIntegrityScheduledProof.MAX_FINDINGS].
  * @property postingRuleWindowViolations the postings outside their rule version's window, capped
  * at [JournalIntegrityScheduledProof.MAX_FINDINGS].
+ * @property moduleLedgerViolations what the other modules' own proofs found, capped the same way
+ * for each module.
  */
 data class JournalProof(
     val outcome: JournalProofOutcome,
@@ -313,6 +316,7 @@ data class JournalProof(
     val yearCloseProven: Boolean = false,
     val yearCloseViolations: Int = 0,
     val interBranchViolations: Int = 0,
+    val moduleLedgerViolations: Int = 0,
 )
 
 /**
@@ -349,6 +353,7 @@ class JournalIntegrityScheduledProof(
     private val store: JournalIntegrityStore,
     private val businessDates: AccountingBusinessDateLookup,
     private val properties: AccountingProofSweepProperties,
+    private val moduleProofs: List<ModuleLedgerProof> = emptyList(),
 ) {
     /**
      * Proves [organisationId]'s journals over the sweep's window and says what it found: the
@@ -400,8 +405,32 @@ class JournalIntegrityScheduledProof(
             yearCloseProven = yearClose != null,
             yearCloseViolations = yearClose?.findings?.size ?: 0,
             interBranchViolations = interBranch.size,
+            moduleLedgerViolations = proveModules(organisationId, from, businessDate),
         )
     }
+
+    /** Asks each module what of its own disagrees with the ledger (#573). */
+    private fun proveModules(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+    ): Int =
+        moduleProofs.sumOf { proof ->
+            val found = proof.violations(organisationId, from, to, MAX_FINDINGS)
+            if (found > 0) {
+                log.warn(
+                    "Records of module {} of organisation {} dated {}..{} disagree with the " +
+                        "ledger: {}{}. Do not edit a journal; see journal-integrity-proofs.md.",
+                    proof.sourceModule,
+                    organisationId,
+                    from,
+                    to,
+                    if (found == MAX_FINDINGS) "at least " else "",
+                    found,
+                )
+            }
+            found
+        }
 
     /** Names the first entry numbers of the requests whose branches do not net; never an amount. */
     private fun warnInterBranch(

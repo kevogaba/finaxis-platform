@@ -111,6 +111,28 @@ class ControlAccountProofSweepTests {
     }
 
     @Test
+    fun `what another module found of itself is reported and needs attention`() {
+        whenever(journals.run()).thenReturn(
+            JournalSweepTally(
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                moduleLedgerOrganisations = 1,
+                moduleLedgerViolations = 4,
+            ),
+        )
+
+        val run = sweepWith().run()
+
+        assertEquals(1, run.moduleLedgerOrganisations)
+        assertEquals(4, run.moduleLedgerViolations)
+        assertTrue(run.needsAttention, "a record that disagrees with the ledger")
+    }
+
+    @Test
     fun `projection freshness is reported and a lagging tenant needs attention`() {
         whenever(freshness.measure()).thenReturn(ProjectionFreshness(40, 3, 9))
 

@@ -350,6 +350,12 @@ enum class SweepFindingKind(
     /** Postings across branches whose `INTER_BRANCH` lines do not net to zero (#519). */
     INTER_BRANCH_VIOLATIONS(ProofSweepRun::interBranchViolations),
 
+    /** Tenants with a record another module's own proof found to contradict the ledger (#573). */
+    MODULE_LEDGER_ORGANISATIONS(ProofSweepRun::moduleLedgerOrganisations),
+
+    /** The records behind [MODULE_LEDGER_ORGANISATIONS]. */
+    MODULE_LEDGER_VIOLATIONS(ProofSweepRun::moduleLedgerViolations),
+
     /** Tenants the projection-freshness step measured: every tenant with a business date (#451). */
     PROJECTION_ORGANISATIONS(ProofSweepRun::projectionOrganisations),
 

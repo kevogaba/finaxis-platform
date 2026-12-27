@@ -552,16 +552,18 @@ class AccountingTelemetryTests {
             yearCloseViolations = 35,
             interBranchOrganisations = 36,
             interBranchViolations = 37,
-            projectionOrganisations = 38,
-            projectionLaggingOrganisations = 39,
-            projectionMaxLagDays = 40,
-            projectionFreshnessFailed = 41,
-            balanceWatchAccounts = 42,
-            suspenseOverThreshold = 43,
-            clearingOverThreshold = 44,
-            balanceWatchFailed = 45,
-            subledgerPositionsUnsound = 46,
-            subledgerPositionViolations = 47,
+            moduleLedgerOrganisations = 38,
+            moduleLedgerViolations = 39,
+            projectionOrganisations = 40,
+            projectionLaggingOrganisations = 41,
+            projectionMaxLagDays = 42,
+            projectionFreshnessFailed = 43,
+            balanceWatchAccounts = 44,
+            suspenseOverThreshold = 45,
+            clearingOverThreshold = 46,
+            balanceWatchFailed = 47,
+            subledgerPositionsUnsound = 48,
+            subledgerPositionViolations = 49,
         )
 
     private fun findingGauges(): Map<String, Double> =
@@ -697,7 +699,10 @@ class AccountingTelemetryTests {
 
         /** The gauge value each kind must hold after [distinctRun], keyed by its tag. */
         private val EXPECTED_FINDINGS: Map<String, Double> =
-            (1..47).associate { SweepFindingKind.entries[it - 1].tag() to it.toDouble() }
+            (1..SweepFindingKind.entries.size).associate {
+                SweepFindingKind.entries[it - 1].tag() to
+                    it.toDouble()
+            }
 
         private fun String.toSnakeCase(): String =
             replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").lowercase()

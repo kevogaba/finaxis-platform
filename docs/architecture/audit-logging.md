@@ -725,6 +725,22 @@ An approval by the proposer carries `selfApproved` (ADR 0066). A refused self-de
 withdrawal by another person, is a `DENIED` row with `refusalCode`, written independently. The job
 that posts a batch writes no audit row: each posting is a journal in the approver's name.
 
+## Receipts and held money (#573)
+
+`ReceiptAuditCommands` builds every row on the receipt's branch: no amount, no reference, nothing the
+payer typed and no reason.
+
+- `receipt.record`, resource type `RECEIPT`, for money received and for held money applied (`channel`
+  `INTERNAL`), with `channel`, `status`, `splitBy`, `partCount`, `memberId` and
+  `settlementAccountId`.
+- `receipt.request_reversal`, `.approve_reversal`, `.reject_reversal` and `.withdraw_reversal`,
+  resource type `RECEIPT_REVERSAL`, severity `HIGH`, with the same facts, `receiptId` and
+  `reversalStatus`. An approval by the person who asked carries `selfApproved` (ADR 0066), and a
+  refused decision is a `DENIED` row with `refusalCode`, written independently.
+- `held_money.pay_out`, resource type `PAYOUT`, with the facts of a payout.
+
+A repeat that answers with the first receipt writes no row.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

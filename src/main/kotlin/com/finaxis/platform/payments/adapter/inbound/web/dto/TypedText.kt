@@ -8,3 +8,7 @@ internal fun PayoutAccountResponse.withoutTypedText() = copy(decisionReason = nu
 
 /** The payout as the answer of a change. */
 internal fun PayoutResponse.withoutTypedText() = copy(decisionReason = null)
+
+/** The reversal as the answer of a change. */
+internal fun ReceiptReversalResponse.withoutTypedText() =
+    copy(requestReason = null, decisionReason = null)

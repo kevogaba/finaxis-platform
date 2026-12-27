@@ -459,6 +459,22 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`.
 Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns, `outcome`, `request_reason`
 (reason).
 
+**As built (`V117`).**
+
+- `receipt_number` is `R` and at least eight digits, from the counter `RECEIPT`.
+- `chk_receipt_payer` lets a `REVERSED` receipt have no member, because one in suspense may be undone.
+  `chk_receipt_split_by` holds `split_by` to `ALLOCATED`; a `REVERSED` receipt keeps what it had.
+- `idx_receipt_business_date (organisation_id, business_date DESC, id DESC)` serves the list and the
+  proof. `statement_line` gained `fk_statement_line_receipt`.
+- `self_approved` on the reversal marks an approval by the person who asked (ADR 0066). A rejection
+  is never theirs, and a withdrawal is always theirs, by constraint.
+- What is held for a member is computed, never stored: their `HELD` parts in force, less the
+  `INTERNAL` receipts and the payouts of held money that were not undone, for each branch. The
+  member's row is held first, so two acts never spend the same money.
+- Within a receipt the product takes its part before `CLEARING_MOVED` is posted. Locks: the member,
+  the receipt, the request, the business date, then what each product locks.
+- `TO_SUSPENSE` waits for #577: until then a receipt that a statement line names is not undone.
+
 ## Suspense (#577)
 
 ### `suspense_item`
@@ -785,7 +801,8 @@ provider. Each must be checked with a real file (ADR 0067, "File formats").
 ## Proofs
 
 Read-only queries under `docs/operations/sql/`, each run by the daily sweep and tested with a
-planted violation.
+planted violation. The two clearing proofs and "Receipt whole" are one file,
+`payments-clearing.sql`, which the sweep counts through accounting's port `ModuleLedgerProof`.
 
 | Proof | Holds | Added by |
 | --- | --- | --- |
@@ -793,7 +810,7 @@ planted violation.
 | Receipt whole | An `ALLOCATED` receipt's live allocations sum to its amount; a remittance's receipts to its payment | #573, #581 |
 | Teller cash | For each branch the tills' balances equal `TELLER_CASH`, and each balance its movements | #574 |
 | Suspense | Open items equal `SUSPENSE` | #577 |
-| Payouts clearing | The account's balance is what is raised and not yet issued | #572 |
+| Payouts clearing | For each branch, the account's balance is what is raised and not yet issued | #573 |
 | Transit | `TRANSIT` equals the transfers sent and not received | #576 |
 
 ## SASRA Appendix 8

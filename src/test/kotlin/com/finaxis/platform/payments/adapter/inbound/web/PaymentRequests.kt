@@ -106,6 +106,10 @@ internal class PaymentRequests(
                         PaymentPermissions.PAYOUT_APPROVE,
                         PaymentPermissions.PAYOUT_ACCOUNT_PROPOSE,
                         PaymentPermissions.PAYOUT_ACCOUNT_APPROVE,
+                        PaymentPermissions.RECEIPT_VIEW,
+                        PaymentPermissions.RECEIPT_RECORD,
+                        PaymentPermissions.RECEIPT_REVERSAL_REQUEST,
+                        PaymentPermissions.RECEIPT_REVERSAL_APPROVE,
                     ),
             ),
         )

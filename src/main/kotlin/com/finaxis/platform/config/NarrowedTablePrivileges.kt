@@ -490,6 +490,48 @@ object NarrowedTablePrivileges {
                             "updated_by",
                         ),
                 ),
+            // V117 (#573): the money, where it came and its reference never change.
+            "receipt" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "member_id",
+                            "payer_reference_enc",
+                            "reversed_at",
+                            "row_version",
+                            "split_by",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "receipt_allocation" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "reversal_journal_id",
+                            "reversed_at",
+                            "row_version",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "receipt_reversal" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "outcome",
+                            "request_reason",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

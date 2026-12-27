@@ -303,6 +303,10 @@ A full gate run also exposed one timing race: the OTLP conformance test recorded
 once, and Micrometer offers it to a single one-second publish, so on a busy machine a delayed
 publish lost it for good. The test now records again while it waits.
 
+The test heap is 2.5 GB since #573. The model of the code that the ArchUnit rules share takes about
+1 GB of live heap while a rule class runs, so with six contexts beside it a test JVM ran out of 2 GB
+on CI. Three forks need about 1.5 GB more at most, which the runs above leave free.
+
 The parallel collector on its own is not safe here: with a cache of 10 and without the soft-reference
 setting, both test JVMs spent the run in back-to-back full collections. Change these together.
 

@@ -245,6 +245,16 @@ for a person other than the one whose posting it is, and for `journal.post_inter
 payout and its settlement account are in different branches. The catalogue is now 183 codes, 182
 `ACTIVE`.
 
+`V117__receipts.sql` (#573, ADR 0067) adds four more, held by the same administrators only:
+`receipt.view` (`…018`, `VIEW`, `LOW`), `receipt.record` (`…019`, `MUTATION`, `MEDIUM`, also requiring
+`member.view`), `receipt.request_reversal` (`…020`, `MUTATION`, `MEDIUM`) and
+`receipt.approve_reversal` (`…021`, `MUTATION`, `HIGH`). Each is checked at the branch that holds the
+money, tenant-wide or there, and money held for a member is paid back under `payout.prepare`. The
+person who asked for a reversal approves it only while the tenant's switch is off, and **whoever
+recorded the receipt never does, whatever the switch says**: undoing it reverses journals, for which
+accounting also asks `journal.reverse` and a person other than the one whose posting it is. The
+catalogue is now 187 codes, 186 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

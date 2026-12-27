@@ -597,8 +597,9 @@ tasks.withType<Test> {
         .withPropertyName("documentationTestInputs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // Gradle's worker-daemon default (512m) is too small for Spring Boot + Testcontainers
-    // integration tests loading many distinct application contexts; raise it explicitly.
-    maxHeapSize = "2g"
+    // integration tests loading many distinct application contexts; raise it explicitly. The
+    // code model of the ArchUnit rules takes about 1 GB of it while a rule class runs.
+    maxHeapSize = "2560m"
     // G1 marks a heap this full of contexts without pause, on a thread that takes most of a core
     // per JVM; the parallel collector has none. Static caches hold closed contexts softly, for
     // minutes by default (1000 ms per free MB), until the heap is full of them; 10 frees them.

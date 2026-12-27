@@ -178,6 +178,17 @@ so two imbalances of opposite sign, in different requests, net to zero and pass 
 over. A period close therefore does not by itself prove the inter-branch books sound; the sweep must
 cover the period's requests.
 
+### Payments clearing
+
+`payments-clearing.sql` (#573, ADR 0067 D2): one row per receipt and branch whose lines on the
+receipts clearing account do not sum to zero, per receipt that is not wholly applied, and per branch
+in which a clearing account holds something other than its uncleared cheques and unshared employers'
+payments (receipts) or its unissued payouts (payouts). Parameters: `:organisation_id`, `:from_date`
+and `:to_date`, the receipt's business date; the two account checks are of the whole account. The
+scheduled sweep counts the same rows (`moduleLedgerViolations`). An account finding with no receipt
+beside it is a posting that no receipt or payout made, such as a posting rule that names the account.
+Undo it where it was made; never edit a journal.
+
 ### Year-end close
 
 `fiscal-year-close-zero-pnl.sql` (#370, ADR 0059): one row per branch scope and `INCOME` or

@@ -11,7 +11,6 @@ internal object StatementLines {
     /** The most transactions one file may hold. */
     const val MAX_LINES = 50_000
 
-    private const val MAX_REFERENCE = 100
     private const val MAX_TEXT = 1_000
     private const val MAX_MEMBER_NUMBER = 50
     private const val BYTE_ORDER_MARK = "\uFEFF"
@@ -49,11 +48,9 @@ internal object StatementLines {
         text: String?,
         line: Int,
     ): String? {
-        val reference = tidy(text)?.uppercase() ?: return null
-        if (reference.length > MAX_REFERENCE) {
-            refuse(line, StatementFindingCode.REFERENCE_TOO_LONG)
-        }
-        return reference
+        if (text == null || tidy(text) == null) return null
+        return PaymentReferences.normalised(text)
+            ?: refuse(line, StatementFindingCode.REFERENCE_TOO_LONG)
     }
 
     /** Free text with single spaces, its first 1,000 characters; null when there is none. */

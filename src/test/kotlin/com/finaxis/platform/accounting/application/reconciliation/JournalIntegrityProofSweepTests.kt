@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application.reconciliation
 
 import com.finaxis.platform.accounting.AccountingBusinessDate
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
+import com.finaxis.platform.accounting.ModuleLedgerProof
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ConflictException
@@ -210,11 +211,50 @@ class JournalIntegrityProofSweepTests {
     }
 
     @Test
+    fun `every module is asked over the window and what each found is added up`() {
+        val tenant = UUID(0, 18)
+        businessDate(tenant, BUSINESS_DATE)
+        val asked = mutableListOf<Window>()
+
+        fun module(found: Int) =
+            object : ModuleLedgerProof {
+                override val sourceModule = "module$found"
+
+                override fun violations(
+                    organisationId: UUID,
+                    from: LocalDate,
+                    to: LocalDate,
+                    limit: Int,
+                ): Int {
+                    asked += Window(organisationId, from, to)
+                    return minOf(found, limit)
+                }
+            }
+        val proof =
+            JournalIntegrityScheduledProof(
+                store,
+                businessDates,
+                AccountingProofSweepProperties(windowDays = 31),
+                listOf(module(2), module(0), module(3)),
+            ).prove(tenant)
+
+        assertEquals(JournalProof(JournalProofOutcome.SOUND, moduleLedgerViolations = 5), proof)
+        assertEquals(
+            List(3) { Window(tenant, BUSINESS_DATE.minusDays(30), BUSINESS_DATE) },
+            asked,
+        )
+    }
+
+    @Test
     fun `the sweep counts tenants with an inter-branch imbalance and the imbalances behind them`() {
         store.tenants = List(3) { UUID(1, it.toLong()) }
         val proof = mock<JournalIntegrityScheduledProof>()
         whenever(proof.prove(store.tenants[0])).thenReturn(
-            JournalProof(JournalProofOutcome.SOUND, interBranchViolations = 2),
+            JournalProof(
+                JournalProofOutcome.SOUND,
+                interBranchViolations = 2,
+                moduleLedgerViolations = 7,
+            ),
         )
         whenever(proof.prove(store.tenants[1])).thenReturn(
             JournalProof(JournalProofOutcome.SOUND),
@@ -227,6 +267,8 @@ class JournalIntegrityProofSweepTests {
 
         assertEquals(2, tally.interBranchOrganisations)
         assertEquals(3, tally.interBranchViolations)
+        assertEquals(1, tally.moduleLedgerOrganisations)
+        assertEquals(7, tally.moduleLedgerViolations)
         assertEquals(3, tally.sound, "none of these is a header finding")
     }
 

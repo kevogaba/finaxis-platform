@@ -427,6 +427,21 @@ its batch is approved, so a later change redirects nothing. A batch (`PayoutBatc
 (`PayoutBatchIssuing`, no permission check, one caller) posts each payout on its own in the
 approver's name (`PAYOUT_ISSUED`), and then the file is made once, never again. Cash (#578) and
 cheques (#580) wait. An open payout or a pending proposal holds a member's exit.
+#573 built the receipts (`V117`; `/api/v1/receipts`, `/api/v1/receipt-reversals`,
+`/api/v1/members/{member_id}/held-money`). `ReceiptService.record` takes a payment into an approved
+bank or mobile-money account once for each reference of that account, and in one posting transaction
+credits `RECEIPTS_CLEARING` (`RECEIPT_RECORDED`), lets each product take its part in its own branch
+(`CLEARING_MOVED` between branches) and holds the rest for the member (`EXCESS_HELD`). A part a
+product declines is held when the by-laws made the split and refuses the receipt when a person
+stated it. Held money later pays what is owed (a receipt with channel `INTERNAL`) or is paid back as
+a payout (`HeldMoneyService`), and is never negative. A second person undoes a receipt with
+everything it paid (`ReceiptReversalService`, the switch
+`require_maker_checker_for_receipt_reversals`), never whoever recorded it, and not once a statement
+line names it. Every set that maps `CLEARING` for a receipt maps the account designated
+`RECEIPTS_CLEARING`. The daily sweep proves both clearing accounts through accounting's port
+`ModuleLedgerProof` (**a module whose use of the ledger no control account reconciles implements
+it**; `docs/operations/sql/payments-clearing.sql`). Money held and a waiting reversal hold a member's
+exit.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2009,6 +2024,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `member_payout_account.propose` (`MEDIUM`, `…016`) and `.approve` (`HIGH`, `…017`), `TENANT`
   scope, held by the administrators only. The catalogue is now 183 codes, 182 `ACTIVE`.
   `PayoutPermissionMigrationTests` re-runs the permission section.
+- `V117__receipts.sql` — **three tables, one key, four permissions, no trigger** (#573, ADR 0067 M5
+  to M7): `receipt` (once for each reference of its account, session, parent or, for held money,
+  tenant; `receipt_number` from the counter `RECEIPT`), `receipt_allocation` (what each part paid)
+  and `receipt_reversal` (one `PENDING` per receipt), and `statement_line`'s key to a receipt.
+  `payer_reference_enc` is a `TenantCiphertextSource`. The application role holds `SELECT, INSERT`
+  and a column-level `UPDATE` that reaches no amount, account or reference. `receipt.view` (`LOW`,
+  `45000000-…-018`), `receipt.record` (`MEDIUM`, `…019`), `receipt.request_reversal` (`MEDIUM`,
+  `…020`) and `receipt.approve_reversal` (`HIGH`, `…021`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 187 codes, 186 `ACTIVE`.
+  `ReceiptPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2136,6 +2161,7 @@ permissions).
 `V114` is the tills, their sessions and the cash transfers (four tables, six permissions).
 `V115` is the statement imports and their lines (two tables, two permissions).
 `V116` is the payout accounts, batches and payouts (three tables, five permissions).
+`V117` is the receipts, their parts and reversals (three tables, four permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

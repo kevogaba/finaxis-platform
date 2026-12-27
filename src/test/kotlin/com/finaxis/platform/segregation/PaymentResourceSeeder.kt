@@ -35,7 +35,7 @@ internal fun approvedMappings(
 
 /**
  * Plants a tenant's file profiles and an APPROVED settlement account that uses one (#568), and its
- * cash (#570) and what it pays its members (#572).
+ * cash (#570), what it pays its members (#572) and what they paid it (#573).
  */
 internal class PaymentResourceSeeder(
     private val dsl: DSLContext,
@@ -75,6 +75,7 @@ internal class PaymentResourceSeeder(
         ) + StatementResourceSeeder(dsl).seed(organisation, account, profile, marker) +
             PayoutResourceSeeder(dsl, payoutAccounts, files)
                 .seed(organisation, admin, marker, paid) +
+            ReceiptResourceSeeder(dsl).seed(organisation, admin, marker, paid) +
             cash(organisation, admin, marker, seeded)
     }
 

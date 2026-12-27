@@ -212,6 +212,8 @@ exception message.
   `year_close_organisations`, `year_close_violations` (#370),
   `inter_branch_organisations`, `inter_branch_violations` (#519: the request proof of
   `sql/inter-branch-net-zero.sql`, by tenant and count, never a tenant label),
+  `module_ledger_organisations`, `module_ledger_violations` (#573: what other modules proved of their
+  own use of the ledger; for payments, `sql/payments-clearing.sql`),
   `projection_organisations`, `projection_lagging_organisations`, `projection_max_lag_days`,
   `projection_freshness_failed` (the daily-balance projection's freshness, #451),
   `subledger_positions_unsound`, `subledger_position_violations` (control accounts whose

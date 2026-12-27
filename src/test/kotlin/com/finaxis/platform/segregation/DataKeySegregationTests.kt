@@ -361,6 +361,13 @@ class DataKeySegregationTests(
                     ".MemberPayoutAccountCiphertextSource",
                 "com.finaxis.platform.payments.adapter.outbound.persistence" +
                     ".PayoutCiphertextSource",
+                // The receipt store: seals who paid; the seeder writes B's receipts and the reads
+                // that open them are probed (#573).
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".JooqReceiptStore",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".ReceiptCiphertextSource",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",

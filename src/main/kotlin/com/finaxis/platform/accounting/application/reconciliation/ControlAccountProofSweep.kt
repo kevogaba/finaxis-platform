@@ -266,6 +266,7 @@ class ControlAccountProofSweep(
         }
         reportBalanceWatch(run)
         reportInterBranch(run)
+        reportModuleLedger(run)
         reportSubledgerPositions(run)
     }
 
@@ -286,6 +287,16 @@ class ControlAccountProofSweep(
         val format = "Accounting proof sweep: inter-branch: {} organisation(s), {} request(s)"
         if (run.interBranchOrganisations > 0) {
             log.warn(format, run.interBranchOrganisations, run.interBranchViolations)
+        } else {
+            log.info(format, 0, 0)
+        }
+    }
+
+    /** One line for what the other modules proved of themselves (#573): counts only. */
+    private fun reportModuleLedger(run: ProofSweepRun) {
+        val format = "Accounting proof sweep: module ledgers: {} organisation(s), {} record(s)"
+        if (run.moduleLedgerOrganisations > 0) {
+            log.warn(format, run.moduleLedgerOrganisations, run.moduleLedgerViolations)
         } else {
             log.info(format, 0, 0)
         }
@@ -379,6 +390,8 @@ class ControlAccountProofSweep(
             yearCloseViolations = journals.yearCloseViolations,
             interBranchOrganisations = journals.interBranchOrganisations,
             interBranchViolations = journals.interBranchViolations,
+            moduleLedgerOrganisations = journals.moduleLedgerOrganisations,
+            moduleLedgerViolations = journals.moduleLedgerViolations,
             projectionOrganisations = freshness.value.organisations,
             projectionLaggingOrganisations = freshness.value.lagging,
             projectionMaxLagDays = freshness.value.maxLagDays,
