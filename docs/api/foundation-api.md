@@ -2696,6 +2696,40 @@ journal for each branch.
 
 A posting can also be refused by accounting, such as for a missing rule or a closed period.
 
+### Statements (#571)
+
+**The statements of a settlement account** (ADR 0067 M9), all tenant-wide. An upload answers at once
+with an `UPLOADED` import; the file is then read, and the import becomes `PARSED` or `REFUSED`. Read
+it until it is no longer `UPLOADED`.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/tenant/settlement-accounts/{settlement_account_id}/statement-imports?period_from&period_to` | `statement.import` | `201` the import |
+| `GET /api/v1/tenant/statement-imports?settlement_account_id&status&page&size` | `statement.view` | `200` page, newest first |
+| `GET /api/v1/tenant/statement-imports/{statement_import_id}` | `statement.view` | `200` |
+| `GET /api/v1/tenant/statement-imports/{statement_import_id}/lines?match_status&page&size` | `statement.view` | `200` page, in the order of the file |
+
+The body of the upload is the file itself (`application/octet-stream`, at most 5 MiB), laid out as
+the account's statement profile says. `period_from` and `period_to` (`dd-MM-yyyy`, 1 to 366 days) are
+the days it covers. A file is kept whole or not at all: when anything in it cannot be read the import
+is `REFUSED`, its `findings` give up to 100 line numbers and codes (`FILE_UNREADABLE`,
+`TOO_MANY_LINES` above 50,000, `COLUMN_MISSING`, `LINE_TOO_SHORT`, `DATE_INVALID`, `AMOUNT_INVALID`,
+`DIRECTION_INVALID`, `REFERENCE_TOO_LONG`, `CURRENCY_OTHER`, `ACCOUNTS_MIXED`,
+`OUTSIDE_PERIOD`), and the file is destroyed. It may be uploaded again once it is put right.
+
+Periods may overlap: a transaction that an earlier file had is not kept twice, so `new_line_count`
+can be below `line_count`, and the lines of an import are only those it brought. Two equal
+transactions in one file are two.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `forbidden` | The caller lacks the permission tenant-wide |
+| `404` | `resource_not_found` | The settlement account or the import is not the tenant's |
+| `409` | `payments.settlement_account_not_approved`, `payments.statement_profile_missing` | The account is not in use, or says no layout |
+| `409` | `payments.statement_duplicate` | The account has this very file, not refused |
+| `422` | `payments.statement_period_invalid` | The period is upside down or longer than 366 days |
+| `503` | `document_store.unavailable` | The document store cannot be used; try again |
+
 ### Share products (#553)
 
 **The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what

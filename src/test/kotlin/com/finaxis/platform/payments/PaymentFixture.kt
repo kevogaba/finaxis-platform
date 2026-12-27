@@ -149,6 +149,7 @@ internal class PaymentFixture(
                 PaymentPermissions.SESSION_SUPERVISE,
                 PaymentPermissions.TRANSFER_REQUEST,
                 PaymentPermissions.TRANSFER_APPROVE,
+                PaymentPermissions.STATEMENT_IMPORT,
                 "posting_rule.create",
                 "posting_rule.update",
                 "posting_rule.submit",

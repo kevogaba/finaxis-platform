@@ -48,6 +48,12 @@ enum class ResourceKind {
     /** A PENDING transfer from that till to the branch's vault (#570). */
     CASH_TRANSFER,
 
+    /** A statement file that was read (#571). */
+    STATEMENT_IMPORT,
+
+    /** The one line of the seeded statement. */
+    STATEMENT_LINE,
+
     /** A share product the tenant's administrator created (#553). */
     SHARE_PRODUCT,
 
@@ -279,6 +285,7 @@ object SegregationRegistry {
             "{till_id}" to resource(ResourceKind.TILL),
             "{till_session_id}" to resource(ResourceKind.TILL_SESSION),
             "{cash_transfer_id}" to resource(ResourceKind.CASH_TRANSFER),
+            "{statement_import_id}" to resource(ResourceKind.STATEMENT_IMPORT),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -456,6 +463,7 @@ object SegregationRegistry {
             "actor_id" to ResourceKind.USER,
             "entity_id" to ResourceKind.GL_ACCOUNT,
             "share_product_id" to ResourceKind.SHARE_PRODUCT,
+            "settlement_account_id" to ResourceKind.SETTLEMENT_ACCOUNT,
         )
 
     /**
@@ -491,6 +499,8 @@ object SegregationRegistry {
             "language_code" to "en",
             // Any version: the upload's probes are refused at the member lookup before it.
             "row_version" to "0",
+            "period_from" to "{{TODAY}}",
+            "period_to" to "{{TODAY}}",
         )
 
     /**
@@ -584,6 +594,9 @@ object SegregationRegistry {
             "POST /api/{version}/dividend-declarations/{dividend_declaration_id}" +
                 "/capital-evidence" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
+            "POST /api/{version}/tenant/settlement-accounts/{settlement_account_id}" +
+                "/statement-imports" to
+                RawBodySample("application/octet-stream", "probe"),
         )
 
     /**
@@ -837,6 +850,9 @@ object SegregationRegistry {
             "GET /api/{version}/till-sessions/{till_session_id}/movements" to
                 ResourceKind.JOURNAL,
             "GET /api/{version}/cash-transfers" to ResourceKind.CASH_TRANSFER,
+            "GET /api/{version}/tenant/statement-imports" to ResourceKind.STATEMENT_IMPORT,
+            "GET /api/{version}/tenant/statement-imports/{statement_import_id}/lines" to
+                ResourceKind.STATEMENT_LINE,
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,

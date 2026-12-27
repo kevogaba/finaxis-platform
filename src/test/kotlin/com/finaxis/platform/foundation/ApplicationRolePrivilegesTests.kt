@@ -376,6 +376,8 @@ class ApplicationRolePrivilegesTests(
                 "till",
                 "till_session",
                 "cash_transfer",
+                "statement_import",
+                "statement_line",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

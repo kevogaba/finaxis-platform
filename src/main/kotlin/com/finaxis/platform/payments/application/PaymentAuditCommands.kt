@@ -5,6 +5,7 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.payments.application.profile.FileProfile
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
+import com.finaxis.platform.payments.application.statement.StatementImport
 import com.finaxis.platform.payments.application.till.CashTransfer
 import com.finaxis.platform.payments.application.till.Till
 import com.finaxis.platform.payments.application.till.TillSession
@@ -149,6 +150,31 @@ object PaymentAuditCommands {
                     if (transfer.decision?.selfApproved == true) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** A successful act on [import], a statement of [account]. */
+    fun statement(
+        action: String,
+        actorId: UUID,
+        account: SettlementAccount,
+        import: StatementImport,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = import.organisationId.toString(),
+            action = action,
+            resourceType = "STATEMENT_IMPORT",
+            resourceId = import.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            branchId = account.branchId.toString(),
+            metadata =
+                mapOf(
+                    "settlementAccountId" to account.id.toString(),
+                    "fileProfileId" to import.fileProfileId.toString(),
+                    "periodFrom" to import.period.from.toString(),
+                    "periodTo" to import.period.to.toString(),
+                ),
         )
 
     private const val ACTOR_TYPE_USER = "USER"

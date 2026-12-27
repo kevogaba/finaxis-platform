@@ -67,4 +67,7 @@ object PaymentAuditActions {
 
     /** A cash transfer arrived and was posted. */
     const val TRANSFER_RECEIVE = "cash_transfer.receive"
+
+    /** A statement file was uploaded. */
+    const val STATEMENT_IMPORT = "statement.import"
 }

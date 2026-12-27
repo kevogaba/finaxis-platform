@@ -700,6 +700,13 @@ Through `PaymentAuditCommands`, on the till's branch, with no amount, count or r
   are `DENIED` rows with `refusalCode`, written independently; the last names neither the amount nor
   the limit.
 
+## Statements (#571)
+
+`statement.import`, resource type `STATEMENT_IMPORT`, on the settlement account's branch, through
+`PaymentAuditCommands`: `settlementAccountId`, `fileProfileId`, `periodFrom` and `periodTo`, never a
+line, a balance or a count. What the reading made of the file is the import's own status, not an
+audit row.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

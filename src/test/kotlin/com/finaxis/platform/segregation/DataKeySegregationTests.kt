@@ -345,6 +345,13 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.payments.adapter.outbound.persistence" +
                     ".SettlementAccountCiphertextSource",
+                // The statement store: seals who paid and what they typed on a line; the seeder
+                // writes B's lines and the reads that open them are probed (#571).
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".JooqStatementStore",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".StatementLineCiphertextSource",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",

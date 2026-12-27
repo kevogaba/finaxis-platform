@@ -31,4 +31,10 @@ object PaymentPermissions {
 
     /** Approve, reject or cancel a cash transfer. */
     const val TRANSFER_APPROVE = "cash_transfer.approve"
+
+    /** Read imported statements and their lines (`V115`). */
+    const val STATEMENT_VIEW = "statement.view"
+
+    /** Upload the statement file of a settlement account. */
+    const val STATEMENT_IMPORT = "statement.import"
 }

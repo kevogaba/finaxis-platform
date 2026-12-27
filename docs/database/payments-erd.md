@@ -290,6 +290,14 @@ writes its outcome. Privileges: `SELECT, INSERT`, `UPDATE (match_status, receipt
 payout_instruction_id, cash_transfer_id, matched_at, details_enc, payer_index)`: the last two for
 erasure and key rotation.
 
+**As built (`V115`).** The period is always stated at upload, and a transaction booked outside it
+refuses the file. `uq_statement_import_account (organisation_id, settlement_account_id, id)` lets a
+line's foreign key hold it to an import of its own account. `details_enc` and `payer_index` are
+updatable for a key rotation and for erasure. A finding is `{line, code}`, `line` 0 for the file as a
+whole. A `REFUSED` file is destroyed at once; a parsed one is kept, and nothing purges it yet: how
+long to keep it is a go-live question for #584. The eraser of a member's lines comes with the match
+that ties a line to a member (#573, #579).
+
 ## Payouts (#572)
 
 ### `member_payout_account`
@@ -800,7 +808,7 @@ row for each receipt, payout and cash transfer.
 | `statement_line` | Narrative and counterparty | Overwritten on lines matched to the member |
 | `checkoff_remittance_line` | Payroll number | Overwritten on the member's lines |
 | The reasons marked above | Free text | Overwritten with a fixed text |
-| Stored files | Whole statements and lists | Not one member's to erase: purged by the document store after the tenant's retention, which #571 sets |
+| Stored files | Whole statements and lists | Not one member's to erase: destroyed when refused; how long a read one is kept is settled at the gate (#584) |
 
 Each is a `TenantCiphertextSource`. `payments` registers one `MemberDataEraser` and one
 `MemberHoldings`, for the member's receipts, payouts, held money and payout details.

@@ -85,6 +85,9 @@ enum class DocumentContentType(
 
     /** UTF-8 text with no NUL byte; only the member import accepts it (#549). */
     CSV("text/csv", null),
+
+    /** Text of any encoding, without a NUL byte; only the statement import accepts it (#571). */
+    DATA_FILE("application/octet-stream", null),
     ;
 
     /** The leading bytes, one per character of [magic]; none for a text type. */
@@ -94,11 +97,10 @@ enum class DocumentContentType(
     fun matches(content: ByteArray): Boolean =
         signature?.let { magic ->
             content.size >= magic.size && magic.indices.all { content[it] == magic[it] }
-        } ?: isText(content)
+        } ?: (0.toByte() !in content && (this == DATA_FILE || isUtf8(content)))
 
-    private fun isText(content: ByteArray): Boolean =
-        0.toByte() !in content &&
-            runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(content)) }.isSuccess
+    private fun isUtf8(content: ByteArray): Boolean =
+        runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(content)) }.isSuccess
 
     /** The types by media type, and the size bounds every document keeps. */
     companion object {

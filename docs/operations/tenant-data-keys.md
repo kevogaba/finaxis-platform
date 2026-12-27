@@ -10,7 +10,8 @@ Every tenant has its own AES-256-GCM data key (DEK), one per version. A DEK is s
 by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is encrypted as
 `fdk1.<version>.<payload>`, with the tenant, the version and a context bound into the ciphertext.
 
-- Nine kinds of data are encrypted: **the society's own account numbers**
+- Ten kinds of data are encrypted: **the text of a statement line** (narrative, counterparty and
+  member number: `statement_line.details_enc`, #571, ciphertext source `statement_line`), **the society's own account numbers**
   (`settlement_account.account_number_enc`, #568, ciphertext source `settlement_account`, rows of
   every status), **a member change's old and new values**
   (`member_revision.payload_enc`, #545, ciphertext source `member_revision`; erasure replaces them

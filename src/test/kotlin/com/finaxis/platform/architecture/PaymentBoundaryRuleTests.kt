@@ -133,6 +133,8 @@ class PaymentBoundaryRuleTests {
                 "CashTransfer",
                 "FileProfile",
                 "SettlementAccount",
+                "StatementImport",
+                "StatementLine",
                 "Till",
                 "TillMovement",
                 "TillSession",

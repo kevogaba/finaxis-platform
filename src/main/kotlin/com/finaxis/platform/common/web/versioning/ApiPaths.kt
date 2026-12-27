@@ -138,6 +138,9 @@ object ApiPaths {
         const val TILL_SESSIONS = "/till-sessions"
         const val CASH_TRANSFERS = "/cash-transfers"
 
+        /** The statement files of settlement accounts (#571). */
+        const val STATEMENT_IMPORTS = "$TENANT/statement-imports"
+
         /** Members' share accounts and their movements (#554, ADR 0064). */
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
@@ -383,6 +386,9 @@ object ApiPaths {
     /** Members' share accounts and their movements (#554, ADR 0064). */
     const val SHARE_ACCOUNTS = "$API_V1${Routes.SHARE_ACCOUNTS}"
     const val SHARE_MOVEMENTS = "$API_V1${Routes.SHARE_MOVEMENTS}"
+
+    /** The statement files of settlement accounts (#571). */
+    const val STATEMENT_IMPORTS = "$API_V1${Routes.STATEMENT_IMPORTS}"
 
     /** The payments for shares an officer records (#555). */
     const val SHARE_CONTRIBUTIONS = "$API_V1${Routes.SHARE_CONTRIBUTIONS}"

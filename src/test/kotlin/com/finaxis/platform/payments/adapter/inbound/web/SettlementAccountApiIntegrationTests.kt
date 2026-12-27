@@ -97,6 +97,7 @@ class SettlementAccountApiIntegrationTests
                         .and(AUDIT_EVENT.ACTION.like("settlement_account.%"))
                         .fetch()
                         .formatJSON()
+                        .withoutIdsAndTimes()
                 val changes =
                     dsl
                         .selectFrom(CONFIGURATION_CHANGE)
@@ -106,7 +107,7 @@ class SettlementAccountApiIntegrationTests
                 assertTrue(NUMBER !in audit && "50000" !in audit)
                 val change = changes.single { it.columnAffected == "account_number_enc" }
                 assertEquals(true, change.valueMasked)
-                assertTrue("4821" !in changes.formatJSON())
+                assertTrue("4821" !in changes.formatJSON().withoutIdsAndTimes())
             }
 
         @Test
