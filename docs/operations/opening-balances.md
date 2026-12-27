@@ -18,8 +18,10 @@ authorization.md`
    with a sub-ledger) is refused until the owning product module has implemented its
    `OpeningSubledgerDetail` provider (ADR 0061 B5). Share capital has one (#557): the batch's
    `SHARE_CAPITAL` line in each branch must equal the members' lines of the batch, which its maker
-   states ([`opening-member-shares.md`](opening-member-shares.md)), and a reversal is refused once a member holds less than the batch gave
-   them. No other control class can be opened yet.
+   states ([`opening-member-shares.md`](opening-member-shares.md)), and a reversal is refused once a
+   member holds less than the batch gave them. Cash in tills and vaults (`TELLER_CASH`) has one too
+   (#574): count it before the batch, see [`opening-till-cash.md`](opening-till-cash.md). No other
+   control class can be opened yet.
 3. **A multi-branch batch needs the tenant's `INTER_BRANCH` account.** The batch's lines span more
    than one branch, head office counting as one. Each branch may net to any amount: the engine posts
    a balancing line for a branch whose net is not zero on the `INTER_BRANCH` account. Without that

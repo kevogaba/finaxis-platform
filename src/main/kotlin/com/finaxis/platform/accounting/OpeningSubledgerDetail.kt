@@ -18,8 +18,9 @@ import java.util.UUID
  * no personal data; accounting never reaches into the owner's persistence, and the owner never
  * reaches into accounting's.
  *
- * `shares` implements it for `SHARE_CAPITAL`. A batch with a control line of a class no module
- * answers for is refused (ADR 0061 B5); the registry says so per class.
+ * `shares` implements it for `SHARE_CAPITAL` and `payments` for `TELLER_CASH`. A batch with a
+ * control line of a class no module answers for is refused (ADR 0061 B5); the registry says so per
+ * class.
  */
 interface OpeningSubledgerDetail {
     /** The control class this provider owns; exactly one provider may claim each class. */

@@ -404,8 +404,17 @@ date, counts it, and a difference waits for its approval (#574); a teller's till
 transfer is asked by who holds the source, approved by a second person (while
 `require_maker_checker_for_cash_transfers` is on) within their `CASH_TRANSFER` authority limit, and
 posts once, on receipt (`CASH_TRANSFERRED`, the setting `payments_mapping_set_id`; the receive route
-is `SERIALIZABLE`). **`TillCash` is the one writer of `till_movement` and `till.cash_balance`**, in
-the posting transaction; locks: the transfer, the sessions, the tills, the business date.
+is `SERIALIZABLE`). **`TillCash` is the one writer of `till_movement` and `till.cash_balance`**
+(beside `TillOpeningDetail`, for an opening), in the posting transaction; locks: the transfer, the
+sessions, the tills, the business date.
+#574 built the balancing, with no migration: `POST /api/v1/till-sessions/{id}/variance/approve`
+(`TillVarianceService`, `till_session.supervise`, `SERIALIZABLE`; not the holder while
+`require_maker_checker_for_till_variances` is on) posts a counted difference (`CASH_OVER`,
+`CASH_SHORT`) and makes the till hold its count; a wrong count is made again, never rejected.
+`JooqTellerCashProof` proves the `TELLER_CASH` control account
+(`docs/operations/sql/teller-cash.sql`), `TillOpeningDetail` turns the first count of the tills into
+the opening batch's `TELLER_CASH` line (`docs/operations/opening-till-cash.md`), and the port
+`TillReadiness` counts what is not settled, for the end-of-day gate (#582).
 #571 built the statements (`V115`; `POST /api/v1/tenant/settlement-accounts/{id}/statement-imports`,
 the file as the body and its period stated; `/api/v1/tenant/statement-imports` reads them;
 `StatementImportService`, `StatementQueryService`, tenant-wide, no second person): the stored file is

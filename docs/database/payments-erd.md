@@ -206,7 +206,10 @@ APP, TENANT. The `TELLER_CASH` sub-ledger (M10).
 | `journal_entry_id` | `UUID` | no | FK(journal_entry), in the till's branch |
 
 `OPENING` answers accounting's opening batch for `TELLER_CASH`, as shares do (ADR 0064 S7): #574
-implements `OpeningSubledgerDetail` from the counted cash of each till. Privileges: `SELECT,
+implements `OpeningSubledgerDetail` from the counted cash of each till: a session that is
+`BALANCING`, expected nothing, counted something and whose till has no other movement. The batch
+settles its variance and writes the movement; a reversal writes `REVERSAL` and the variance waits
+again. Privileges: `SELECT,
 INSERT`.
 
 ### `cash_transfer`

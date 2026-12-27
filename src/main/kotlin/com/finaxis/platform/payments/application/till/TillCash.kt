@@ -17,6 +17,7 @@ import com.finaxis.platform.payments.domain.TillMovementType
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.util.UUID
 
 /** A till, locked, and the session its movements belong to, locked too. */
@@ -25,8 +26,19 @@ data class HeldTill(
     val session: TillSession,
 )
 
+/** A posting of [amount] of cash. Each fact names the till it is about; [key] names it for good. */
+private data class CashEntry(
+    val event: PaymentPostingEvent,
+    val sourceId: UUID,
+    val key: String,
+    val amount: BigDecimal,
+    val facts: List<Pair<String, Till>>,
+    val narrative: String,
+)
+
 /**
- * The one writer of cash in a till (ADR 0067 M10): it posts what happened and writes the movement
+ * The one writer of cash in a till (ADR 0067 M10), beside [TillOpeningDetail]: it posts what
+ * happened and writes the movement
  * and the balance beside the journal, all in its caller's posting transaction. It judges no
  * permission and takes no lock; its callers do both.
  */
@@ -50,7 +62,19 @@ class TillCash(
         if (from.till.cashBalance < transfer.amount) {
             conflict(PaymentErrors.CASH_INSUFFICIENT, "The till holds less than the transfer.")
         }
-        val receipt = post(transfer, from.till, to.till, actorId)
+        val receipt =
+            post(
+                CashEntry(
+                    event = PaymentPostingEvent.CASH_TRANSFERRED,
+                    sourceId = transfer.id,
+                    key = "$TRANSFER_REFERENCE${transfer.id}",
+                    amount = transfer.amount,
+                    facts = listOf(CASH_OUT_FACT to from.till, CASH_IN_FACT to to.till),
+                    narrative = "Cash transfer ${from.till.code} to ${to.till.code}",
+                ),
+                to.till,
+                actorId,
+            )
         check(!receipt.replayed) { "A transfer that was not received was posted before." }
         val written =
             listOf(
@@ -75,45 +99,88 @@ class TillCash(
         return written.last()
     }
 
+    /**
+     * Posts the excess or shortage of the counted [held] and makes the till hold what was counted.
+     * Returns the journal.
+     */
+    fun settle(
+        held: HeldTill,
+        variance: TillVariance,
+        actorId: UUID,
+    ): UUID {
+        val (till, session) = held
+        val over = variance.amount.signum() > 0
+        val event = if (over) PaymentPostingEvent.CASH_OVER else PaymentPostingEvent.CASH_SHORT
+        // A session that is opened again may be counted wrong again, in a later version of its row.
+        val key = "$VARIANCE_REFERENCE${session.id}:${session.rowVersion}"
+        val receipt =
+            post(
+                CashEntry(
+                    event = event,
+                    sourceId = session.id,
+                    key = key,
+                    amount = variance.amount.abs(),
+                    facts = listOf(event.name to till),
+                    narrative = "Cash difference at ${till.code}",
+                ),
+                till,
+                actorId,
+            )
+        check(!receipt.replayed) { "A difference that waited was posted before." }
+        val journalId = receipt.journalOf(till.branchId)
+        tills.move(
+            till,
+            session,
+            NewTillMovement(
+                type = if (over) TillMovementType.OVER else TillMovementType.SHORT,
+                amount = variance.amount,
+                businessDate = receipt.businessDate,
+                sourceReference = key,
+                journalEntryId = journalId,
+            ),
+            actorId,
+        )
+        return journalId
+    }
+
+    /** Posts [entry] in the branch of [at], where the person works. */
     private fun post(
-        transfer: CashTransfer,
-        from: Till,
-        to: Till,
+        entry: CashEntry,
+        at: Till,
         actorId: UUID,
     ): PostingReceipt {
-        val organisation = transfer.organisationId
+        val organisation = at.organisationId
         val mappingSetId =
             tenants.paymentsMappingSetId(organisation)
                 ?: conflict(
                     PaymentErrors.MAPPING_SET_MISSING,
                     "The tenant setting payments_mapping_set_id is not set.",
                 )
-        val event = PaymentPostingEvent.CASH_TRANSFERRED.name
         return posting.post(
             PostFinancialFactsCommand(
-                context = AccountingContext(organisation, to.branchId, actorId),
+                context = AccountingContext(organisation, at.branchId, actorId),
                 source =
                     AccountingSourceReference(
                         sourceModule = SOURCE_MODULE,
-                        sourceType = event,
-                        sourceId = transfer.id,
-                        idempotencyKey = "$TRANSFER_REFERENCE${transfer.id}",
+                        sourceType = entry.event.name,
+                        sourceId = entry.sourceId,
+                        idempotencyKey = entry.key,
                     ),
                 intent =
                     PostingIntent.Facts(
-                        eventCode = event,
+                        eventCode = entry.event.name,
                         facts =
-                            listOf(CASH_OUT_FACT to from, CASH_IN_FACT to to).map { (code, till) ->
+                            entry.facts.map { (code, till) ->
                                 FinancialFact(
                                     code = code,
-                                    amount = MonetaryAmount(transfer.amount, till.currencyCode),
+                                    amount = MonetaryAmount(entry.amount, till.currencyCode),
                                     positionReference = till.code,
                                     branchId = till.branchId,
                                 )
                             },
                         mappingSetId = mappingSetId,
                     ),
-                narrative = "Cash transfer ${from.code} to ${to.code}",
+                narrative = entry.narrative,
             ),
         )
     }
@@ -126,6 +193,7 @@ class TillCash(
         /** The name every payments posting carries in the ledger. */
         const val SOURCE_MODULE = "payments"
         private const val TRANSFER_REFERENCE = "cash-transfer:"
+        private const val VARIANCE_REFERENCE = "till-variance:"
         private const val CASH_OUT_FACT = "CASH_OUT"
         private const val CASH_IN_FACT = "CASH_IN"
     }

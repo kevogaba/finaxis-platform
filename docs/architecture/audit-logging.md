@@ -693,6 +693,10 @@ Through `PaymentAuditCommands`, on the till's branch, with no amount, count or r
 - `till_session.open`, `.count`, `.resume`, `.close` and `.reopen`, resource type `TILL_SESSION`,
   with `tillId`, `businessDate`, `status` and `varianceStatus`, the holder being the subject user. A
   reopening is `HIGH`, and one refused to the holder is a `DENIED` row.
+- `till_session.approve_variance` (#574), `HIGH`, with the same facts and the `journalEntryId`. An
+  approval by the holder carries `selfApproved` (ADR 0066); one refused to them is a `DENIED` row.
+- `till_opening.post` and `till_opening.reverse` (#574), `HIGH`, resource type
+  `OPENING_BALANCE_BATCH` and no branch, with `tillCount` only.
 - `cash_transfer.request`, `.approve`, `.reject`, `.withdraw`, `.cancel` and `.receive`, resource type
   `CASH_TRANSFER`, severity `HIGH`, on the source's branch, with both till ids, `status` and the
   `journalEntryId` once received. An approval by the requester carries `selfApproved` (ADR 0066). A

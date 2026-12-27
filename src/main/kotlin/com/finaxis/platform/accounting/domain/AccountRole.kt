@@ -104,6 +104,13 @@ enum class AccountRole(
         admitsControlAccount = false,
         designation = GlAccountDesignation.PAYOUTS_CLEARING,
     ),
+
+    /** What was counted over or short in a till: the one designated account (ADR 0067 M2). */
+    CASH_OVER_SHORT(
+        setOf(AccountClass.INCOME, AccountClass.EXPENSE),
+        admitsControlAccount = false,
+        designation = GlAccountDesignation.CASH_OVER_SHORT,
+    ),
     ;
 
     /** Whether an account designated [designation], or not at all, may be mapped to this role. */
