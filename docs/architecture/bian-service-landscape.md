@@ -334,8 +334,8 @@ and mobile-money statements (`V115`): Account Reconciliation. #572 adds the payo
 files (`V116`): Payment Order Initiation. #573 adds the receipts and the money held for members
 (`V117`), and #575 the deduction schedules of employers (`V118`). #576 moves money between vaults, banks and
 floats, and #577 keeps the money whose owner is not known (`V119`). #578 lets tellers take and
-pay members' cash (`V120`). Cheques, reconciliation and the employers' remittances follow in #579 to
-#584.
+pay members' cash (`V120`). #579 matches statements with the books and keeps what does not agree
+(`V121`). Cheques and the employers' remittances follow in #580 to #584.
 
 | Field | Value |
 | --- | --- |

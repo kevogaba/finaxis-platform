@@ -233,7 +233,7 @@ class JooqStatementStore(
             .set(STATEMENT_IMPORT.STATUS, StatementImportStatus.REFUSED.name)
             .set(
                 STATEMENT_IMPORT.FINDINGS,
-                JSONB.valueOf(mapper.writeValueAsString(findings)),
+                JSONB.valueOf(LINE_MAPPER.writeValueAsString(findings)),
             ).write(import)
 
     /** Stamps and runs an update of the locked [import], and returns the row. */
@@ -274,7 +274,7 @@ class JooqStatementStore(
             cipher.encryptText(
                 organisationId,
                 StatementLineCiphertextSource.detailsContext(id),
-                mapper.writeValueAsString(it),
+                LINE_MAPPER.writeValueAsString(it),
             )
         }
 
@@ -302,7 +302,7 @@ class JooqStatementStore(
                 },
             findings =
                 findings
-                    ?.let { mapper.readValue(it.data(), Array<StatementFinding>::class.java) }
+                    ?.let { LINE_MAPPER.readValue(it.data(), Array<StatementFinding>::class.java) }
                     .orEmpty()
                     .toList(),
             uploadedBy = createdBy,
@@ -321,17 +321,7 @@ class JooqStatementStore(
             direction = StatementDirection.valueOf(checkNotNull(direction)),
             amount = checkNotNull(amount),
             reference = reference,
-            text =
-                detailsEnc?.let {
-                    mapper.readValue(
-                        cipher.decryptText(
-                            checkNotNull(organisationId),
-                            StatementLineCiphertextSource.detailsContext(lineId),
-                            it,
-                        ),
-                        StatementText::class.java,
-                    )
-                } ?: StatementText(),
+            text = openText(cipher::decryptText),
             matchStatus = StatementMatchStatus.valueOf(checkNotNull(matchStatus)),
         )
     }
@@ -344,8 +334,21 @@ class JooqStatementStore(
         private const val BATCH = 500
 
         private fun bytes(digest: String): ByteArray = HexFormat.of().parseHex(digest)
-
-        /** Its own mapper, so the API's JSON settings cannot change what a stored row means. */
-        private val mapper: JsonMapper = JsonMapper.builder().findAndAddModules().build()
     }
 }
+
+/** Its own mapper, so the API's JSON settings cannot change what a stored row means. */
+private val LINE_MAPPER: JsonMapper = JsonMapper.builder().findAndAddModules().build()
+
+/** The text of a line, opened with [open]; empty when none was kept or it was erased. */
+internal fun StatementLineRecord.openText(open: (UUID, String, String) -> String): StatementText =
+    detailsEnc?.let {
+        LINE_MAPPER.readValue(
+            open(
+                checkNotNull(organisationId),
+                StatementLineCiphertextSource.detailsContext(checkNotNull(id)),
+                it,
+            ),
+            StatementText::class.java,
+        )
+    } ?: StatementText()

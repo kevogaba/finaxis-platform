@@ -253,6 +253,10 @@ position. It is the one liability `payments` keeps itself.
   person. An identified item returns to clearing (`SUSPENSE_RELEASED`) and is allocated in the same
   transaction. A refund is money the bank or provider sends back to a payer nobody knows, so it is
   not a payout: it posts `SUSPENSE_REFUNDED` and waits for its statement line.
+- **As built (#579).** A statement is matched in the name of whoever uploaded it, each line in its
+  own posting transaction. When a product, or a missing permission to post between branches, refuses
+  a member's money, that money goes to suspense. A deposit equal to a transfer under way waits for
+  the transfer, and one equal to a payout that failed is an exception, not a receipt.
 - Items reconcile to the `SUSPENSE` control account through a `SubledgerProofProvider`.
 
 ### M9. Files
@@ -323,6 +327,9 @@ operations guide says to set limits first.
   is never late.
 - A resolver is not the person who recorded, approved or imported what the item is about, nor the
   holder of the till, nor a person who moved that float since the last reconciliation.
+- **As built (#579).** "Since the last reconciliation" is after the last day of the newest matched
+  statement that ended before what the exception is about. Nothing is posted by settling one. A
+  payout of another amount than its line is settled by a journal or accepted, never as undone.
 - **Limit.** The platform does not know which staff user is also a member, so it cannot refuse a
   person who handles their own account.
 

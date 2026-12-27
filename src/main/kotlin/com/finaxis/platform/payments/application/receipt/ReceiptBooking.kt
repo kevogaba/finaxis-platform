@@ -16,6 +16,7 @@ import com.finaxis.platform.payments.application.suspense.SuspenseKeeping
 import com.finaxis.platform.payments.domain.AllocationPlan
 import com.finaxis.platform.payments.domain.PaymentPostingEvent
 import com.finaxis.platform.payments.domain.ReceiptChannel
+import com.finaxis.platform.payments.domain.ReceiptSource
 import com.finaxis.platform.payments.domain.ReceiptSplit
 import com.finaxis.platform.payments.domain.RequestedSplit
 import org.springframework.dao.DuplicateKeyException
@@ -61,6 +62,7 @@ data class Booking(
     val facts: List<ReceiptFact>,
     /** What the narrative says after the receipt's number. */
     val note: String = "",
+    val source: ReceiptSource = ReceiptSource.CAPTURED,
 ) {
     override fun toString(): String = "Booking(channel=$channel)"
 }
@@ -110,6 +112,7 @@ class ReceiptBooking(
                     payerReference = booking.payerReference,
                     split = splitOf(money),
                     settlementJournalId = journal,
+                    source = booking.source,
                 ),
             )
         }

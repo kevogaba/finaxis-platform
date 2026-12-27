@@ -126,6 +126,7 @@ val APPLICATION_TABLES =
         "receipt",
         "receipt_allocation",
         "receipt_reversal",
+        "reconciliation_exception",
         "reference_sequence",
         "regulatory_pack",
         "regulatory_pack_version",

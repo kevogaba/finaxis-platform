@@ -161,6 +161,7 @@ internal class PaymentFixture(
                 PaymentPermissions.SUSPENSE_RESOLVE,
                 PaymentPermissions.SUSPENSE_APPROVE,
                 PaymentPermissions.TELLER_APPROVE,
+                PaymentPermissions.RECONCILIATION_RESOLVE,
                 "posting_rule.create",
                 "posting_rule.update",
                 "posting_rule.submit",

@@ -38,6 +38,7 @@ data class NewReceipt(
     /** Null exactly when [memberId] is. */
     val split: ReceiptSplit?,
     val settlementJournalId: UUID,
+    val source: ReceiptSource = ReceiptSource.CAPTURED,
 ) {
     override fun toString(): String = "NewReceipt(id=$id, number=$number)"
 }

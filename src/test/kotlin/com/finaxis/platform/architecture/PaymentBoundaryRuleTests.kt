@@ -143,6 +143,7 @@ class PaymentBoundaryRuleTests {
                 "SuspenseItem",
                 "SuspenseResolution",
                 "TellerApproval",
+                "ReconciliationException",
                 "SettlementAccount",
                 "StatementImport",
                 "StatementLine",

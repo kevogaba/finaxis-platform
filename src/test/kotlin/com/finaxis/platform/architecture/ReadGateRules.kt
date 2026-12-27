@@ -21,7 +21,9 @@ import com.finaxis.platform.lifecycle.application.UserProvisioningService
 import com.finaxis.platform.member.adapter.inbound.web.MemberCaller
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.payments.adapter.inbound.web.PaymentCaller
+import com.finaxis.platform.payments.application.query.ActorOnRecord
 import com.finaxis.platform.payments.application.query.PaymentActor
+import com.finaxis.platform.payments.application.reconciliation.StatementMatching
 import com.finaxis.platform.regulatory.adapter.inbound.web.RegulatoryCaller
 import com.finaxis.platform.regulatory.application.query.RegulatoryActor
 import com.finaxis.platform.shares.adapter.inbound.web.ShareCaller
@@ -74,6 +76,13 @@ internal object ReadGateRules {
             // lookup is keyed by that subject (the membership), not by a permission code.
             "${AuthSelectionService::class.java.name}.availableOrganisations",
             "${AuthSelectionService::class.java.name}.availableBranches",
+        )
+
+    /** The work that acts for the person a stored row names; each says whose act it finishes. */
+    val ACTS_ON_RECORD: Set<String> =
+        setOf(
+            // Credits what a statement shows, for the person who uploaded it (#579).
+            StatementMatching::class.java.name,
         )
 
     /**
@@ -426,7 +435,10 @@ internal object ReadGateRules {
                 },
             ).because("a share operation's actor must come from the authenticated request only")
 
-    /** A [PaymentActor] is built from the authenticated request by `PaymentCaller` only (#568). */
+    /**
+     * A [PaymentActor] is built from the authenticated request by `PaymentCaller` (#568), or by
+     * [ActorOnRecord] for a job that finishes a stored act (#579, [onlyListedWorkActsOnRecord]).
+     */
     fun paymentActorsAreBuiltOnlyByTheCaller(): ArchRule =
         noClasses()
             .that()
@@ -435,6 +447,7 @@ internal object ReadGateRules {
                 object : DescribedPredicate<JavaClass>("are not the caller or the actor") {
                     override fun test(input: JavaClass): Boolean =
                         !isOrNestedIn(input, PaymentCaller::class.java.name) &&
+                            !isOrNestedIn(input, ActorOnRecord::class.java.name) &&
                             !isOrNestedIn(input, PaymentActor::class.java.name)
                 },
             ).should()
@@ -444,6 +457,22 @@ internal object ReadGateRules {
                         it.targetOwner.isEquivalentTo(PaymentActor::class.java)
                 },
             ).because("a payment operation's actor must come from the authenticated request only")
+
+    /** Only the work listed in [ACTS_ON_RECORD] acts for the person a stored row names (#579). */
+    fun onlyListedWorkActsOnRecord(): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT_PACKAGE..")
+            .and(
+                object : DescribedPredicate<JavaClass>("are not listed work or the factory") {
+                    override fun test(input: JavaClass): Boolean =
+                        !isOrNestedIn(input, ActorOnRecord::class.java.name) &&
+                            ACTS_ON_RECORD.none { isOrNestedIn(input, it) }
+                },
+            ).should()
+            .dependOnClassesThat()
+            .areAssignableTo(ActorOnRecord::class.java)
+            .because("an actor that no request authenticated comes from a stored row only")
 
     /** A caller is built from the authenticated request by `CallerContextResolver` only. */
     fun callersAreBuiltOnlyByTheResolver(): ArchRule =

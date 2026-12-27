@@ -95,7 +95,7 @@ class PayoutService(
             conflict(PaymentErrors.BATCH_STATE, "The file of the batch was not made.")
         }
         val confirmed = payouts.markConfirmed(issued, externalReference?.trim(), actor.actorId)
-        batch?.let { settleIfOver(it, actor) }
+        batch?.let { batches.settleIfOver(it, actor.actorId) }
         audit(PaymentAuditActions.PAYOUT_CONFIRM, actor, confirmed)
         return confirmed
     }
@@ -117,7 +117,7 @@ class PayoutService(
         val failed = payouts.markFailed(issued, failureCode, actor.actorId)
         returns.reverseIssue(failed, actor.actorId)
         returns.toSource(failed, actor.actorId)
-        batch?.let { settleIfOver(it, actor) }
+        batch?.let { batches.settleIfOver(it, actor.actorId) }
         audit(PaymentAuditActions.PAYOUT_FAIL, actor, failed)
         return failed
     }
@@ -175,16 +175,6 @@ class PayoutService(
             conflict(PaymentErrors.PAYOUT_STATE, "The payout is ${payout.status}.")
         }
         return payout
-    }
-
-    private fun settleIfOver(
-        batch: PayoutBatch,
-        actor: PaymentActor,
-    ) {
-        val open =
-            listOf(PayoutStatus.APPROVED, PayoutStatus.ISSUED)
-                .any { batches.payoutIds(batch, it, limit = 1).isNotEmpty() }
-        if (!open) batches.markSettled(batch, actor.actorId)
     }
 
     private fun audit(

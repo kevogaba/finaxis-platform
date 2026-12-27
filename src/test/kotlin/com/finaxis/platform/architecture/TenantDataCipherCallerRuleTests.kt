@@ -22,6 +22,7 @@ import com.finaxis.platform.member.adapter.outbound.persistence.MemberRelatedPar
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRevisionCiphertextSource
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqReceiptStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqSettlementAccountStore
+import com.finaxis.platform.payments.adapter.outbound.persistence.JooqStatementLineMatches
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqStatementStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.MemberPayoutAccountCiphertextSource
 import com.finaxis.platform.payments.adapter.outbound.persistence.PayoutBeneficiaryCipher
@@ -175,6 +176,8 @@ class TenantDataCipherCallerRuleTests {
                 // What a payer typed (#573).
                 JooqReceiptStore::class.java.name,
                 ReceiptCiphertextSource::class.java.name,
+                // What a statement line says of who paid, read to find the member (#579).
+                JooqStatementLineMatches::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;
                 // the source re-seals them on a rotation (#535).
                 DocumentStoreService::class.java.name,

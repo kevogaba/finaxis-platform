@@ -22,7 +22,6 @@ import com.finaxis.platform.payments.domain.PayoutStatus
 import com.finaxis.platform.payments.domain.ReceiptChannel
 import com.finaxis.platform.payments.domain.ReceiptNumbers
 import com.finaxis.platform.payments.domain.ReceiptPartType
-import com.finaxis.platform.payments.domain.ReceiptSource
 import com.finaxis.platform.payments.domain.ReceiptSplit
 import com.finaxis.platform.payments.domain.ReceiptStatus
 import org.jooq.Condition
@@ -84,7 +83,7 @@ class JooqReceiptStore(
                         it,
                     )
                 },
-            ).set(RECEIPT.SOURCE, ReceiptSource.CAPTURED.name)
+            ).set(RECEIPT.SOURCE, receipt.source.name)
             .set(
                 RECEIPT.STATUS,
                 if (receipt.memberId == null) {

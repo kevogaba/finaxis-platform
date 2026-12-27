@@ -330,6 +330,7 @@ object NarrowedTablePrivileges {
                             "statement_expected",
                             "float_minimum",
                             "float_maximum",
+                            "reconciled_from",
                             "status",
                             "decided_by",
                             "decided_at",
@@ -428,6 +429,7 @@ object NarrowedTablePrivileges {
                             "receipt_id",
                             "payout_instruction_id",
                             "cash_transfer_id",
+                            "payout_batch_id",
                             "matched_at",
                             "details_enc",
                             "payer_index",
@@ -580,6 +582,24 @@ object NarrowedTablePrivileges {
                             "request_reason",
                             "row_version",
                             "self_approved",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            // V121 (#579): what an exception is about never changes, only how it was settled.
+            "reconciliation_exception" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "escalated_on",
+                            "independence_waived",
+                            "resolution",
+                            "resolution_journal_id",
+                            "resolution_note",
+                            "resolved_at",
+                            "resolved_by",
+                            "row_version",
                             "status",
                             "updated_at",
                             "updated_by",

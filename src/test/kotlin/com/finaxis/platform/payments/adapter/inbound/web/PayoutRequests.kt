@@ -50,6 +50,13 @@ internal class PayoutRequests(
         branch: UUID = payer.tenant.branch,
         layout: Map<String, Any?> = LAYOUT,
     ): UUID =
+        settlement(payer, "payout_profile_id" to fileProfile(payer, layout), "branch_id" to branch)
+
+    /** Gives [payer] the profile of a bulk payment file; its id. */
+    fun fileProfile(
+        payer: Payer,
+        layout: Map<String, Any?> = LAYOUT,
+    ): UUID =
         with(requests) {
             val profile =
                 mapOf(
@@ -59,9 +66,7 @@ internal class PayoutRequests(
                     "format" to "CSV",
                     "layout" to layout,
                 )
-            val profileId =
-                send(payer.maker(), ApiPaths.PAYMENT_FILE_PROFILES, profile).expect(201).id()
-            settlement(payer, "payout_profile_id" to profileId, "branch_id" to branch)
+            send(payer.maker(), ApiPaths.PAYMENT_FILE_PROFILES, profile).expect(201).id()
         }
 
     /** Gives [payer] an approved settlement account with [changes]; its id. */

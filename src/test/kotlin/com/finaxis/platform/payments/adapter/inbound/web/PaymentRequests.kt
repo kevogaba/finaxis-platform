@@ -115,6 +115,7 @@ internal class PaymentRequests(
                         PaymentPermissions.SUSPENSE_RESOLVE,
                         PaymentPermissions.SUSPENSE_APPROVE,
                         PaymentPermissions.TELLER_APPROVE,
+                        PaymentPermissions.RECONCILIATION_RESOLVE,
                     ),
             ),
         )

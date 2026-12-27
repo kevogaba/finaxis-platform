@@ -338,6 +338,33 @@ object PaymentErrors {
     /** The mapping sets do not keep unidentified money in one account (409). */
     const val SUSPENSE_NOT_MAPPED = "payments.suspense_not_mapped"
 
+    /** The exception was settled already (409). */
+    const val RECONCILIATION_SETTLED = "payments.reconciliation_already_resolved"
+
+    /** The resolution does not fit the exception, or states too much or too little (422). */
+    const val RECONCILIATION_RESOLUTION_INVALID = "payments.reconciliation_resolution_invalid"
+
+    /** The settlement account has no such receipt, payout, transfer or payment file (422). */
+    const val RECONCILIATION_RECORD_UNKNOWN = "payments.reconciliation_record_unknown"
+
+    /** The record has another amount, or a statement line shows it already (409). */
+    const val RECONCILIATION_RECORD_MISMATCH = "payments.reconciliation_record_mismatch"
+
+    /** No standing journal of this id is on the settlement account (422). */
+    const val RECONCILIATION_JOURNAL_UNKNOWN = "payments.reconciliation_journal_unknown"
+
+    /** The journal records another amount, a payment, or settled another exception (409). */
+    const val RECONCILIATION_JOURNAL_MISMATCH = "payments.reconciliation_journal_mismatch"
+
+    /** What the exception is about still stands (409). */
+    const val RECONCILIATION_NOT_REVERSED = "payments.reconciliation_not_reversed"
+
+    /** Whoever had a part in the money does not settle the exception about it (403). */
+    const val RECONCILIATION_NOT_INDEPENDENT = "payments.reconciliation_not_independent"
+
+    /** The statement has no lines that wait to be matched (409). */
+    const val STATEMENT_NOT_WAITING = "payments.statement_not_waiting"
+
     /** A vault serves no member. */
     const val TILL_NOT_FOR_MEMBERS = "payments.till_not_for_members"
 

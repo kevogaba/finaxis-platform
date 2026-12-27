@@ -158,6 +158,9 @@ object ApiPaths {
         const val SUSPENSE_ITEMS = "/suspense-items"
         const val SUSPENSE_RESOLUTIONS = "/suspense-resolutions"
 
+        /** What statements and the books do not agree on (#579). */
+        const val RECONCILIATION_EXCEPTIONS = "/reconciliation-exceptions"
+
         /** What employers deduct from their staff (#575). */
         const val CHECKOFF_CYCLES = "/checkoff-cycles"
 
@@ -434,6 +437,9 @@ object ApiPaths {
     /** Items in suspense and their resolutions, as absolute URLs (#577). */
     const val SUSPENSE_ITEMS = "$API_V1${Routes.SUSPENSE_ITEMS}"
     const val SUSPENSE_RESOLUTIONS = "$API_V1${Routes.SUSPENSE_RESOLUTIONS}"
+
+    /** What statements and the books do not agree on, as an absolute URL (#579). */
+    const val RECONCILIATION_EXCEPTIONS = "$API_V1${Routes.RECONCILIATION_EXCEPTIONS}"
 
     /** What employers deduct from their staff (#575). */
     const val CHECKOFF_CYCLES = "$API_V1${Routes.CHECKOFF_CYCLES}"

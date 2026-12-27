@@ -10,6 +10,7 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.payments.adapter.inbound.web.dto.StatementImportResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.StatementLineResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.payments.application.reconciliation.StatementRematchService
 import com.finaxis.platform.payments.application.statement.StatementImportFilter
 import com.finaxis.platform.payments.application.statement.StatementImportService
 import com.finaxis.platform.payments.application.statement.StatementQueryService
@@ -155,8 +156,8 @@ class StatementUploadController(
 }
 
 /**
- * Reads statement imports and their lines (#571). The reads carry no `@PreAuthorize`: the
- * `@GatedRead` service methods are their only gate.
+ * Reads statement imports and their lines (#571), and has them matched again (#579). The reads
+ * carry no `@PreAuthorize`: the `@GatedRead` service methods are their only gate.
  */
 @RestController
 @RequestMapping(ApiPaths.Routes.STATEMENT_IMPORTS, version = ApiPaths.VERSION)
@@ -165,6 +166,7 @@ class StatementUploadController(
 @Validated
 class StatementImportController(
     private val reads: StatementQueryService,
+    private val rematches: StatementRematchService,
 ) {
     /** Lists the tenant's statement imports, newest first. */
     @GetMapping
@@ -217,6 +219,41 @@ class StatementImportController(
     fun get(
         @PathVariable("statement_import_id") importId: UUID,
     ): StatementImportResponse = reads.get(PaymentCaller.tenant(), importId).toResponse()
+
+    /** Has the lines that wait matched again. */
+    @PostMapping("/{statement_import_id}/match")
+    @PreAuthorize("hasAuthority('${PaymentPermissions.STATEMENT_IMPORT}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Match a statement again",
+        description =
+            "Queues another matching of the lines that nothing explains yet, once the transfer " +
+                "or the open business day they waited for is there. It also happens every " +
+                "night. Requires `statement.import` tenant-wide.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "The import; its matching is queued",
+            content = [Content(schema = Schema(implementation = StatementImportResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "No statement import has this id in the tenant",
+        ),
+        ApiResponse(responseCode = "409", description = "No line of it waits to be matched"),
+    )
+    fun match(
+        @PathVariable("statement_import_id") importId: UUID,
+    ): StatementImportResponse = rematches.request(PaymentCaller.tenant(), importId).toResponse()
 
     /** Lists the lines an import brought. */
     @GetMapping("/{statement_import_id}/lines")

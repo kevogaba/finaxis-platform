@@ -14,6 +14,7 @@ import com.finaxis.platform.payments.domain.FileProfileStatus
 import com.finaxis.platform.payments.domain.PaymentAmounts
 import com.finaxis.platform.payments.domain.SettlementAccountNumbers
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -26,6 +27,9 @@ class SettlementAccountChecks(
     private val mappingSets: AccountMappingSets,
     private val profiles: FileProfileStore,
 ) {
+    /** The day from which the statements of an account approved now count, if there is one. */
+    fun today(organisationId: UUID): LocalDate? = tenants.currentBusinessDate(organisationId)
+
     /** Requires a code, provider code and account number the columns can hold. */
     fun requireStorable(proposal: SettlementProposal) {
         requirePaymentCode(proposal.code)

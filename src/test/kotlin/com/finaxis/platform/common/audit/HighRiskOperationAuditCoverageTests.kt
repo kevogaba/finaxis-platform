@@ -447,6 +447,7 @@ class HighRiskOperationAuditCoverageTests(
                 "receipt.approve_reversal" to "receipt.approve_reversal",
                 "suspense.approve" to "suspense.approve_resolution",
                 "teller_transaction.approve" to "teller_approval.approve",
+                "reconciliation_exception.resolve" to "reconciliation_exception.resolve",
                 "share_product.approve" to "share_product.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",

@@ -22,6 +22,7 @@ import org.jooq.DSLContext
 import org.jooq.UpdateSetMoreStep
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -123,10 +124,12 @@ class JooqSettlementAccountStore(
         to: SettlementAccountStatus,
         actorId: UUID,
         reason: String?,
+        reconciledFrom: LocalDate?,
     ): SettlementAccount =
         dsl
             .update(SETTLEMENT_ACCOUNT)
             .set(SETTLEMENT_ACCOUNT.STATUS, to.name)
+            .set(SETTLEMENT_ACCOUNT.RECONCILED_FROM, reconciledFrom)
             .set(SETTLEMENT_ACCOUNT.DECIDED_BY, actorId)
             .set(SETTLEMENT_ACCOUNT.DECIDED_AT, DSL.currentOffsetDateTime())
             .set(SETTLEMENT_ACCOUNT.DECISION_REASON, reason)
