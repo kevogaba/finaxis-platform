@@ -37,4 +37,19 @@ object PaymentPermissions {
 
     /** Upload the statement file of a settlement account. */
     const val STATEMENT_IMPORT = "statement.import"
+
+    /** Read payouts, their batches and members' payout accounts, masked (`V116`). */
+    const val PAYOUT_VIEW = "payout.view"
+
+    /** Batch payouts, choose how they are paid, make the file and record what became of them. */
+    const val PAYOUT_PREPARE = "payout.prepare"
+
+    /** Approve or reject a payout batch, or cancel a payout that is in none. */
+    const val PAYOUT_APPROVE = "payout.approve"
+
+    /** Propose the account a member is paid on, and withdraw one's own proposal. */
+    const val PAYOUT_ACCOUNT_PROPOSE = "member_payout_account.propose"
+
+    /** Approve, reject or end the account a member is paid on. */
+    const val PAYOUT_ACCOUNT_APPROVE = "member_payout_account.approve"
 }

@@ -3745,11 +3745,13 @@ marked as control.
 | `CLEARING` | Items in transit between two steps of one process | ASSET, LIABILITY | no |
 | `DIVIDEND_RESERVE` | Surplus an appropriation has set aside for dividends (ADR 0064) | EQUITY | no |
 | `MEMBER_PAYABLE` | What the society owes a member until it is paid out (ADR 0064) | LIABILITY | yes |
+| `PAYOUTS_CLEARING` | Money a product released, until it is paid out; only the account designated `PAYOUTS_CLEARING` (ADR 0067) | ASSET, LIABILITY | no |
 
 - `SHARE_CAPITAL` admits `LIABILITY`, because redeemable member shares may be a liability under
   IFRIC 2. The tenant's chart decides.
 - No role is given to a designated account (`FX_*`, `RETAINED_EARNINGS`, `STATUTORY_RESERVE`,
-  `INTER_BRANCH`). The engine, or its own service, finds those.
+  `INTER_BRANCH`). The engine, or its own service, finds those. The exception is a role that names a
+  designation (`AccountRole.designation`, #572): it takes that designated account and no other.
 
 ### Entry types and designations (#519, #520, #524)
 

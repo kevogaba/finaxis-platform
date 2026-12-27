@@ -7,9 +7,9 @@ import kotlin.test.assertTrue
 
 /**
  * The payments module reaches `audit_event` through one door with no free-text parameter (ADR 0067,
- * the accounting precedent `AccountingAuditFreeTextRuleTests`): only `PaymentAuditCommands`
- * builds an audit command, only `record` and `recordIndependently` are called, and nothing copies
- * a finished command. Personal data in a row kept seven years cannot be redacted.
+ * the accounting precedent `AccountingAuditFreeTextRuleTests`): only the `*AuditCommands` objects
+ * listed here build an audit command, only `record` and `recordIndependently` are called, and
+ * nothing copies a finished command. Personal data in a row kept seven years cannot be redacted.
  */
 class PaymentAuditFreeTextRuleTests {
     private val payments: List<JavaClass> =
@@ -66,13 +66,18 @@ class PaymentAuditFreeTextRuleTests {
         )
     }
 
-    private fun JavaClass.isFactory(): Boolean = name == FACTORY || name.startsWith("$FACTORY$")
+    private fun JavaClass.isFactory(): Boolean =
+        FACTORIES.any { name == it || name.startsWith("$it$") }
 
     private companion object {
         const val PAYMENTS_PACKAGE = "com.finaxis.platform.payments"
-        const val FACTORY = "com.finaxis.platform.payments.application.PaymentAuditCommands"
         const val AUDIT_COMMAND = "com.finaxis.platform.common.audit.AuditCommand"
         const val AUDIT_SERVICE = "com.finaxis.platform.common.audit.AuditService"
+
+        /** None takes a free text; a new one is a reviewed addition. */
+        val FACTORIES =
+            listOf("PaymentAuditCommands", "PayoutAuditCommands")
+                .map { "$PAYMENTS_PACKAGE.application.$it" }
 
         val COPIES = setOf("copy", "copy${'$'}default")
         val FINISHED_COMMAND_METHODS = setOf("record", "recordIndependently")

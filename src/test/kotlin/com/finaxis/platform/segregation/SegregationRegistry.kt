@@ -54,6 +54,18 @@ enum class ResourceKind {
     /** The one line of the seeded statement. */
     STATEMENT_LINE,
 
+    /** A PENDING mobile-money account of [CHANGED_MEMBER], who is paid by bank already (#572). */
+    MEMBER_PAYOUT_ACCOUNT,
+
+    /** A payout that waits for that member, by bank (#572). */
+    PAYOUT,
+
+    /** A PENDING batch of payouts out of [SETTLEMENT_ACCOUNT] (#572). */
+    PAYOUT_BATCH,
+
+    /** A batch whose file was made and can be downloaded (#572). */
+    EXPORTED_PAYOUT_BATCH,
+
     /** A share product the tenant's administrator created (#553). */
     SHARE_PRODUCT,
 
@@ -286,6 +298,9 @@ object SegregationRegistry {
             "{till_session_id}" to resource(ResourceKind.TILL_SESSION),
             "{cash_transfer_id}" to resource(ResourceKind.CASH_TRANSFER),
             "{statement_import_id}" to resource(ResourceKind.STATEMENT_IMPORT),
+            "{payout_account_id}" to resource(ResourceKind.MEMBER_PAYOUT_ACCOUNT),
+            "{payout_id}" to resource(ResourceKind.PAYOUT),
+            "{payout_batch_id}" to resource(ResourceKind.PAYOUT_BATCH),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -400,6 +415,27 @@ object SegregationRegistry {
             "POST /api/{version}/members/{member_id}" +
                 "/acknowledgements/{acknowledgement_id}/cancel|{member_id}" to
                 resource(ResourceKind.ACKNOWLEDGED_MEMBER),
+            // An admitted member is paid (#572).
+            "GET /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "GET /api/{version}/members/{member_id}/payout-accounts" +
+                "/{payout_account_id}/details|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/payout-accounts" +
+                "/{payout_account_id}/approve|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/payout-accounts" +
+                "/{payout_account_id}/reject|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/payout-accounts" +
+                "/{payout_account_id}/withdraw|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/payout-accounts" +
+                "/{payout_account_id}/end|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            // Another member, who has no proposal waiting.
+            "POST /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
+                resource(ResourceKind.ADMITTED_MEMBER),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -428,6 +464,9 @@ object SegregationRegistry {
             "GET /api/{version}/members/{member_id}" +
                 "/changes/{change_id}/documents/{document_id}/content|{document_id}" to
                 resource(ResourceKind.MEMBER_CHANGE_DOCUMENT),
+            // Only a batch whose file was made has one to download (#572).
+            "GET /api/{version}/payout-batches/{payout_batch_id}/file|{payout_batch_id}" to
+                resource(ResourceKind.EXPORTED_PAYOUT_BATCH),
             // A DRAFT account the administrator authored: only a draft reaches the parent check.
             "PATCH /api/{version}/accounting/gl-accounts/{id}|{id}" to
                 resource(ResourceKind.DRAFT_GL_ACCOUNT),
@@ -464,6 +503,7 @@ object SegregationRegistry {
             "entity_id" to ResourceKind.GL_ACCOUNT,
             "share_product_id" to ResourceKind.SHARE_PRODUCT,
             "settlement_account_id" to ResourceKind.SETTLEMENT_ACCOUNT,
+            "payout_batch_id" to ResourceKind.PAYOUT_BATCH,
         )
 
     /**
@@ -483,6 +523,8 @@ object SegregationRegistry {
                 "/documents/{document_type}|replaces" to ResourceKind.MEMBER_DOCUMENT,
             // The seeded share account is the admitted member's (#554).
             "GET /api/{version}/share-accounts|member_id" to ResourceKind.CHANGED_MEMBER,
+            // The seeded payout is the admitted member's (#572).
+            "GET /api/{version}/payouts|member_id" to ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
@@ -569,6 +611,7 @@ object SegregationRegistry {
             "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
             "ImportOpeningCsvRequest" to "opening_batch_row_version",
             "UpdateSettlementAccountRequest" to "settlement_account_row_version",
+            "ChoosePayoutChannelRequest" to "payout_row_version",
             "UpdateTillRequest" to "till_row_version",
             "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
         )
@@ -647,6 +690,9 @@ object SegregationRegistry {
                 "/documents/{document_type}" to
                 "`replaces` is read after the change's row_version, which a probe cannot state; " +
                 "MemberChangeReplacementApiIntegrationTests refuses another tenant's document",
+            "POST /api/{version}/payout-batches" to
+                "the payouts are read after the posting rule of the account, which the suite " +
+                "does not set up; PayoutApiIntegrationTests refuses another tenant's payout",
         )
 
     /**
@@ -699,6 +745,8 @@ object SegregationRegistry {
             // branch or a till of another currency is (#570).
             "POST /api/{version}/tills" to setOf(ResourceKind.BRANCH),
             "POST /api/{version}/cash-transfers" to setOf(ResourceKind.VAULT),
+            // A payout that is not the caller's is refused as one that cannot be paid is (#572).
+            "POST /api/{version}/payout-batches" to setOf(ResourceKind.PAYOUT),
         )
 
     /**
@@ -853,6 +901,11 @@ object SegregationRegistry {
             "GET /api/{version}/tenant/statement-imports" to ResourceKind.STATEMENT_IMPORT,
             "GET /api/{version}/tenant/statement-imports/{statement_import_id}/lines" to
                 ResourceKind.STATEMENT_LINE,
+            "GET /api/{version}/members/{member_id}/payout-accounts" to
+                ResourceKind.MEMBER_PAYOUT_ACCOUNT,
+            "GET /api/{version}/member-payout-accounts" to ResourceKind.MEMBER_PAYOUT_ACCOUNT,
+            "GET /api/{version}/payouts" to ResourceKind.PAYOUT,
+            "GET /api/{version}/payout-batches" to ResourceKind.PAYOUT_BATCH,
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,

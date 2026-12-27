@@ -122,6 +122,9 @@ interface SettlementAccountStore {
         actorId: UUID,
     ): SettlementAccount
 
+    /** Whether a payout batch out of the locked [account] is neither settled nor given up. */
+    fun isPayingOut(account: SettlementAccount): Boolean
+
     /** Closes the locked, approved account and returns it. */
     fun close(
         account: SettlementAccount,

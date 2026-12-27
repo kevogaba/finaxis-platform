@@ -707,6 +707,24 @@ Through `PaymentAuditCommands`, on the till's branch, with no amount, count or r
 line, a balance or a count. What the reading made of the file is the import's own status, not an
 audit row.
 
+## Payouts (#572)
+
+`PayoutAuditCommands` builds every row: no amount, no account or phone number, no name and no reason.
+
+- `member_payout_account.propose`, `.open`, `.approve`, `.reject`, `.withdraw` and `.end`, resource
+  type `MEMBER_PAYOUT_ACCOUNT`, severity `HIGH`, on the member's home branch, with `memberId`,
+  `channel` and `status`. `.open` is the reading of a proposal in full.
+- `payout.choose_channel`, `.cancel`, `.confirm` and `.fail`, resource type `PAYOUT`, on the payout's
+  branch, with `memberId`, `sourceModule`, `channel`, `status`, the `payoutBatchId` and, for a
+  failure, the `failureCode`. Cancelling and failing are `HIGH`, because a product takes money back.
+- `payout_batch.prepare`, `.approve`, `.reject`, `.withdraw`, `.export`, `.download` and `.settle`,
+  resource type `PAYOUT_BATCH`, severity `HIGH`, with `settlementAccountId`, `payoutCount` and
+  `status`. Every download of the file has its row.
+
+An approval by the proposer carries `selfApproved` (ADR 0066). A refused self-decision, or a
+withdrawal by another person, is a `DENIED` row with `refusalCode`, written independently. The job
+that posts a batch writes no audit row: each posting is a journal in the approver's name.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

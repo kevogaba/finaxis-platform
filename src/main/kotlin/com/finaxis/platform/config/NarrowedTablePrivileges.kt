@@ -433,6 +433,63 @@ object NarrowedTablePrivileges {
                             "payer_index",
                         ),
                 ),
+            // V116 (#572): who is owed, how much and by whom never change, only what is decided.
+            "member_payout_account" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "account_masked",
+                            "beneficiary_enc",
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "ended_at",
+                            "preferred",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "payout_batch" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "exported_at",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "stored_object_id",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "payout_instruction" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "beneficiary_enc",
+                            "channel",
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "external_reference",
+                            "failure_code",
+                            "issue_journal_id",
+                            "member_payout_account_id",
+                            "payout_batch_id",
+                            "row_version",
+                            "settlement_account_id",
+                            "status",
+                            "till_session_id",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

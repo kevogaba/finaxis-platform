@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.approvedMappingSet
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.roleLeg
@@ -213,6 +214,22 @@ internal class TillFixture(
     private fun approveRule(
         tenant: Tenant,
         today: LocalDate,
+    ) = approveRule(
+        tenant,
+        today,
+        "CASH_TRANSFERRED",
+        listOf(
+            roleLeg(1, PostingSide.DEBIT, AccountRole.CASH).copy(amountSource = "CASH_IN"),
+            roleLeg(2, PostingSide.CREDIT, AccountRole.CASH).copy(amountSource = "CASH_OUT"),
+        ),
+    )
+
+    /** The approved rule of [event], in force from [today], with [legs] of equal amounts. */
+    fun approveRule(
+        tenant: Tenant,
+        today: LocalDate,
+        event: String,
+        legs: List<PostingRuleLeg>,
     ) {
         val service = context.getBean(PostingRuleService::class.java)
         val tenants =
@@ -228,20 +245,15 @@ internal class TillFixture(
                     CreatePostingRuleCommand(
                         organisationId = tenant.id,
                         actorId = tenant.maker,
-                        code = "CASH-TRANSFERRED",
-                        name = "Cash between tills",
-                        selector = PostingRuleSelector("CASH_TRANSFERRED", null, null),
+                        code = event.replace('_', '-'),
+                        name = "Rule of $event",
+                        selector = PostingRuleSelector(event, null, null),
                     ),
                 )
             }
-        val legs =
-            listOf(
-                roleLeg(1, PostingSide.DEBIT, AccountRole.CASH).copy(amountSource = "CASH_IN"),
-                roleLeg(2, PostingSide.CREDIT, AccountRole.CASH).copy(amountSource = "CASH_OUT"),
-            )
         val version = rules.draftVersion(ledger, today, rule = rule.id, versionLegs = legs)
         val samples =
-            listOf("CASH_IN", "CASH_OUT").map {
+            legs.mapNotNull { it.amountSource }.distinct().map {
                 FinancialFact(it, MonetaryAmount(BigDecimal("100"), "KES"))
             }
         rules.submit(ledger, version, samples)

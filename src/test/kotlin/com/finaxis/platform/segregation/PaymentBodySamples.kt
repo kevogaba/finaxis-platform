@@ -66,5 +66,25 @@ object PaymentBodySamples {
                 """.trimIndent(),
             "ReceiveCashTransferRequest" to """{"counted_amount": "10.00"}""",
             "SettlementAccountReasonRequest" to """{"reason": "Segregation"}""",
+            "ProposePayoutAccountRequest" to
+                """
+                {
+                  "channel": "BANK",
+                  "holder_name": "Segregation",
+                  "account": "0110234567",
+                  "bank_code": "01"
+                }
+                """.trimIndent(),
+            "PayoutReasonRequest" to """{"reason": "Segregation"}""",
+            "ChoosePayoutChannelRequest" to """{"channel": "CASH", "row_version": 0}""",
+            "ConfirmPayoutRequest" to """{"external_reference": "SEG"}""",
+            "FailPayoutRequest" to """{"failure_code": "REJECTED"}""",
+            "PreparePayoutBatchRequest" to
+                """
+                {
+                  "settlement_account_id": "{{SETTLEMENT_ACCOUNT}}",
+                  "payout_ids": ["{{PAYOUT}}"]
+                }
+                """.trimIndent(),
         )
 }

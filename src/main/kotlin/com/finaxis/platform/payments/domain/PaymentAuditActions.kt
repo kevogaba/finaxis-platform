@@ -70,4 +70,55 @@ object PaymentAuditActions {
 
     /** A statement file was uploaded. */
     const val STATEMENT_IMPORT = "statement.import"
+
+    /** An account to pay a member on was proposed. */
+    const val PAYOUT_ACCOUNT_PROPOSE = "member_payout_account.propose"
+
+    /** The details of a proposed payout account were opened. */
+    const val PAYOUT_ACCOUNT_OPEN = "member_payout_account.open"
+
+    /** A payout account was approved, or an approval was refused. */
+    const val PAYOUT_ACCOUNT_APPROVE = "member_payout_account.approve"
+
+    /** A payout account was rejected, or a rejection was refused. */
+    const val PAYOUT_ACCOUNT_REJECT = "member_payout_account.reject"
+
+    /** A payout account was withdrawn, or a withdrawal was refused. */
+    const val PAYOUT_ACCOUNT_WITHDRAW = "member_payout_account.withdraw"
+
+    /** A payout account is no longer used. */
+    const val PAYOUT_ACCOUNT_END = "member_payout_account.end"
+
+    /** Another way to pay a payout was chosen. */
+    const val PAYOUT_CHANNEL = "payout.choose_channel"
+
+    /** A payout was called off. */
+    const val PAYOUT_CANCEL = "payout.cancel"
+
+    /** A payout reached the member. */
+    const val PAYOUT_CONFIRM = "payout.confirm"
+
+    /** A payout did not reach the member. */
+    const val PAYOUT_FAIL = "payout.fail"
+
+    /** Payouts were put in a batch. */
+    const val PAYOUT_BATCH_PREPARE = "payout_batch.prepare"
+
+    /** A payout batch was approved, or an approval was refused. */
+    const val PAYOUT_BATCH_APPROVE = "payout_batch.approve"
+
+    /** A payout batch was rejected, or a rejection was refused. */
+    const val PAYOUT_BATCH_REJECT = "payout_batch.reject"
+
+    /** A payout batch was withdrawn, or a withdrawal was refused. */
+    const val PAYOUT_BATCH_WITHDRAW = "payout_batch.withdraw"
+
+    /** The file of a payout batch was made. */
+    const val PAYOUT_BATCH_EXPORT = "payout_batch.export"
+
+    /** The file of a payout batch was downloaded. */
+    const val PAYOUT_BATCH_DOWNLOAD = "payout_batch.download"
+
+    /** Every payout still open in a batch was confirmed. */
+    const val PAYOUT_BATCH_SETTLE = "payout_batch.settle"
 }

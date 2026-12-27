@@ -196,6 +196,30 @@ class SafeReplayResponseTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["null", "\"019438c5-0000-7000-8000-000000000001\""])
+    fun `a teller's till session may be named by its identifier`(id: String) {
+        val body = """{"status":"PAID","till_session_id":$id}"""
+
+        assertEquals(body, factory.fromLive(IdempotencyResponse(200, emptyMap(), body)).storedBody)
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """{"till_session_id":"must-not-persist"}""",
+            """{"till_session_id":1}""",
+            """{"till_session_id":{"session":"x"}}""",
+            """{"till_session_token":"019438c5-0000-7000-8000-000000000001"}""",
+            """{"session_id":"019438c5-0000-7000-8000-000000000001"}""",
+        ],
+    )
+    fun `nothing but an identifier passes as a till session`(body: String) {
+        assertFailsWith<IllegalArgumentException> {
+            factory.fromLive(IdempotencyResponse(200, emptyMap(), body))
+        }
+    }
+
     @Test
     fun `stored response is revalidated with the same sensitive alias rule`() {
         assertFailsWith<IllegalArgumentException> {

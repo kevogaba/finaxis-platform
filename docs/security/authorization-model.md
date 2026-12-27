@@ -232,6 +232,19 @@ checked tenant-wide: `statement.view` (`…011`, `VIEW`, `MEDIUM`, because a lin
 `statement.import` (`…012`, `MUTATION`, `MEDIUM`, requiring the view). An import needs no second
 person, because a statement moves nothing by itself. The catalogue is now 178 codes, 177 `ACTIVE`.
 
+`V116__payouts.sql` (#572, ADR 0067) adds five more, held by the same administrators only:
+`payout.view` (`…013`, `VIEW`, `LOW`), `payout.prepare` (`…014`, `MUTATION`, `MEDIUM`),
+`payout.approve` (`…015`, `MUTATION`, `HIGH`), `member_payout_account.propose` (`…016`, `MUTATION`,
+`MEDIUM`) and `member_payout_account.approve` (`…017`, `MUTATION`, `HIGH`), the last two also
+requiring `member.view`. A payout is checked at its own branch and a payout account at the member's
+home branch (tenant-wide or there); a batch may pay every branch, so all its acts are tenant-wide.
+The proposer of an account or a batch approves it only while the tenant's switch is off, never
+rejects it, and alone withdraws it. Only `member_payout_account.approve` opens a proposal in full.
+**Failing or cancelling a payout reverses journals**, so accounting also asks for `journal.reverse`,
+for a person other than the one whose posting it is, and for `journal.post_inter_branch` when the
+payout and its settlement account are in different branches. The catalogue is now 183 codes, 182
+`ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

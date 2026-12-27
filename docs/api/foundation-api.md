@@ -2587,6 +2587,7 @@ account number never change: close the account and propose another.
 | `409` | `payments.settlement_account_gl_account_taken` | A pending or approved account stands on this GL account |
 | `409` | `payments.settlement_account_not_pending`, `payments.settlement_account_not_approved` | The act does not fit the status |
 | `409` | `payments.settlement_account_stale` | `row_version` is not current |
+| `409` | `payments.settlement_account_paying_out` | The account is not closed while a payout batch out of it is unfinished (#572) |
 | `422` | `payments.code_invalid`, `payments.name_invalid`, `payments.settlement_account_invalid` | A value is not admissible |
 | `422` | `payments.settlement_account_not_mapped` | The mapping set maps no `SETTLEMENT` account |
 | `422` | `payments.settlement_account_currency_not_functional` | The GL account is in another currency |
@@ -2728,6 +2729,68 @@ transactions in one file are two.
 | `409` | `payments.settlement_account_not_approved`, `payments.statement_profile_missing` | The account is not in use, or says no layout |
 | `409` | `payments.statement_duplicate` | The account has this very file, not refused |
 | `422` | `payments.statement_period_invalid` | The period is upside down or longer than 366 days |
+| `503` | `document_store.unavailable` | The document store cannot be used; try again |
+
+### Payouts (#572)
+
+**Where a member is paid** (ADR 0067 M4). The acts are checked at the member's home branch, held
+tenant-wide or there. A body names either a bank account or a mobile-money number, never both, and
+every answer shows the account masked, except the one that opens a proposal.
+The answer of a change to an account or a payout leaves `decision_reason` out (`null`): it is kept for
+a repeat of the call, where erasing a member does not reach. The reads show it.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/members/{member_id}/payout-accounts?page&size` | `payout.view` | `200` page, newest first |
+| `POST /api/v1/members/{member_id}/payout-accounts` | `member_payout_account.propose` | `201` `PENDING` |
+| `GET .../{payout_account_id}/details` | `member_payout_account.approve` | `200` a `PENDING` proposal in full; audited |
+| `POST .../{payout_account_id}/approve`, `/reject` | `member_payout_account.approve` | `200`; a rejection takes a `reason` |
+| `POST .../{payout_account_id}/withdraw` | `member_payout_account.propose` | `200`; the proposer only |
+| `POST .../{payout_account_id}/end` | `member_payout_account.approve` | `200` `ENDED` |
+| `GET /api/v1/member-payout-accounts?status&page&size` | `payout.view`, tenant-wide | `200` page, the queue of an approver |
+
+An approval replaces the member's account of the same channel. Until then the old one stays in use.
+
+**Payouts.** A product creates one; no route does. Each is checked at its own branch.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/payouts?status&channel&member_id&payout_batch_id&branch_id&page&size` | `payout.view` | `200` page, latest first |
+| `GET /api/v1/payouts/{payout_id}` | `payout.view` | `200` |
+| `POST /api/v1/payouts/{payout_id}/channel` | `payout.prepare` | `200`; needs the `row_version` that was read |
+| `POST /api/v1/payouts/{payout_id}/cancel` | `payout.approve` | `200` `CANCELLED`; the product takes the money back |
+| `POST /api/v1/payouts/{payout_id}/confirm` | `payout.prepare` | `200` `CONFIRMED`, with the bank's `external_reference` if known |
+| `POST /api/v1/payouts/{payout_id}/fail` | `payout.prepare` | `200` `FAILED`; the posting is reversed and the product takes the money back |
+
+**Payout batches** may pay every branch, so all their routes are tenant-wide.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/payout-batches?status&page&size`, `/{payout_batch_id}` | `payout.view` | `200` |
+| `POST /api/v1/payout-batches` | `payout.prepare` | `201` `PENDING`, with its count and total |
+| `POST .../{payout_batch_id}/approve`, `/reject` | `payout.approve` | `200`; an approval queues the postings |
+| `POST .../{payout_batch_id}/withdraw` | `payout.prepare` | `200`; the proposer only |
+| `POST .../{payout_batch_id}/export` | `payout.prepare` | `200` `EXPORTED`, once every payout is posted |
+| `GET .../{payout_batch_id}/file` | `payout.prepare` | `200` the file, the same one every time; audited |
+| `POST .../{payout_batch_id}/settle` | `payout.prepare` | `200` `SETTLED`; confirms every payout still open |
+
+The file is made once, so that nobody is paid twice. Cancelling and failing also need what
+accounting asks of a reversal: `journal.reverse`, a person other than the one whose posting it is,
+and `journal.post_inter_branch` across branches.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `payments.payout_account_self_decision`, `payments.payout_batch_self_decision` | The proposer decides, while the tenant's switch is on, or rejects |
+| `403` | `payments.payout_account_not_proposer`, `payments.payout_batch_not_proposer` | Another person withdraws |
+| `409` | `payments.payout_account_already_proposed` | A proposal of that channel waits |
+| `409` | `payments.payout_account_member_not_active` | The member was never admitted or has left |
+| `409` | `payments.payout_account_wrong_status`, `payments.payout_wrong_status`, `payments.payout_batch_wrong_status` | It is not in the state the act needs |
+| `409` | `payments.payout_stale` | The payout changed since it was read |
+| `409` | `payments.payout_not_payable` | Nothing waits that the account could pay, or a stated payout does not |
+| `409` | `payments.payout_account_missing` | A member in the batch no longer has an approved account |
+| `409` | `payments.payout_profile_missing`, `payments.payout_file_not_encodable` | The account has no payout file layout, or its character set cannot hold a name |
+| `409` | `payments.payout_batch_not_issued` | A payout of the batch still waits to be posted |
+| `422` | `payments.payout_account_invalid`, `payments.payout_reference_invalid`, `payments.payout_batch_account_invalid` | The details, the reference or the settlement account cannot be used |
 | `503` | `document_store.unavailable` | The document store cannot be used; try again |
 
 ### Share products (#553)

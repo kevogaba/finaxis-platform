@@ -234,6 +234,14 @@ class SegregationSeederIntegrationTests(
                     Locator("statement_import", "id", "organisation_id"),
                 ResourceKind.STATEMENT_LINE to
                     Locator("statement_line", "id", "organisation_id"),
+                ResourceKind.MEMBER_PAYOUT_ACCOUNT to
+                    Locator("member_payout_account", "id", "organisation_id"),
+                ResourceKind.PAYOUT to
+                    Locator("payout_instruction", "id", "organisation_id"),
+                ResourceKind.PAYOUT_BATCH to
+                    Locator("payout_batch", "id", "organisation_id"),
+                ResourceKind.EXPORTED_PAYOUT_BATCH to
+                    Locator("payout_batch", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT to Locator("share_product", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT_VERSION to
                     Locator("share_product_version", "id", "organisation_id"),

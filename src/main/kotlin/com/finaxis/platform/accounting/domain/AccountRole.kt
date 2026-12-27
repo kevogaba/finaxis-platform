@@ -14,10 +14,13 @@ package com.finaxis.platform.accounting.domain
  * [allowedClasses] are the account classes a role may be mapped to, and [admitsControlAccount]
  * whether a control account (a sub-ledger's own control) may be the mapped account. Both are
  * checked by [AccountMappingPolicy.requireMappable] when a mapping set is written and approved.
+ * [designation] is the designation the mapped account must hold: with one, the role can only be the
+ * tenant's one account of that kind; without, a designated account is refused.
  */
 enum class AccountRole(
     val allowedClasses: Set<AccountClass>,
     val admitsControlAccount: Boolean,
+    val designation: GlAccountDesignation? = null,
 ) {
     /** Notes and coin held by a till or vault; the `TELLER_CASH` control account (ADR 0067 M2). */
     CASH(setOf(AccountClass.ASSET), admitsControlAccount = true),
@@ -84,4 +87,11 @@ enum class AccountRole(
 
     /** What the society owes a member until it is paid out: a refund or a net dividend. */
     MEMBER_PAYABLE(setOf(AccountClass.LIABILITY), admitsControlAccount = true),
+
+    /** Money a product released, until it is paid out: the one designated account (ADR 0067 M2). */
+    PAYOUTS_CLEARING(
+        setOf(AccountClass.ASSET, AccountClass.LIABILITY),
+        admitsControlAccount = false,
+        designation = GlAccountDesignation.PAYOUTS_CLEARING,
+    ),
 }

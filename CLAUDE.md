@@ -415,6 +415,18 @@ or `REFUSED` with line numbers and codes only, and destroyed when refused. **A t
 once for an account** (date, direction, amount, reference, and which of the file's equal lines it
 is), so files may overlap. What names a person is sealed (`details_enc`), and the member number is
 blind-indexed (`payer_index`). Nothing matches a line yet (#573, #579).
+#572 built the payouts (`V116`; `/api/v1/members/{member_id}/payout-accounts`,
+`/api/v1/member-payout-accounts`, `/api/v1/payouts`, `/api/v1/payout-batches`). A product that owes a
+member credits `PAYOUTS_CLEARING`, calls `PayoutDispatcher` in the same posting transaction and
+declares one `PayoutSource`, which takes the money back once when the payout fails or is cancelled
+(`common::payments`; its product must be able to reverse its own journal). Where a member is paid is
+changed only by a second person (`MemberPayoutAccountService`, while
+`require_maker_checker_for_member_payout_accounts` is on), sealed, and copied into the payout when
+its batch is approved, so a later change redirects nothing. A batch (`PayoutBatchService`, the switch
+`require_maker_checker_for_payout_batches`) is approved as a whole; `IssuePayoutBatchJob`
+(`PayoutBatchIssuing`, no permission check, one caller) posts each payout on its own in the
+approver's name (`PAYOUT_ISSUED`), and then the file is made once, never again. Cash (#578) and
+cheques (#580) wait. An open payout or a pending proposal holds a member's exit.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1987,6 +1999,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   and `statement.import` (`MEDIUM`, `45000000-…-011`, `…012`), `TENANT` scope, held by the
   administrators only. The catalogue is now 178 codes, 177 `ACTIVE`.
   `StatementPermissionMigrationTests` re-runs the permission section.
+- `V116__payouts.sql` — **three tables, one key, five permissions, no trigger** (#572, ADR 0067 M1,
+  M4, M7): `member_payout_account` (one `PENDING` and one `APPROVED` per member and channel, one
+  preferred), `payout_batch` (its file is made once) and `payout_instruction` (once per source
+  module and reference; `payout_number`, from the counter `PAYOUT`), and `statement_line`'s key to
+  it. Both envelopes are `TenantCiphertextSource`s. The application role holds `SELECT, INSERT` and
+  a column-level `UPDATE` of what an act decides. `payout.view` (`LOW`, `45000000-…-013`),
+  `payout.prepare` (`MEDIUM`, `…014`), `payout.approve` (`HIGH`, `…015`),
+  `member_payout_account.propose` (`MEDIUM`, `…016`) and `.approve` (`HIGH`, `…017`), `TENANT`
+  scope, held by the administrators only. The catalogue is now 183 codes, 182 `ACTIVE`.
+  `PayoutPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2113,6 +2135,7 @@ on a line, two settlement flags).
 permissions).
 `V114` is the tills, their sessions and the cash transfers (four tables, six permissions).
 `V115` is the statement imports and their lines (two tables, two permissions).
+`V116` is the payout accounts, batches and payouts (three tables, five permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

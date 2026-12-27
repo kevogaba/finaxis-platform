@@ -132,6 +132,9 @@ class PaymentBoundaryRuleTests {
             setOf(
                 "CashTransfer",
                 "FileProfile",
+                "MemberPayoutAccount",
+                "PayoutBatch",
+                "PayoutInstruction",
                 "SettlementAccount",
                 "StatementImport",
                 "StatementLine",

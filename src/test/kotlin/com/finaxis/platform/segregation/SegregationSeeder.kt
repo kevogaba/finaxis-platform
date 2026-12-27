@@ -14,6 +14,7 @@ import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.watch.BalanceWatchThresholdService
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.datakeys.TenantDataScope
+import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
@@ -96,6 +97,7 @@ import com.finaxis.platform.notifications.application.template.PutTemplateComman
 import com.finaxis.platform.notifications.application.template.TemplateContent
 import com.finaxis.platform.notifications.domain.NotificationChannel
 import com.finaxis.platform.notifications.domain.NotificationEvent
+import com.finaxis.platform.payments.application.payout.MemberPayoutAccountService
 import com.finaxis.platform.shares.application.dividend.DividendApprovalService
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
@@ -148,6 +150,8 @@ data class SeedingServices(
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
     val dividends: DividendApprovalService,
+    val payoutAccounts: MemberPayoutAccountService,
+    val files: DocumentStore,
 ) {
     companion object {
         /** The services of [context]: each is the one bean the application wires. */
@@ -192,6 +196,8 @@ data class SeedingServices(
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
                 dividends = context.getBean(DividendApprovalService::class.java),
+                payoutAccounts = context.getBean(MemberPayoutAccountService::class.java),
+                files = context.getBean(DocumentStore::class.java),
             )
     }
 }
@@ -282,15 +288,13 @@ class SegregationSeeder(
         val template = seedTemplate(organisation, admin, marker)
         val dataRequest = seedPrivacy(organisation, admin, member.id)
         val changes = seedChanges(organisation, admin, seeded, marker)
-        val shares =
-            sharesSeeder.seed(
+        val products =
+            seedProducts(
                 organisation,
                 admin,
                 marker,
                 seeded.ids + planted.ids + memberIds + changes.ids,
             )
-        val payments =
-            PaymentResourceSeeder(dsl).seed(organisation, admin, marker, seeded.ids + planted.ids)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -298,7 +302,7 @@ class SegregationSeeder(
             adminSubject = adminSubjectOf(admin),
             marker = marker,
             ids =
-                seeded.ids + planted.ids + shares + payments +
+                seeded.ids + planted.ids + products +
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     memberIds +
@@ -317,11 +321,26 @@ class SegregationSeeder(
         )
     }
 
+    /** The rows of the product modules, which name the members and accounts of [known]. */
+    private fun seedProducts(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+        known: Map<ResourceKind, UUID>,
+    ): Map<ResourceKind, UUID> =
+        sharesSeeder.seed(organisation, admin, marker, known) +
+            PaymentResourceSeeder(
+                dsl,
+                services.payoutAccounts,
+                SeededFiles(services.files, services.transactions),
+            ).seed(organisation, admin, marker, known)
+
     private fun fixedValues(employerRowVersion: Long): Map<String, String> =
         mapOf(
             "employer_row_version" to employerRowVersion.toString(),
             "settlement_account_row_version" to "0",
             "till_row_version" to "0",
+            "payout_row_version" to "0",
             "document_type" to MemberDocumentType.ID_SCAN.name,
         )
 

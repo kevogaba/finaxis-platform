@@ -111,14 +111,25 @@ class SettlementAccountService(
         return after
     }
 
-    /** Closes an approved account for good; its code is never used again. */
+    /**
+     * Closes an approved account for good; its code is never used again. An account that still
+     * pays a batch stays open until the batch is settled, rejected or withdrawn.
+     */
     @Transactional
     fun close(
         actor: PaymentActor,
         accountId: UUID,
     ): SettlementAccount {
         require(actor, PaymentPermissions.SETTLEMENT_APPROVE)
-        val closed = accounts.close(lockApproved(actor, accountId), actor.actorId)
+        val account = lockApproved(actor, accountId)
+        // Preparing a batch holds the account, so none can start while this decides.
+        if (accounts.isPayingOut(account)) {
+            conflict(
+                PaymentErrors.SETTLEMENT_PAYING_OUT,
+                "A payout batch out of this account is not finished.",
+            )
+        }
+        val closed = accounts.close(account, actor.actorId)
         changes.settlementClosed(actor.actorId, closed)
         return closed
     }

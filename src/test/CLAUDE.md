@@ -39,7 +39,7 @@ shared configuration:
 - **`@DirtiesContext` is for tests that leave a running job server or broken beans behind.** For
   data, restore the rows instead.
 - **Never hold a context or a bean in a static field** or an `object`: it stays in memory after the
-  context is closed. The cache keeps 8 per JVM (`src/test/resources/spring.properties`).
+  context is closed. The cache keeps 6 per JVM (`src/test/resources/spring.properties`).
 
 ## Containers and data
 

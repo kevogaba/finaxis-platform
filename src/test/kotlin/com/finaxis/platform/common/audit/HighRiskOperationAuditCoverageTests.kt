@@ -442,6 +442,8 @@ class HighRiskOperationAuditCoverageTests(
                 "settlement_account.approve" to "settlement_account.approve",
                 "till_session.supervise" to "till_session.reopen",
                 "cash_transfer.approve" to "cash_transfer.approve",
+                "payout.approve" to "payout_batch.approve",
+                "member_payout_account.approve" to "member_payout_account.approve",
                 "share_product.approve" to "share_product.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
