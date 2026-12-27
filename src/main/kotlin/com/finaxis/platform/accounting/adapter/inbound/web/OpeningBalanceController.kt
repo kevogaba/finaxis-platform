@@ -546,7 +546,8 @@ class OpeningBalanceController(
         summary = "Cancel a stranded opening-balance draft",
         description =
             "An administrator's break-glass cancellation of a DRAFT whose maker has left, with a " +
-                "mandatory reason.",
+                "mandatory reason. Also requires `opening_balance.view`, because it answers with " +
+                "the batch.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",

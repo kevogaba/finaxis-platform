@@ -350,7 +350,8 @@ class OpeningBatchPreparationService(
 
     /**
      * Cancels a draft whose maker can no longer act (R3): an administrator's act, through the
-     * break-glass `accounting_draft.cancel`, with a mandatory reason. Not the maker's check.
+     * break-glass `accounting_draft.cancel`, with a mandatory reason. Not the maker's check. It
+     * also needs `opening_balance.view`, as a reversal does.
      */
     @Transactional
     fun cancelStranded(
@@ -362,6 +363,12 @@ class OpeningBatchPreparationService(
         controls.requireStrandedDraftCancellation(
             attempt(context, AccountingAuditActions.OPENING_BALANCE_CANCEL_STRANDED, batchId),
             reason,
+        )
+        // The answer is the whole batch, which only its view may read.
+        permissions.requireTenantPermission(
+            context.actorId,
+            context.organisationId,
+            AccountingPermissions.OPENING_BALANCE_VIEW,
         )
         val batch = lockBatch(context, batchId)
         val moved =

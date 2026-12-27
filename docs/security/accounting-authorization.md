@@ -609,7 +609,9 @@ hold every code of their scope, break-glass included):
   `ManualJournalService.cancelStranded`, and by the same method of the opening-balance and surplus
   appropriation preparation services, through
   `AccountingControls.requireStrandedDraftCancellation` (the break-glass check, the person rule,
-  a mandatory reason of at most 500 characters). A stranded `PENDING_APPROVAL` draft is first
+  a mandatory reason of at most 500 characters). Those two services also ask for
+  `opening_balance.view` or `appropriation.view`, because they answer with the whole record. A
+  stranded `PENDING_APPROVAL` draft is first
   rejected back to `DRAFT` by an ordinary checker. A
   cancelled GL account frees its code and releases any control classification; the record is the
   aggregate's `CANCEL` transition-log row (with the reason) and one `HIGH` audit row

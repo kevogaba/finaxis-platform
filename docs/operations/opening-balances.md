@@ -52,7 +52,7 @@ cannot move the balance onto one.
 | --- | --- | --- |
 | Create, amend, replace lines, import, submit, withdraw | The maker, one person | `opening_balance.prepare` |
 | Approve or reject | A second person, never the maker or the submitter | `opening_balance.approve` |
-| Cancel a stranded draft | An administrator, break-glass, with a reason | `accounting_draft.cancel` |
+| Cancel a stranded draft | An administrator, break-glass, with a reason | `accounting_draft.cancel`, `opening_balance.view` |
 | Reverse a posted batch | An administrator, break-glass, with a reason; never the approver | `opening_balance.reverse` |
 
 No amount limit applies to an opening: `opening_balance.approve` alone authorises it.
