@@ -113,7 +113,7 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Current modules
 
-`accounting`, `iam`, `lifecycle`, `member`, `notifications`, `payments` (partly built, see
+`accounting`, `iam`, `lifecycle`, `member`, `notifications`, `payments` (see
 [below](#payments)), `regulatory`, `shares`, `common`,
 `config`, `jooq`.
 
@@ -336,8 +336,8 @@ files (`V116`): Payment Order Initiation. #573 adds the receipts and the money h
 floats, and #577 keeps the money whose owner is not known (`V119`). #578 lets tellers take and
 pay members' cash (`V120`). #579 matches statements with the books and keeps what does not agree
 (`V121`), and #580 keeps the cheques until the bank has them (`V122`): Cheque Processing. #581
-credits members from an employer's payment (`V123`). The day-end checks and the cut-over follow in
-#582 to #584.
+credits members from an employer's payment (`V123`). #582 adds
+the day-end checks (`V124`) and #583 the cut-over to receipts.
 
 | Field | Value |
 | --- | --- |

@@ -377,9 +377,9 @@ rule, ADR 0066's shape): off, the asker may approve if they hold the approval pe
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
 outside this epic yet.
 
-**Partly built:** the `payments` module (epic #566, E4: receipts, payouts, tills, statements,
+**Built:** the `payments` module (epic #566, E4: receipts, payouts, tills, statements,
 suspense, cheques and check-off). The design is `docs/adr/0067-payments-teller-and-check-off.md`
-(proposed until merged) and `docs/database/payments-erd.md`, which every E4 migration transcribes.
+(Accepted) and `docs/database/payments-erd.md`, which every E4 migration transcribes.
 Payments moves money and never posts a product's entry: the ports a product implements or calls are
 in `common::payments`, so no product depends on `payments`. #568 built the descriptor, `V113`, the
 file profiles (`/api/v1/tenant/payment-file-profiles`, `FileProfileService`: a layout never changes,
@@ -425,7 +425,7 @@ statement profile (`CsvStatementReader`, `CamtStatementReader`, `Mt940StatementR
 or `REFUSED` with line numbers and codes only, and destroyed when refused. **A transaction is kept
 once for an account** (date, direction, amount, reference, and which of the file's equal lines it
 is), so files may overlap. What names a person is sealed (`details_enc`), and the member number is
-blind-indexed (`payer_index`). Nothing matches a line yet (#573, #579).
+blind-indexed (`payer_index`). #579 matches the lines.
 #572 built the payouts (`V116`; `/api/v1/members/{member_id}/payout-accounts`,
 `/api/v1/member-payout-accounts`, `/api/v1/payouts`, `/api/v1/payout-batches`). A product that owes a
 member credits `PAYOUTS_CLEARING`, calls `PayoutDispatcher` in the same posting transaction and
@@ -541,6 +541,9 @@ route through `PayoutDispatcher` (event `DIVIDEND_PAYOUT`), and `HeldForAdmissio
 (`PaymentsCutover`, `ReceiptsOnly`, `common::payments`) is refused until every provider answers
 `unready` with nothing. **A new product that takes a member's payment is an `ObligationProvider`,
 and its direct entry route asks `ReceiptsOnly` first.**
+#584 recorded the gate in `docs/architecture/payments-readiness-report.md` (its decision, known
+limits and go-live conditions; **not a go-live approval**), the set-up order in
+`docs/operations/payments-setup.md` and the month-end peak test, `./gradlew checkoffPeak`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

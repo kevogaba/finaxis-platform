@@ -3,7 +3,7 @@
 This document is the database-design authority for epic #566 (E4 Payments, teller and check-off).
 [ADR 0067](../adr/0067-payments-teller-and-check-off.md) records the decisions (D1-D15), workflows
 (W1-W6), owner decisions (O1-O10) and design points (M1-M19) it implements. ADR 0067 is
-**Proposed**. #568 (`V113`) and #570 (`V114`) are built; the rest is design only.
+**Accepted**, and every table below is built (`V113` to `V124`).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0067 where a decision moves) first, then write the forward-only migration.
@@ -946,7 +946,7 @@ row for each receipt, payout and cash transfer.
 | Table | What | On erasure |
 | --- | --- | --- |
 | `member_payout_account` | Name, bank, account, phone | Overwritten; the row stays, `ENDED` |
-| `payout_instruction` | A copy of it | Overwritten once `CONFIRMED`, `FAILED` or `CANCELLED` |
+| `payout_instruction` | A copy of it | Overwritten once `CONFIRMED` or `FAILED`; a cancelled one holds no copy |
 | `receipt` | What the payer typed | Overwritten |
 | `cheque` | The drawer | Overwritten |
 | `statement_line` | Narrative and counterparty | Overwritten on lines matched to the member |
@@ -954,5 +954,5 @@ row for each receipt, payout and cash transfer.
 | The reasons marked above | Free text | Overwritten with a fixed text |
 | Stored files | Whole statements and lists | Not one member's to erase: destroyed when refused; how long a read one is kept is settled at the gate (#584) |
 
-Each is a `TenantCiphertextSource`. `payments` registers one `MemberDataEraser` and one
-`MemberHoldings`, for the member's receipts, payouts, held money and payout details.
+Each envelope is a `TenantCiphertextSource`. `payments` registers a `MemberDataEraser` for each of
+them and for the reasons, and a `MemberHoldings` where the access export states something.
