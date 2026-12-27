@@ -386,6 +386,13 @@ class DataKeySegregationTests(
                     ".JooqCheckoffRemittanceStore",
                 "com.finaxis.platform.payments.adapter.outbound.persistence" +
                     ".CheckoffRemittanceLineCiphertextSource",
+                // The deposit account store: seals and opens the child an account is for; the
+                // seeder writes B's accounts and their routes are probed (#588).
+                "com.finaxis.platform.deposits.adapter.outbound.persistence" +
+                    ".JooqDepositAccountStore",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.deposits.adapter.outbound.persistence" +
+                    ".DepositAccountCiphertextSource",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",

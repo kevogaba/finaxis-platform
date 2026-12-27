@@ -560,6 +560,14 @@ yet; receipts switched on; each family's own control account; the events of the 
 ports `DepositPermissionGuard` (`iam`) and `DepositTenantLookup` (`lifecycle`) are in its base
 package; a `DepositActor` is built by `DepositCaller` only, and an audit row by
 `DepositAuditCommands` only.
+#588 built the accounts (`V127`; `/api/v1/deposits/bosa-accounts`,
+`/api/v1/deposits/savings-accounts` and their `-account-requests`; `DepositAccountService`,
+`DepositAccountRequestService`, `DepositAccountQueryService`, target-aware): **`DepositMovementService` is the one writer of
+`deposit_movement` and `deposit_balance`** (`DepositLedgerRuleTests`; `MANDATORY`, inside
+`PostingTransactions`; locks: the member, then the account), every movement a posted journal in the
+account's own branch. A repeated reference replays. Freezing and releasing an account is asked by
+one person and approved by a second while `require_maker_checker_for_deposit_accounts` is on. A
+child's name and birth date are sealed. `savings.transfer` has no route until #589.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2231,6 +2239,17 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `…003`) and the same three `savings_product.*` (`…004` to `…006`), `TENANT` scope, held by the
   administrators only. The catalogue is now 202 codes, 201 `ACTIVE`.
   `DepositProductPermissionMigrationTests` re-runs the permission section.
+- `V127__deposit_accounts.sql` — **five tables, seven permissions, no trigger** (#588, ADR 0068 D4,
+  D5, N3, N4, N13, N16): `deposit_account` (one per member and BOSA product, any number of savings
+  accounts, in the branch it opened in; the family copied under a key; the child's name and birth
+  date are envelopes, a `TenantCiphertextSource`), `deposit_movement` (append-only, one per posting
+  and account; no BOSA withdrawal, a CHECK), `deposit_balance`, `deposit_contribution_plan`
+  (append-only) and `deposit_account_request` (one `PENDING` per account). The application role
+  holds `SELECT, INSERT` on all five and a column-level `UPDATE` on the account, the balance and the
+  request. `bosa_deposit.view` (`LOW`, `46000000-…-007`), `.maintain` (`MEDIUM`, `…008`), `.approve`
+  (`HIGH`, `…009`), the same three `savings.*` (`…010` to `…012`) and `savings.transfer` (`HIGH`,
+  `…013`), `TENANT` scope, held by the administrators only. The catalogue is now 209 codes, 208
+  `ACTIVE`. `DepositAccountPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2368,6 +2387,7 @@ permissions).
 `V124` is the end-of-day gate (two tables, one column, two permissions).
 `V125` is the revocation of a reference rate and the reason of a retired tolerance (five columns).
 `V126` is the deposit products and the BOSA control class (two tables, six permissions).
+`V127` is the deposit accounts, their movements and requests (five tables, seven permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -137,6 +137,8 @@ class MemberPrivacySweepIntegrationTests
             imports(society)
             val shares = PrivacySweepShares(context, dsl, shareDatabase, mvc, apiJsonCodec)
             val eraseShares = shares.drive()
+            val deposits = PrivacySweepDeposits(context, dsl, shareDatabase, mvc, apiJsonCodec)
+            val eraseDeposits = deposits.drive()
             settle()
 
             val sent = argumentCaptor<SmsMessage>()
@@ -151,8 +153,12 @@ class MemberPrivacySweepIntegrationTests
             )
 
             eraseShares()
-            val erased = sweep().keys.filter { it.startsWith("public.share_") }
-            assertEquals(emptyList(), erased, "erasure left a typed reason in a share table")
+            eraseDeposits()
+            val erased =
+                sweep().keys.filter {
+                    it.startsWith("public.share_") || it.startsWith("public.deposit_")
+                }
+            assertEquals(emptyList(), erased, "erasure left what was typed about an account")
 
             plant()
             val planted = sweep()
@@ -774,6 +780,11 @@ class MemberPrivacySweepIntegrationTests
                     "share:transfer-refused" to PrivacySweepShares.SHARE_TRANSFER_REFUSAL,
                     "share:offset" to PrivacySweepShares.SHARE_OFFSET_REASON,
                     "share:offset-refused" to PrivacySweepShares.SHARE_OFFSET_REFUSAL,
+                    "deposit:name" to PrivacySweepDeposits.ACCOUNT_NAME,
+                    "deposit:child" to PrivacySweepDeposits.CHILD_NAME,
+                    "deposit:child-born" to PrivacySweepDeposits.CHILD_BORN,
+                    "deposit:request" to PrivacySweepDeposits.REQUEST_REASON,
+                    "deposit:request-refused" to PrivacySweepDeposits.REQUEST_REFUSAL,
                     "planted" to PLANTED,
                     "planted-bytes" to PLANTED_BYTES,
                 )
@@ -802,6 +813,9 @@ class MemberPrivacySweepIntegrationTests
             val PLAINTEXT_BY_DESIGN: Map<String, List<String>> =
                 mapOf(
                     "public.data_subject_request" to listOf("reason:privacy"),
+                    "public.deposit_account" to listOf("deposit:name"),
+                    "public.deposit_account_request" to
+                        listOf("deposit:request", "deposit:request-refused"),
                     "public.member" to
                         listOf(
                             "name:first",

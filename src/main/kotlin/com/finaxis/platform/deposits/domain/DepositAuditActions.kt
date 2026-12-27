@@ -19,4 +19,34 @@ object DepositAuditActions {
 
     /** A version was withdrawn, or a withdrawal was refused. */
     const val PRODUCT_WITHDRAW = "deposit_product.withdraw"
+
+    /** An account was opened. */
+    const val ACCOUNT_OPEN = "deposit_account.open"
+
+    /** What is stated about a savings account changed. */
+    const val ACCOUNT_CHANGE = "deposit_account.change"
+
+    /** Where the yearly interest on an account goes was chosen. */
+    const val ACCOUNT_INTEREST_ROUTE = "deposit_account.interest_route"
+
+    /** What a member agreed to pay each month was recorded. */
+    const val ACCOUNT_PLAN = "deposit_account.contribution_plan"
+
+    /** An act on an account was asked for. */
+    const val REQUEST_CREATE = "deposit_account_request.create"
+
+    /** An act was approved and done, or an approval was refused. */
+    const val REQUEST_APPROVE = "deposit_account_request.approve"
+
+    /** An act was rejected, or a rejection was refused. */
+    const val REQUEST_REJECT = "deposit_account_request.reject"
+
+    /** A request was withdrawn, or a withdrawal was refused. */
+    const val REQUEST_WITHDRAW = "deposit_account_request.withdraw"
+
+    /** Money received was credited to an account. */
+    const val MOVEMENT_CREDIT = "deposit_movement.credit"
+
+    /** A movement was undone. */
+    const val MOVEMENT_REVERSE = "deposit_movement.reverse"
 }

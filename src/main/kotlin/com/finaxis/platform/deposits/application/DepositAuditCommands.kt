@@ -3,6 +3,10 @@ package com.finaxis.platform.deposits.application
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.deposits.application.account.ContributionPlan
+import com.finaxis.platform.deposits.application.account.DepositAccount
+import com.finaxis.platform.deposits.application.account.DepositAccountRequest
+import com.finaxis.platform.deposits.application.account.DepositMovement
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
 import com.finaxis.platform.deposits.domain.DepositAuditActions
@@ -64,6 +68,107 @@ object DepositAuditCommands {
                     if (selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** An act on [account] itself; what was stated about it is not a fact. */
+    fun account(
+        action: String,
+        actorId: UUID,
+        account: DepositAccount,
+    ): AuditCommand = aboutAccount(action, actorId, account)
+
+    /** What a member agreed to pay each month from the start of [plan] on, without the amount. */
+    fun plan(
+        actorId: UUID,
+        account: DepositAccount,
+        plan: ContributionPlan,
+    ): AuditCommand =
+        aboutAccount(
+            DepositAuditActions.ACCOUNT_PLAN,
+            actorId,
+            account,
+            mapOf("effectiveFrom" to plan.effectiveFrom.toString()),
+        )
+
+    /** A [movement] of [account]; it says what moved and when, never how much. */
+    fun moved(
+        action: String,
+        actorId: UUID,
+        account: DepositAccount,
+        movement: DepositMovement,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = account.organisationId.toString(),
+            action = action,
+            resourceType = "DEPOSIT_MOVEMENT",
+            resourceId = movement.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            branchId = account.branchId.toString(),
+            metadata =
+                mapOf(
+                    "family" to account.family.name,
+                    "depositAccountId" to account.id.toString(),
+                    "memberId" to account.memberId.toString(),
+                    "movementType" to movement.type.name,
+                    "valueDate" to movement.valueDate.toString(),
+                    "journalEntryId" to movement.journalEntryId.toString(),
+                ),
+        )
+
+    /**
+     * An act on [request]. It succeeded unless [refusalCode] says why not; it is marked when the
+     * person who asked also approved (N13).
+     */
+    fun request(
+        action: String,
+        actorId: UUID,
+        request: DepositAccountRequest,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = request.organisationId.toString(),
+            action = action,
+            resourceType = "DEPOSIT_ACCOUNT_REQUEST",
+            resourceId = request.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            branchId = request.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("depositAccountId", request.depositAccountId.toString())
+                    put("kind", request.kind.name)
+                    put("status", request.status.name)
+                    if (request.selfApproved) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
+        )
+
+    private fun aboutAccount(
+        action: String,
+        actorId: UUID,
+        account: DepositAccount,
+        facts: Map<String, Any> = emptyMap(),
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = account.organisationId.toString(),
+            action = action,
+            resourceType = "DEPOSIT_ACCOUNT",
+            resourceId = account.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            branchId = account.branchId.toString(),
+            metadata =
+                mapOf(
+                    "family" to account.family.name,
+                    "memberId" to account.memberId.toString(),
+                    "depositProductId" to account.depositProductId.toString(),
+                ) + facts,
         )
 
     private const val ACTOR_TYPE_USER = "USER"

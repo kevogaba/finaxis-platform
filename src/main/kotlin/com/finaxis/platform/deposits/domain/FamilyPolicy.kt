@@ -2,6 +2,7 @@ package com.finaxis.platform.deposits.domain
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.domain.AccountRole
+import java.time.LocalDate
 
 /**
  * Everything that differs between the two families (ADR 0068 D3). It is the only place that asks
@@ -30,6 +31,35 @@ sealed interface FamilyPolicy {
 
     /** The code that lets a person decide on terms. */
     val productApprove: String
+
+    /** The code that lets a person read the family's accounts, at their branch. */
+    val accountView: String
+
+    /** The code that lets a person open an account, change it and ask for an act on it. */
+    val accountMaintain: String
+
+    /** The code that lets a person decide on an act on an account. */
+    val accountApprove: String
+
+    /** What the number of an account of the family starts with. */
+    val numberPrefix: String
+
+    /** Whether a member has at most one account of each product. */
+    val oneAccountEach: Boolean
+
+    /** What posts money received for an account. */
+    val creditEvent: DepositPostingEvent
+
+    /** What the accounts are called where all that a member holds is listed. */
+    val holdingKind: String
+
+    /** The first thing wrong with [details] of an account of a [type] product, or null. */
+    fun problemWithDetails(
+        type: DepositProductType,
+        details: DepositAccountDetails,
+        currencyCode: String,
+        today: LocalDate,
+    ): String?
 
     /** The events a product of [type] with [terms] can post. */
     fun events(
@@ -67,6 +97,22 @@ data object BosaPolicy : FamilyPolicy {
     override val productView = DepositPermissions.BOSA_PRODUCT_VIEW
     override val productPropose = DepositPermissions.BOSA_PRODUCT_PROPOSE
     override val productApprove = DepositPermissions.BOSA_PRODUCT_APPROVE
+    override val accountView = DepositPermissions.BOSA_DEPOSIT_VIEW
+    override val accountMaintain = DepositPermissions.BOSA_DEPOSIT_MAINTAIN
+    override val accountApprove = DepositPermissions.BOSA_DEPOSIT_APPROVE
+    override val numberPrefix = "D-"
+    override val oneAccountEach = true
+    override val creditEvent = DepositPostingEvent.BOSA_CONTRIBUTION
+    override val holdingKind = "MEMBER_DEPOSITS"
+
+    override fun problemWithDetails(
+        type: DepositProductType,
+        details: DepositAccountDetails,
+        currencyCode: String,
+        today: LocalDate,
+    ): String? =
+        "Member deposits have no name, child or target."
+            .takeIf { details != DepositAccountDetails() }
 
     override fun events(
         type: DepositProductType,
@@ -114,6 +160,20 @@ data object SavingsPolicy : FamilyPolicy {
     override val productView = DepositPermissions.SAVINGS_PRODUCT_VIEW
     override val productPropose = DepositPermissions.SAVINGS_PRODUCT_PROPOSE
     override val productApprove = DepositPermissions.SAVINGS_PRODUCT_APPROVE
+    override val accountView = DepositPermissions.SAVINGS_VIEW
+    override val accountMaintain = DepositPermissions.SAVINGS_MAINTAIN
+    override val accountApprove = DepositPermissions.SAVINGS_APPROVE
+    override val numberPrefix = "S-"
+    override val oneAccountEach = false
+    override val creditEvent = DepositPostingEvent.SAVINGS_DEPOSIT
+    override val holdingKind = "SAVINGS"
+
+    override fun problemWithDetails(
+        type: DepositProductType,
+        details: DepositAccountDetails,
+        currencyCode: String,
+        today: LocalDate,
+    ): String? = savingsDetailsProblem(type, details, currencyCode, today)
 
     override fun events(
         type: DepositProductType,

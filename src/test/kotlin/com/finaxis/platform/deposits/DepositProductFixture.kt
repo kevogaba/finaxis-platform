@@ -129,21 +129,22 @@ internal class DepositProductFixture(
             tenant.accounts - without,
         ).id
 
-    /** Stores [tenant]'s switch for the second person on product terms (ADR 0068 N13). */
+    /** Stores [tenant]'s switch [key] for a second person, on product terms by default (N13). */
     fun switchSecondPerson(
         tenant: Tenant,
         on: Boolean,
+        key: String = SWITCH,
     ) {
         if (!on) {
             // As an approved request of ADR 0066 leaves it: the settings routes refuse a `false`.
-            store(tenant.id, SWITCH, "false", tenant.maker)
+            store(tenant.id, key, "false", tenant.maker)
             return
         }
         withRequestContext {
             bean<TenantSettingsService>().createOrUpdate(
                 CreateOrUpdateTenantSettingCommand(
                     organisationId = tenant.id,
-                    key = SWITCH,
+                    key = key,
                     value = "true",
                     actorId = tenant.maker,
                 ),

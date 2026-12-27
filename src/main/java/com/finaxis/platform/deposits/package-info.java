@@ -4,9 +4,10 @@
  * their own.
  *
  * <p>What differs between the two families is in {@code FamilyPolicy} and nowhere else. #587 holds
- * the products and their versioned terms. The base package is what other modules may use: {@code
- * iam} implements {@code DepositPermissionGuard} and {@code lifecycle} implements {@code
- * DepositTenantLookup} there, and this module depends on neither.
+ * the products and their versioned terms, #588 the accounts and the one writer of a balance. The
+ * base package is what other modules may use: {@code iam} implements {@code DepositPermissionGuard}
+ * and {@code lifecycle} implements {@code DepositTenantLookup} there, and this module depends on
+ * neither.
  *
  * <p>BIAN: Savings Account (adapted), Term Deposit (adapted). See
  * docs/architecture/bian-service-landscape.md.
@@ -20,11 +21,14 @@
       "common::application",
       "common::audit",
       "common::context",
+      "common::data-keys",
+      "common::id",
       "common::maker-checker",
       "common::payments",
       "common::web-api",
       "common::web-idempotency",
       "common::web-versioning",
+      "member",
       "regulatory::policy",
       "jooq"
     })

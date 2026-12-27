@@ -279,6 +279,20 @@ class SegregationSeederIntegrationTests(
                     Locator("deposit_product", "id", "organisation_id"),
                 ResourceKind.SAVINGS_PRODUCT_VERSION to
                     Locator("deposit_product_version", "id", "organisation_id"),
+                ResourceKind.BOSA_ACCOUNT to
+                    Locator("deposit_account", "id", "organisation_id"),
+                ResourceKind.BOSA_MOVEMENT to
+                    Locator("deposit_movement", "id", "organisation_id"),
+                ResourceKind.BOSA_CONTRIBUTION_PLAN to
+                    Locator("deposit_contribution_plan", "id", "organisation_id"),
+                ResourceKind.BOSA_ACCOUNT_REQUEST to
+                    Locator("deposit_account_request", "id", "organisation_id"),
+                ResourceKind.SAVINGS_ACCOUNT to
+                    Locator("deposit_account", "id", "organisation_id"),
+                ResourceKind.SAVINGS_MOVEMENT to
+                    Locator("deposit_movement", "id", "organisation_id"),
+                ResourceKind.SAVINGS_ACCOUNT_REQUEST to
+                    Locator("deposit_account_request", "id", "organisation_id"),
                 ResourceKind.SHARE_ACCOUNT to Locator("share_account", "id", "organisation_id"),
                 ResourceKind.DECEASED_SHARE_ACCOUNT to
                     Locator("share_account", "id", "organisation_id"),

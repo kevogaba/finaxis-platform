@@ -353,7 +353,7 @@ receipt and one clearing account. BIAN has no domain for payroll check-off.
 ### deposits
 
 Epic #585, [ADR 0068](../adr/0068-member-deposits-and-savings.md). Partly built: the products and
-their terms (#587); accounts and interest follow.
+their terms (#587) and the accounts with their movements (#588); interest follows.
 
 | Field | Value |
 | --- | --- |

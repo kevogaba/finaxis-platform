@@ -129,6 +129,27 @@ enum class ResourceKind {
     /** The PENDING version of that product (#587). */
     SAVINGS_PRODUCT_VERSION,
 
+    /** The member deposit account of [CHANGED_MEMBER], which holds something (#588). */
+    BOSA_ACCOUNT,
+
+    /** What moved [BOSA_ACCOUNT] (#588). */
+    BOSA_MOVEMENT,
+
+    /** What the member agreed to pay each month into [BOSA_ACCOUNT] (#588). */
+    BOSA_CONTRIBUTION_PLAN,
+
+    /** A PENDING request to freeze [BOSA_ACCOUNT] (#588). */
+    BOSA_ACCOUNT_REQUEST,
+
+    /** The savings account of [CHANGED_MEMBER], which holds something (#588). */
+    SAVINGS_ACCOUNT,
+
+    /** What moved [SAVINGS_ACCOUNT] (#588). */
+    SAVINGS_MOVEMENT,
+
+    /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
+    SAVINGS_ACCOUNT_REQUEST,
+
     /** The share account of [CHANGED_MEMBER] in that product (#554). */
     SHARE_ACCOUNT,
 
@@ -374,6 +395,10 @@ object SegregationRegistry {
             "{bosa_product_version_id}" to resource(ResourceKind.BOSA_PRODUCT_VERSION),
             "{savings_product_id}" to resource(ResourceKind.SAVINGS_PRODUCT),
             "{savings_product_version_id}" to resource(ResourceKind.SAVINGS_PRODUCT_VERSION),
+            "{bosa_account_id}" to resource(ResourceKind.BOSA_ACCOUNT),
+            "{bosa_account_request_id}" to resource(ResourceKind.BOSA_ACCOUNT_REQUEST),
+            "{savings_account_id}" to resource(ResourceKind.SAVINGS_ACCOUNT),
+            "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
             "{share_reversal_id}" to resource(ResourceKind.SHARE_REVERSAL),
@@ -393,93 +418,13 @@ object SegregationRegistry {
                 notAnId("a data key version is a small integer, not an id", "data_key_version"),
         )
 
-    private val ROUTE_PATH_KINDS: Map<String, PathKind> =
-        mapOf(
-            "POST /api/{version}/checkoff-cycles/{checkoff_cycle_id}/schedule" +
-                "|{checkoff_cycle_id}" to resource(ResourceKind.OPEN_CHECKOFF_CYCLE),
-            // An admitted member is paid (#572).
-            "GET /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "GET /api/{version}/members/{member_id}/payout-accounts" +
-                "/{payout_account_id}/details|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/payout-accounts" +
-                "/{payout_account_id}/approve|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/payout-accounts" +
-                "/{payout_account_id}/reject|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/payout-accounts" +
-                "/{payout_account_id}/withdraw|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/payout-accounts" +
-                "/{payout_account_id}/end|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            // Another member, who has no proposal waiting.
-            "POST /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
-                resource(ResourceKind.ADMITTED_MEMBER),
-            // Money is held for an admitted member (#573).
-            "GET /api/{version}/members/{member_id}/held-money|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/held-money/applications|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/held-money/payouts|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            // A change is made to an admitted member (#545).
-            "GET /api/{version}/members/{member_id}/changes|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "GET /api/{version}/members/{member_id}/changes/{change_id}|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/changes/{change_id}/withdraw|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/changes/{change_id}/reject|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/changes/{change_id}/approve|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/changes/{change_id}/documents/{document_type}|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/changes/{change_id}/documents/{document_id}/remove|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "GET /api/{version}/members/{member_id}" +
-                "/changes/{change_id}/documents/{document_id}/content|{member_id}" to
-                resource(ResourceKind.CHANGED_MEMBER),
-            "POST /api/{version}/members/{member_id}/changes|{member_id}" to
-                resource(ResourceKind.ADMITTED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/changes/{change_id}/documents/{document_id}/remove|{document_id}" to
-                resource(ResourceKind.MEMBER_CHANGE_DOCUMENT),
-            "GET /api/{version}/members/{member_id}" +
-                "/changes/{change_id}/documents/{document_id}/content|{document_id}" to
-                resource(ResourceKind.MEMBER_CHANGE_DOCUMENT),
-            // Only a batch whose file was made has one to download (#572).
-            "GET /api/{version}/payout-batches/{payout_batch_id}/file|{payout_batch_id}" to
-                resource(ResourceKind.EXPORTED_PAYOUT_BATCH),
-            // A DRAFT account the administrator authored: only a draft reaches the parent check.
-            "PATCH /api/{version}/accounting/gl-accounts/{id}|{id}" to
-                resource(ResourceKind.DRAFT_GL_ACCOUNT),
-            // Only a joint, group or company member holds signatories (#541).
-            "PUT /api/{version}/members/{member_id}/signatories|{member_id}" to
-                resource(ResourceKind.ENTITY_MEMBER),
-            "GET /api/{version}/members/{member_id}/signatories|{member_id}" to
-                resource(ResourceKind.ENTITY_MEMBER),
-            // The version-free rule: the create-version route refuses a rule with a version in
-            // progress (`posting_rule_version_in_progress`) before it reads anything else.
-            "POST /api/{version}/accounting/posting-rules/{id}/versions|{id}" to
-                resource(ResourceKind.POSTING_RULE_WITHOUT_VERSION),
-            // A submission moves its version out of DRAFT, so the submit route takes its own.
-            "POST /api/{version}/accounting/posting-rule-versions/{id}/submit|{id}" to
-                resource(ResourceKind.SUBMITTABLE_POSTING_RULE_VERSION),
-        )
-
     /**
      * Path variables a single route takes a different kind for, keyed `"<route key>|{var}"`, looked
      * up before [PATH_VARIABLE_KINDS]. The route's answer depends on the state of the named row, so
      * the route is probed against the row that reaches its check (review item 1c and item 6).
      */
     val PATH_VARIABLE_KIND_OVERRIDES: Map<String, PathKind> =
-        MemberPathKinds.OVERRIDES + ROUTE_PATH_KINDS
+        MemberPathKinds.OVERRIDES + RoutePathKinds.OVERRIDES
 
     /**
      * Uuid query parameters, by wire name, to the resource they name. `entity_id` here is the GL
@@ -499,6 +444,8 @@ object SegregationRegistry {
             "actor_id" to ResourceKind.USER,
             "entity_id" to ResourceKind.GL_ACCOUNT,
             "share_product_id" to ResourceKind.SHARE_PRODUCT,
+            "bosa_product_id" to ResourceKind.BOSA_PRODUCT,
+            "savings_product_id" to ResourceKind.SAVINGS_PRODUCT,
             "settlement_account_id" to ResourceKind.SETTLEMENT_ACCOUNT,
             "payout_batch_id" to ResourceKind.PAYOUT_BATCH,
             "employer_id" to ResourceKind.EMPLOYER,
@@ -530,6 +477,10 @@ object SegregationRegistry {
             // And the seeded cheque (#580).
             "GET /api/{version}/cheques|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/data-subject-requests|member_id" to ResourceKind.MEMBER,
+            // And the seeded deposit and savings accounts (#588).
+            "GET /api/{version}/deposits/bosa-accounts|member_id" to ResourceKind.CHANGED_MEMBER,
+            "GET /api/{version}/deposits/savings-accounts|member_id" to
+                ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
@@ -578,50 +529,7 @@ object SegregationRegistry {
      * so an amend is not refused as stale before its lookup (review item 1). The sample carries
      * `0` as a placeholder; `ProbeRequestFactory` writes the owner's value.
      */
-    val ROW_VERSION_VALUES: Map<String, String> =
-        mapOf(
-            "AmendManualJournalRequest" to "manual_journal_row_version",
-            "AmendMemberRequest" to "member_row_version",
-            "MemberActRequest" to "member_row_version",
-            "MemberReasonRequest" to "member_row_version",
-            "ReplaceMemberIdentifiersRequest" to "member_row_version",
-            "RecordIdentityVerificationRequest" to "member_row_version",
-            "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
-            "ReplaceMemberEmploymentsRequest" to "employed_member_row_version",
-            "ProposeMemberChangeRequest" to "admitted_member_row_version",
-            "KycReviewVersionRequest" to "kyc_review_row_version",
-            "ReturnKycReviewRequest" to "kyc_review_row_version",
-            "MemberStatusChangeRequest" to "admitted_member_row_version",
-            "MemberStatusVersionRequest" to "status_request_row_version",
-            "RejectMemberStatusRequest" to "status_request_row_version",
-            "RequestMemberExitRequest" to "admitted_member_row_version",
-            "MemberExitResolutionRequest" to "exit_row_version",
-            "WithdrawMemberExitRequest" to "exit_row_version",
-            "MemberExitVersionRequest" to "exit_row_version",
-            "RejectMemberExitCancellationRequest" to "exit_row_version",
-            "AcknowledgementVersionRequest" to "acknowledgement_row_version",
-            "ConfirmAcknowledgementRequest" to "acknowledgement_row_version",
-            "MemberImportVersionRequest" to "import_row_version",
-            "RejectMemberImportRequest" to "import_row_version",
-            "MemberChangeVersionRequest" to "member_change_row_version",
-            "RejectMemberChangeRequest" to "member_change_row_version",
-            "ApproveMemberChangeRequest" to "member_change_row_version",
-            "UpdateMemberDocumentRequest" to "member_row_version",
-            "RemoveMemberDocumentRequest" to "member_row_version",
-            "ChangeEmployerRequest" to "employer_row_version",
-            "EmployerVersionRequest" to "employer_row_version",
-            "RejectEmployerRequest" to "employer_row_version",
-            "ReplaceMemberSignatoriesRequest" to "entity_member_row_version",
-            "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
-            "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
-            "AmendOpeningBatchRequest" to "opening_batch_row_version",
-            "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
-            "ImportOpeningCsvRequest" to "opening_batch_row_version",
-            "UpdateSettlementAccountRequest" to "settlement_account_row_version",
-            "ChoosePayoutChannelRequest" to "payout_row_version",
-            "UpdateTillRequest" to "till_row_version",
-            "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
-        )
+    val ROW_VERSION_VALUES: Map<String, String> = RowVersionSamples.VALUES
 
     /**
      * The body of a route that takes raw bytes rather than JSON, by route key: its media type and

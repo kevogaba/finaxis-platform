@@ -327,7 +327,8 @@ class HighRiskOperationAuditCoverageTests(
          * its entry is deleted. The accounting entries had to reach empty before the
          * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> = emptyMap()
+        val pendingEnforcement: Map<String, String> =
+            mapOf("savings.transfer" to "#589, the route that moves money out of savings")
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
@@ -340,10 +341,13 @@ class HighRiskOperationAuditCoverageTests(
          *
          * Raised to 1 by #532 for the recorded exception `member.approve`; #543 lowered it to 0.
          *
+         * Raised to 1 by #588 for the recorded exception `savings.transfer` (`V127`), whose route
+         * #589 builds without a migration of its own; #589 lowers it to 0.
+         *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 0
+        const val MAXIMUM_PENDING_ENFORCEMENT = 1
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"
@@ -453,6 +457,9 @@ class HighRiskOperationAuditCoverageTests(
                 "share_product.approve" to "share_product.approve",
                 "bosa_product.approve" to "deposit_product.approve",
                 "savings_product.approve" to "deposit_product.approve",
+                "bosa_deposit.approve" to "deposit_account_request.approve",
+                "savings.approve" to "deposit_account_request.approve",
+                "savings.transfer" to "savings.transfer",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
                 "share_transfer.approve" to "share_transfer.approve",

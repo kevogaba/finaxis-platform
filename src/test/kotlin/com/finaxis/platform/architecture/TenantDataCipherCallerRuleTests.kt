@@ -5,6 +5,8 @@ import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.documents.DocumentPurge
 import com.finaxis.platform.common.documents.DocumentStoreService
 import com.finaxis.platform.common.documents.adapter.outbound.persistence.StoredObjectCiphertextSource
+import com.finaxis.platform.deposits.adapter.outbound.persistence.DepositAccountCiphertextSource
+import com.finaxis.platform.deposits.adapter.outbound.persistence.JooqDepositAccountStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqCheckOffPayroll
@@ -188,6 +190,9 @@ class TenantDataCipherCallerRuleTests {
                 CheckoffRemittanceLineCiphertextSource::class.java.name,
                 // What a statement line says of who paid, read to find the member (#579).
                 JooqStatementLineMatches::class.java.name,
+                // The child a savings account is for (#588).
+                JooqDepositAccountStore::class.java.name,
+                DepositAccountCiphertextSource::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;
                 // the source re-seals them on a rotation (#535).
                 DocumentStoreService::class.java.name,

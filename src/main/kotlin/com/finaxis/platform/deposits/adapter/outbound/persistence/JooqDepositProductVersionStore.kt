@@ -94,6 +94,28 @@ class JooqDepositProductVersionStore(
             forUpdate,
         )
 
+    override fun inForce(
+        scope: FamilyScope,
+        productId: UUID,
+        date: LocalDate,
+    ): DepositProductVersion? =
+        fetchOne(
+            scope,
+            DEPOSIT_PRODUCT_VERSION.DEPOSIT_PRODUCT_ID
+                .eq(productId)
+                .and(
+                    DEPOSIT_PRODUCT_VERSION.STATUS.`in`(
+                        DepositVersionStatus.APPROVED.name,
+                        DepositVersionStatus.SUPERSEDED.name,
+                    ),
+                ).and(DEPOSIT_PRODUCT_VERSION.EFFECTIVE_FROM.le(date))
+                .and(
+                    DEPOSIT_PRODUCT_VERSION.EFFECTIVE_TO.isNull
+                        .or(DEPOSIT_PRODUCT_VERSION.EFFECTIVE_TO.ge(date)),
+                ),
+            forUpdate = false,
+        )
+
     override fun decide(
         version: DepositProductVersion,
         to: DepositVersionStatus,

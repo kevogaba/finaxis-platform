@@ -1,0 +1,55 @@
+package com.finaxis.platform.deposits.application.account
+
+/** The stable refusal codes of deposit accounts (#588); a detail echoes no value or id. */
+object DepositAccountErrors {
+    /** The person is no admitted member in good standing, or is leaving (409). */
+    const val MEMBER_NOT_ELIGIBLE = "deposits.member_not_eligible"
+
+    /** The member's identity documents or review have expired (409). */
+    const val KYC_EXPIRED = "deposits.member_kyc_expired"
+
+    /** The tenant has no such product of the family (422). */
+    const val PRODUCT_UNKNOWN = "deposits.product_unknown"
+
+    /** No approved terms of the product are in force (409). */
+    const val PRODUCT_NOT_IN_FORCE = "deposits.product_not_in_force"
+
+    /** The member already has an account of the product, and may have one only (409). */
+    const val ACCOUNT_EXISTS = "deposits.account_exists"
+
+    /** What is stated about the account does not suit its product (422). */
+    const val DETAILS_INVALID = "deposits.account_details_invalid"
+
+    /** The account is closed (409). */
+    const val ACCOUNT_CLOSED = "deposits.account_closed"
+
+    /** An amount that is not positive, or does not fit the currency (422). */
+    const val AMOUNT_INVALID = "deposits.amount_invalid"
+
+    /** A monthly amount starts on the first of this month or a later one (422). */
+    const val PLAN_START_INVALID = "deposits.plan_start_invalid"
+
+    /** The payment of this reference was undone; its reference never pays again (409). */
+    const val CREDIT_REVERSED = "deposits.credit_reversed"
+
+    /** The movement is already undone (409). */
+    const val ALREADY_REVERSED = "deposits.movement_already_reversed"
+
+    /** The account no longer holds what the movement added (409). */
+    const val REVERSAL_EXCEEDS_BALANCE = "deposits.reversal_exceeds_balance"
+
+    /** The act cannot be done to the account as it is now, or not yet at all (409). */
+    const val REQUEST_NOT_POSSIBLE = "deposits.request_not_possible"
+
+    /** An act on the account already awaits a decision (409). */
+    const val REQUEST_PENDING_EXISTS = "deposits.request_pending_exists"
+
+    /** The request is not pending (409). */
+    const val REQUEST_NOT_PENDING = "deposits.request_not_pending"
+
+    /** The person who asked may not decide (403). */
+    const val REQUEST_SELF_DECISION = "deposits.request_self_decision"
+
+    /** Only the person who asked may withdraw (403). */
+    const val REQUEST_NOT_REQUESTER = "deposits.request_not_requester"
+}

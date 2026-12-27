@@ -740,6 +740,57 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V127 (#588): a movement and a plan are never rewritten; an account keeps its member,
+            // product, family, branch and number.
+            "deposit_movement" to appendOnly,
+            "deposit_contribution_plan" to appendOnly,
+            "deposit_account" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "name",
+                            "beneficiary_name_enc",
+                            "beneficiary_born_on_enc",
+                            "target_amount",
+                            "target_on",
+                            "interest_route",
+                            "status",
+                            "dormant_since",
+                            "closed_on",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "deposit_balance" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "ledger_balance",
+                            "accrued_interest",
+                            "accrued_to",
+                            "last_member_activity_on",
+                            "last_movement_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "deposit_account_request" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "request_reason",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V102 (#554): a movement is never rewritten, but erasure overwrites its typed reason.
             "share_movement" to appendOnly.copy(updatableColumns = setOf("reason")),
             "share_account" to

@@ -150,7 +150,7 @@ STD, TENANT.
 | `member_id` | `UUID` | no | FK(member) |
 | `deposit_product_id`, `deposit_family` | `UUID`, Family | no | Together a key to the product, so the two agree |
 | `branch_id` | `UUID` | no | FK(branch); never changed |
-| `account_number` | `TEXT` | no | 1-61, unique per tenant: `D-` or `S-`, the member number, the product code, and a counter from the member's second savings account of a product |
+| `account_number` | `TEXT` | no | 1-70, unique per tenant: `D-` or `S-`, the member number, the product code, and a counter from the member's second savings account of a product |
 | `name` | `TEXT` | yes | 1-100; what the member calls a savings account |
 | `beneficiary_name_enc`, `beneficiary_born_on_enc` | Envelope | yes | Set exactly for a `CHILDREN` product (a service rule: the type is the product's) |
 | `target_amount`, `target_on` | Money, `DATE` | yes | A `TARGET` product's goal; both or neither |
@@ -226,6 +226,9 @@ STD, TENANT, DECISION. An act on an account that a second person approves.
 
 One `PENDING` per account. Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns and the
 reason. #596 uses `END_TERM` and #599 `REACTIVATE`; both are refused until then.
+
+**As built** (`V127`, #588). A balance row is written with its account, at zero, so an account always
+has one to lock. No route credits or undoes money yet: #589 calls `DepositMovementService`.
 
 ## Holds (#590)
 

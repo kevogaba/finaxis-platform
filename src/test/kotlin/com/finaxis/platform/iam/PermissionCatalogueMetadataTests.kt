@@ -39,7 +39,7 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 202 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 209 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
@@ -158,8 +158,8 @@ class PermissionCatalogueMetadataTests(
                 "accounting_draft.cancel, the second and third of fx_revaluation.run, the " +
                 "second view of each account-mapping mutation, and the second view of each " +
                 "opening-balance mutation that needs one (V71) and of each appropriation " +
-                "mutation (V74), of each member-payout-account mutation (V116) and of " +
-                "receipt.record (V117)",
+                "mutation (V74), of each member-payout-account mutation (V116) of " +
+                "receipt.record (V117) and of the maintain mutation of each deposit family (V127)",
         )
     }
 
@@ -288,13 +288,13 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 202
-        const val VIEW_COUNT = 47
+        const val CATALOGUE_SIZE = 209
+        const val VIEW_COUNT = 49
         const val CONTEXT_COUNT = 3
-        const val EXTRA_VIEW_COUNT = 14
-        const val MUTATION_COUNT = 152
+        const val EXTRA_VIEW_COUNT = 16
+        const val MUTATION_COUNT = 157
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 176
+        const val TENANT_SCOPE_COUNT = 183
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -442,6 +442,11 @@ class PermissionCatalogueMetadataTests(
                 "bosa_product.approve" to setOf("bosa_product.view"),
                 "savings_product.propose" to setOf("savings_product.view"),
                 "savings_product.approve" to setOf("savings_product.view"),
+                "bosa_deposit.maintain" to setOf("bosa_deposit.view", "member.view"),
+                "bosa_deposit.approve" to setOf("bosa_deposit.view"),
+                "savings.maintain" to setOf("savings.view", "member.view"),
+                "savings.approve" to setOf("savings.view"),
+                "savings.transfer" to setOf("savings.view"),
                 "share_product.propose" to setOf("share_product.view"),
                 "share_product.approve" to setOf("share_product.view"),
                 "share_movement.post" to setOf("share_account.view"),

@@ -116,6 +116,13 @@ interface DepositProductVersionStore {
         forUpdate: Boolean,
     ): DepositProductVersion?
 
+    /** The terms of the product that govern [date], or null. */
+    fun inForce(
+        scope: FamilyScope,
+        productId: UUID,
+        date: LocalDate,
+    ): DepositProductVersion?
+
     /** Moves the PENDING [version] to [to], recording [actorId] and [reason]. */
     fun decide(
         version: DepositProductVersion,

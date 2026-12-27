@@ -1,11 +1,15 @@
 package com.finaxis.platform.deposits.application
 
+import com.finaxis.platform.deposits.domain.DepositRequestKind
 import java.util.UUID
 
 /** The deposit acts whose second person a tenant may switch off (ADR 0068 N13). */
 enum class DepositApprovalAct {
     /** The approval of a deposit product's terms. */
     PRODUCT_TERMS,
+
+    /** Freezing or releasing an account, and the other acts of a [DepositRequestKind]. */
+    ACCOUNT_REQUEST,
 }
 
 /** Whether a tenant keeps the second person on a deposit approval (ADR 0068 N13, ADR 0066). */
