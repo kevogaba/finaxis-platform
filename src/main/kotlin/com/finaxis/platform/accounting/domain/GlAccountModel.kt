@@ -140,6 +140,23 @@ enum class GlAccountDesignation {
      * line and a reversal may post to it (`GlAccountPostingPolicy`).
      */
     INTER_BRANCH,
+
+    /**
+     * Where money received waits until it is allocated (`V113`, ADR 0067 M2): an `ASSET` or
+     * `LIABILITY`, `POSTABLE`, non-contra, non-control account under the `CLEARING` balance watch
+     * that does **not** allow manual posting, in the tenant's functional currency.
+     */
+    RECEIPTS_CLEARING,
+
+    /** Where money a product released waits until it is paid out; [RECEIPTS_CLEARING]'s shape. */
+    PAYOUTS_CLEARING,
+
+    /**
+     * The one account a till's excess or shortage goes to (`V113`, ADR 0067 M2): an `INCOME` or
+     * `EXPENSE`, `POSTABLE`, non-contra, non-control account that does **not** allow manual
+     * posting, in the tenant's functional currency.
+     */
+    CASH_OVER_SHORT,
 }
 
 /**

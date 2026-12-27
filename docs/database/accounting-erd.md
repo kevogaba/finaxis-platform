@@ -59,6 +59,7 @@ sentence.
 | `V73` | `chart_template`, `chart_template_account`, `chart_template_adoption` and its transition log, and two permissions | #523 |
 | `V74` | the `STATUTORY_RESERVE` designation, the `APPROPRIATION` entry type, `surplus_appropriation`, its lines and transition log, and three permissions | #524 |
 | `V75` | data only: the reporting lines and the provisional chart templates of the four packs | #525 |
+| `V113` | the designations `RECEIPTS_CLEARING`, `PAYOUTS_CLEARING` and `CASH_OVER_SHORT` (its tables are the `payments` module's) | #568 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes), and
 `V59` and `V64`–`V68` are the regulatory module's. `V60` (change log) and `V61` (data keys) belong to
@@ -3777,6 +3778,8 @@ The designations of E1 and the entry types each one admits:
 | `RETAINED_EARNINGS` (existing, V58) | #524 restricts it | unchanged | unchanged | `CLOSING`, `APPROPRIATION`, `OPENING`, `REVERSAL` |
 | `FX_REVALUATION` (existing, V54) | #520 adds `OPENING` | unchanged | unchanged | `REVALUATION`, `CLOSING`, `OPENING`, `REVERSAL` |
 | `FX_REALISED` (existing, V57) | #520 adds `OPENING` | unchanged | the realised-FX proof leaves `OPENING` out | the engine's derived line, `CLOSING`, `OPENING`, `REVERSAL` |
+| `RECEIPTS_CLEARING`, `PAYOUTS_CLEARING` | #568 (`V113`) | class ASSET or LIABILITY, POSTABLE, not contra, not control, not `manual_posting_allowed`, `balance_watch` `CLEARING` | functional currency; never deactivated (409 `accounting.receipts_clearing_account_in_use`, `accounting.payouts_clearing_account_in_use`) | every entry type |
+| `CASH_OVER_SHORT` | #568 (`V113`) | class INCOME or EXPENSE, POSTABLE, not contra, not control, not `manual_posting_allowed` | functional currency; never deactivated (409 `accounting.cash_over_short_account_in_use`) | every entry type |
 
 - One live holder per tenant comes from `uq_gl_account_designation` (`V48`).
 - The restriction is applied by `GlAccountPostingPolicy.requireAdmitsEntryType`. Refusals are 422

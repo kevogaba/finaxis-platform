@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.MoneyPolicy
@@ -152,43 +153,54 @@ class GlAccountCurrencyPolicy(
         candidate: GlAccount,
         functionalCurrency: String,
     ) {
-        val refused =
-            when (candidate.designation) {
-                GlAccountDesignation.FX_ROUNDING -> {
-                    !canCarryRounding(candidate, functionalCurrency)
-                }
-
-                GlAccountDesignation.FX_REVALUATION -> {
-                    !canCarryRevaluation(candidate, functionalCurrency)
-                }
-
-                GlAccountDesignation.FX_REALISED -> {
-                    !canCarryRevaluation(candidate, functionalCurrency)
-                }
-
-                GlAccountDesignation.RETAINED_EARNINGS -> {
-                    !canCarryRetainedEarnings(candidate, functionalCurrency)
-                }
-
-                GlAccountDesignation.STATUTORY_RESERVE -> {
-                    !canCarryStatutoryReserve(candidate, functionalCurrency)
-                }
-
-                GlAccountDesignation.INTER_BRANCH -> {
-                    !canCarryInterBranch(candidate, functionalCurrency)
-                }
-
-                null -> {
-                    false
-                }
-            }
-        if (refused) {
+        val designation = candidate.designation ?: return
+        if (!canHold(designation, candidate, functionalCurrency)) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.GL_ACCOUNT_DESIGNATION_INVALID,
-                safeDetail = shapeDetail(requireNotNull(candidate.designation), functionalCurrency),
+                safeDetail = shapeDetail(designation, functionalCurrency),
             )
         }
     }
+
+    /** Whether [candidate] has the shape its [designation] asks for; `V48` onward check it too. */
+    private fun canHold(
+        designation: GlAccountDesignation,
+        candidate: GlAccount,
+        functionalCurrency: String,
+    ): Boolean =
+        when (designation) {
+            GlAccountDesignation.FX_ROUNDING -> {
+                canCarryRounding(candidate, functionalCurrency)
+            }
+
+            GlAccountDesignation.FX_REVALUATION,
+            GlAccountDesignation.FX_REALISED,
+            -> {
+                canCarryRevaluation(candidate, functionalCurrency)
+            }
+
+            GlAccountDesignation.RETAINED_EARNINGS -> {
+                canCarryRetainedEarnings(candidate, functionalCurrency)
+            }
+
+            GlAccountDesignation.STATUTORY_RESERVE -> {
+                canCarryStatutoryReserve(candidate, functionalCurrency)
+            }
+
+            GlAccountDesignation.INTER_BRANCH -> {
+                canCarryInterBranch(candidate, functionalCurrency)
+            }
+
+            GlAccountDesignation.RECEIPTS_CLEARING,
+            GlAccountDesignation.PAYOUTS_CLEARING,
+            -> {
+                canCarryClearing(candidate, functionalCurrency)
+            }
+
+            GlAccountDesignation.CASH_OVER_SHORT -> {
+                !candidate.isContraAccount && canCarryRevaluation(candidate, functionalCurrency)
+            }
+        }
 
     private fun shapeDetail(
         designation: GlAccountDesignation,
@@ -229,6 +241,21 @@ class GlAccountCurrencyPolicy(
                 "The inter-branch account must be a postable, unwatched asset or liability " +
                     "account in the functional currency ($functionalCurrency) that is not a " +
                     "contra, control, manual-posting or monetary account."
+            }
+
+            GlAccountDesignation.RECEIPTS_CLEARING,
+            GlAccountDesignation.PAYOUTS_CLEARING,
+            -> {
+                "A receipts or payouts clearing account must be a postable asset or liability " +
+                    "account in the functional currency ($functionalCurrency), under the " +
+                    "clearing balance watch, that is not a contra, control or manual-posting " +
+                    "account."
+            }
+
+            GlAccountDesignation.CASH_OVER_SHORT -> {
+                "The cash over and short account must be a postable income or expense account " +
+                    "in the functional currency ($functionalCurrency) that is not a contra, " +
+                    "control or manual-posting account."
             }
         }
 
@@ -292,6 +319,19 @@ class GlAccountCurrencyPolicy(
             !candidate.manualPostingAllowed &&
             !candidate.isMonetary &&
             candidate.balanceWatch == null &&
+            candidate.currencyCode == functionalCurrency
+
+    /** The shape `chk_gl_account_designation_payments_clearing` holds, and functional. */
+    private fun canCarryClearing(
+        candidate: GlAccount,
+        functionalCurrency: String,
+    ): Boolean =
+        candidate.accountClass in MONETARY_CLASSES &&
+            candidate.usage == AccountUsage.POSTABLE &&
+            !candidate.isContraAccount &&
+            !candidate.isControlAccount &&
+            !candidate.manualPostingAllowed &&
+            candidate.balanceWatch == BalanceWatchKind.CLEARING &&
             candidate.currencyCode == functionalCurrency
 
     /** The shape `chk_gl_account_designation_fx_revaluation` holds, and functional. */

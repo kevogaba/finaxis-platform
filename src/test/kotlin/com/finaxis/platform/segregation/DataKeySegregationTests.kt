@@ -338,6 +338,13 @@ class DataKeySegregationTests(
                 // and the identifier routes are probed (#537).
                 "com.finaxis.platform.member.adapter.outbound.persistence" +
                     ".JooqMemberIdentifierStore",
+                // The settlement account store: seals the society's own account number; the seeder
+                // writes B's and its routes, which only show it masked, are probed (#568).
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".JooqSettlementAccountStore",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".SettlementAccountCiphertextSource",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",

@@ -1140,6 +1140,15 @@ object PostingErrorCodes {
     /** The statutory-reserve account cannot be deactivated (#524): appropriations book there. */
     const val STATUTORY_RESERVE_ACCOUNT_IN_USE = "accounting.statutory_reserve_account_in_use"
 
+    /** The receipts clearing account cannot be deactivated (#568): receipts clear there. */
+    const val RECEIPTS_CLEARING_ACCOUNT_IN_USE = "accounting.receipts_clearing_account_in_use"
+
+    /** The payouts clearing account cannot be deactivated (#568): payouts clear there. */
+    const val PAYOUTS_CLEARING_ACCOUNT_IN_USE = "accounting.payouts_clearing_account_in_use"
+
+    /** The cash over and short account cannot be deactivated (#568): tills post there. */
+    const val CASH_OVER_SHORT_ACCOUNT_IN_USE = "accounting.cash_over_short_account_in_use"
+
     /** A dividend that is neither cancelled nor reversed rests on the appropriation (409, #559). */
     const val APPROPRIATION_HAS_DIVIDEND = "accounting.appropriation_has_dividend"
 

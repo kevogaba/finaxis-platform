@@ -20,6 +20,8 @@ import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapS
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
 import com.finaxis.platform.member.adapter.inbound.web.MemberCaller
 import com.finaxis.platform.member.application.query.MemberActor
+import com.finaxis.platform.payments.adapter.inbound.web.PaymentCaller
+import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.regulatory.adapter.inbound.web.RegulatoryCaller
 import com.finaxis.platform.regulatory.application.query.RegulatoryActor
 import com.finaxis.platform.shares.adapter.inbound.web.ShareCaller
@@ -125,6 +127,7 @@ internal object ReadGateRules {
     private const val ROOT_PACKAGE = "com.finaxis.platform"
     private const val REGULATORY_QUERY_PACKAGE = "com.finaxis.platform.regulatory.application.query"
     private const val MEMBER_QUERY_PACKAGE = "com.finaxis.platform.member.application.query"
+    private const val PAYMENTS_QUERY_PACKAGE = "com.finaxis.platform.payments.application.query"
     private const val SHARES_QUERY_PACKAGE = "com.finaxis.platform.shares.application.query"
     private val BOOTSTRAP_SERVICE: String = InitialAdministratorBootstrapService::class.java.name
     private val SYSTEM_RUN_ENTRY_POINTS = setOf("inviteAsSystem", "approveAsSystem")
@@ -207,8 +210,9 @@ internal object ReadGateRules {
      * [gatedMethodsAuthoriseBeforeReading], which proves that a guard call comes first. A member
      * query (#532) likewise takes a [MemberActor] first, built by `MemberCaller` only
      * ([memberActorsAreBuiltOnlyByTheCaller]), and a share query (#553) a [ShareActor], built by
-     * `ShareCaller` only ([shareActorsAreBuiltOnlyByTheCaller]). Every other
-     * `..application.query..` service takes a `FoundationCaller`.
+     * `ShareCaller` only ([shareActorsAreBuiltOnlyByTheCaller]), and a payment query (#568) a
+     * [PaymentActor], built by `PaymentCaller` only ([paymentActorsAreBuiltOnlyByTheCaller]).
+     * Every other `..application.query..` service takes a `FoundationCaller`.
      * [gatedMethodsAuthoriseBeforeReading] still applies to both.
      */
     fun gatedQueryMethodsTakeTheCaller(): ArchRule =
@@ -231,6 +235,10 @@ internal object ReadGateRules {
 
                             isQueryOf(method, MEMBER_QUERY_PACKAGE) -> {
                                 takesFirst(method, MemberActor::class.java)
+                            }
+
+                            isQueryOf(method, PAYMENTS_QUERY_PACKAGE) -> {
+                                takesFirst(method, PaymentActor::class.java)
                             }
 
                             isQueryOf(method, SHARES_QUERY_PACKAGE) -> {
@@ -417,6 +425,25 @@ internal object ReadGateRules {
                         it.targetOwner.isEquivalentTo(ShareActor::class.java)
                 },
             ).because("a share operation's actor must come from the authenticated request only")
+
+    /** A [PaymentActor] is built from the authenticated request by `PaymentCaller` only (#568). */
+    fun paymentActorsAreBuiltOnlyByTheCaller(): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT_PACKAGE..")
+            .and(
+                object : DescribedPredicate<JavaClass>("are not the caller or the actor") {
+                    override fun test(input: JavaClass): Boolean =
+                        !isOrNestedIn(input, PaymentCaller::class.java.name) &&
+                            !isOrNestedIn(input, PaymentActor::class.java.name)
+                },
+            ).should()
+            .accessTargetWhere(
+                access("a PaymentActor constructor or copy") {
+                    (it.target.name == "<init>" || it.target.name.startsWith("copy")) &&
+                        it.targetOwner.isEquivalentTo(PaymentActor::class.java)
+                },
+            ).because("a payment operation's actor must come from the authenticated request only")
 
     /** A caller is built from the authenticated request by `CallerContextResolver` only. */
     fun callersAreBuiltOnlyByTheResolver(): ArchRule =

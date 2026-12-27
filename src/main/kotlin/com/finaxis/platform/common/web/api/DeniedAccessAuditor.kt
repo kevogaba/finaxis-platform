@@ -175,6 +175,8 @@ class DeniedAccessAuditor(
                 "member.bylaw_not_proposer",
                 "member.employer_self_decision",
                 "member.employer_not_proposer",
+                "payments.settlement_account_self_decision",
+                "payments.settlement_account_not_proposer",
                 "shares.version_self_decision",
                 "shares.version_not_proposer",
                 "shares.reversal_self_decision",

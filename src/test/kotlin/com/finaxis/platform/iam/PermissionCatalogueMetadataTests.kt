@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 166 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 170 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds 36 views, 3 context codes and 114 mutations`() {
+    fun `the catalogue holds the pinned number of views, context codes and mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -284,12 +284,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 166
-        const val VIEW_COUNT = 39
+        const val CATALOGUE_SIZE = 170
+        const val VIEW_COUNT = 40
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 124
+        const val MUTATION_COUNT = 127
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 140
+        const val TENANT_SCOPE_COUNT = 144
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -409,6 +409,9 @@ class PermissionCatalogueMetadataTests(
                 "bylaw.propose" to setOf("bylaw.view"),
                 "bylaw.approve" to setOf("bylaw.view"),
                 "notification_template.manage" to setOf("notification_template.view"),
+                "settlement_account.propose" to setOf("settlement_account.view"),
+                "settlement_account.approve" to setOf("settlement_account.view"),
+                "file_profile.manage" to setOf("settlement_account.view"),
                 "share_product.propose" to setOf("share_product.view"),
                 "share_product.approve" to setOf("share_product.view"),
                 "share_movement.post" to setOf("share_account.view"),

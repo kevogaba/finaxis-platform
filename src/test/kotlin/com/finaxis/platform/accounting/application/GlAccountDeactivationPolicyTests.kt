@@ -226,6 +226,26 @@ class GlAccountDeactivationPolicyTests {
         assertTrue(ledger.reads.isEmpty(), "and the balance is never read")
     }
 
+    @Test
+    fun `the accounts payments clear through are refused before any probe is asked`() {
+        mapOf(
+            GlAccountDesignation.RECEIPTS_CLEARING to
+                PostingErrorCodes.RECEIPTS_CLEARING_ACCOUNT_IN_USE,
+            GlAccountDesignation.PAYOUTS_CLEARING to
+                PostingErrorCodes.PAYOUTS_CLEARING_ACCOUNT_IN_USE,
+            GlAccountDesignation.CASH_OVER_SHORT to
+                PostingErrorCodes.CASH_OVER_SHORT_ACCOUNT_IN_USE,
+        ).forEach { (designation, code) ->
+            val failure =
+                assertFailsWith<ConflictException> {
+                    policy().requireDeactivatable(account().copy(designation = designation))
+                }
+
+            assertEquals(code, failure.code)
+        }
+        assertTrue(accounts.asked.isEmpty(), "the designation is the first question")
+    }
+
     private fun account() =
         GlAccount(
             id = ACCOUNT,

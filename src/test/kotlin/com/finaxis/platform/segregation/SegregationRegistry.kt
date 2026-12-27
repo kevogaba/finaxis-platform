@@ -27,6 +27,15 @@ enum class ResourceKind {
     /** The tenant's own message template (#536). */
     NOTIFICATION_TEMPLATE,
 
+    /** A CSV statement profile that [SETTLEMENT_ACCOUNT] uses (#568). */
+    FILE_PROFILE,
+
+    /** A layout for a file of payouts, which a settlement account may name beside a statement's. */
+    PAYOUT_FILE_PROFILE,
+
+    /** A PENDING settlement account the tenant's administrator proposed (#568). */
+    SETTLEMENT_ACCOUNT,
+
     /** A share product the tenant's administrator created (#553). */
     SHARE_PRODUCT,
 
@@ -253,6 +262,8 @@ object SegregationRegistry {
             "{event_code}" to notAnId(TEMPLATE_REASON, "template_event_code"),
             "{channel}" to notAnId(TEMPLATE_REASON, "template_channel"),
             "{language}" to notAnId(TEMPLATE_REASON, "template_language"),
+            "{file_profile_id}" to resource(ResourceKind.FILE_PROFILE),
+            "{settlement_account_id}" to resource(ResourceKind.SETTLEMENT_ACCOUNT),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -532,6 +543,7 @@ object SegregationRegistry {
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
             "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
             "ImportOpeningCsvRequest" to "opening_batch_row_version",
+            "UpdateSettlementAccountRequest" to "settlement_account_row_version",
             "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
         )
 
@@ -644,6 +656,16 @@ object SegregationRegistry {
             // A member who is not the caller's is refused as one who is leaving is (#557).
             "PUT /api/{version}/share-openings/{opening_balance_batch_id}/lines" to
                 setOf(ResourceKind.CHANGED_MEMBER),
+            // A branch or a file profile that is not the caller's is refused as an inactive one of
+            // the caller's is (#568).
+            "POST /api/{version}/tenant/settlement-accounts" to
+                setOf(
+                    ResourceKind.BRANCH,
+                    ResourceKind.FILE_PROFILE,
+                    ResourceKind.PAYOUT_FILE_PROFILE,
+                ),
+            "PUT /api/{version}/tenant/settlement-accounts/{settlement_account_id}/settings" to
+                setOf(ResourceKind.FILE_PROFILE, ResourceKind.PAYOUT_FILE_PROFILE),
         )
 
     /**
@@ -787,6 +809,8 @@ object SegregationRegistry {
             "GET /api/{version}/tenant/bylaws" to ResourceKind.BYLAW_VERSION,
             "GET /api/{version}/tenant/notification-templates" to
                 ResourceKind.NOTIFICATION_TEMPLATE,
+            "GET /api/{version}/tenant/payment-file-profiles" to ResourceKind.FILE_PROFILE,
+            "GET /api/{version}/tenant/settlement-accounts" to ResourceKind.SETTLEMENT_ACCOUNT,
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,

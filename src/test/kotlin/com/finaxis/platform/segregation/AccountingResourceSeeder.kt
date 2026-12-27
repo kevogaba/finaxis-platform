@@ -676,7 +676,7 @@ class AccountingResourceSeeder(
                             code = "SEGOK-${marker.filter { it.isLetterOrDigit() }.uppercase()}",
                             name = "$marker approved mapping set",
                             description = null,
-                            mappings = listOf(AccountMapping(AccountRole.CASH, books.cash)),
+                            mappings = approvedMappings(schema, books.organisation, books.cash),
                         ),
                     ).id
             }

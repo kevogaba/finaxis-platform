@@ -88,7 +88,8 @@ class InvalidOperationException(
     code: String = "invalid_operation",
     safeDetail: String = "The request cannot be processed in its current state.",
     field: String? = null,
-) : ApplicationException(code, safeDetail, field = field)
+    cause: Throwable? = null,
+) : ApplicationException(code, safeDetail, cause, field = field)
 
 /** Raised when a bounded request payload exceeds the configured public limit. */
 class RequestTooLargeException(
