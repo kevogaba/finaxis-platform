@@ -1,0 +1,43 @@
+package com.finaxis.platform.payments.application.payout
+
+import com.finaxis.platform.member.MemberExitClearance
+import com.finaxis.platform.member.MemberExitFacts
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/**
+ * What payments say of a member who is leaving (#572, ADR 0067 M7): the exit waits until every
+ * payout is confirmed, failed or cancelled, and until a proposal on where they are paid is decided.
+ * Both take the member's row first, which the exit holds.
+ */
+@Service
+class PayoutExitClearance(
+    private val payouts: PayoutStore,
+    private val accounts: MemberPayoutAccountStore,
+) : MemberExitClearance {
+    override val product: String = "payments"
+
+    override fun blockers(exit: MemberExitFacts): Set<String> =
+        setOfNotNull(
+            PAYOUT_OPEN.takeIf { payouts.isOpenFor(exit.organisationId, exit.memberId) },
+            ACCOUNT_PENDING.takeIf { accounts.isWaiting(exit.organisationId, exit.memberId) },
+        )
+
+    /** Nothing is left to settle: an approved account stays, for what is owed after the exit. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun settle(
+        exit: MemberExitFacts,
+        actorId: UUID,
+    ) = Unit
+
+    /** Why an exit waits for payments. */
+    companion object {
+        /** A payout has not reached the member, nor failed. */
+        const val PAYOUT_OPEN = "payout_open"
+
+        /** A proposed bank or mobile-money account waits for a decision. */
+        const val ACCOUNT_PENDING = "payout_account_pending"
+    }
+}

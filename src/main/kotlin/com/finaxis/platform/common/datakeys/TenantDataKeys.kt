@@ -196,7 +196,9 @@ interface TenantDataKeyStore {
  * member change's values (`JooqMemberRevisionStore` and `MemberRevisionCiphertextSource`), the two
  * that keep the society's own account numbers (`JooqSettlementAccountStore` and
  * `SettlementAccountCiphertextSource`), the two that keep a statement line's text
- * (`JooqStatementStore` and `StatementLineCiphertextSource`) and the document store's classes. That
+ * (`JooqStatementStore` and `StatementLineCiphertextSource`), the three that keep where a member is
+ * paid (`PayoutBeneficiaryCipher`, `MemberPayoutAccountCiphertextSource` and
+ * `PayoutCiphertextSource`) and the document store's classes. That
  * list is the real call graph, not a wildcard, and `TenantDataCipherCallerRuleTests`
  * refuses any other class that names this interface or calls the [encryptText] and [decryptText]
  * extensions. A new envelope store is added to that test's allow-list in the same change, with the

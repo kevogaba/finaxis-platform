@@ -141,6 +141,11 @@ object ApiPaths {
         /** The statement files of settlement accounts (#571). */
         const val STATEMENT_IMPORTS = "$TENANT/statement-imports"
 
+        /** Money on its way to members, its files and where members are paid (#572). */
+        const val PAYOUTS = "/payouts"
+        const val PAYOUT_BATCHES = "/payout-batches"
+        const val MEMBER_PAYOUT_ACCOUNTS = "/member-payout-accounts"
+
         /** Members' share accounts and their movements (#554, ADR 0064). */
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
@@ -389,6 +394,15 @@ object ApiPaths {
 
     /** The statement files of settlement accounts (#571). */
     const val STATEMENT_IMPORTS = "$API_V1${Routes.STATEMENT_IMPORTS}"
+
+    /** Money on its way to members (#572). */
+    const val PAYOUTS = "$API_V1${Routes.PAYOUTS}"
+
+    /** The files that pay them (#572). */
+    const val PAYOUT_BATCHES = "$API_V1${Routes.PAYOUT_BATCHES}"
+
+    /** Where members are paid, across the tenant (#572). */
+    const val MEMBER_PAYOUT_ACCOUNTS = "$API_V1${Routes.MEMBER_PAYOUT_ACCOUNTS}"
 
     /** The payments for shares an officer records (#555). */
     const val SHARE_CONTRIBUTIONS = "$API_V1${Routes.SHARE_CONTRIBUTIONS}"

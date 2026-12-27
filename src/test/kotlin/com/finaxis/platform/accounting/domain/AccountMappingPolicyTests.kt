@@ -52,6 +52,25 @@ class AccountMappingPolicyTests {
     }
 
     @Test
+    fun `a role that asks for a designation takes that account and no other`() {
+        val role = AccountRole.PAYOUTS_CLEARING
+        AccountMappingPolicy.requireMappable(
+            role,
+            account(AccountClass.LIABILITY, designation = GlAccountDesignation.PAYOUTS_CLEARING),
+        )
+        listOf(null, GlAccountDesignation.RECEIPTS_CLEARING).forEach { designation ->
+            val refusal =
+                assertFailsWith<InvalidOperationException> {
+                    AccountMappingPolicy.requireMappable(
+                        role,
+                        account(AccountClass.LIABILITY, designation = designation),
+                    )
+                }
+            assertEquals(AccountMappingPolicy.MAPPING_ACCOUNT_INVALID, refusal.code)
+        }
+    }
+
+    @Test
     fun `a designated account is never a role's`() {
         assertFailsWith<InvalidOperationException> {
             AccountMappingPolicy.requireMappable(

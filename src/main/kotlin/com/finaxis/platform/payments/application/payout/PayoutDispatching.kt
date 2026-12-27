@@ -1,0 +1,68 @@
+package com.finaxis.platform.payments.application.payout
+
+import com.finaxis.platform.common.payments.PayoutChannel
+import com.finaxis.platform.common.payments.PayoutDispatcher
+import com.finaxis.platform.common.payments.PayoutRequest
+import com.finaxis.platform.common.payments.PayoutTicket
+import com.finaxis.platform.member.MemberRegisterLookup
+import com.finaxis.platform.payments.PaymentTenantLookup
+import com.finaxis.platform.payments.application.PaymentErrors
+import com.finaxis.platform.payments.application.conflict
+import com.finaxis.platform.payments.domain.PaymentAmounts
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+
+/**
+ * Takes on what the products owe their members (#572, ADR 0067 M1, M7). It joins the product's
+ * posting transaction, so the payout and the money behind it exist together or not at all. What it
+ * checks with `check` is a product's own mistake, never a person's.
+ */
+@Service
+class PayoutDispatching(
+    private val sources: PayoutSources,
+    private val tenants: PaymentTenantLookup,
+    private val register: MemberRegisterLookup,
+    private val accounts: MemberPayoutAccountStore,
+    private val payouts: PayoutStore,
+) : PayoutDispatcher {
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun dispatch(request: PayoutRequest): PayoutTicket {
+        val organisation = request.organisationId
+        payouts.findBySource(organisation, request.sourceModule, request.sourceReference)?.let {
+            if (!it.isFor(request)) {
+                conflict(
+                    PaymentErrors.PAYOUT_SOURCE_CONFLICT,
+                    "This reference was used for another payout.",
+                )
+            }
+            return it.ticket()
+        }
+        sources.requireKnown(request.sourceModule)
+        check(request.currencyCode == tenants.functionalCurrency(organisation)) {
+            "A payout is in the functional currency."
+        }
+        check(
+            request.amount.signum() > 0 &&
+                PaymentAmounts.fits(request.amount, request.currencyCode),
+        ) { "The amount of a payout is not one that can be paid." }
+        checkNotNull(register.find(organisation, request.memberId)) {
+            "A payout is for an admitted member."
+        }
+        val channel =
+            request.channel
+                ?: accounts.preferredChannel(organisation, request.memberId)
+                ?: PayoutChannel.CASH
+        return payouts.insert(request, channel).ticket()
+    }
+
+    /** Its channel is left out, because staff may have chosen another since. */
+    private fun Payout.isFor(request: PayoutRequest): Boolean =
+        memberId == request.memberId &&
+            branchId == request.branchId &&
+            amount.compareTo(request.amount) == 0 &&
+            currencyCode == request.currencyCode &&
+            source.journalId == request.sourceJournalId
+
+    private fun Payout.ticket() = PayoutTicket(id, number, channel)
+}

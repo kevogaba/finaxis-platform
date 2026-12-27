@@ -4,6 +4,7 @@ import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.records.SettlementAccountRecord
+import com.finaxis.platform.jooq.tables.references.PAYOUT_BATCH
 import com.finaxis.platform.jooq.tables.references.SETTLEMENT_ACCOUNT
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
@@ -13,6 +14,7 @@ import com.finaxis.platform.payments.application.settlement.SettlementDecision
 import com.finaxis.platform.payments.application.settlement.SettlementLedger
 import com.finaxis.platform.payments.application.settlement.SettlementProposal
 import com.finaxis.platform.payments.application.settlement.SettlementSettings
+import com.finaxis.platform.payments.domain.PayoutBatchStatus
 import com.finaxis.platform.payments.domain.SettlementAccountKind
 import com.finaxis.platform.payments.domain.SettlementAccountNumbers
 import com.finaxis.platform.payments.domain.SettlementAccountStatus
@@ -148,6 +150,14 @@ class JooqSettlementAccountStore(
             .set(SETTLEMENT_ACCOUNT.FLOAT_MAXIMUM, settings.floatMaximum)
             .write(account, actorId)
 
+    override fun isPayingOut(account: SettlementAccount): Boolean =
+        dsl.fetchExists(
+            PAYOUT_BATCH,
+            PAYOUT_BATCH.ORGANISATION_ID.eq(account.organisationId),
+            PAYOUT_BATCH.SETTLEMENT_ACCOUNT_ID.eq(account.id),
+            PAYOUT_BATCH.STATUS.`in`(UNFINISHED_BATCHES),
+        )
+
     override fun close(
         account: SettlementAccount,
         actorId: UUID,
@@ -212,4 +222,13 @@ class JooqSettlementAccountStore(
                 closedBy?.let { SettlementClosing(it, checkNotNull(closedAt).toInstant()) },
             rowVersion = checkNotNull(rowVersion),
         )
+
+    private companion object {
+        val UNFINISHED_BATCHES =
+            listOf(
+                PayoutBatchStatus.PENDING,
+                PayoutBatchStatus.APPROVED,
+                PayoutBatchStatus.EXPORTED,
+            ).map { it.name }
+    }
 }

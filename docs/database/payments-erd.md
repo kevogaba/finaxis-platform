@@ -360,6 +360,24 @@ Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns, `channel`,
 `member_payout_account_id`, `beneficiary_enc`, `payout_batch_id`, `till_session_id`,
 `settlement_account_id`, `issue_journal_id`, `external_reference`, `failure_code`.
 
+**As built (`V116`).**
+
+- `payout_number` (`P` and at least eight digits, from the counter `PAYOUT`, unique per tenant) is
+  written in the file, so that the statement can bring it back.
+- `self_approved` on the account and the batch marks an approval by the proposer (ADR 0066). A payout
+  has no mark of its own: its batch holds it.
+- Both `beneficiary_enc` columns are null once erasure destroyed them, which it may only do to an
+  account no longer in use and to a payout that is `CONFIRMED` or `FAILED`.
+- `uq_member_payout_account_member (organisation_id, member_id, id)` lets a payout's foreign key hold
+  it to an account of its own member.
+- A batch holds 1 to 1,000 payouts. It is `SETTLED` without a file only when every payout of it
+  failed before the file was made.
+- `failure_code` is one of `ACCOUNT_INVALID`, `NAME_MISMATCH`, `LIMIT_EXCEEDED`, `REJECTED`,
+  `RETURNED`, `NOT_SENT`, `OTHER`. `decision_reason` is a cancellation's.
+- An approval posts nothing: `IssuePayoutBatchJob` posts each payout in its own transaction, and the
+  file is made when none is left `APPROVED`.
+- `statement_line` gained `fk_statement_line_payout_instruction`.
+
 ## Receipts (#573)
 
 ### `receipt`

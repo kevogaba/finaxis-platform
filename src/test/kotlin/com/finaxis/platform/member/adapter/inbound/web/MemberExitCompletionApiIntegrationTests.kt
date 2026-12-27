@@ -95,8 +95,8 @@ class MemberExitCompletionApiIntegrationTests
             assertTrue("savings: savings.held" in blocked.text("detail"))
             val waiting = list(society.officer, member).single()
             assertEquals(false, waiting.required("ready_to_complete").asBoolean())
-            // The two here and the shares module's own.
-            assertEquals(3, waiting.required("clearance").size())
+            // The two here and those of the shares and payments modules.
+            assertEquals(4, waiting.required("clearance").size())
             assertCode("member.exit_checker_is_requester", complete(officer, member, exit), 403)
             assertEquals(1, denials(society, "member.exit_complete"))
 
@@ -122,7 +122,7 @@ class MemberExitCompletionApiIntegrationTests
                     .fetch(KYC_REVIEW.STATUS),
             )
             val held = list(society.officer, member).single()
-            assertEquals(3, held.required("clearance").size())
+            assertEquals(4, held.required("clearance").size())
             assertCode("member.exit_not_pending", complete(checker, member, exit), 409)
         }
 

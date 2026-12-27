@@ -101,6 +101,11 @@ internal class PaymentRequests(
                         PaymentPermissions.TRANSFER_APPROVE,
                         PaymentPermissions.STATEMENT_VIEW,
                         PaymentPermissions.STATEMENT_IMPORT,
+                        PaymentPermissions.PAYOUT_VIEW,
+                        PaymentPermissions.PAYOUT_PREPARE,
+                        PaymentPermissions.PAYOUT_APPROVE,
+                        PaymentPermissions.PAYOUT_ACCOUNT_PROPOSE,
+                        PaymentPermissions.PAYOUT_ACCOUNT_APPROVE,
                     ),
             ),
         )

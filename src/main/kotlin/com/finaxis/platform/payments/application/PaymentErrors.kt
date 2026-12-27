@@ -149,6 +149,9 @@ object PaymentErrors {
     /** The settlement account is not approved (409). */
     const val SETTLEMENT_NOT_APPROVED = "payments.settlement_account_not_approved"
 
+    /** A settlement account is not closed while a payout batch out of it is unfinished. */
+    const val SETTLEMENT_PAYING_OUT = "payments.settlement_account_paying_out"
+
     /** The settlement account changed since it was read (409). */
     const val SETTLEMENT_STALE = "payments.settlement_account_stale"
 
@@ -166,4 +169,61 @@ object PaymentErrors {
 
     /** The account's statement was imported from this very file already (409). */
     const val STATEMENT_DUPLICATE = "payments.statement_duplicate"
+
+    /** The details of a payout account are not admissible (422). */
+    const val PAYOUT_ACCOUNT_INVALID = "payments.payout_account_invalid"
+
+    /** The member was never admitted or has left (409). */
+    const val PAYOUT_ACCOUNT_MEMBER = "payments.payout_account_member_not_active"
+
+    /** The member already has a proposal of this channel (409). */
+    const val PAYOUT_ACCOUNT_WAITING = "payments.payout_account_already_proposed"
+
+    /** The payout account is not in the state this act needs (409). */
+    const val PAYOUT_ACCOUNT_STATE = "payments.payout_account_wrong_status"
+
+    /** The proposer may not decide their own proposal (403). */
+    const val PAYOUT_ACCOUNT_SELF_DECISION = "payments.payout_account_self_decision"
+
+    /** Only the proposer may withdraw (403). */
+    const val PAYOUT_ACCOUNT_NOT_PROPOSER = "payments.payout_account_not_proposer"
+
+    /** The same source reference was used for another payout (409). */
+    const val PAYOUT_SOURCE_CONFLICT = "payments.payout_source_conflict"
+
+    /** The payout is not in the state this act needs (409). */
+    const val PAYOUT_STATE = "payments.payout_wrong_status"
+
+    /** The payout changed since it was read (409). */
+    const val PAYOUT_STALE = "payments.payout_stale"
+
+    /** A bank or provider reference is not 1 to 100 characters (422). */
+    const val PAYOUT_REFERENCE_INVALID = "payments.payout_reference_invalid"
+
+    /** The settlement account pays nothing by file (422). */
+    const val BATCH_ACCOUNT_INVALID = "payments.payout_batch_account_invalid"
+
+    /** The settlement account has no payout file profile (409). */
+    const val BATCH_PROFILE_MISSING = "payments.payout_profile_missing"
+
+    /** No payout waits that the account could pay, or a stated one does not (409). */
+    const val BATCH_NOTHING_TO_PAY = "payments.payout_not_payable"
+
+    /** The batch is not in the state this act needs (409). */
+    const val BATCH_STATE = "payments.payout_batch_wrong_status"
+
+    /** The proposer may not decide their own batch (403). */
+    const val BATCH_SELF_DECISION = "payments.payout_batch_self_decision"
+
+    /** Only the proposer may withdraw a batch (403). */
+    const val BATCH_NOT_PROPOSER = "payments.payout_batch_not_proposer"
+
+    /** A member in the batch no longer has an approved account (409). */
+    const val PAYOUT_ACCOUNT_MISSING = "payments.payout_account_missing"
+
+    /** The file's character set cannot hold a name in the batch (409). */
+    const val BATCH_NOT_ENCODABLE = "payments.payout_file_not_encodable"
+
+    /** A payout of the batch still waits to be posted (409). */
+    const val BATCH_NOT_ISSUED = "payments.payout_batch_not_issued"
 }

@@ -128,7 +128,8 @@ class SafeReplayResponseFactory(
         when {
             node.isObject -> {
                 node.properties().forEach { (fieldName, value) ->
-                    require(fieldName == exemptField || !containsProhibitedFieldName(fieldName)) {
+                    val named = fieldName == exemptField || namesTillSession(fieldName, value)
+                    require(named || !containsProhibitedFieldName(fieldName)) {
                         "Replay response body contains a prohibited field"
                     }
                     // The keys of an `address` object are client-chosen free-form line labels
@@ -142,6 +143,17 @@ class SafeReplayResponseFactory(
             }
         }
     }
+
+    /**
+     * Whether a field is the identifier of a teller's till session: a record of a working day, not
+     * a login session. Only a UUID or null passes, so nothing else can travel under that name.
+     */
+    private fun namesTillSession(
+        fieldName: String,
+        value: JsonNode,
+    ): Boolean =
+        fieldName == TILL_SESSION_FIELD &&
+            (value.isNull || (value.isTextual && UUID_TEXT.matches(value.textValue())))
 
     private fun containsProhibitedFieldName(fieldName: String): Boolean {
         val tokens = fieldNameTokens(fieldName)
@@ -176,6 +188,8 @@ class SafeReplayResponseFactory(
         val STANDARD_SAFE_HEADERS: Set<String> = setOf("Location", "ETag")
 
         const val ADDRESS_FIELD = "address"
+        const val TILL_SESSION_FIELD = "till_session_id"
+        val UUID_TEXT = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
         const val TENANT_SETTING_KEY_FIELD = "key"
         val TENANT_SETTING_RESPONSE_FIELDS: Set<String> =
             setOf(

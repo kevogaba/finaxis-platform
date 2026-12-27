@@ -1,0 +1,10 @@
+package com.finaxis.platform.payments.adapter.inbound.web.dto
+
+// The answer of a change is kept for its replay, where erasing a member does not reach. So what a
+// person typed about a member is left out of it, and only the reads show it.
+
+/** The payout account as the answer of a change. */
+internal fun PayoutAccountResponse.withoutTypedText() = copy(decisionReason = null)
+
+/** The payout as the answer of a change. */
+internal fun PayoutResponse.withoutTypedText() = copy(decisionReason = null)

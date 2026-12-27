@@ -275,7 +275,8 @@ Where the baseline's 48.7 min of summed class time (two forks) went:
   now sends one `UNION ALL` over the same tables with the same digest, at the same points. The class
   went from 748 s to 48 to 98 s.
 - **S2, memory.** Spring keeps up to 32 contexts, and most serve one class; the cap is now 8
-  (`src/test/resources/spring.properties`). Evicted contexts still did not go away: Spring Boot's
+  (`src/test/resources/spring.properties`; 6 since #572, when the application had grown enough for a
+  test JVM to run out of its 2 GB twice). Evicted contexts still did not go away: Spring Boot's
   static `DataSourcePoolMetrics` cache holds them by soft references, which the JVM keeps for a
   second per free megabyte, minutes here. `-XX:SoftRefLRUPolicyMSPerMB=10` frees them. The shared
   ArchUnit import is held softly for the same reason. G1's concurrent marking also took most of a

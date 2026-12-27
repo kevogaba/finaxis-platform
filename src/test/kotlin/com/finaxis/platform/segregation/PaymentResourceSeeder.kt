@@ -9,6 +9,7 @@ import com.finaxis.platform.jooq.tables.references.SETTLEMENT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.TILL
 import com.finaxis.platform.jooq.tables.references.TILL_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.TILL_SESSION
+import com.finaxis.platform.payments.application.payout.MemberPayoutAccountService
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import java.math.BigDecimal
@@ -34,10 +35,12 @@ internal fun approvedMappings(
 
 /**
  * Plants a tenant's file profiles and an APPROVED settlement account that uses one (#568), and its
- * cash (#570).
+ * cash (#570) and what it pays its members (#572).
  */
 internal class PaymentResourceSeeder(
     private val dsl: DSLContext,
+    private val payoutAccounts: MemberPayoutAccountService,
+    private val files: SeededFiles,
 ) {
     /** The profile and account of [organisation], over what is already [seeded]. */
     fun seed(
@@ -48,12 +51,30 @@ internal class PaymentResourceSeeder(
     ): Map<ResourceKind, UUID> {
         val profile = profile(organisation, admin, marker, "SEG", STATEMENT)
         val payout = profile(organisation, admin, marker, "SEG_PAYOUT", PAYOUT)
-        val account = account(organisation, admin, marker, seeded, profile)
+        val account =
+            account(
+                organisation,
+                admin,
+                marker,
+                seeded +
+                    mapOf(
+                        ResourceKind.FILE_PROFILE to profile,
+                        ResourceKind.PAYOUT_FILE_PROFILE to payout,
+                    ),
+            )
+        val paid =
+            seeded +
+                mapOf(
+                    ResourceKind.PAYOUT_FILE_PROFILE to payout,
+                    ResourceKind.SETTLEMENT_ACCOUNT to account,
+                )
         return mapOf(
             ResourceKind.FILE_PROFILE to profile,
             ResourceKind.PAYOUT_FILE_PROFILE to payout,
             ResourceKind.SETTLEMENT_ACCOUNT to account,
         ) + StatementResourceSeeder(dsl).seed(organisation, account, profile, marker) +
+            PayoutResourceSeeder(dsl, payoutAccounts, files)
+                .seed(organisation, admin, marker, paid) +
             cash(organisation, admin, marker, seeded)
     }
 
@@ -175,7 +196,6 @@ internal class PaymentResourceSeeder(
         admin: UUID,
         marker: String,
         seeded: Map<ResourceKind, UUID>,
-        profile: UUID,
     ): UUID {
         val now = OffsetDateTime.now()
         return dsl
@@ -190,8 +210,13 @@ internal class PaymentResourceSeeder(
                 SETTLEMENT_ACCOUNT.MAPPING_SET_ID,
                 seeded.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
             ).set(SETTLEMENT_ACCOUNT.GL_ACCOUNT_ID, seeded.getValue(ResourceKind.GL_ACCOUNT))
-            .set(SETTLEMENT_ACCOUNT.STATEMENT_PROFILE_ID, profile)
-            .set(SETTLEMENT_ACCOUNT.STATEMENT_EXPECTED, false)
+            .set(
+                SETTLEMENT_ACCOUNT.STATEMENT_PROFILE_ID,
+                seeded.getValue(ResourceKind.FILE_PROFILE),
+            ).set(
+                SETTLEMENT_ACCOUNT.PAYOUT_PROFILE_ID,
+                seeded.getValue(ResourceKind.PAYOUT_FILE_PROFILE),
+            ).set(SETTLEMENT_ACCOUNT.STATEMENT_EXPECTED, false)
             .set(SETTLEMENT_ACCOUNT.STATUS, "APPROVED")
             .set(SETTLEMENT_ACCOUNT.DECIDED_BY, admin)
             .set(SETTLEMENT_ACCOUNT.DECIDED_AT, now)

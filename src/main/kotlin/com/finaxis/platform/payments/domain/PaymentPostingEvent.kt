@@ -12,4 +12,7 @@ enum class PaymentPostingEvent(
 ) {
     /** Cash moved between two tills, or a till and the vault. */
     CASH_TRANSFERRED(setOf(AccountRole.CASH), setOf(AccountRole.CASH)),
+
+    /** Money a product released leaves a settlement account (#572). */
+    PAYOUT_ISSUED(setOf(AccountRole.PAYOUTS_CLEARING), setOf(AccountRole.SETTLEMENT)),
 }
