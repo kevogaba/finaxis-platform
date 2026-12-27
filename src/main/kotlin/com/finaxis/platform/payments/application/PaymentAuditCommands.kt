@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.payments.application.checkoff.CheckoffCycle
 import com.finaxis.platform.payments.application.profile.FileProfile
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
 import com.finaxis.platform.payments.application.statement.StatementImport
@@ -198,6 +199,33 @@ object PaymentAuditCommands {
                     "periodFrom" to import.period.from.toString(),
                     "periodTo" to import.period.to.toString(),
                 ),
+        )
+
+    /** A successful act on [cycle], the check-off month of an employer (#575). */
+    fun checkoff(
+        action: String,
+        actorId: UUID,
+        cycle: CheckoffCycle,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = cycle.organisationId.toString(),
+            action = action,
+            resourceType = "CHECKOFF_CYCLE",
+            resourceId = cycle.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            metadata =
+                buildMap {
+                    put("employerId", cycle.employerId.toString())
+                    put("period", cycle.period.toString())
+                    put("status", cycle.status.name)
+                    cycle.request?.let {
+                        put("scheduleRun", it.run)
+                        put("fileProfileId", it.fileProfileId.toString())
+                    }
+                    cycle.schedule?.let { put("lineCount", it.lineCount) }
+                },
         )
 
     private const val ACTOR_TYPE_USER = "USER"

@@ -745,6 +745,13 @@ payer typed and no reason.
 
 A repeat that answers with the first receipt writes no row.
 
+## Check-off (#575)
+
+`checkoff_cycle.open`, `checkoff_cycle.request_schedule` and `checkoff_cycle.download`, resource
+type `CHECKOFF_CYCLE`, built by `PaymentAuditCommands`, with `employerId`, `period`, `status` and,
+once asked for, `scheduleRun`, `fileProfileId` and `lineCount`: no amount, name or payroll number.
+The job that builds a schedule writes no row: the request did.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

@@ -65,7 +65,7 @@ internal class StatementResourceSeeder(
     }
 
     /** The row of a file no route reads. */
-    private fun file(
+    fun file(
         organisation: UUID,
         now: OffsetDateTime,
     ): UUID {

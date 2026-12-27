@@ -587,18 +587,23 @@ on `status`, the settled and bounce columns, `drawer_enc` (erasure) and the stam
 
 ### `checkoff_cycle`
 
-STD, TENANT. `OPEN`, `SCHEDULED`, `REMITTED`, `RECONCILED`, `CLOSED`.
+STD, TENANT. `OPEN`, `BUILDING`, `SCHEDULED`, `REMITTED`, `RECONCILED`, `CLOSED`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `employer_id` | `UUID` | no | FK(employer) |
 | `period` | `DATE` | no | The first day of the month; unique per employer |
-| `schedule_profile_id`, `schedule_object_id` | `UUID` | yes | FK; set from `SCHEDULED` on |
+| `currency_code` | `CHAR(3)` | no | The tenant's functional currency |
+| `schedule_run` | `INTEGER` | no | How often a schedule was asked for; only this run's lines count |
+| `schedule_profile_id`, `schedule_as_of`, `schedule_requested_by` | | yes | What was asked for; set exactly when `schedule_run > 0` |
+| `schedule_failure_code` | `TEXT` | yes | `NOTHING_EXPECTED`, `NOT_ENCODABLE`, `TOO_MANY_MEMBERS`; the cycle is then `OPEN` again |
+| `schedule_object_id` | `UUID` | yes | FK(stored_object); set from `SCHEDULED` on |
 | `schedule_digest` | `BYTEA` | yes | SHA-256 of its lines; the same inputs give the same one |
-| `line_count`, `expected_amount` | | yes | With them |
+| `line_count`, `excluded_count`, `expected_amount`, `scheduled_at` | | yes | With it: the people in the file and out of it |
 | `closed_at` | `TIMESTAMPTZ` | yes | Set exactly when `CLOSED` |
 
-Privileges: `SELECT, INSERT`, `UPDATE` on `status`, the schedule columns, `closed_at`, stamps.
+Privileges: `SELECT, INSERT`, `UPDATE` on `status`, the schedule columns, `closed_at`, stamps. The
+file is destroyed when a schedule replaces it and when the cycle closes (#581).
 
 ### `checkoff_schedule_line`
 
@@ -607,14 +612,15 @@ APP, TENANT.
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `checkoff_cycle_id` | `UUID` | no | FK(checkoff_cycle) |
+| `schedule_run` | `INTEGER` | no | The request it was built for |
 | `member_id` | `UUID` | no | FK(member) |
-| `obligation_type`, `obligation_reference` | `TEXT` | yes | Null on an excluded line; unique with the cycle and member |
-| `expected_amount` | Money | no | `>= 0` |
+| `obligation_type`, `obligation_reference` | `TEXT` | yes | Null on an excluded line; unique with the cycle, run and member |
+| `expected_amount` | Money | no | `> 0`, or 0 on an excluded line |
 | `overdue_amount` | Money | no | The part of it that is overdue |
-| `excluded_reason` | `TEXT` | yes | `LEFT_EMPLOYER`, `NOT_ACTIVE`; then the amounts are 0 |
+| `excluded_reason` | `TEXT` | yes | `LEFT_EMPLOYER`, `NOT_ACTIVE`, `NO_PAYROLL_NUMBER`; then the amounts are 0 |
 
-Privileges: `SELECT, INSERT`. A schedule is built once; a wrong one is replaced only while the cycle
-is `OPEN`, before anything is written here.
+Privileges: `SELECT, INSERT`. A schedule is never changed: one asked for again, until the employer
+answered it, is a new run with its own lines, and those of the run before are kept but not read.
 
 ### `checkoff_remittance`
 

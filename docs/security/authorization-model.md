@@ -255,6 +255,12 @@ recorded the receipt never does, whatever the switch says**: undoing it reverses
 accounting also asks `journal.reverse` and a person other than the one whose posting it is. The
 catalogue is now 187 codes, 186 `ACTIVE`.
 
+`V118__checkoff_schedules.sql` (#575, ADR 0067) adds two, held by the same administrators only:
+`checkoff.view` (`…022`, `VIEW`, `LOW`) and `checkoff.prepare` (`…023`, `MUTATION`, `MEDIUM`), both
+checked tenant-wide. A schedule needs no second person, because it moves no money. Its file names
+members with their payroll numbers, so downloading it takes `checkoff.prepare` and is audited. The
+catalogue is now 189 codes, 188 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

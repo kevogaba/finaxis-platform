@@ -532,6 +532,30 @@ object NarrowedTablePrivileges {
                             "updated_by",
                         ),
                 ),
+            // V118 (#575): a line of a schedule never changes; of a cycle only its progress does.
+            "checkoff_cycle" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "closed_at",
+                            "excluded_count",
+                            "expected_amount",
+                            "line_count",
+                            "row_version",
+                            "schedule_as_of",
+                            "schedule_digest",
+                            "schedule_failure_code",
+                            "schedule_object_id",
+                            "schedule_profile_id",
+                            "schedule_requested_by",
+                            "schedule_run",
+                            "scheduled_at",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "checkoff_schedule_line" to appendOnly,
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

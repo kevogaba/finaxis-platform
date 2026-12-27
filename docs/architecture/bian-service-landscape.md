@@ -332,7 +332,8 @@ by #568, which adds the file profiles and the settlement accounts (`V113`). #570
 sessions and the cash transfers between them (`V114`): Branch Currency Management. #571 adds the bank
 and mobile-money statements (`V115`): Account Reconciliation. #572 adds the payouts and their batch
 files (`V116`): Payment Order Initiation. #573 adds the receipts and the money held for members
-(`V117`). Cash, cheques and check-off follow in #574 to #584.
+(`V117`), and #575 the deduction schedules of employers (`V118`). Cheques, reconciliation and the
+employers' remittances follow in #576 to #584.
 
 | Field | Value |
 | --- | --- |

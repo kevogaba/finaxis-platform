@@ -283,4 +283,19 @@ object PaymentErrors {
 
     /** Only the requester may withdraw (403). */
     const val REVERSAL_NOT_REQUESTER = "payments.receipt_reversal_not_requester"
+
+    /** The employer is not in use (409). */
+    const val CHECKOFF_EMPLOYER_INACTIVE = "payments.checkoff_employer_inactive"
+
+    /** The month is not the business date's or the next one (422). */
+    const val CHECKOFF_PERIOD_INVALID = "payments.checkoff_period_invalid"
+
+    /** The employer has a cycle for the month (409). */
+    const val CHECKOFF_CYCLE_EXISTS = "payments.checkoff_cycle_exists"
+
+    /** The cycle is not in the state this act needs (409). */
+    const val CHECKOFF_STATE = "payments.checkoff_wrong_status"
+
+    /** The month of the cycle is over (409). */
+    const val CHECKOFF_PERIOD_OVER = "payments.checkoff_period_over"
 }

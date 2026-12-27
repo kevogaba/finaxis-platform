@@ -6,6 +6,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.member.MemberStandings
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.checkoff.CheckOffMembers
+import com.finaxis.platform.member.application.checkoff.CheckOffPayroll
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import org.jooq.DSLContext
 import java.util.UUID
@@ -46,4 +47,11 @@ class MemberPortConsumer(
     private val checkOff: CheckOffMembers,
 ) {
     fun ports() = listOf(standings, policy, checkOff)
+}
+
+/** Deliberately non-compliant: opens payroll numbers outside payments. */
+class PayrollReader(
+    private val payroll: CheckOffPayroll,
+) {
+    fun port() = payroll
 }

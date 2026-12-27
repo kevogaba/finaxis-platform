@@ -2845,6 +2845,41 @@ shows them.
 | `409` | `payments.receipt_reversal_already_requested`, `payments.receipt_reversal_not_pending` | A request waits already, or was decided |
 | `422` | `payments.amount_invalid`, `payments.receipt_reference_invalid`, `payments.receipt_payer_reference_invalid`, `payments.receipt_value_date_invalid`, `payments.receipt_account_invalid` | The amount, a text, the day or the account cannot be used |
 
+### Check-off (#575)
+
+**What an employer is asked to deduct from its staff in one month** (ADR 0067 M15). Every route is
+checked tenant-wide: an employer's staff may belong to any branch.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/checkoff-cycles?employer_id&status&page&size` | `checkoff.view` | `200` page, latest month first |
+| `GET /api/v1/checkoff-cycles/{checkoff_cycle_id}` | `checkoff.view` | `200` the cycle with its schedule |
+| `GET /api/v1/checkoff-cycles/{checkoff_cycle_id}/lines?excluded&page&size` | `checkoff.view` | `200` page, by member |
+| `GET /api/v1/checkoff-cycles/{checkoff_cycle_id}/file` | `checkoff.prepare` | `200` the file for the employer; audited |
+| `POST /api/v1/checkoff-cycles` `{employer_id, period}` | `checkoff.prepare` | `201` `OPEN` |
+| `POST /api/v1/checkoff-cycles/{checkoff_cycle_id}/schedule` `{schedule_profile_id}` | `checkoff.prepare` | `200` `BUILDING` |
+
+`period` is the first day of the business date's month or of the next one. A schedule states what is
+owed and who works there on `schedule_as_of`: the business date it was asked for on, or the first
+day of a month to come. It is built after the answer, so read the cycle until it is no longer
+`BUILDING`: it is then `SCHEDULED`, or `OPEN` again with a `failure_code` (`NOTHING_EXPECTED`,
+`NOT_ENCODABLE`, `TOO_MANY_MEMBERS`), and its lines are then only those left out. Asking again
+replaces the schedule and destroys its file.
+
+The file has one line for each person, by payroll number, whatever they pay for. The lines have one
+for each member and obligation (`expected_amount`, and the part of it that is overdue), or one with
+an `excluded_reason`: `LEFT_EMPLOYER` or `NOT_ACTIVE` since the month before, or `NO_PAYROLL_NUMBER`
+for a member who owes something.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `404` | `not_found` | No employer or cycle has the id in the tenant, or the cycle has no file |
+| `409` | `payments.business_day_not_open` | The business day is not open |
+| `409` | `payments.checkoff_employer_inactive`, `payments.checkoff_cycle_exists` | The employer is not in use, or has a cycle for the month |
+| `409` | `payments.checkoff_wrong_status`, `payments.checkoff_period_over` | A schedule is being built or was answered, or the month is over |
+| `422` | `payments.checkoff_period_invalid`, `payments.file_profile_not_usable` | The month cannot be opened, or the layout is not an active one of the kind `CHECKOFF_SCHEDULE` |
+| `503` | `document_store.unavailable` | The document store cannot be used; try again |
+
 ### Share products (#553)
 
 **The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what

@@ -64,4 +64,10 @@ object PaymentPermissions {
 
     /** Approve or reject undoing a receipt. */
     const val RECEIPT_REVERSAL_APPROVE = "receipt.approve_reversal"
+
+    /** Read check-off cycles and what each asks of whom (`V118`). */
+    const val CHECKOFF_VIEW = "checkoff.view"
+
+    /** Open an employer's month, ask for its deduction schedule and download the file. */
+    const val CHECKOFF_PREPARE = "checkoff.prepare"
 }

@@ -5,6 +5,8 @@ import com.finaxis.platform.architecture.fixtures.memberboundary.MemberPortConsu
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberRecordWriter
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberStoreConsumer
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberTableReader
+import com.finaxis.platform.architecture.fixtures.memberboundary.PayrollReader
+import com.finaxis.platform.member.application.checkoff.CheckOffPayroll
 import com.finaxis.platform.member.application.dormancy.MemberDormancyMarker
 import com.finaxis.platform.member.application.imports.MemberImportApply
 import com.finaxis.platform.member.application.kyc.KycReviewSchedule
@@ -96,6 +98,15 @@ class MemberBoundaryRuleTests {
             .check(ProductionClasses.all)
     }
 
+    /** The port opens payroll numbers and names, and asks no permission (#575). */
+    @Test
+    fun `only payments reads the payroll of an employer`() {
+        payrollRule().check(ProductionClasses.all)
+        val refused = payrollRule().evaluate(fixtures).failureReport.details
+        assertTrue(refused.isNotEmpty())
+        assertTrue(refused.all { PayrollReader::class.simpleName!! in it }, "$refused")
+    }
+
     @Test
     fun `the rules refuse each way in and leave a port consumer alone`() {
         val refused =
@@ -140,6 +151,14 @@ class MemberBoundaryRuleTests {
             "Add the new table's generated type to MEMBER_TABLE_TYPES",
         )
     }
+
+    private fun payrollRule(): ArchRule =
+        noClasses()
+            .that()
+            .resideOutsideOfPackages("$MEMBER_PACKAGE..", "com.finaxis.platform.payments..")
+            .should()
+            .dependOnClassesThat()
+            .areAssignableTo(CheckOffPayroll::class.java)
 
     private fun rules(): List<ArchRule> =
         listOf(

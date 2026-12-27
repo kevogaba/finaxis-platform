@@ -22,6 +22,10 @@
  * payout that failed through {@code PayoutSource}, both in {@code common::payments}. Where a member
  * is paid is kept here, encrypted, so this module depends on the base package of {@code member}.
  *
+ * <p>#575 asks each employer what to deduct from its staff. The schedule is what the products
+ * expect of each member, built by a job and kept encrypted; the staff and their payroll numbers
+ * come from {@code member::check-off}.
+ *
  * <p>BIAN: Payment Order Initiation (adapted), Branch Currency Management (adapted), Account
  * Reconciliation (adapted), Cheque Processing (adapted) — settlement accounts and file profiles are
  * the ground each of them stands on. See docs/architecture/bian-service-landscape.md.
@@ -48,6 +52,7 @@
       "common::web-idempotency",
       "common::web-versioning",
       "member",
+      "member::check-off",
       "member::policy",
       "jooq"
     })

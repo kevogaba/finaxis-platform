@@ -148,4 +148,13 @@ object PaymentAuditActions {
 
     /** Money held for a member goes back to them. */
     const val HELD_MONEY_PAY_OUT = "held_money.pay_out"
+
+    /** The check-off month of an employer was opened. */
+    const val CHECKOFF_OPEN = "checkoff_cycle.open"
+
+    /** A deduction schedule was asked for. */
+    const val CHECKOFF_REQUEST_SCHEDULE = "checkoff_cycle.request_schedule"
+
+    /** The file of a deduction schedule was downloaded. */
+    const val CHECKOFF_DOWNLOAD = "checkoff_cycle.download"
 }

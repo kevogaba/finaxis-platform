@@ -451,6 +451,15 @@ line names it. Every set that maps `CLEARING` for a receipt maps the account des
 `ModuleLedgerProof` (**a module whose use of the ledger no control account reconciles implements
 it**; `docs/operations/sql/payments-clearing.sql`). Money held and a waiting reversal hold a member's
 exit.
+#575 built the deduction schedules of check-off (`V118`; `/api/v1/checkoff-cycles`, tenant-wide, no
+second person: a schedule moves no money). `CheckoffCycleService` opens an employer's month (this
+one or the next) and asks for its schedule; `BuildCheckoffScheduleJob` (`CheckoffScheduleBuilding`,
+no permission check, one caller) asks each `ObligationProvider` what the staff should pay in the
+month, writes one line for each member and obligation, and stores one file with one line for each
+person in the layout of a `CHECKOFF_SCHEDULE` profile. Who left the employer or the society, or has
+no payroll number, is listed with the reason. A schedule is rebuilt on request until the employer
+answered it (#581), and its digest is the same for the same obligations. **Only `payments` may use
+`member::check-off`'s `CheckOffPayroll`, which opens payroll numbers** (`MemberBoundaryRuleTests`).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2043,6 +2052,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `…020`) and `receipt.approve_reversal` (`HIGH`, `…021`), `TENANT` scope, held by the
   administrators only. The catalogue is now 187 codes, 186 `ACTIVE`.
   `ReceiptPermissionMigrationTests` re-runs the permission section.
+- `V118__checkoff_schedules.sql` — **two tables, two permissions, no trigger** (#575, ADR 0067 M15):
+  `checkoff_cycle` (one per employer and month; `BUILDING` while its schedule is made;
+  `schedule_run` counts the requests and only the lines of the last one count) and
+  `checkoff_schedule_line` (what a member should pay to one obligation, or why they are left out).
+  The application role holds `SELECT, INSERT` on both and a column-level `UPDATE` on the cycle's
+  status, schedule and stamps, never its employer or month. `checkoff.view` (`LOW`,
+  `45000000-…-022`) and `checkoff.prepare` (`MEDIUM`, `…023`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 189 codes, 188 `ACTIVE`.
+  `CheckoffPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2171,6 +2189,7 @@ permissions).
 `V115` is the statement imports and their lines (two tables, two permissions).
 `V116` is the payout accounts, batches and payouts (three tables, five permissions).
 `V117` is the receipts, their parts and reversals (three tables, four permissions).
+`V118` is the check-off cycles and their deduction schedules (two tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

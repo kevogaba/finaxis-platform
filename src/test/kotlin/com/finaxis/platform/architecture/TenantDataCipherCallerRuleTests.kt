@@ -7,6 +7,7 @@ import com.finaxis.platform.common.documents.DocumentStoreService
 import com.finaxis.platform.common.documents.adapter.outbound.persistence.StoredObjectCiphertextSource
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqCheckOffPayroll
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberEmploymentStore
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberExportStore
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberIdentifierStore
@@ -159,6 +160,8 @@ class TenantDataCipherCallerRuleTests {
                 MemberRevisionCiphertextSource::class.java.name,
                 JooqMemberEmploymentStore::class.java.name,
                 MemberEmploymentCiphertextSource::class.java.name,
+                // An employer finds its staff by them on a deduction schedule (#575).
+                JooqCheckOffPayroll::class.java.name,
                 // The society's own account numbers at its banks and providers (#568).
                 JooqSettlementAccountStore::class.java.name,
                 SettlementAccountCiphertextSource::class.java.name,
