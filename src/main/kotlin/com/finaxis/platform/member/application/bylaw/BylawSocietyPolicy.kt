@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.application.bylaw
 
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.payments.ObligationType
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.policy.SocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
@@ -71,6 +72,10 @@ class BylawSocietyPolicy(
                         stated[BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS] == true,
                     dividendDefaultPayoutRoute =
                         stated[BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE] as String?,
+                    paymentAllocationPriority =
+                        (stated[BylawParameterKey.PAYMENT_ALLOCATION_PRIORITY] as List<*>?)
+                            ?.map { ObligationType.valueOf(it as String) },
+                    excessMoneyRoute = stated[BylawParameterKey.EXCESS_MONEY_ROUTE] as String?,
                 ),
         )
     }

@@ -2460,6 +2460,12 @@ compulsory share product is then refused with `member.bylaw_parameter_missing`. 
 `PENDING`. A proposal whose start has passed can no longer be approved: withdraw it and propose
 again. The values are checked again at approval.
 
+Two optional keys say where a member's money goes when the officer states no split (#569, ADR 0067
+M5). `payment_allocation_priority` is a list of each of `FEE`, `LOAN`, `SHARES` and `DEPOSIT` once,
+in the order they are paid; without it that is the order. `excess_money_route` is `SAVINGS` or
+`PAYABLE`, for what is left once nothing is due; without it, and while no product keeps savings, the
+society holds the money for the member.
+
 A value may be stricter than the tenant's market allows, never looser: `exit_notice_days` may not
 pass the pack's `max_exit_notice_days`, nor `dormancy_months` fall below its `min_dormancy_months`,
 on the version's start date. The reads list each value the law has since overtaken in

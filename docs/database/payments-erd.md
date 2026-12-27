@@ -682,6 +682,12 @@ rule). Each migration seeds its own with `kind`, `grant_scope` and view requirem
 accounts, statements and check-off are the whole society's. A cash receipt also needs
 `till_session.operate` and an open session of the caller's own.
 
+## As built (#569)
+
+No migration. The two by-law keys below are rows of `bylaw_parameter` (`V77`), whose key is held to
+a pattern only. A plan is worked out and applied in one transaction, so nothing of it is stored until
+`receipt_allocation` (#573).
+
 ## Settings, by-laws, pack keys and limits
 
 | Kind | Key | Value | Added by |

@@ -9,6 +9,9 @@
  * {@code lifecycle} implements {@code PaymentTenantLookup} there, and this module depends on
  * neither.
  *
+ * <p>#569 decides where a receipt's money goes. A product is reached only through {@code
+ * ObligationProvider} in {@code common::payments}, which this module alone calls.
+ *
  * <p>BIAN: Payment Order Initiation (adapted), Branch Currency Management (adapted), Account
  * Reconciliation (adapted), Cheque Processing (adapted) — settlement accounts and file profiles are
  * the ground each of them stands on. See docs/architecture/bian-service-landscape.md.
@@ -25,10 +28,12 @@
       "common::data-keys",
       "common::id",
       "common::maker-checker",
+      "common::payments",
       "common::persistence",
       "common::web-api",
       "common::web-idempotency",
       "common::web-versioning",
+      "member::policy",
       "jooq"
     })
 package com.finaxis.platform.payments;

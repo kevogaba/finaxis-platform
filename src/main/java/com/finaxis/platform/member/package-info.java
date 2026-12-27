@@ -38,6 +38,7 @@
       "common::jobs",
       "common::maker-checker",
       "common::messaging",
+      "common::payments",
       "common::persistence",
       "common::transitions",
       "common::web-api",

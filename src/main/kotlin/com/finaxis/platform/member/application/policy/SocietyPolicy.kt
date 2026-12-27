@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.application.policy
 
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.payments.ObligationType
 import com.finaxis.platform.member.MemberType
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -63,6 +64,8 @@ data class SocietyPolicyValues(
     val shareBuildupMonths: Int? = null,
     val dividendDeductsShareArrears: Boolean = false,
     val dividendDefaultPayoutRoute: String? = null,
+    val paymentAllocationPriority: List<ObligationType>? = null,
+    val excessMoneyRoute: String? = null,
 )
 
 /**
@@ -117,6 +120,20 @@ class SocietyPolicySnapshot(
      */
     val dividendDefaultPayoutRoute: String
         get() = values.dividendDefaultPayoutRoute ?: "PAYABLE"
+
+    /**
+     * What a member's money pays first, each type once; fees, loans, shares and deposits, in that
+     * order, when not stated.
+     */
+    val paymentAllocationPriority: List<ObligationType>
+        get() = values.paymentAllocationPriority ?: ObligationType.entries
+
+    /**
+     * Where money goes that nothing was due for: `SAVINGS`, or `PAYABLE`, which is also what it is
+     * when not stated.
+     */
+    val excessMoneyRoute: String
+        get() = values.excessMoneyRoute ?: "PAYABLE"
 
     private fun missing(key: String): Nothing =
         throw ConflictException(
