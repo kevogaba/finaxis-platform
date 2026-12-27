@@ -204,7 +204,6 @@ class ReceiptSchemaIntegrationTests(
         listOf(
             "UPDATE public.receipt SET amount = amount + 1",
             "UPDATE public.receipt SET external_reference = external_reference",
-            "UPDATE public.receipt SET settlement_account_id = settlement_account_id",
             "UPDATE public.receipt SET settlement_journal_id = settlement_journal_id",
             "UPDATE public.receipt_allocation SET amount = amount + 1",
             "UPDATE public.receipt_allocation SET journal_entry_id = journal_entry_id",

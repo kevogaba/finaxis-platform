@@ -51,6 +51,7 @@ val APPLICATION_TABLES =
         "chart_template_adoption_transition_log",
         "checkoff_cycle",
         "checkoff_schedule_line",
+        "cheque",
         "configuration_change",
         "control_account_reconciliation_run",
         "data_subject_request",

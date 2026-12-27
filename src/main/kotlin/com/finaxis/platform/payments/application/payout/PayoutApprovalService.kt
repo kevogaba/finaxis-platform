@@ -19,9 +19,10 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 /**
- * Approves a payout that is paid in cash, which no batch does (#578, ADR 0067 M11). A teller may
- * then pay it. Another person than the one who released the money approves, unless the tenant
- * switched the second person of payouts off (ADR 0066).
+ * Approves a payout that is paid in cash or by cheque, which no batch does (#578, #580, ADR 0067
+ * M11). A teller may then pay it, or a cheque be drawn for it. Another person than the one who
+ * released the money approves, unless the tenant switched the second person of payouts off (ADR
+ * 0066).
  */
 @Service
 @Transactional
@@ -32,7 +33,7 @@ class PayoutApprovalService(
     private val secondPerson: PayoutBatchSwitch,
     private val auditService: AuditService,
 ) {
-    /** Approves the payout. Nothing is posted until a teller pays it. */
+    /** Approves the payout. Nothing is posted until it is paid or drawn. */
     fun approve(
         actor: PaymentActor,
         payoutId: UUID,
@@ -48,8 +49,11 @@ class PayoutApprovalService(
                 .find(actor.organisationId, payoutId, forUpdate = true)
                 ?.takeIf { visibility.covers(it.branchId) }
                 ?: throw unseen(visibility)
-        if (payout.channel != PayoutChannel.CASH || payout.status != PayoutStatus.PENDING) {
-            conflict(PaymentErrors.PAYOUT_STATE, "Only a PENDING cash payout is approved alone.")
+        if (payout.channel !in ALONE || payout.status != PayoutStatus.PENDING) {
+            conflict(
+                PaymentErrors.PAYOUT_STATE,
+                "Only a PENDING payout in cash or by cheque is approved alone.",
+            )
         }
         val self = payout.requestedBy == actor.actorId
         if (self && switches.requiresSecondPerson(actor.organisationId, secondPerson)) {
@@ -74,5 +78,10 @@ class PayoutApprovalService(
             code = code,
             safeDetail = "The person who released the money may not approve its payout.",
         )
+    }
+
+    private companion object {
+        /** How a payout is paid that no file pays. */
+        val ALONE = setOf(PayoutChannel.CASH, PayoutChannel.CHEQUE)
     }
 }

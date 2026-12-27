@@ -27,7 +27,7 @@ data class NewReceipt(
     val settlementAccountId: UUID?,
     /** Set exactly for `CASH`. */
     val tillSessionId: UUID?,
-    /** Null when nobody knows whose money it is; it is then stored `IN_SUSPENSE`. */
+    /** Null when nobody knows whose money it is. */
     val memberId: UUID?,
     val amount: BigDecimal,
     val currencyCode: String,
@@ -35,9 +35,10 @@ data class NewReceipt(
     val valueDate: LocalDate,
     val reference: String,
     val payerReference: String?,
-    /** Null exactly when [memberId] is. */
+    /** Set exactly for `ALLOCATED`. */
     val split: ReceiptSplit?,
     val settlementJournalId: UUID,
+    val status: ReceiptStatus,
     val source: ReceiptSource = ReceiptSource.CAPTURED,
 ) {
     override fun toString(): String = "NewReceipt(id=$id, number=$number)"
@@ -126,7 +127,7 @@ interface ReceiptStore {
     fun nextNumber(organisationId: UUID): String
 
     /**
-     * Inserts a receipt, `ALLOCATED` when its member is known and `IN_SUSPENSE` when not.
+     * Inserts a receipt.
      *
      * @throws org.springframework.dao.DuplicateKeyException when its reference was recorded already
      */
@@ -181,7 +182,10 @@ interface ReceiptStore {
         memberId: UUID,
     ): List<HeldMoney>
 
-    /** Whether a statement line proves that the money of [receipt] came. */
+    /**
+     * Whether it is certain that the money of [receipt] came: a statement line shows it, or its
+     * cheque cleared.
+     */
     fun isMatched(receipt: Receipt): Boolean
 
     /** Records that [part] was undone by [journalId]. */
@@ -208,6 +212,23 @@ interface ReceiptStore {
 
     /** Records that nobody knows whose the money of the locked [receipt] is after all. */
     fun toSuspense(
+        receipt: Receipt,
+        actorId: UUID,
+    ): Receipt
+
+    /**
+     * Records that the money of the locked [receipt], a cheque, is in the bank account
+     * [settlementAccountId] since [on]. Its status stays for the caller to change.
+     */
+    fun moveToBank(
+        receipt: Receipt,
+        settlementAccountId: UUID,
+        on: LocalDate,
+        actorId: UUID,
+    ): Receipt
+
+    /** Records that the cheque of the locked [receipt] was not honoured. */
+    fun markBounced(
         receipt: Receipt,
         actorId: UUID,
     ): Receipt

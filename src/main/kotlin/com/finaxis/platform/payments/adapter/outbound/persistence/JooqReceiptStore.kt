@@ -32,6 +32,7 @@ import org.jooq.Result
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -84,14 +85,8 @@ class JooqReceiptStore(
                     )
                 },
             ).set(RECEIPT.SOURCE, receipt.source.name)
-            .set(
-                RECEIPT.STATUS,
-                if (receipt.memberId == null) {
-                    ReceiptStatus.IN_SUSPENSE.name
-                } else {
-                    ReceiptStatus.ALLOCATED.name
-                },
-            ).set(RECEIPT.SPLIT_BY, receipt.split?.name)
+            .set(RECEIPT.STATUS, receipt.status.name)
+            .set(RECEIPT.SPLIT_BY, receipt.split?.name)
             .set(RECEIPT.SETTLEMENT_JOURNAL_ID, receipt.settlementJournalId)
             .set(RECEIPT.CREATED_AT, now)
             .set(RECEIPT.CREATED_BY, actorId)
@@ -247,12 +242,13 @@ class JooqReceiptStore(
     }
 
     override fun isMatched(receipt: Receipt): Boolean =
-        dsl.fetchExists(
-            STATEMENT_LINE,
-            STATEMENT_LINE.ORGANISATION_ID
-                .eq(receipt.organisationId)
-                .and(STATEMENT_LINE.RECEIPT_ID.eq(receipt.id)),
-        )
+        (receipt.channel == ReceiptChannel.CHEQUE && receipt.status in CLEARED) ||
+            dsl.fetchExists(
+                STATEMENT_LINE,
+                STATEMENT_LINE.ORGANISATION_ID
+                    .eq(receipt.organisationId)
+                    .and(STATEMENT_LINE.RECEIPT_ID.eq(receipt.id)),
+            )
 
     override fun markPartReversed(
         organisationId: UUID,
@@ -318,6 +314,26 @@ class JooqReceiptStore(
             ),
         )
 
+    override fun moveToBank(
+        receipt: Receipt,
+        settlementAccountId: UUID,
+        on: LocalDate,
+        actorId: UUID,
+    ): Receipt =
+        change(
+            receipt,
+            actorId,
+            mapOf(
+                RECEIPT.SETTLEMENT_ACCOUNT_ID to settlementAccountId,
+                RECEIPT.VALUE_DATE to on,
+            ),
+        )
+
+    override fun markBounced(
+        receipt: Receipt,
+        actorId: UUID,
+    ): Receipt = change(receipt, actorId, mapOf(RECEIPT.STATUS to ReceiptStatus.BOUNCED.name))
+
     private fun change(
         receipt: Receipt,
         actorId: UUID,
@@ -366,6 +382,9 @@ class JooqReceiptStore(
         /** The tenant's own count of receipts. */
         const val SEQUENCE = "RECEIPT"
         val ZERO: BigDecimal = BigDecimal.ZERO
+
+        /** What the receipt of a cheque is once the money is in the bank. */
+        val CLEARED = setOf(ReceiptStatus.ALLOCATED, ReceiptStatus.IN_SUSPENSE)
 
         /** A payout that ended so is held for the member again. */
         val RETURNED = listOf(PayoutStatus.FAILED.name, PayoutStatus.CANCELLED.name)

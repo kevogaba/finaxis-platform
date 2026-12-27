@@ -109,6 +109,21 @@ object PaymentBodySamples {
                   "reference": "SEG-NEW"
                 }
                 """.trimIndent(),
+            "ReceiveChequeRequest" to
+                """
+                {
+                  "clearing_account_id": "{{SETTLEMENT_ACCOUNT}}",
+                  "bank_account_id": "{{SETTLEMENT_ACCOUNT}}",
+                  "member_id": "{{CHANGED_MEMBER}}",
+                  "amount": "10.00",
+                  "cheque_number": "1",
+                  "bank_code": "01",
+                  "cheque_date": "01-01-2026"
+                }
+                """.trimIndent(),
+            "DrawChequeRequest" to
+                """{"settlement_account_id": "{{SETTLEMENT_ACCOUNT}}", "cheque_number": "1"}""",
+            "BounceChequeRequest" to """{"reason": "OTHER"}""",
             "ReceiptReasonRequest" to """{"reason": "Segregation"}""",
             "ResolveSuspenseRequest" to
                 """

@@ -217,4 +217,19 @@ object PaymentAuditActions {
 
     /** Settled an exception, or was refused for having had a part in it. */
     const val RECONCILIATION_RESOLVE = "reconciliation_exception.resolve"
+
+    /** The bank has the money of a member's cheque (#580). */
+    const val CHEQUE_CLEAR = "cheque.clear"
+
+    /** The bank did not honour a member's cheque. */
+    const val CHEQUE_BOUNCE = "cheque.bounce"
+
+    /** Drew a cheque for a payout. */
+    const val CHEQUE_DRAW = "cheque.draw"
+
+    /** The bank paid a cheque of the society. */
+    const val CHEQUE_PRESENT = "cheque.present"
+
+    /** Stopped a cheque the bank had not paid. */
+    const val CHEQUE_CANCEL = "cheque.cancel"
 }

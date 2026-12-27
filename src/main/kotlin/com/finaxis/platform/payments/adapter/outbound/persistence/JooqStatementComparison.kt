@@ -247,7 +247,7 @@ class JooqStatementComparison(
               ON je.organisation_id = pi.organisation_id AND je.id = pi.issue_journal_id
             WHERE pi.organisation_id = {0} AND pi.settlement_account_id = {1}
               AND je.posting_date >= {2} AND je.posting_date < {3}
-              AND pi.status IN ('ISSUED', 'CONFIRMED')
+              AND (pi.status = 'CONFIRMED' OR (pi.status = 'ISSUED' AND pi.channel <> 'CHEQUE'))
               AND NOT EXISTS (
                   SELECT 1 FROM public.statement_line sl
                   WHERE sl.organisation_id = pi.organisation_id AND sl.direction = 'OUT'

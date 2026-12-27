@@ -98,7 +98,7 @@ sealed interface ObligationOutcome {
 
 /**
  * How a product takes money for what its members owe it (#569, ADR 0067 M1, M5). A product declares
- * one bean for its [type].
+ * one bean for its [type]; one that shares its type with another product answers [owns].
  *
  * Every method runs in the caller's transaction, with the member locked, and trusts its caller,
  * which has authorised the act: it checks no permission. The product posts its own entry, out of
@@ -107,6 +107,12 @@ sealed interface ObligationOutcome {
 interface ObligationProvider {
     /** What this product is owed. */
     val type: ObligationType
+
+    /**
+     * Whether this product named [reference], for a type that several products serve, such as fees.
+     * Two products of one type never name an obligation alike.
+     */
+    fun owns(reference: String): Boolean = true
 
     /**
      * What the member can pay, in any order, one entry for each reference. A deduction schedule

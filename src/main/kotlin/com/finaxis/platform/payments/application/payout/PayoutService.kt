@@ -54,8 +54,9 @@ class PayoutService(
     }
 
     /**
-     * Calls a payout that waits, or a cash payout that is approved, off with a reason. Its
-     * product takes the money back in the same posting transaction, so the member is owed it again.
+     * Calls a payout that waits, or one in cash or by cheque that is approved, off with a reason.
+     * Its product takes the money back in the same posting transaction, so the member is owed it
+     * again.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun cancel(
@@ -160,7 +161,16 @@ class PayoutService(
     private fun lockIssued(
         actor: PaymentActor,
         payoutId: UUID,
-    ): Payout = lock(actor, payoutId, PayoutStatus.ISSUED)
+    ): Payout {
+        val payout = lock(actor, payoutId, PayoutStatus.ISSUED)
+        if (payout.channel == PayoutChannel.CHEQUE) {
+            conflict(
+                PaymentErrors.PAYOUT_STATE,
+                "The cheque of this payout is presented or cancelled instead.",
+            )
+        }
+        return payout
+    }
 
     private fun lock(
         actor: PaymentActor,

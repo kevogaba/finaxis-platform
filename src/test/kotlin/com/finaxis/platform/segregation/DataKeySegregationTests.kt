@@ -376,6 +376,11 @@ class DataKeySegregationTests(
                 // job of the line's own tenant; no route reaches it (#579).
                 "com.finaxis.platform.payments.adapter.outbound.persistence" +
                     ".JooqStatementLineMatches",
+                // A cheque a member paid with: seals who drew it, and opens it for the one read.
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".ChequeCiphertextSource",
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".JooqChequeStore",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",

@@ -58,6 +58,9 @@ enum class BylawParameterKey(
 
     /** Where money goes that nothing was due for (ADR 0067 M5). Not stated is `PAYABLE`. */
     EXCESS_MONEY_ROUTE("excess_money_route", required = false),
+
+    /** What a member owes when their cheque bounces (ADR 0067 M12): money. Not stated is none. */
+    CHEQUE_BOUNCE_FEE("cheque_bounce_fee", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -138,6 +141,7 @@ object BylawParameterCatalog {
 
             BylawParameterKey.ENTRANCE_FEE,
             BylawParameterKey.MINIMUM_SHARE_CAPITAL,
+            BylawParameterKey.CHEQUE_BOUNCE_FEE,
             -> money(key, value, currencyCode)
 
             BylawParameterKey.DIVIDEND_BASIS,

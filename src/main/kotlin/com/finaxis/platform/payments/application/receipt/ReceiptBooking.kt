@@ -18,6 +18,7 @@ import com.finaxis.platform.payments.domain.PaymentPostingEvent
 import com.finaxis.platform.payments.domain.ReceiptChannel
 import com.finaxis.platform.payments.domain.ReceiptSource
 import com.finaxis.platform.payments.domain.ReceiptSplit
+import com.finaxis.platform.payments.domain.ReceiptStatus
 import com.finaxis.platform.payments.domain.RequestedSplit
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Component
@@ -63,6 +64,8 @@ data class Booking(
     /** What the narrative says after the receipt's number. */
     val note: String = "",
     val source: ReceiptSource = ReceiptSource.CAPTURED,
+    /** Whether the money is a cheque that has yet to clear, so that none of it pays anything. */
+    val uncleared: Boolean = false,
 ) {
     override fun toString(): String = "Booking(channel=$channel)"
 }
@@ -110,9 +113,15 @@ class ReceiptBooking(
                     valueDate = booking.valueDate,
                     reference = money.reference,
                     payerReference = booking.payerReference,
-                    split = splitOf(money),
+                    split = if (booking.uncleared) null else splitOf(money),
                     settlementJournalId = journal,
                     source = booking.source,
+                    status =
+                        when {
+                            booking.uncleared -> ReceiptStatus.UNCLEARED
+                            money.memberId == null -> ReceiptStatus.IN_SUSPENSE
+                            else -> ReceiptStatus.ALLOCATED
+                        },
                 ),
             )
         }
@@ -135,9 +144,9 @@ class ReceiptBooking(
                     cause = ex,
                 )
             }
-        if (plan == null) {
+        if (receipt.status == ReceiptStatus.IN_SUSPENSE) {
             suspense.open(receipt, new.businessDate, actor.actorId)
-        } else {
+        } else if (plan != null) {
             val tenantSet = posting.tenantSet(actor.organisationId)
             allocating.carryOut(receipt, plan, actor.actorId, tenantSet)
         }

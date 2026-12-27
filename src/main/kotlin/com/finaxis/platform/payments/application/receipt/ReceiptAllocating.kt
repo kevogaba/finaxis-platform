@@ -83,7 +83,10 @@ class ReceiptAllocating(
         sequence: Int,
         actorId: UUID,
     ): UUID? {
-        val provider = checkNotNull(providers.of(part.type)) { "Nothing serves ${part.type}." }
+        val provider =
+            checkNotNull(providers.of(part.type, part.reference)) {
+                "Nothing serves ${part.type}."
+            }
         val outcome =
             actingFor(receipt.organisationId, actorId, part.branchId) {
                 provider.apply(
@@ -267,7 +270,7 @@ class ReceiptUndoing(
         actorId: UUID,
     ): UUID {
         val type = checkNotNull(part.type.obligation())
-        val provider = checkNotNull(providers.of(type)) { "Nothing serves $type." }
+        val provider = checkNotNull(providers.of(type, part.reference)) { "Nothing serves $type." }
         val journal =
             actingFor(receipt.organisationId, actorId, part.branchId) {
                 provider.reverse(

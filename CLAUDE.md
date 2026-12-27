@@ -436,8 +436,9 @@ changed only by a second person (`MemberPayoutAccountService`, while
 its batch is approved, so a later change redirects nothing. A batch (`PayoutBatchService`, the switch
 `require_maker_checker_for_payout_batches`) is approved as a whole; `IssuePayoutBatchJob`
 (`PayoutBatchIssuing`, no permission check, one caller) posts each payout on its own in the
-approver's name (`PAYOUT_ISSUED`), and then the file is made once, never again. Cash waits for a
-teller (#578), and cheques (#580) wait. An open payout or a pending proposal holds a member's exit.
+approver's name (`PAYOUT_ISSUED`), and then the file is made once, never again. Cash waits for a teller
+(#578), and a cheque is drawn for it (#580). An open payout or a pending proposal holds a member's
+exit.
 #573 built the receipts (`V117`; `/api/v1/receipts`, `/api/v1/receipt-reversals`,
 `/api/v1/members/{member_id}/held-money`). `ReceiptService.record` takes a payment into an approved
 bank or mobile-money account once for each reference of that account, and in one posting transaction
@@ -505,6 +506,14 @@ a bank charge is settled by naming the ordinary journal that records exactly it.
 `LedgerAccountActivity` (`accounting`) tells who posted to an account and what a journal moved
 there. **A new kind of record that moves a settlement account joins `StatementLineMatches` and
 `StatementComparison`, or its money is an exception.**
+#580 built the cheques (`V122`; `/api/v1/cheques`, `POST /api/v1/payouts/{id}/cheque`;
+`ReceivedChequeService`, `ChequeBouncing`, `IssuedChequeService`). A member's cheque is an
+`UNCLEARED` receipt whose money waits in the cheque-clearing account and pays nothing until a person
+or a statement says the bank has it; a bounce reverses exactly what was posted, and the optional
+by-law `cheque_bounce_fee` is then an obligation that payments itself provides (`ChequeBounceFees`).
+A cheque of the society pays one approved payout, which it confirms once presented and fails when
+cancelled. No permission and no switch of its own: whoever recorded or drew a cheque never bounces
+or cancels it.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2132,6 +2141,13 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `reconciliation_exception.resolve` (`HIGH`, `45000000-…-027`, requires `statement.view`),
   `TENANT` scope, held by the administrators only. The catalogue is now 193 codes, 192 `ACTIVE`.
   `ReconciliationPermissionMigrationTests` re-runs the permission section.
+- `V122__cheques.sql` — **one table, one loosened CHECK, two grants, no permission, no trigger**
+  (#580, ADR 0067 M12): `cheque` (`IN`: `RECEIVED`, `CLEARED`, `BOUNCED`; `OUT`: `ISSUED`,
+  `PRESENTED`, `CANCELLED`; one for each receipt and one live for each payout; an issued number is
+  used once). A cheque's receipt may have a value date after its posting date, and the application
+  role may update `receipt.settlement_account_id` and `.value_date`, which clearing moves to the
+  bank. On `cheque` it holds `SELECT, INSERT` and a column-level `UPDATE` of what became of it, its
+  fee and the drawer, which erasure removes.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2264,6 +2280,7 @@ permissions).
 `V119` is the money in suspense and what is said of it (two tables, two permissions).
 `V120` is the approvals of cash above a teller's limit (one table, one permission).
 `V121` is the exceptions of the statements (one table, two columns, one permission).
+`V122` is the cheques (one table, one CHECK).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

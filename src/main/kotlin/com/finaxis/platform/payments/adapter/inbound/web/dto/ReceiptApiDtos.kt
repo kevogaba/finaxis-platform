@@ -28,6 +28,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
+/** The receipts that prove no payment. */
+private val UNDONE = setOf(ReceiptStatus.REVERSED, ReceiptStatus.BOUNCED)
+
 /** The most parts a stated split has. */
 internal const val MAX_PARTS = 50
 
@@ -167,8 +170,13 @@ data class ReceiptSlipResponse(
     val recordedAt: OffsetDateTime,
     val reference: String,
     val parts: List<ReceiptSlipPartResponse>,
-    @field:Schema(description = "Whether the receipt was undone; the slip then proves nothing.")
+    @field:Schema(
+        description =
+            "Whether the receipt was undone or its cheque bounced; the slip then proves nothing.",
+    )
     val reversed: Boolean,
+    @field:Schema(description = "Whether it is a cheque the bank has not answered for.")
+    val uncleared: Boolean,
 )
 
 /** One line of a slip; [amount] is a decimal string. */
@@ -312,5 +320,6 @@ internal fun ReceiptSlip.toResponse() =
                     amount = it.amount.inCurrency(receipt.currencyCode),
                 )
             },
-        reversed = receipt.reversedAt != null,
+        reversed = receipt.status in UNDONE,
+        uncleared = receipt.status == ReceiptStatus.UNCLEARED,
     )

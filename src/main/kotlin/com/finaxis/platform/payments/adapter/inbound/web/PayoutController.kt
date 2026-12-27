@@ -7,13 +7,16 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.payments.adapter.inbound.web.dto.ChequeResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.ChoosePayoutChannelRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.ConfirmPayoutRequest
+import com.finaxis.platform.payments.adapter.inbound.web.dto.DrawChequeRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.FailPayoutRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.PayoutReasonRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.PayoutResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.withoutTypedText
+import com.finaxis.platform.payments.application.cheque.IssuedChequeService
 import com.finaxis.platform.payments.application.payout.PayoutApprovalService
 import com.finaxis.platform.payments.application.payout.PayoutFilter
 import com.finaxis.platform.payments.application.payout.PayoutQueryService
@@ -30,6 +33,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.http.HttpStatus
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -37,6 +41,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
@@ -53,6 +58,7 @@ class PayoutController(
     private val reads: PayoutQueryService,
     private val payouts: PayoutService,
     private val approvals: PayoutApprovalService,
+    private val cheques: IssuedChequeService,
 ) {
     /** Lists payouts, latest first. */
     @GetMapping
@@ -161,12 +167,12 @@ class PayoutController(
     @PreAuthorize("hasAuthority('${PaymentPermissions.PAYOUT_APPROVE}')")
     @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
     @Operation(
-        summary = "Approve a cash payout",
+        summary = "Approve a payout in cash or by cheque",
         description =
-            "Approves a PENDING payout in cash, which a teller may then pay; a payout " +
-                "to a bank or a phone is approved with its batch. Another person than the " +
-                "one who released the money approves, unless the tenant switched " +
-                "`require_maker_checker_for_payout_batches` off. Requires " +
+            "Approves a PENDING payout in cash, which a teller may then pay, or by " +
+                "cheque, which is then drawn; a payout to a bank or a phone is approved with its " +
+                "batch. Another person than the one who released the money approves, unless the " +
+                "tenant switched `require_maker_checker_for_payout_batches` off. Requires " +
                 "`payout.approve` at its branch.",
         parameters = [
             Parameter(
@@ -249,6 +255,64 @@ class PayoutController(
             .cancel(PaymentCaller.tenant(), payoutId, request.reason)
             .toResponse()
             .withoutTypedText()
+
+    /** Draws the cheque of a payout. */
+    @PostMapping("/{payout_id}/cheque")
+    @PreAuthorize("hasAuthority('${PaymentPermissions.PAYOUT_PREPARE}')")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @Operation(
+        summary = "Draw the cheque of a payout",
+        description =
+            "Records the cheque drawn for an approved payout by cheque. The money leaves the " +
+                "bank account in the books at once. Requires `payout.prepare` at the branch of " +
+                "the payout and of the account; when they differ, also " +
+                "`journal.post_inter_branch`.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "201",
+            description = "The cheque",
+            content = [Content(schema = Schema(implementation = ChequeResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description =
+                "The payout or the account is not known; only a tenant-wide caller is told so",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description =
+                "The payout is not an approved one by cheque, the account is not in use, its " +
+                    "cheque of this number was drawn before, or the day is not open",
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description = "The account is not a bank account, or the number is not valid",
+        ),
+    )
+    @ResponseStatus(HttpStatus.CREATED)
+    fun drawCheque(
+        @PathVariable("payout_id") payoutId: UUID,
+        @RequestBody @Valid request: DrawChequeRequest,
+    ): ChequeResponse =
+        cheques
+            .draw(
+                PaymentCaller.tenant(),
+                payoutId,
+                checkNotNull(request.settlementAccountId),
+                checkNotNull(request.chequeNumber),
+            ).toResponse()
 
     /** Records that a payout arrived. */
     @PostMapping("/{payout_id}/confirm")

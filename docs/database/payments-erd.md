@@ -408,7 +408,7 @@ STD, TENANT. `UNCLEARED`, `ALLOCATED`, `IN_SUSPENSE`, `SPLIT`, `BOUNCED`, `REVER
 | `employer_id` | `UUID` | yes | FK(employer); exactly for the payment that is split |
 | `amount`, `currency_code` | | no | `> 0` |
 | `business_date` | `DATE` | no | The posting date |
-| `value_date` | `DATE` | no | The channel's date; not after `business_date` |
+| `value_date` | `DATE` | no | The channel's date; not after `business_date`, except for a cheque, which clears later (`V122`) |
 | `external_reference` | `TEXT` | no | Normalised, 1-100; for `CASH` and `INTERNAL`, the caller's own |
 | `payer_reference_enc` | Envelope | yes | What the payer typed, and who paid |
 | `source` | `TEXT` | no | `CAPTURED`, `STATEMENT`, `REMITTANCE` |
@@ -436,7 +436,9 @@ business_date DESC, id DESC)` and the open ones `(organisation_id, status) WHERE
 ('UNCLEARED', 'IN_SUSPENSE', 'SPLIT')`.
 
 Privileges: `SELECT, INSERT`, `UPDATE (member_id, status, split_by, payer_reference_enc,
-reversed_at, stamps)`: the amount, channel, account and reference are never rewritten.
+reversed_at, stamps)`: the amount, channel, account and reference are never rewritten. `V122` adds
+`settlement_account_id` and `value_date`: a cheque that clears moves its receipt from the
+cheque-clearing account to the bank account, on the day it cleared.
 
 ### `receipt_allocation`
 
@@ -640,6 +642,20 @@ STD, TENANT.
 An issued number is unique per account; a received one per bank code, drawer index and number is
 not, since a cheque may be presented again after it bounces. Privileges: `SELECT, INSERT`, `UPDATE`
 on `status`, the settled and bounce columns, `drawer_enc` (erasure) and the stamps.
+
+**As built (`V122`).**
+
+- `uq_cheque_receipt`, `uq_cheque_payout_instruction` (one not `CANCELLED`) and
+  `uq_cheque_issued_number` (a leaf of the society's book is used once, cancelled or
+  not, whatever leading zeros it is written with).
+- `bounce_reason` is `INSUFFICIENT_FUNDS`, `ACCOUNT_CLOSED`, `PAYMENT_STOPPED`, `NOT_IN_ORDER`,
+  `RECORDED_IN_ERROR` or `OTHER`.
+- The receipt's reference is `CHEQUE:<bank code>:<number>:<member id>`; the fee is the obligation
+  `cheque:<id>`, whose event is `CHEQUE_BOUNCE_FEE`.
+- The drawer is found for erasure through the receipt's member. While the receipt's money waits
+  in suspense, or was sent back from there, that is the member it named last.
+- No permission: the codes of receipts and payouts are reused (ADR 0067 M12, M17).
+- Locks: the member, the cheque, then its receipt or payout, then the business date and the posting.
 
 ## Check-off (#575, #581)
 

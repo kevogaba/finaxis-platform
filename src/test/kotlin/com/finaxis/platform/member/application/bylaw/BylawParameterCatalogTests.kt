@@ -23,6 +23,7 @@ class BylawParameterCatalogTests {
             "dividend_default_payout_route" to "SAVINGS",
             "payment_allocation_priority" to listOf("LOAN", "FEE", "DEPOSIT", "SHARES"),
             "excess_money_route" to "SAVINGS",
+            "cheque_bounce_fee" to fee("25.00"),
         )
 
     @Test
@@ -178,6 +179,19 @@ class BylawParameterCatalogTests {
             "LOAN",
             null,
         ).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
+        }
+    }
+
+    @Test
+    fun `the fee of a cheque that bounced is money, and may be left out`() {
+        val key = "cheque_bounce_fee"
+        assertTrue(BylawParameterKey.CHEQUE_BOUNCE_FEE !in check(valid - key))
+        assertEquals(
+            check(valid)[BylawParameterKey.CHEQUE_BOUNCE_FEE],
+            check(valid + (key to fee("25")))[BylawParameterKey.CHEQUE_BOUNCE_FEE],
+        )
+        listOf<Any?>("25", fee("-1"), 25, null).forEach {
             assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
         }
     }

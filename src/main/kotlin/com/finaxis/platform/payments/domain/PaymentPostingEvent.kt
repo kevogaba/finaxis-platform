@@ -63,4 +63,7 @@ enum class PaymentPostingEvent(
 
     /** Held money goes back to the member. */
     HELD_MONEY_PAYOUT(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.PAYOUTS_CLEARING)),
+
+    /** A member pays the fee of a cheque that bounced (#580). */
+    CHEQUE_BOUNCE_FEE(setOf(AccountRole.CLEARING), setOf(AccountRole.FEES)),
 }
