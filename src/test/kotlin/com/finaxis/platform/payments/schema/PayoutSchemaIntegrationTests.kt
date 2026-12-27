@@ -102,7 +102,7 @@ class PayoutSchemaIntegrationTests(
         val approved = approvedBy(payer.checker)
         listOf(
             "payout_count" to listOf("payout_count" to 0),
-            "payout_count" to listOf("payout_count" to 1001),
+            "payout_count" to listOf("payout_count" to 2001),
             "total_amount" to listOf("total_amount" to BigDecimal.ZERO),
             "decision" to listOf("decided_at" to now),
             "decision_reason" to decided("REJECTED", payer.checker).toList(),

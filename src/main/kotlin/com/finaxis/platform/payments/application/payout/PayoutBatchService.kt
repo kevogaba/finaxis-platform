@@ -194,6 +194,6 @@ class PayoutBatchService(
 
     private companion object {
         /** What one approval and one file hold. */
-        const val MAX_PAYOUTS = 500
+        const val MAX_PAYOUTS = 2_000
     }
 }

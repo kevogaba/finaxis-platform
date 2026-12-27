@@ -66,6 +66,19 @@ class CheckoffRemittanceTests {
     }
 
     @Test
+    fun `reads the one file of a society of 98,000 members, and not a file without end`() {
+        val people = { count: Int ->
+            arrayOf("Staff No,Name,Deducted") + Array(count) { "P$it,A,10" }
+        }
+
+        assertEquals(98_000, read(*people(98_000)).lines.size)
+        assertEquals(
+            listOf(StatementFinding(0, StatementFindingCode.TOO_MANY_LINES)),
+            read(*people(150_001)).findings,
+        )
+    }
+
+    @Test
     fun `tells every kind of difference apart`() {
         val exact = UUID.randomUUID()
         val short = UUID.randomUUID()

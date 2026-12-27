@@ -17,6 +17,6 @@ class StatementRouteConfiguration {
             pathPattern =
                 "/api/{version}${ApiPaths.Routes.SETTLEMENT_ACCOUNTS}" +
                     "/{settlement_account_id}/statement-imports",
-            maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
+            maxBytes = DocumentContentType.DATA_FILE.maximumSizeBytes,
         )
 }

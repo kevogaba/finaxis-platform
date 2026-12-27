@@ -193,7 +193,7 @@ class StatementReaderTests {
         assertRefused(StatementFindingCode.FILE_UNREADABLE, read(FileFormat.MT940, "a,b"))
         assertRefused(
             StatementFindingCode.TOO_MANY_LINES,
-            csv(layout, HEADER + "R1,01/12/2026 10:00:00,a,Completed,5,,,\n".repeat(50_001)),
+            csv(layout, HEADER + "R1,01/12/2026 10:00:00,a,Completed,5,,,\n".repeat(150_001)),
         )
     }
 

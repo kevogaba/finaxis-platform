@@ -229,8 +229,11 @@ class DocumentStoreService(
     ): ApplicationException? {
         val type = DocumentContentType.of(contentType)?.takeIf { it in accepted }
         return when {
-            content.size > DocumentContentType.MAXIMUM_SIZE_BYTES -> {
-                RequestTooLargeException("document_store.too_large", "A document is at most 5 MiB.")
+            content.size > (type?.maximumSizeBytes ?: DocumentContentType.MAXIMUM_SIZE_BYTES) -> {
+                RequestTooLargeException(
+                    "document_store.too_large",
+                    "A document is at most 5 MiB, and a data file 10 MiB.",
+                )
             }
 
             content.isEmpty() -> {

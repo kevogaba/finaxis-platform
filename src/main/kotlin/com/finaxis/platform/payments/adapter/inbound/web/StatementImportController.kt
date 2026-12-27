@@ -64,8 +64,8 @@ class StatementUploadController(
     @Operation(
         summary = "Upload a statement",
         description =
-            "The body is the file itself, at most 5 MiB and 50,000 transactions, laid out as the " +
-                "account's statement profile says. It is read after the answer: read the " +
+            "The body is the file itself, at most 10 MiB and 150,000 transactions, laid out as " +
+                "the account's statement profile says. It is read after the answer: read the " +
                 "import until it is no longer UPLOADED. A file is kept whole or REFUSED, with " +
                 "what is wrong by line, and a refused one is destroyed. A transaction that an " +
                 "earlier file had is not kept twice, so periods may overlap. Requires " +

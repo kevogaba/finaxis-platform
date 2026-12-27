@@ -633,7 +633,7 @@ Owner `common` (document store). #535. STD, TENANT.
 | --- | --- | --- | --- |
 | `storage_key` | `TEXT` | no | Opaque, random; no name or identifier in it |
 | `content_type` | `TEXT` | no | From the bounded list |
-| `size_bytes` | `BIGINT` | no | Plaintext size, `> 0` and at most 5 MiB (5,242,880) |
+| `size_bytes` | `BIGINT` | no | Plaintext size, `> 0` and at most 5 MiB (5,242,880), or 10 MiB for `application/octet-stream` (`V137`) |
 | `sha256` | `BYTEA` | no | 32 bytes, of the **ciphertext** |
 | `object_key_enc` | `TEXT` | no | Random per-object key sealed by the tenant data key |
 | `encryption_format` | `TEXT` | no | AES-256-GCM in one operation, with its version |

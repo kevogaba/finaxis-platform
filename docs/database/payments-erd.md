@@ -3,7 +3,7 @@
 This document is the database-design authority for epic #566 (E4 Payments, teller and check-off).
 [ADR 0067](../adr/0067-payments-teller-and-check-off.md) records the decisions (D1-D15), workflows
 (W1-W6), owner decisions (O1-O10) and design points (M1-M19) it implements. ADR 0067 is
-**Accepted**, and every table below is built (`V113` to `V124`).
+**Accepted**, and every table below is built (`V113` to `V124`, and `V137`).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0067 where a decision moves) first, then write the forward-only migration.
@@ -337,7 +337,7 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `EXPORTED`, `SETTLED`, `REJECTED`,
 | --- | --- | --- | --- |
 | `settlement_account_id` | `UUID` | no | FK(settlement_account) |
 | `file_profile_id` | `UUID` | no | FK(file_profile), kind `PAYOUT_BATCH` |
-| `payout_count` | `INTEGER` | no | `> 0` |
+| `payout_count` | `INTEGER` | no | 1 to 2,000 (1,000 until `V137`) |
 | `total_amount` | Money | no | `> 0`; what the checker approves |
 | `stored_object_id` | `UUID` | yes | FK to `stored_object`; set exactly from `EXPORTED` on |
 | `exported_at` | `TIMESTAMPTZ` | yes | With it. The file is made once; downloading it again returns the same one, audited |

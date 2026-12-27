@@ -9,7 +9,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * The object format `AES-256-GCM/v1` (ADR 0062 P2): `nonce || ciphertext || tag` under a key of the
  * object's own, with the format, tenant, object id and content type as associated data, so bytes
- * moved to another object, tenant or type do not open. One operation over at most 5 MiB.
+ * moved to another object, tenant or type do not open. One operation over at most 10 MiB.
  */
 internal object DocumentCipher {
     const val FORMAT = "AES-256-GCM/v1"

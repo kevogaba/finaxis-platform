@@ -9,11 +9,15 @@ It is not part of `test`, `check` or `qualityGate`. Docker must be up.
 ```bash
 ./gradlew checkoffPeak
 ./gradlew checkoffPeak -Ppeak.average-members=6000
+./gradlew checkoffPeak -Ppeak.members=98000
 ```
 
 `peak.average-members` is how many members one employer pays for in an average month, 2,500 unless
 stated; the run takes twice as many. Set it to the society's own figure before relying on the
-result.
+result. `peak.members` states the exact number instead: one employer's file for nearly everyone.
+
+The same task runs `PayoutPeakTest`: the largest payout batch, 2,000 payouts, from its preparation
+to settled. `--tests '*PayoutPeakTest'` or `--tests '*CheckoffPeakTest'` runs one of them.
 
 The run fails unless every member is credited once, the receipts add up to the employer's payment,
 and running the crediting again changes nothing. It prints the time of each step:
@@ -26,17 +30,30 @@ checkoff-peak crediting: 5000 members in ..., ... a second
 the time the society has between the employer's payment and its close of business. The job stops
 while the business day is closed.
 
-## Recorded result
+## Recorded results
 
 2026-12-27, on a shared virtual machine with 4 cores (Intel Xeon, 2.10 GHz) and 16 GB, with the
-database in a container on the same machine and 2,500 average members, so 5,000 were paid for:
+database in a container on the same machine.
 
-| Step | Time | Members a second |
-| --- | --- | --- |
-| The schedule | 24 s | 210 |
-| Reading the employer's file | 7 s | 755 |
-| Crediting | 4 min 22 s | 19 |
+| Step | 5,000 people | 20,000 people | 98,000 people |
+| --- | --- | --- | --- |
+| The schedule | 24 s | 1 min 17 s | 4 min 31 s |
+| Reading the employer's file | 7 s | 21 s | 1 min 7 s |
+| Joining the payment to the file | not timed | 0.1 s | 0.1 s |
+| Crediting | 4 min 22 s | 11 min 52 s | 46 min 38 s |
+| The end-of-day checks | not timed | 0.06 s | 0.1 s |
 
-Every member was credited once, the receipts added up to the employer's payment, and running the
-crediting again changed nothing. The members are credited one after another, so the time grows with
-their number.
+In each run every member was credited once, the receipts added up to the employer's payment, and
+running the crediting again changed nothing. The members are credited one after another, because
+receipt and journal numbers have no gaps, so the time grows with their number and more workers do
+not shorten it. The time for each member did not grow with the size of the file.
+
+The largest payout batch, 2,000 payouts:
+
+| Step | Time |
+| --- | --- |
+| Preparing | 0.2 s |
+| Approving | 5.3 s |
+| Posting, in the background | 56 s |
+| Exporting the file | 3.8 s |
+| Settling | 5.0 s |

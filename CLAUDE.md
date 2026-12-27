@@ -549,9 +549,11 @@ route through `PayoutDispatcher` (event `DIVIDEND_PAYOUT`), and `HeldForAdmissio
 (`PaymentsCutover`, `ReceiptsOnly`, `common::payments`) is refused until every provider answers
 `unready` with nothing. **A new product that takes a member's payment is an `ObligationProvider`,
 and its direct entry route asks `ReceiptsOnly` first.**
-#584 recorded the gate in `docs/architecture/payments-readiness-report.md` (its decision, known
-limits and go-live conditions; **not a go-live approval**), the set-up order in
-`docs/operations/payments-setup.md` and the month-end peak test, `./gradlew checkoffPeak`.
+#584 recorded the gate in `docs/architecture/payments-readiness-report.md`: **GO for product
+work** since 2026-12-27, **not a go-live approval** (known limits and open go-live conditions), the
+set-up order in `docs/operations/payments-setup.md` and the month-end peak test,
+`./gradlew checkoffPeak`. One file of an employer or a statement holds up to 150,000 lines and
+10 MiB, and a payout batch 2,000.
 
 **Partly built:** the `deposits` module (epic #585, E5: BOSA deposits and FOSA savings on one
 engine). The design is `docs/adr/0068-member-deposits-and-savings.md` (proposed until merged) and
@@ -2433,6 +2435,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `…020`, requiring the family's view), `TENANT` scope, held by the administrators only. The
   catalogue is now 216 codes, 215 `ACTIVE`. `DepositOffsetPermissionMigrationTests` re-runs the
   permission section.
+- `V137__payment_file_sizes.sql` — **two widened CHECKs, no table, no grant, no trigger** (#584):
+  `chk_stored_object_size` admits 10 MiB for `application/octet-stream` (statements, payment and
+  check-off files; `DocumentContentType.maximumSizeBytes`); every other type keeps 5 MiB.
+  `chk_payout_batch_payout_count` admits 2,000.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2580,6 +2586,7 @@ permissions).
 `V134` is the standing instructions and month-end charges of savings (three tables, default messages).
 `V135` is the unclaimed savings (one table, a version of the Tanzanian packs, two permissions).
 `V136` is the refunds and offsets of deposits (two tables, one column, two permissions).
+`V137` is the size of a data file and of a payout batch (two CHECKs).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
