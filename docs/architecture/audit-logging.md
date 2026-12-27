@@ -245,6 +245,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `exchange_rate.propose` (`MEDIUM`; #444, ADR 0054: one row per rate of a batch) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status` |
 | `exchange_rate.approve` (`HIGH`; #444: a second person approved the rate, superseding the one in force) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status`, `requestedBy` |
 | `exchange_rate.reject` (`HIGH`; #444) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status`, `requestedBy`, `reasonLength` |
+| `exchange_rate.revoke` (`HIGH`; ADR 0054: someone other than its approver took an approved rate out of force) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status`, `requestedBy`, `reasonLength` |
 | `exchange_rate.withdraw` (`MEDIUM`; #444: only the proposer withdraws) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status` |
 | `exchange_rate_tolerance.propose` (`HIGH`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode` (absent for the tenant default), `status` |
 | `exchange_rate_tolerance.approve` (`HIGH`; #444: replaces the approved row of its scope) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status`, `requestedBy` |
@@ -277,7 +278,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `opening_balance.cancel` (`HIGH`; #520: the maker's withdrawal) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reasonLength` |
 | `opening_balance.cancel_stranded` (`HIGH`; #520: an administrator, break-glass) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reasonLength` |
 | `opening_balance.reverse` (`CRITICAL`; #520: break-glass, before trading) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reversalJournalEntryId` (the primary reversal), `journalsPosted`, `reasonLength` |
-| `exchange_rate_tolerance.retire` (`HIGH`; #444: the band is switched off) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
+| `exchange_rate_tolerance.retire` (`HIGH`; #444: the band is switched off) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status`, `requestedBy`, `reasonLength` |
 | `fx_revaluation.run` (`MEDIUM`; #445, ADR 0055: one row per run, written in the run's transaction, so a rolled-back run leaves none. The balances, the closing rate and every adjustment stay on `fx_revaluation_line`) | `FX_REVALUATION_RUN` | `fiscalPeriodId`, `endDate` (the revaluation date), `linesConsidered`, `linesAdjusted`, `journalsPosted` |
 | `chart_template.adopt` (`MEDIUM`; #523) | `CHART_TEMPLATE_ADOPTION` | `status` |
 | `chart_template.approve` (`HIGH`; #523: the approval creates the chart) | `CHART_TEMPLATE_ADOPTION` | `status`, `accountCount` |

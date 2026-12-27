@@ -115,6 +115,7 @@ class JooqExchangeRateToleranceStore(
     override fun retire(
         approved: ExchangeRateToleranceSnapshot,
         retiredBy: UUID,
+        reason: String?,
     ): Boolean {
         requireActiveTransaction("Retiring an exchange rate tolerance")
         val now = OffsetDateTime.now(clock)
@@ -123,6 +124,7 @@ class JooqExchangeRateToleranceStore(
             .set(EXCHANGE_RATE_TOLERANCE.STATUS, ExchangeRateToleranceStatus.RETIRED.name)
             .set(EXCHANGE_RATE_TOLERANCE.RETIRED_BY, retiredBy)
             .set(EXCHANGE_RATE_TOLERANCE.RETIRED_AT, now)
+            .set(EXCHANGE_RATE_TOLERANCE.RETIREMENT_REASON, reason)
             .set(EXCHANGE_RATE_TOLERANCE.UPDATED_AT, now)
             .set(EXCHANGE_RATE_TOLERANCE.UPDATED_BY, retiredBy)
             .set(EXCHANGE_RATE_TOLERANCE.ROW_VERSION, approved.rowVersion + 1)
@@ -190,6 +192,7 @@ class JooqExchangeRateToleranceStore(
             decisionReason = row.decisionReason,
             retiredBy = row.retiredBy,
             retiredAt = row.retiredAt,
+            retirementReason = row.retirementReason,
             rowVersion = checkNotNull(row.rowVersion),
         )
 }

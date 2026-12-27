@@ -22,6 +22,7 @@ data class ExchangeRateToleranceSnapshot(
     val decisionReason: String?,
     val retiredBy: UUID?,
     val retiredAt: OffsetDateTime?,
+    val retirementReason: String?,
     val rowVersion: Long,
 )
 
@@ -92,12 +93,14 @@ interface ExchangeRateToleranceStore {
     ): ExchangeRateToleranceSnapshot?
 
     /**
-     * Retires [approved], which the caller holds locked, on behalf of [retiredBy]. Conditional on
-     * the row still being `APPROVED` at its row version; false when that no longer held.
+     * Retires [approved], which the caller holds locked, on behalf of [retiredBy], for [reason],
+     * or none when an approved successor replaces it. Conditional on the row still being
+     * `APPROVED` at its row version; false when that no longer held.
      */
     fun retire(
         approved: ExchangeRateToleranceSnapshot,
         retiredBy: UUID,
+        reason: String?,
     ): Boolean
 
     /** Up to [limit] of the tenant's rows, optionally of one [status], newest proposal first. */

@@ -391,7 +391,7 @@ class ExchangeRateControllerTests
             toleranceCall("/$rateId/reject", """{"reason":"No"}""", approve)
                 .andExpect { status { isOk() } }
             toleranceCall("/$rateId/withdraw", null, propose).andExpect { status { isOk() } }
-            toleranceCall("/$rateId/retire", null, approve).andExpect {
+            toleranceCall("/$rateId/retire", """{"reason":"Unused"}""", approve).andExpect {
                 status { isOk() }
                 jsonPath("$.status") { value("RETIRED") }
             }
@@ -402,7 +402,7 @@ class ExchangeRateControllerTests
             val retire = argumentCaptor<ExchangeRateToleranceDecisionCommand>()
             verify(tolerances).retire(retire.capture())
             assertEquals(
-                ExchangeRateToleranceDecisionCommand(organisationId, rateId, actorId, null),
+                ExchangeRateToleranceDecisionCommand(organisationId, rateId, actorId, "Unused"),
                 retire.firstValue,
             )
             val reject = argumentCaptor<ExchangeRateToleranceDecisionCommand>()
@@ -497,6 +497,10 @@ class ExchangeRateControllerTests
                 decidedBy = null,
                 decidedAt = null,
                 decisionReason = null,
+                supersededByRateId = null,
+                revokedBy = null,
+                revokedAt = null,
+                revocationReason = null,
                 rowVersion = 0,
             )
 
@@ -517,6 +521,7 @@ class ExchangeRateControllerTests
             decisionReason = null,
             retiredBy = null,
             retiredAt = null,
+            retirementReason = null,
             rowVersion = 0,
         )
 

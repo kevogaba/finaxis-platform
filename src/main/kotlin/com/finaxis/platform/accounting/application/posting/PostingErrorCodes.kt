@@ -902,6 +902,12 @@ object PostingErrorCodes {
     /** The reference rate was already approved, rejected, withdrawn or superseded (#444). */
     const val EXCHANGE_RATE_NOT_PENDING = "accounting.exchange_rate_not_pending"
 
+    /** Only an approved reference rate can be revoked. */
+    const val EXCHANGE_RATE_NOT_APPROVED = "accounting.exchange_rate_not_approved"
+
+    /** The person who approved a reference rate cannot revoke it. */
+    const val EXCHANGE_RATE_REVOKER_IS_APPROVER = "accounting.exchange_rate_revoker_is_approver"
+
     /** The currency, type and date already have a pending proposal (#444). */
     const val EXCHANGE_RATE_PENDING = "accounting.exchange_rate_pending"
 
@@ -911,7 +917,7 @@ object PostingErrorCodes {
     /** Only the person who proposed a reference rate may withdraw it (#444). */
     const val EXCHANGE_RATE_NOT_THE_PROPOSER = "accounting.exchange_rate_not_the_proposer"
 
-    /** A reference rate's rejection requires a reason (#444). */
+    /** Rejecting or revoking a reference rate requires a reason (#444). */
     const val EXCHANGE_RATE_REASON_REQUIRED = "accounting.exchange_rate_reason_required"
 
     /** A reference rate's rejection reason is longer than 500 characters (#444). */
@@ -950,11 +956,11 @@ object PostingErrorCodes {
     const val EXCHANGE_RATE_TOLERANCE_RETIRER_IS_APPROVER =
         "accounting.exchange_rate_tolerance_retirer_is_approver"
 
-    /** A tolerance's rejection requires a reason (#444). */
+    /** Rejecting or retiring a tolerance requires a reason (#444). */
     const val EXCHANGE_RATE_TOLERANCE_REASON_REQUIRED =
         "accounting.exchange_rate_tolerance_reason_required"
 
-    /** A tolerance rejection reason is longer than 500 characters (#444). */
+    /** A tolerance's rejection or retirement reason is longer than 500 characters (#444). */
     const val EXCHANGE_RATE_TOLERANCE_REASON_TOO_LONG =
         "accounting.exchange_rate_tolerance_reason_too_long"
 

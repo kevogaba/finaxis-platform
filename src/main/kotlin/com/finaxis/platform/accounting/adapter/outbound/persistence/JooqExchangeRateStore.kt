@@ -23,9 +23,9 @@ import java.util.UUID
  * The `exchange_rate` adapter behind [ExchangeRateStore] (`V53`, #444).
  *
  * Every statement carries the tenant predicate and the organisation of a snapshot is read from the
- * row, never echoed from the caller. A decision and a supersession are `UPDATE`s conditional on the
- * row's status and version, so one written from a stale read changes nothing, and they write only
- * the columns `V53` lets the application role update.
+ * row, never echoed from the caller. A decision, a supersession and a revocation are `UPDATE`s
+ * conditional on the row's status and version, so one written from a stale read changes nothing,
+ * and they write only the columns `V53` and `V125` let the application role update.
  */
 @Component
 class JooqExchangeRateStore(
@@ -121,20 +121,47 @@ class JooqExchangeRateStore(
 
     override fun supersede(
         approved: ExchangeRateSnapshot,
-        supersededBy: UUID,
+        successor: ExchangeRateSnapshot,
+        actorId: UUID,
     ): Boolean {
         requireActiveTransaction("Superseding a reference exchange rate")
         return dsl
             .update(EXCHANGE_RATE)
             .set(EXCHANGE_RATE.STATUS, ExchangeRateStatus.SUPERSEDED.name)
+            .set(EXCHANGE_RATE.SUPERSEDED_BY_RATE_ID, successor.id)
             .set(EXCHANGE_RATE.UPDATED_AT, OffsetDateTime.now(clock))
-            .set(EXCHANGE_RATE.UPDATED_BY, supersededBy)
+            .set(EXCHANGE_RATE.UPDATED_BY, actorId)
             .set(EXCHANGE_RATE.ROW_VERSION, approved.rowVersion + 1)
             .where(EXCHANGE_RATE.ORGANISATION_ID.eq(approved.organisationId))
             .and(EXCHANGE_RATE.ID.eq(approved.id))
             .and(EXCHANGE_RATE.STATUS.eq(ExchangeRateStatus.APPROVED.name))
             .and(EXCHANGE_RATE.ROW_VERSION.eq(approved.rowVersion))
             .execute() == 1
+    }
+
+    override fun revoke(
+        approved: ExchangeRateSnapshot,
+        revokedBy: UUID,
+        reason: String,
+    ): ExchangeRateSnapshot? {
+        requireActiveTransaction("Revoking a reference exchange rate")
+        val now = OffsetDateTime.now(clock)
+        return dsl
+            .update(EXCHANGE_RATE)
+            .set(EXCHANGE_RATE.STATUS, ExchangeRateStatus.REVOKED.name)
+            .set(EXCHANGE_RATE.REVOKED_BY, revokedBy)
+            .set(EXCHANGE_RATE.REVOKED_AT, now)
+            .set(EXCHANGE_RATE.REVOCATION_REASON, reason)
+            .set(EXCHANGE_RATE.UPDATED_AT, now)
+            .set(EXCHANGE_RATE.UPDATED_BY, revokedBy)
+            .set(EXCHANGE_RATE.ROW_VERSION, approved.rowVersion + 1)
+            .where(EXCHANGE_RATE.ORGANISATION_ID.eq(approved.organisationId))
+            .and(EXCHANGE_RATE.ID.eq(approved.id))
+            .and(EXCHANGE_RATE.STATUS.eq(ExchangeRateStatus.APPROVED.name))
+            .and(EXCHANGE_RATE.ROW_VERSION.eq(approved.rowVersion))
+            .returning()
+            .fetchOne()
+            ?.let(::toSnapshot)
     }
 
     override fun approvedOn(
@@ -207,6 +234,10 @@ class JooqExchangeRateStore(
             decidedBy = row.decidedBy,
             decidedAt = row.decidedAt,
             decisionReason = row.decisionReason,
+            supersededByRateId = row.supersededByRateId,
+            revokedBy = row.revokedBy,
+            revokedAt = row.revokedAt,
+            revocationReason = row.revocationReason,
             rowVersion = checkNotNull(row.rowVersion),
         )
 }

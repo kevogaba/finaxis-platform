@@ -74,7 +74,7 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
-            // V53 (#444): a reference rate's and a tolerance's decision columns only; who
+            // V53 (#444), V125: a reference rate's and a tolerance's decision columns only; who
             // proposed what, for which day and at what value is never rewritten.
             "exchange_rate" to
                 appendOnly.copy(
@@ -84,6 +84,10 @@ object NarrowedTablePrivileges {
                             "decided_by",
                             "decided_at",
                             "decision_reason",
+                            "revoked_by",
+                            "revoked_at",
+                            "revocation_reason",
+                            "superseded_by_rate_id",
                             "updated_at",
                             "updated_by",
                             "row_version",
@@ -99,6 +103,7 @@ object NarrowedTablePrivileges {
                             "decision_reason",
                             "retired_by",
                             "retired_at",
+                            "retirement_reason",
                             "updated_at",
                             "updated_by",
                             "row_version",

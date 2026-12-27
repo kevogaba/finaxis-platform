@@ -1,15 +1,18 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.ApproveExchangeRatesRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateBatchResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateReasonRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ProposeExchangeRatesRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.RejectExchangeRatesRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toProposed
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.application.rates.DecideExchangeRatesCommand
 import com.finaxis.platform.accounting.application.rates.ExchangeRateDecisionCommand
 import com.finaxis.platform.accounting.application.rates.ExchangeRateFilter
 import com.finaxis.platform.accounting.application.rates.ExchangeRateService
@@ -51,7 +54,7 @@ import java.util.UUID
 /**
  * REST controller for the reference exchange rates (ADR 0054, issue #444): a batch is proposed, a
  * second person approves or rejects each rate, only the proposer withdraws, and an approved rate
- * is never edited.
+ * is never edited: a correction supersedes it, or a second person revokes it.
  *
  * The caller is the ambient accounting context, never the body. Each mutation is a SERIALIZABLE
  * idempotent route whose service joins the transaction the accounting boundary opened and whose
@@ -297,6 +300,156 @@ class ExchangeRateController(
         val context = contexts.requireTenantContext()
         return rates
             .reject(
+                ExchangeRateDecisionCommand(
+                    context.organisationId,
+                    id,
+                    context.actorId,
+                    request?.reason,
+                ),
+            ).toResponse()
+    }
+
+    /** Approve several pending rates. */
+    @PostMapping("/approve")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @PreAuthorize("hasAuthority('exchange_rate.approve')")
+    @Operation(
+        summary = "Approve several reference exchange rates",
+        description =
+            "Approves 1 to 100 pending rates, all or none, each as the single act does. A " +
+                "refusal about one names it as `rate_ids[n]`.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "Rates approved",
+            content = [Content(schema = Schema(implementation = ExchangeRateBatchResponse::class))],
+        ),
+        ApiResponse(responseCode = "404", description = "A rate is not found in the tenant"),
+        ApiResponse(responseCode = "409", description = "A rate was already decided"),
+        ApiResponse(
+            responseCode = "422",
+            description = "A rate is named twice",
+        ),
+    )
+    fun approveAll(
+        @RequestBody @Valid request: ApproveExchangeRatesRequest,
+    ): ExchangeRateBatchResponse {
+        val context = contexts.requireTenantContext()
+        val decided =
+            rates.approveAll(
+                DecideExchangeRatesCommand(
+                    organisationId = context.organisationId,
+                    actorId = context.actorId,
+                    rateIds = requireNotNull(request.rateIds),
+                ),
+            )
+        return ExchangeRateBatchResponse(decided.map { it.toResponse() })
+    }
+
+    /** Reject several pending rates. */
+    @PostMapping("/reject")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @PreAuthorize("hasAuthority('exchange_rate.approve')")
+    @Operation(
+        summary = "Reject several reference exchange rates",
+        description =
+            "Rejects 1 to 100 pending rates for one reason, all or none. A refusal about one " +
+                "names it as `rate_ids[n]`.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "Rates rejected",
+            content = [Content(schema = Schema(implementation = ExchangeRateBatchResponse::class))],
+        ),
+        ApiResponse(responseCode = "404", description = "A rate is not found in the tenant"),
+        ApiResponse(responseCode = "409", description = "A rate was already decided"),
+        ApiResponse(
+            responseCode = "422",
+            description = "A rate is named twice, or the reason is missing or too long",
+        ),
+    )
+    fun rejectAll(
+        @RequestBody @Valid request: RejectExchangeRatesRequest,
+    ): ExchangeRateBatchResponse {
+        val context = contexts.requireTenantContext()
+        val decided =
+            rates.rejectAll(
+                DecideExchangeRatesCommand(
+                    organisationId = context.organisationId,
+                    actorId = context.actorId,
+                    rateIds = requireNotNull(request.rateIds),
+                    reason = request.reason,
+                ),
+            )
+        return ExchangeRateBatchResponse(decided.map { it.toResponse() })
+    }
+
+    /** Revokes an approved rate. */
+    @PostMapping("/{id}/revoke")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @PreAuthorize("hasAuthority('exchange_rate.approve')")
+    @Operation(
+        summary = "Revoke a reference exchange rate",
+        description =
+            "Takes an approved rate out of force with nothing in its place, for a reason kept on " +
+                "the rate. The person who approved it cannot. Posted journals do not change; a " +
+                "period whose closing rate is revoked cannot close until another is approved.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "Rate revoked",
+            content = [Content(schema = Schema(implementation = ExchangeRateResponse::class))],
+        ),
+        ApiResponse(responseCode = "404", description = "Rate not found in the tenant"),
+        ApiResponse(responseCode = "409", description = "The rate is not approved"),
+        ApiResponse(
+            responseCode = "422",
+            description = "The reason is missing or longer than 500 characters",
+        ),
+    )
+    fun revoke(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) request: ExchangeRateReasonRequest?,
+    ): ExchangeRateResponse {
+        val context = contexts.requireTenantContext()
+        return rates
+            .revoke(
                 ExchangeRateDecisionCommand(
                     context.organisationId,
                     id,

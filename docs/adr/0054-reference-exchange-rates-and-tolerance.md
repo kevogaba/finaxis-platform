@@ -51,7 +51,7 @@ Implementation notes that refine the text below:
   transaction (`retired_by` is the new approver). The new approver must differ from the retired
   row's approver, else 403 `accounting.exchange_rate_tolerance_retirer_is_approver`: one person
   cannot replace a band that another approved and so have both of their approvals stand as the one
-  that matters. A retirement has no reason (the CHECK ties `decision_reason` to `REJECTED`).
+  that matters. A retirement has a reason of its own since `V125` (see the amendment below).
 - The audit rows carry the new fact keys `currencyCode`, `rateType` and `rateDate`, and reuse
   `requestedBy` and `status`. No rate, band or reason is ever written to `audit_event`; the rate and
   band are on the aggregate, and a rejection reason is on the row, never in the audit row.
@@ -59,6 +59,22 @@ Implementation notes that refine the text below:
   and only configures a later check, so `FinancialTransactionAtomicityFixture` does not apply to it
   (ADR 0018 governs a write that changes money). The lifecycle's own atomicity (the decision, the
   supersession or retirement and the audit row commit together) is proved by its integration tests.
+
+## Amendment: revocation and reasons (`V125`)
+
+- **An approved rate can be revoked.** Until now a wrong rate could only be corrected, so one that
+  should never have existed (a wrong day, a wrong type) stayed in force. `REVOKED` takes it out of
+  force with nothing in its place. It is a second person's act like the approval it undoes: whoever
+  approved the rate is refused (403 `accounting.exchange_rate_revoker_is_approver`), under
+  `exchange_rate.approve`, with a reason kept on the row. The approval stays as evidence. Posted
+  journals keep the rate they declared, a revaluation run keeps the rate it used, and a period whose
+  `CLOSING` rate was revoked is refused `FX_REVALUATION_CLOSING_RATE_MISSING` at close until another
+  is approved.
+- **A superseded rate names its successor** (`superseded_by_rate_id`).
+- **A batch is decided as it is proposed**: `POST /exchange-rates/approve` and `/reject` take 1 to
+  100 pending rates, all or none, with one audit row for each. The rates are locked in id order.
+- **Retiring a tolerance needs a reason** (`retirement_reason`), because retiring the default turns
+  the check off for every currency. A band that an approved successor replaces has none.
 
 Date: 2026-12-15
 

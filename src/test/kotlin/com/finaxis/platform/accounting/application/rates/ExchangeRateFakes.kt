@@ -42,6 +42,10 @@ internal class InMemoryExchangeRateStore : ExchangeRateStore {
                 decidedBy = null,
                 decidedAt = null,
                 decisionReason = null,
+                supersededByRateId = null,
+                revokedBy = null,
+                revokedAt = null,
+                revocationReason = null,
                 rowVersion = 0,
             )
         rows[row.id] = row
@@ -91,14 +95,33 @@ internal class InMemoryExchangeRateStore : ExchangeRateStore {
 
     override fun supersede(
         approved: ExchangeRateSnapshot,
-        supersededBy: UUID,
+        successor: ExchangeRateSnapshot,
+        actorId: UUID,
     ): Boolean {
         rows[approved.id] =
             approved.copy(
                 status = ExchangeRateStatus.SUPERSEDED,
+                supersededByRateId = successor.id,
                 rowVersion = approved.rowVersion + 1,
             )
         return true
+    }
+
+    override fun revoke(
+        approved: ExchangeRateSnapshot,
+        revokedBy: UUID,
+        reason: String,
+    ): ExchangeRateSnapshot {
+        val revoked =
+            approved.copy(
+                status = ExchangeRateStatus.REVOKED,
+                revokedBy = revokedBy,
+                revokedAt = OffsetDateTime.now(),
+                revocationReason = reason,
+                rowVersion = approved.rowVersion + 1,
+            )
+        rows[approved.id] = revoked
+        return revoked
     }
 
     override fun list(
@@ -148,6 +171,7 @@ internal class InMemoryExchangeRateToleranceStore : ExchangeRateToleranceStore {
                 decisionReason = null,
                 retiredBy = null,
                 retiredAt = null,
+                retirementReason = null,
                 rowVersion = 0,
             )
         rows[row.id] = row
@@ -196,12 +220,14 @@ internal class InMemoryExchangeRateToleranceStore : ExchangeRateToleranceStore {
     override fun retire(
         approved: ExchangeRateToleranceSnapshot,
         retiredBy: UUID,
+        reason: String?,
     ): Boolean {
         rows[approved.id] =
             approved.copy(
                 status = ExchangeRateToleranceStatus.RETIRED,
                 retiredBy = retiredBy,
                 retiredAt = OffsetDateTime.now(),
+                retirementReason = reason,
                 rowVersion = approved.rowVersion + 1,
             )
         return true

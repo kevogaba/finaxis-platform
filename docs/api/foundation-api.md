@@ -5929,6 +5929,9 @@ actor or an organisation is 400 `invalid_json`.
 | POST | `/exchange-rates` | Propose 1 to 100 rates, all or none, 201; a refusal about one names it as `rates[n]` in `violations` | `exchange_rate.propose` |
 | POST | `/exchange-rates/{id}/approve` | Approve; supersedes the rate in force | `exchange_rate.approve` |
 | POST | `/exchange-rates/{id}/reject` | Reject with a reason | `exchange_rate.approve` |
+| POST | `/exchange-rates/approve` | Approve 1 to 100 pending rates, all or none | `exchange_rate.approve` |
+| POST | `/exchange-rates/reject` | Reject 1 to 100 pending rates for one reason, all or none | `exchange_rate.approve` |
+| POST | `/exchange-rates/{id}/revoke` | Take an approved rate out of force, with a reason; not by its approver | `exchange_rate.approve` |
 | POST | `/exchange-rates/{id}/withdraw` | Withdraw (proposer only) | `exchange_rate.propose` |
 | GET | `/exchange-rates` | Offset page, filterable | `exchange_rate.view` |
 | GET | `/exchange-rates/{id}` | One rate | `exchange_rate.view` |
@@ -5936,7 +5939,7 @@ actor or an organisation is 400 `invalid_json`.
 | POST | `/exchange-rate-tolerances/{id}/approve` | Approve; retires the band in force | `exchange_rate_tolerance.approve` |
 | POST | `/exchange-rate-tolerances/{id}/reject` | Reject with a reason | `exchange_rate_tolerance.approve` |
 | POST | `/exchange-rate-tolerances/{id}/withdraw` | Withdraw (proposer only) | `exchange_rate_tolerance.propose` |
-| POST | `/exchange-rate-tolerances/{id}/retire` | Retire an approved band | `exchange_rate_tolerance.approve` |
+| POST | `/exchange-rate-tolerances/{id}/retire` | Retire an approved band, with a reason; not by its approver | `exchange_rate_tolerance.approve` |
 | GET | `/exchange-rate-tolerances` | Offset page, filter `status` | `exchange_rate.view` |
 | GET | `/exchange-rate-tolerances/{id}` | One band | `exchange_rate.view` |
 
@@ -5982,8 +5985,9 @@ currency has no rate to itself (422 `accounting.exchange_rate_currency_functiona
 `PENDING` rate for a key is 409 `accounting.exchange_rate_pending`. The 201 body is `{items}`, one
 rate per request item in order: `id`, `currency_code`, `functional_currency_code`, `rate_type`,
 `rate_date`, `rate`, `source`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`,
-`SUPERSEDED`), `proposed_by`, `proposed_at`, `decided_by`, `decided_at`, `decision_reason` and
-`row_version`.
+`SUPERSEDED`, `REVOKED`), `proposed_by`, `proposed_at`, `decided_by`, `decided_at`,
+`decision_reason`, `superseded_by_rate_id` (the correction that replaced a superseded rate; null for
+one replaced before `V125`), `revoked_by`, `revoked_at`, `revocation_reason` and `row_version`.
 
 **Decide.** `approve` and `withdraw` take no body; `reject` takes `{"reason": "..."}`, required and
 at most 500 characters (422 `accounting.exchange_rate_reason_required` /
@@ -5992,6 +5996,18 @@ rejecting is 403 `accounting.exchange_rate_self_approval`; anyone but the propos
 403 `accounting.exchange_rate_not_the_proposer`; a rate already decided is 409
 `accounting.exchange_rate_not_pending`; another tenant's id is 404
 `accounting.exchange_rate_not_found`.
+
+**Decide several.** `POST /exchange-rates/approve` takes `{"rate_ids": ["..."]}` and `/reject`
+`{"rate_ids": ["..."], "reason": "..."}`: 1 to 100 ids (400 otherwise), each once (422
+`accounting.exchange_rate_batch_invalid`). All are decided or none is, and the answer is `{items}` in
+the order asked. The rules are the single act's, and a refusal about one rate names it as
+`rate_ids[n]` in `violations`.
+
+**Revoke.** `POST /exchange-rates/{id}/revoke` takes `{"reason": "..."}`, required and bounded as a
+rejection's. Only an `APPROVED` rate is revoked (409 `accounting.exchange_rate_not_approved`), never
+by the person who approved it (403 `accounting.exchange_rate_revoker_is_approver`). Nothing replaces
+it: a foreign posting dated that day may then find no reference, and a period whose `CLOSING` rate
+was revoked cannot close until another is approved. Journals already posted do not change.
 
 **List.** `GET /exchange-rates?page=0&size=25` newest proposal first, with optional
 `currency_code`, `rate_type`, `status` and `from`/`to` (`dd-MM-yyyy`, inclusive, on `rate_date`,
@@ -6004,7 +6020,9 @@ filter is 400 `invalid_parameter`; a page or size out of range is refused.
 `accounting.exchange_rate_tolerance_invalid`. The response carries `id`, `currency_code`,
 `band_bps`, `max_rate_age_days`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`,
 `RETIRED`), `proposed_by`, `proposed_at`, `decided_by`, `decided_at`, `decision_reason`,
-`retired_by`, `retired_at` and `row_version`. The second-person rules are the rates' with the
+`retired_by`, `retired_at`, `retirement_reason` (null for a band its successor replaced) and
+`row_version`. `retire` takes `{"reason": "..."}`, required (422
+`accounting.exchange_rate_tolerance_reason_required`). The second-person rules are the rates' with the
 `accounting.exchange_rate_tolerance_*` codes, and the person who approved a band cannot retire it or
 approve its replacement (403 `accounting.exchange_rate_tolerance_retirer_is_approver`); retiring a
 band that is not approved is 409 `accounting.exchange_rate_tolerance_not_approved`. **No non-admin

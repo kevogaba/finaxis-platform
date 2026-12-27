@@ -115,7 +115,7 @@ class JooqExchangeRateStoreIntegrationTests(
             inTransaction {
                 val earlier = assertNotNull(store.lockApprovedFor(correction))
                 assertEquals(approved.id, earlier.id)
-                assertTrue(store.supersede(earlier, SECOND_CHECKER))
+                assertTrue(store.supersede(earlier, correction, SECOND_CHECKER))
                 assertNull(store.lockApprovedFor(correction), "no approved rate remains")
                 store.decide(correction, decision(ExchangeRateStatus.APPROVED))
             }
@@ -125,6 +125,7 @@ class JooqExchangeRateStoreIntegrationTests(
         assertEquals(ExchangeRateStatus.SUPERSEDED, history.status)
         assertEquals(approved.decidedBy, history.decidedBy, "the original approval is kept")
         assertEquals(approved.decidedAt, history.decidedAt)
+        assertEquals(correction.id, history.supersededByRateId)
         assertEquals(2L, history.rowVersion)
         assertEquals(
             ExchangeRateStatus.APPROVED,
@@ -132,7 +133,7 @@ class JooqExchangeRateStoreIntegrationTests(
         )
         assertEquals(
             false,
-            inTransaction { store.supersede(approved, SECOND_CHECKER) },
+            inTransaction { store.supersede(approved, correction, SECOND_CHECKER) },
             "a supersession from a stale read changes nothing",
         )
     }
@@ -203,6 +204,28 @@ class JooqExchangeRateStoreIntegrationTests(
     }
 
     @Test
+    fun `a revocation takes only an approved rate out of force and keeps its approval`() {
+        val organisation = organisation("rate-revoke")
+        val pending = inTransaction { store.insert(rate(organisation, "1.5")) }
+        assertNull(inTransaction { store.revoke(pending, SECOND_CHECKER, "Wrong") })
+        val approved =
+            assertNotNull(
+                inTransaction { store.decide(pending, decision(ExchangeRateStatus.APPROVED)) },
+            )
+
+        val revoked =
+            assertNotNull(inTransaction { store.revoke(approved, SECOND_CHECKER, "Wrong") })
+
+        assertEquals(ExchangeRateStatus.REVOKED, revoked.status)
+        assertEquals(SECOND_CHECKER, revoked.revokedBy)
+        assertNotNull(revoked.revokedAt)
+        assertEquals("Wrong", revoked.revocationReason)
+        assertEquals(approved.decidedBy, revoked.decidedBy, "the approval is kept")
+        assertNull(inTransaction { store.lockApprovedFor(pending) })
+        assertNull(inTransaction { store.revoke(approved, SECOND_CHECKER, "Again") })
+    }
+
+    @Test
     fun `every write needs the caller's transaction`() {
         val organisation = organisation("rate-transaction")
         assertFailsWith<IllegalStateException> { store.insert(rate(organisation, "1.5")) }
@@ -212,7 +235,8 @@ class JooqExchangeRateStoreIntegrationTests(
         assertFailsWith<IllegalStateException> {
             store.decide(rate, decision(ExchangeRateStatus.APPROVED))
         }
-        assertFailsWith<IllegalStateException> { store.supersede(rate, CHECKER) }
+        assertFailsWith<IllegalStateException> { store.supersede(rate, rate, CHECKER) }
+        assertFailsWith<IllegalStateException> { store.revoke(rate, CHECKER, "No") }
     }
 
     @Test
@@ -222,6 +246,9 @@ class JooqExchangeRateStoreIntegrationTests(
         }
         assertFailsWith<IllegalArgumentException> {
             ExchangeRateDecision(ExchangeRateStatus.SUPERSEDED, CHECKER, null)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            ExchangeRateDecision(ExchangeRateStatus.REVOKED, CHECKER, null)
         }
     }
 

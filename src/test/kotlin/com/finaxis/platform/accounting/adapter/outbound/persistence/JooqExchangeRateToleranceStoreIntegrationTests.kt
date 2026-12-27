@@ -94,7 +94,7 @@ class JooqExchangeRateToleranceStoreIntegrationTests(
         inTransaction {
             val locked = assertNotNull(store.lockApproved(organisation, null))
             assertEquals(default.id, locked.id)
-            assertTrue(store.retire(locked, SECOND_CHECKER))
+            assertTrue(store.retire(locked, SECOND_CHECKER, "Unused"))
             assertNull(store.lockApproved(organisation, null))
         }
 
@@ -102,6 +102,7 @@ class JooqExchangeRateToleranceStoreIntegrationTests(
         assertEquals(ExchangeRateToleranceStatus.RETIRED, retired.status)
         assertEquals(SECOND_CHECKER, retired.retiredBy)
         assertNotNull(retired.retiredAt)
+        assertEquals("Unused", retired.retirementReason)
         assertEquals(CHECKER, retired.decidedBy, "the approval is kept")
         assertEquals(
             override.id,
@@ -110,7 +111,7 @@ class JooqExchangeRateToleranceStoreIntegrationTests(
         )
         assertEquals(
             false,
-            inTransaction { store.retire(assertNotNull(retired), SECOND_CHECKER) },
+            inTransaction { store.retire(assertNotNull(retired), SECOND_CHECKER, null) },
             "a retirement from a stale read changes nothing",
         )
     }
@@ -169,7 +170,7 @@ class JooqExchangeRateToleranceStoreIntegrationTests(
         assertFailsWith<IllegalStateException> {
             store.decide(row, decision(ExchangeRateToleranceStatus.APPROVED))
         }
-        assertFailsWith<IllegalStateException> { store.retire(row, CHECKER) }
+        assertFailsWith<IllegalStateException> { store.retire(row, CHECKER, null) }
     }
 
     @Test

@@ -23,6 +23,10 @@ data class ExchangeRateSnapshot(
     val decidedBy: UUID?,
     val decidedAt: OffsetDateTime?,
     val decisionReason: String?,
+    val supersededByRateId: UUID?,
+    val revokedBy: UUID?,
+    val revokedAt: OffsetDateTime?,
+    val revocationReason: String?,
     val rowVersion: Long,
 )
 
@@ -44,9 +48,18 @@ data class ExchangeRateDecision(
     val reason: String?,
 ) {
     init {
-        require(status != ExchangeRateStatus.PENDING && status != ExchangeRateStatus.SUPERSEDED) {
+        require(status in DECISIONS) {
             "A decision ends PENDING with APPROVED, REJECTED or WITHDRAWN."
         }
+    }
+
+    private companion object {
+        val DECISIONS =
+            setOf(
+                ExchangeRateStatus.APPROVED,
+                ExchangeRateStatus.REJECTED,
+                ExchangeRateStatus.WITHDRAWN,
+            )
     }
 }
 
@@ -84,6 +97,7 @@ interface ApprovedExchangeRates {
  * transaction. The production adapter is
  * [com.finaxis.platform.accounting.adapter.outbound.persistence.JooqExchangeRateStore].
  */
+@Suppress("TooManyFunctions") // One method per read or decision of a rate, as the other stores.
 interface ExchangeRateStore {
     /**
      * Inserts a `PENDING` proposal and returns it. A second pending proposal for the same
@@ -120,14 +134,26 @@ interface ExchangeRateStore {
     fun lockApprovedFor(rate: ExchangeRateSnapshot): ExchangeRateSnapshot?
 
     /**
-     * Moves [approved], which the caller holds locked, to `SUPERSEDED` on behalf of
-     * [supersededBy], leaving its own decision columns as they were. Conditional on the row still
+     * Moves [approved], which the caller holds locked, to `SUPERSEDED` by [successor] on behalf of
+     * [actorId], leaving its own decision columns as they were. Conditional on the row still
      * being `APPROVED` at [ExchangeRateSnapshot.rowVersion]; false when that no longer held.
      */
     fun supersede(
         approved: ExchangeRateSnapshot,
-        supersededBy: UUID,
+        successor: ExchangeRateSnapshot,
+        actorId: UUID,
     ): Boolean
+
+    /**
+     * Revokes [approved], which the caller holds locked, on behalf of [revokedBy] for [reason],
+     * leaving its approval as it was. Conditional on the row still being `APPROVED` at
+     * [ExchangeRateSnapshot.rowVersion]; returns the revoked row, or null when that no longer held.
+     */
+    fun revoke(
+        approved: ExchangeRateSnapshot,
+        revokedBy: UUID,
+        reason: String,
+    ): ExchangeRateSnapshot?
 
     /** Up to [limit] of the tenant's rates matching [filter], newest proposal first. */
     fun list(

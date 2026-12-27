@@ -180,6 +180,125 @@ class ExchangeRateApiIntegrationTests(
     }
 
     @Test
+    fun `several rates are approved at once, in the order asked, superseding a rate`() {
+        val tenant = tenant("approve-many")
+        val earlier = proposeOne(tenant, tenant.operator)
+        approveMany(tenant, tenant.approver, earlier).andExpect { status { isOk() } }
+        val ids =
+            proposeAll(tenant, tenant.operator, rate("130"), rate("131", type = "CLOSING"))
+
+        approveMany(tenant, tenant.approver, ids[1], ids[0]).andExpect {
+            status { isOk() }
+            jsonPath("$.items.length()") { value(2) }
+            jsonPath("$.items[0].id") { value(ids[1]) }
+            jsonPath("$.items[1].id") { value(ids[0]) }
+            jsonPath("$.items[1].status") { value("APPROVED") }
+            jsonPath("$.items[1].decided_by") { value(tenant.approver.toString()) }
+        }
+        val superseded = get(tenant, tenant.approver, "$RATES/$earlier")
+        assertEquals("SUPERSEDED", superseded.text("status"))
+        assertEquals(ids[0], superseded.text("superseded_by_rate_id"))
+        assertEquals(3, tenant.auditCount("exchange_rate.approve", "SUCCESS"))
+    }
+
+    @Test
+    fun `one refused rate refuses the whole decision and is named`() {
+        val tenant = tenant("approve-none")
+        val other = tenant("approve-none-other")
+        val ids = proposeAll(tenant, tenant.operator, rate("130"), rate("131", type = "CLOSING"))
+        val own = proposeAll(tenant, tenant.admin, rate("140", "01-09-2026")).single()
+        val foreign = proposeOne(other, other.operator)
+
+        fun refused(
+            actor: UUID,
+            code: String,
+            vararg rateIds: String,
+        ) {
+            approveMany(tenant, actor, *rateIds).andExpect {
+                status { is4xxClientError() }
+                jsonPath("$.code") { value("accounting.$code") }
+                jsonPath("$.violations[0].field") { value("rate_ids[1]") }
+            }
+            assertEquals("PENDING", rateStatus(ids[0]))
+        }
+        refused(tenant.admin, "exchange_rate_self_approval", ids[0], own)
+        refused(tenant.approver, "exchange_rate_not_found", ids[0], foreign)
+        refused(tenant.approver, "exchange_rate_batch_invalid", ids[0], ids[0])
+        approveMany(tenant, tenant.approver, ids[1]).andExpect { status { isOk() } }
+        refused(tenant.approver, "exchange_rate_not_pending", ids[0], ids[1])
+        assertEquals("PENDING", rateStatus(foreign))
+        assertEquals(1, tenant.denied("exchange_rate.approve", SELF_APPROVAL))
+    }
+
+    @Test
+    fun `several rates are rejected at once with one reason, and the list is bounded`() {
+        val tenant = tenant("reject-many")
+        val ids = proposeAll(tenant, tenant.operator, rate("130"), rate("131", type = "CLOSING"))
+        val both = ids.joinToString(",") { "\"$it\"" }
+
+        post(tenant, tenant.approver, "$RATES/reject", """{"rate_ids":[$both]}""").andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value("accounting.exchange_rate_reason_required") }
+        }
+        post(
+            tenant,
+            tenant.approver,
+            "$RATES/reject",
+            """{"rate_ids":[$both],"reason":"Yesterday's fixing"}""",
+        ).andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].status") { value("REJECTED") }
+            jsonPath("$.items[1].decision_reason") { value("Yesterday's fixing") }
+        }
+        post(tenant, tenant.approver, "$RATES/approve", """{"rate_ids":[]}""")
+            .andExpect { status { isBadRequest() } }
+        val tooMany = List(101) { "\"${uuidV7()}\"" }.joinToString(",")
+        post(tenant, tenant.approver, "$RATES/approve", """{"rate_ids":[$tooMany]}""")
+            .andExpect { status { isBadRequest() } }
+        approveMany(tenant, tenant.operator, ids[0]).andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun `an approved rate is revoked with a reason by someone other than its approver`() {
+        val tenant = tenant("revoke")
+        val id = proposeOne(tenant, tenant.operator)
+        val reason = """{"reason":"Typed from the wrong column"}"""
+
+        post(tenant, tenant.admin, "$RATES/$id/revoke", reason).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("accounting.exchange_rate_not_approved") }
+        }
+        post(tenant, tenant.approver, "$RATES/$id/approve", null).andExpect { status { isOk() } }
+        post(tenant, tenant.admin, "$RATES/$id/revoke", "{}").andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value("accounting.exchange_rate_reason_required") }
+        }
+        post(tenant, tenant.approver, "$RATES/$id/revoke", reason).andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value(REVOKER_IS_APPROVER) }
+        }
+        post(tenant, tenant.admin, "$RATES/$id/revoke", reason).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("REVOKED") }
+            jsonPath("$.decided_by") { value(tenant.approver.toString()) }
+            jsonPath("$.revoked_by") { value(tenant.admin.toString()) }
+            jsonPath("$.revocation_reason") { value("Typed from the wrong column") }
+        }
+
+        assertEquals(1, tenant.denied("exchange_rate.revoke", REVOKER_IS_APPROVER))
+        assertEquals(1, tenant.auditCount("exchange_rate.revoke", "SUCCESS"))
+        assertEquals(1, items(tenant, "status=REVOKED").size())
+        AccountingAuditScan.assertCarriesNoFreeText(
+            dsl,
+            tenant.organisationId,
+            "Typed from the wrong column",
+        )
+        val again = proposeOne(tenant, tenant.operator)
+        post(tenant, tenant.approver, "$RATES/$again/approve", null)
+            .andExpect { status { isOk() } }
+    }
+
+    @Test
     fun `a malformed proposal is a 400 or 422, never a 500, and a duplicate pending is a 409`() {
         val tenant = tenant("invalid")
 
@@ -361,19 +480,30 @@ class ExchangeRateApiIntegrationTests(
         post(tenant, tenant.secondAdmin, "$TOLERANCES/$id/approve", null)
             .andExpect { status { isOk() } }
 
-        post(tenant, tenant.secondAdmin, "$TOLERANCES/$id/retire", null).andExpect {
+        val reason = """{"reason":"The band is no longer needed"}"""
+        post(tenant, tenant.admin, "$TOLERANCES/$id/retire", null).andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value("accounting.exchange_rate_tolerance_reason_required") }
+        }
+        post(tenant, tenant.secondAdmin, "$TOLERANCES/$id/retire", reason).andExpect {
             status { isForbidden() }
             jsonPath("$.code") { value("accounting.exchange_rate_tolerance_retirer_is_approver") }
         }
-        post(tenant, tenant.admin, "$TOLERANCES/$id/retire", null).andExpect {
+        post(tenant, tenant.admin, "$TOLERANCES/$id/retire", reason).andExpect {
             status { isOk() }
             jsonPath("$.status") { value("RETIRED") }
             jsonPath("$.retired_by") { value(tenant.admin.toString()) }
+            jsonPath("$.retirement_reason") { value("The band is no longer needed") }
         }
-        post(tenant, tenant.admin, "$TOLERANCES/$id/retire", null).andExpect {
+        post(tenant, tenant.admin, "$TOLERANCES/$id/retire", reason).andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("accounting.exchange_rate_tolerance_not_approved") }
         }
+        AccountingAuditScan.assertCarriesNoFreeText(
+            dsl,
+            tenant.organisationId,
+            "The band is no longer needed",
+        )
     }
 
     @Test
@@ -472,6 +602,30 @@ class ExchangeRateApiIntegrationTests(
             .get("items")
             .get(0)
             .text("id")
+
+    private fun proposeAll(
+        tenant: ExchangeRateTenantFixture,
+        actor: UUID,
+        vararg rates: String,
+    ): List<String> =
+        post(tenant, actor, RATES, batch(*rates))
+            .andExpect { status { isCreated() } }
+            .body()
+            .get("items")
+            .toList()
+            .map { it.text("id") }
+
+    private fun approveMany(
+        tenant: ExchangeRateTenantFixture,
+        actor: UUID,
+        vararg rateIds: String,
+    ): ResultActionsDsl =
+        post(
+            tenant,
+            actor,
+            "$RATES/approve",
+            rateIds.joinToString(",", """{"rate_ids":[""", "]}") { "\"$it\"" },
+        )
 
     private fun proposeTolerance(
         tenant: ExchangeRateTenantFixture,
@@ -591,6 +745,8 @@ class ExchangeRateApiIntegrationTests(
 
     private companion object {
         const val RATES = ApiPaths.ACCOUNTING_EXCHANGE_RATES
+        const val SELF_APPROVAL = "accounting.exchange_rate_self_approval"
+        const val REVOKER_IS_APPROVER = "accounting.exchange_rate_revoker_is_approver"
         const val TOLERANCES = ApiPaths.ACCOUNTING_EXCHANGE_RATE_TOLERANCES
 
         val AUTHORITIES =
