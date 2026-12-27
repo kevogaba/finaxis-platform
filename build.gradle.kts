@@ -883,8 +883,9 @@ tasks.test {
     finalizedBy(tasks.jacocoTestReport)
     // The posting-throughput harness (#119) is slow by construction and measures rather than
     // verifies, so neither `test` nor `check` nor `qualityGate` runs it: `postingBenchmark` does.
-    // The cross-tenant SSI diagnostic (#419) is likewise only for `ssiDiagnostic`.
-    useJUnitPlatform { excludeTags("benchmark", "ssi-diagnostic") }
+    // The cross-tenant SSI diagnostic (#419) is likewise only for `ssiDiagnostic`, and the
+    // month-end check-off at twice the average volume (#584) only for `checkoffPeak`.
+    useJUnitPlatform { excludeTags("benchmark", "ssi-diagnostic", "peak") }
 }
 
 // `./gradlew postingBenchmark` runs only the `benchmark`-tagged classes, in one JVM, with JaCoCo's
@@ -936,6 +937,26 @@ tasks.register<Test>("ssiDiagnostic") {
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
     testLogging { showStandardStreams = true }
     providers.gradlePropertiesPrefixedBy("benchmark.").get().forEach { (key, value) ->
+        systemProperty(key, value)
+    }
+}
+
+// `./gradlew checkoffPeak` runs only the `peak`-tagged class (#584): one employer's month at twice
+// the average volume, `-Ppeak.average-members=N`. See docs/development/checkoff-peak-test.md.
+tasks.register<Test>("checkoffPeak") {
+    description = "Runs a month-end check-off at twice the average volume and prints its times."
+    group = "verification"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("peak") }
+    maxParallelForks = 1
+    outputs.upToDateWhen { false }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    testLogging { showStandardStreams = true }
+    providers.gradlePropertiesPrefixedBy("peak.").get().forEach { (key, value) ->
         systemProperty(key, value)
     }
 }

@@ -2,14 +2,13 @@
 
 ## Status
 
-**Proposed** (2026-12-26, #567, epic #566). The owner accepts it by merging it. Decisions D1-D15,
+**Accepted** (2026-12-27, #567, epic #566): the owner merged it. Decisions D1-D15,
 workflows W1-W6 and the epic's seven open decisions (option A each) were signed off by the owner on
 2026-12-17. They are recorded here unchanged, except where a design point below amends one and says
 so. The [owner decisions](#owner-decisions) O1-O10 were made on 2026-12-26.
 
-Nothing of it is built. The column-level design is [the payment
-schema](../database/payments-erd.md), which every E4 migration implements. Migration numbers are
-taken at merge.
+It is built by #568 to #583 (`V113` to `V124`). The column-level design is [the payment
+schema](../database/payments-erd.md), which every E4 migration implements.
 
 Date: 2026-12-26
 
