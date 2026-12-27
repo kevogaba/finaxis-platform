@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.application.port.outbound.AccountingConte
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.api.ApiKeysetPage
@@ -87,8 +88,8 @@ class JournalController(
             "Lists the journals posted from `from` to `to` (dd-MM-yyyy, both included, at most " +
                 "366 days), newest first, one keyset page at a time (`cursor` is the " +
                 "`next_cursor` of the previous page, sent with the same filters). Optionally " +
-                "only one `branch_id` or `fiscal_period_id`. Needs `journal.view`: tenant-wide " +
-                "without `branch_id`, at that branch with one.",
+                "only one `branch_id`, `fiscal_period_id` or `entry_type`. Needs `journal.view`: " +
+                "tenant-wide without `branch_id`, at that branch with one.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Journal page"),
@@ -131,6 +132,9 @@ class JournalController(
         @Parameter(description = "Only the journals of this fiscal period.")
         @RequestParam(required = false, name = "fiscal_period_id")
         fiscalPeriodId: UUID?,
+        @Parameter(description = "Only the journals of this type, such as a year's `CLOSING` ones.")
+        @RequestParam(required = false, name = "entry_type")
+        entryType: JournalEntryType?,
         @Parameter(
             description = "The `next_cursor` of the previous page; omit for the first page.",
         )
@@ -150,6 +154,7 @@ class JournalController(
                     toDate = parseQueryDate(to, "to"),
                     branchId = branchId,
                     fiscalPeriodId = fiscalPeriodId,
+                    entryType = entryType,
                     after = parseJournalCursor(cursor),
                     pageSize = size,
                 ),

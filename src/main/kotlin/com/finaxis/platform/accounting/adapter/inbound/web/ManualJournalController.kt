@@ -18,6 +18,7 @@ import com.finaxis.platform.accounting.application.manual.ListManualJournalRevis
 import com.finaxis.platform.accounting.application.manual.ListManualJournalsQuery
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftPatchService
+import com.finaxis.platform.accounting.application.manual.ManualJournalFilter
 import com.finaxis.platform.accounting.application.manual.ManualJournalQueryService
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.manual.ManualJournalTransitionCommand
@@ -92,7 +93,8 @@ class ManualJournalController(
                 "(`cursor` is the `next_cursor` of the previous page), optionally only those in " +
                 "one `status` and/or whose `posting_date` lies within `from`..`to` " +
                 "(`dd-MM-yyyy`, inclusive, either bound alone). A date filter excludes drafts " +
-                "with no posting date.",
+                "with no posting date. `q` keeps the journals whose title contains it or whose " +
+                "external reference starts with it, ignoring case. Every filter given must match.",
     )
     @ApiResponses(
         ApiResponse(
@@ -101,7 +103,7 @@ class ManualJournalController(
         ),
         ApiResponse(
             responseCode = "400",
-            description = "Invalid cursor, status, date or page size",
+            description = "Invalid cursor, status, date, branch, search text or page size",
         ),
         ApiResponse(
             responseCode = "422",
@@ -112,6 +114,7 @@ class ManualJournalController(
             description = "Missing permission: journal.view",
         ),
     )
+    @Suppress("LongParameterList") // One query parameter each.
     fun list(
         @RequestParam(required = false) cursor: String?,
         @RequestParam(required = false) size: Int?,
@@ -130,6 +133,12 @@ class ManualJournalController(
         )
         @RequestParam(required = false)
         to: String?,
+        @Parameter(description = "Only the journals that name this branch.")
+        @RequestParam(required = false, name = "branch_id")
+        branchId: UUID?,
+        @Parameter(description = "Search text, 1 to 100 characters after trimming.")
+        @RequestParam(required = false)
+        q: String?,
     ): ApiKeysetPage<ManualJournalSummaryResponse> {
         val context = contexts.requireTenantContext()
         val result =
@@ -137,11 +146,16 @@ class ManualJournalController(
                 ListManualJournalsQuery(
                     organisationId = context.organisationId,
                     actorId = context.actorId,
-                    status = status,
+                    filter =
+                        ManualJournalFilter(
+                            status = status,
+                            fromDate = from?.let { parseQueryDate(it, "from") },
+                            toDate = to?.let { parseQueryDate(it, "to") },
+                            branchId = branchId,
+                            search = q,
+                        ),
                     beforeId = parseUuidCursor(cursor),
                     pageSize = size,
-                    fromDate = from?.let { parseQueryDate(it, "from") },
-                    toDate = to?.let { parseQueryDate(it, "to") },
                 ),
             )
         val people =

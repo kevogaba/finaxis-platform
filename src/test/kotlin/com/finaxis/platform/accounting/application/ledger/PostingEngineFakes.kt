@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.application.GlAccountFilter
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.ledger.PostingEngineTestFixture.Companion.ACTOR_ID
@@ -283,8 +284,7 @@ internal class FakeGlAccountStore(
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
-        isControlAccount: Boolean?,
-        search: String?,
+        filter: GlAccountFilter,
     ) = GlAccountPage(accounts.values.toList(), null)
 }
 

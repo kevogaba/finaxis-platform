@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.application.GlAccountFilter
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.GlAccountWriteStore
@@ -24,6 +25,7 @@ import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_LEG
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
+import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Record
 import org.jooq.impl.DSL
@@ -347,8 +349,7 @@ class JooqGlAccountStore(
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
-        isControlAccount: Boolean?,
-        search: String?,
+        filter: GlAccountFilter,
     ): GlAccountPage {
         // The bound belongs to the application layer, which refuses an over-large request with a
         // named error. An earlier revision enforced its own ceiling of 200 here with `require`,
@@ -360,19 +361,9 @@ class JooqGlAccountStore(
                 // A cancelled draft is not part of the chart (#390), and leaving it out keeps the
                 // code a unique keyset: a cancelled row may share its code with a live one.
                 .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name))
+                .and(DSL.and(conditions(filter)))
                 .and(
-                    isControlAccount?.let { GL_ACCOUNT.IS_CONTROL_ACCOUNT.eq(it) }
-                        ?: DSL.noCondition(),
-                ).and(
                     afterCode?.let { GL_ACCOUNT.ACCOUNT_CODE.gt(it.value) } ?: DSL.noCondition(),
-                ).and(
-                    // jOOQ escapes the LIKE wildcards. No index of its own: one tenant's chart
-                    // is hundreds of rows.
-                    search?.let {
-                        GL_ACCOUNT.ACCOUNT_CODE
-                            .startsWithIgnoreCase(it)
-                            .or(GL_ACCOUNT.ACCOUNT_NAME.containsIgnoreCase(it))
-                    } ?: DSL.noCondition(),
                 ).orderBy(GL_ACCOUNT.ACCOUNT_CODE.asc())
                 .limit(pageSize)
                 .fetch()
@@ -385,6 +376,23 @@ class JooqGlAccountStore(
             nextCursor = if (rows.size < pageSize) null else rows.last().code,
         )
     }
+
+    /** No index of its own: one tenant's chart is hundreds of rows. */
+    private fun conditions(filter: GlAccountFilter): List<Condition> =
+        listOfNotNull(
+            filter.isControlAccount?.let { GL_ACCOUNT.IS_CONTROL_ACCOUNT.eq(it) },
+            filter.status?.let { GL_ACCOUNT.STATUS.eq(it.name) },
+            filter.accountClass?.let { GL_ACCOUNT.ACCOUNT_CLASS.eq(it.name) },
+            filter.usage?.let { GL_ACCOUNT.ACCOUNT_USAGE.eq(it.name) },
+            filter.currencyCode?.let { GL_ACCOUNT.CURRENCY_CODE.eq(it) },
+            filter.balanceWatch?.let { GL_ACCOUNT.BALANCE_WATCH.eq(it.name) },
+            // jOOQ escapes the LIKE wildcards.
+            filter.search?.let {
+                GL_ACCOUNT.ACCOUNT_CODE
+                    .startsWithIgnoreCase(it)
+                    .or(GL_ACCOUNT.ACCOUNT_NAME.containsIgnoreCase(it))
+            },
+        )
 
     override fun create(account: NewGlAccount): GlAccount {
         val now = OffsetDateTime.now(clock)

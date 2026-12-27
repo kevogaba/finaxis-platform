@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.manual.ListManualJournalsQuer
 import com.finaxis.platform.accounting.application.manual.ManualJournalApproval
 import com.finaxis.platform.accounting.application.manual.ManualJournalDetail
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftPatchService
+import com.finaxis.platform.accounting.application.manual.ManualJournalFilter
 import com.finaxis.platform.accounting.application.manual.ManualJournalPage
 import com.finaxis.platform.accounting.application.manual.ManualJournalQueryService
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
@@ -124,12 +125,15 @@ class ManualJournalControllerTests
                 .whenever(actors)
                 .ofManualJournals(organisationId, actorId, listOf(first.id))
             val before = uuidV7()
+            val branch = uuidV7()
 
             mockMvc
                 .get(ApiPaths.ACCOUNTING_MANUAL_JOURNALS) {
                     param("cursor", before.toString())
                     param("size", "5")
                     param("status", "POSTED")
+                    param("branch_id", branch.toString())
+                    param("q", "rent")
                     with(authentication(token("journal.view")))
                 }.andExpect {
                     status { isOk() }
@@ -154,7 +158,11 @@ class ManualJournalControllerTests
                 ListManualJournalsQuery(
                     organisationId,
                     actorId,
-                    ManualJournalStatus.POSTED,
+                    ManualJournalFilter(
+                        status = ManualJournalStatus.POSTED,
+                        branchId = branch,
+                        search = "rent",
+                    ),
                     before,
                     5,
                 ),

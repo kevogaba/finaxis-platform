@@ -23,6 +23,7 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
+import com.finaxis.platform.accounting.application.GlAccountFilter
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.PostingPeriodResolver
@@ -445,8 +446,7 @@ internal class FakeGlAccountStore(
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
-        isControlAccount: Boolean?,
-        search: String?,
+        filter: GlAccountFilter,
     ) = GlAccountPage(accounts.values.toList(), null)
 
     private fun tenantAccount(

@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.accounting.application.ledger.ManualJournalPreparerLookup
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
+import com.finaxis.platform.accounting.application.manual.ManualJournalFilter
 import com.finaxis.platform.accounting.application.manual.ManualJournalListing
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevisionStore
@@ -18,6 +19,7 @@ import com.finaxis.platform.jooq.tables.records.ManualJournalRevisionRecord
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_REVISION
+import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.impl.DSL
@@ -25,7 +27,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
 import java.time.Clock
-import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -67,22 +68,32 @@ class JooqManualJournalStore(
 
     override fun list(
         organisationId: UUID,
-        status: ManualJournalStatus?,
+        filter: ManualJournalFilter,
         beforeId: UUID?,
         limit: Int,
-        fromDate: LocalDate?,
-        toDate: LocalDate?,
     ): List<ManualJournal> =
         dsl
             .selectFrom(MANUAL_JOURNAL)
             .where(MANUAL_JOURNAL.ORGANISATION_ID.eq(organisationId))
-            .and(status?.let { MANUAL_JOURNAL.STATUS.eq(it.name) } ?: DSL.noCondition())
             .and(beforeId?.let { MANUAL_JOURNAL.ID.lt(it) } ?: DSL.noCondition())
-            .and(fromDate?.let { MANUAL_JOURNAL.POSTING_DATE.ge(it) } ?: DSL.noCondition())
-            .and(toDate?.let { MANUAL_JOURNAL.POSTING_DATE.le(it) } ?: DSL.noCondition())
+            .and(DSL.and(conditions(filter)))
             .orderBy(MANUAL_JOURNAL.ID.desc())
             .limit(limit)
             .fetch(::toJournal)
+
+    private fun conditions(filter: ManualJournalFilter): List<Condition> =
+        listOfNotNull(
+            filter.status?.let { MANUAL_JOURNAL.STATUS.eq(it.name) },
+            filter.fromDate?.let { MANUAL_JOURNAL.POSTING_DATE.ge(it) },
+            filter.toDate?.let { MANUAL_JOURNAL.POSTING_DATE.le(it) },
+            filter.branchId?.let { MANUAL_JOURNAL.BRANCH_ID.eq(it) },
+            // jOOQ escapes the LIKE wildcards.
+            filter.search?.let {
+                MANUAL_JOURNAL.TITLE
+                    .containsIgnoreCase(it)
+                    .or(MANUAL_JOURNAL.EXTERNAL_REFERENCE.startsWithIgnoreCase(it))
+            },
+        )
 
     override fun lockForStateChange(
         organisationId: UUID,

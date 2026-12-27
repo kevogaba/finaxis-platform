@@ -702,7 +702,7 @@ class AccountingQueryPlanTests(
         fun search(
             branch: UUID?,
             after: JournalSearchCursor?,
-        ) = store.searchQuery(organisationId, from, to, branch, null, after, SEARCH_PAGE + 1)
+        ) = store.searchQuery(organisationId, from, to, branch, null, null, after, SEARCH_PAGE + 1)
 
         val shapes =
             listOf(

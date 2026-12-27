@@ -404,8 +404,7 @@ class GlAccountDeactivationPolicyTests {
             organisationId: UUID,
             afterCode: AccountCode?,
             pageSize: Int,
-            isControlAccount: Boolean?,
-            search: String?,
+            filter: GlAccountFilter,
         ): GlAccountPage = unused()
 
         private fun unused(): Nothing = error("the deactivation policy does not ask this")

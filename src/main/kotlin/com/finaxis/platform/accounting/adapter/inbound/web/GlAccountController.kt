@@ -12,15 +12,20 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.toPatch
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.application.ChartOfAccountsService
 import com.finaxis.platform.accounting.application.CreateGlAccountCommand
+import com.finaxis.platform.accounting.application.GlAccountFilter
 import com.finaxis.platform.accounting.application.GlAccountLifecycleService
 import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
 import com.finaxis.platform.accounting.application.ListGlAccountsCommand
 import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
+import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.api.ApiKeysetPage
 import com.finaxis.platform.common.web.api.ApiProblem
@@ -86,15 +91,17 @@ class GlAccountController(
                 "properties. Cancelled drafts are not listed. `control=true` lists only the " +
                 "control accounts (the accounts a reconciliation run names), `control=false` " +
                 "only the others; absent lists every account. `q` keeps the accounts whose code " +
-                "starts with it or whose name contains it, ignoring case.",
+                "starts with it or whose name contains it, ignoring case. Every filter given " +
+                "must match.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Chart page"),
         ApiResponse(
             responseCode = "400",
-            description = "Invalid cursor, page size or search text",
+            description = "Invalid cursor, page size, filter or search text",
         ),
     )
+    @Suppress("LongParameterList") // One query parameter each.
     fun list(
         @RequestParam(required = false) cursor: String?,
         @RequestParam(required = false) size: Int?,
@@ -102,6 +109,21 @@ class GlAccountController(
         @Parameter(description = "Search text, 1 to 100 characters after trimming.")
         @RequestParam(required = false)
         q: String?,
+        @Parameter(description = "Only the accounts in this status; `CANCELLED` matches none.")
+        @RequestParam(required = false)
+        status: GlAccountStatus?,
+        @Parameter(description = "Only the accounts of this class.")
+        @RequestParam(required = false, name = "account_class")
+        accountClass: AccountClass?,
+        @Parameter(description = "Only header accounts or only postable ones.")
+        @RequestParam(required = false, name = "account_usage")
+        accountUsage: AccountUsage?,
+        @Parameter(description = "Only the accounts held in this currency.", example = "KES")
+        @RequestParam(required = false, name = "currency_code")
+        currencyCode: String?,
+        @Parameter(description = "Only the accounts watched as suspense or as clearing.")
+        @RequestParam(required = false, name = "balance_watch")
+        balanceWatch: BalanceWatchKind?,
     ): ApiKeysetPage<GlAccountResponse> {
         val context = contexts.requireTenantContext()
         val after = parseGlAccountCursor(cursor)
@@ -112,8 +134,16 @@ class GlAccountController(
                     actorId = context.actorId,
                     afterCode = after,
                     pageSize = size,
-                    isControlAccount = control,
-                    search = q,
+                    filter =
+                        GlAccountFilter(
+                            isControlAccount = control,
+                            search = q,
+                            status = status,
+                            accountClass = accountClass,
+                            usage = accountUsage,
+                            currencyCode = currencyCode,
+                            balanceWatch = balanceWatch,
+                        ),
                 ),
             )
         return ApiKeysetPage(
