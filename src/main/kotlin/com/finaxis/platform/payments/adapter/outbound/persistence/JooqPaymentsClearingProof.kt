@@ -10,7 +10,8 @@ import java.util.UUID
 
 /**
  * Proves that money which passes through the two clearing accounts leaves them again (#573, ADR
- * 0067 D2): every receipt in every branch, and each account for what is still on its way. The
+ * 0067 D2): every receipt in every branch, and each account for what is still on its way,
+ * the money between a vault, a bank and a float (#576) included. The
  * query is `docs/operations/sql/payments-clearing.sql`, which names what this counts.
  */
 @Component
@@ -106,6 +107,35 @@ class JooqPaymentsClearingProof(
                 FROM public.payout_instruction pi
                 WHERE pi.organisation_id = {0} AND pi.status IN ('PENDING', 'APPROVED')
                 GROUP BY pi.branch_id
+            ),
+            transit AS (
+                SELECT DISTINCT jl.gl_account_id
+                FROM public.cash_transfer ct
+                JOIN public.journal_line jl
+                  ON jl.organisation_id = ct.organisation_id
+                 AND jl.journal_entry_id = ct.sent_journal_id
+                WHERE ct.organisation_id = {0} AND jl.direction = 'DEBIT'
+            ),
+            in_transit AS (
+                SELECT jl.gl_account_id, jl.branch_id,
+                       pg_catalog.sum(CASE WHEN jl.direction = 'DEBIT' THEN jl.functional_amount
+                                ELSE -jl.functional_amount END) AS net
+                FROM transit t
+                JOIN public.journal_line jl
+                  ON jl.organisation_id = {0} AND jl.gl_account_id = t.gl_account_id
+                GROUP BY jl.gl_account_id, jl.branch_id
+            ),
+            on_its_way AS (
+                SELECT jl.gl_account_id, jl.branch_id,
+                       pg_catalog.sum(jl.functional_amount) AS amount
+                FROM public.cash_transfer ct
+                JOIN public.journal_line jl
+                  ON jl.organisation_id = ct.organisation_id
+                 AND jl.journal_entry_id = ct.sent_journal_id
+                WHERE ct.organisation_id = {0}
+                  AND ct.status = 'SENT'
+                  AND jl.direction = 'DEBIT'
+                GROUP BY jl.gl_account_id, jl.branch_id
             )
             SELECT 'RECEIPT_NOT_CLEARED' AS finding,
                    j.receipt_id,
@@ -153,6 +183,18 @@ class JooqPaymentsClearingProof(
             FROM accounts a
             FULL JOIN waiting w ON w.designation = a.designation AND w.branch_id = a.branch_id
             WHERE coalesce(a.net, 0) <> coalesce(w.amount, 0)
+
+            UNION ALL
+
+            SELECT 'TRANSIT_ACCOUNT',
+                   NULL::uuid,
+                   t.branch_id,
+                   t.net,
+                   coalesce(w.amount, 0)
+            FROM in_transit t
+            LEFT JOIN on_its_way w
+              ON w.gl_account_id = t.gl_account_id AND w.branch_id = t.branch_id
+            WHERE t.net <> coalesce(w.amount, 0)
             """
     }
 }

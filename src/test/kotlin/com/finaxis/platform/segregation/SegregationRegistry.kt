@@ -51,6 +51,9 @@ enum class ResourceKind {
     /** A PENDING transfer from that till to the branch's vault (#570). */
     CASH_TRANSFER,
 
+    /** A PENDING transfer from the branch's vault to [SETTLEMENT_ACCOUNT] (#576). */
+    TREASURY_TRANSFER,
+
     /** A statement file that was read (#571). */
     STATEMENT_IMPORT,
 
@@ -312,6 +315,7 @@ object SegregationRegistry {
             "{till_id}" to resource(ResourceKind.TILL),
             "{till_session_id}" to resource(ResourceKind.TILL_SESSION),
             "{cash_transfer_id}" to resource(ResourceKind.CASH_TRANSFER),
+            "{treasury_transfer_id}" to resource(ResourceKind.TREASURY_TRANSFER),
             "{statement_import_id}" to resource(ResourceKind.STATEMENT_IMPORT),
             "{payout_account_id}" to resource(ResourceKind.MEMBER_PAYOUT_ACCOUNT),
             "{payout_id}" to resource(ResourceKind.PAYOUT),
@@ -632,6 +636,9 @@ object SegregationRegistry {
      */
     val NOT_EXERCISED: Map<String, String> =
         mapOf(
+            "POST /api/{version}/treasury-transfers/{treasury_transfer_id}/receive" to
+                "a line is read once the transfer was sent, which the suite does not do; " +
+                "TreasuryTransferApiIntegrationTests refuses another tenant's line",
             "POST /api/{version}/members/{member_id}/changes/{change_id}" +
                 "/documents/{document_type}" to
                 "`replaces` is read after the change's row_version, which a probe cannot state; " +
@@ -853,6 +860,7 @@ object SegregationRegistry {
             "GET /api/{version}/till-sessions/{till_session_id}/movements" to
                 ResourceKind.JOURNAL,
             "GET /api/{version}/cash-transfers" to ResourceKind.CASH_TRANSFER,
+            "GET /api/{version}/treasury-transfers" to ResourceKind.TREASURY_TRANSFER,
             "GET /api/{version}/tenant/statement-imports" to ResourceKind.STATEMENT_IMPORT,
             "GET /api/{version}/tenant/statement-imports/{statement_import_id}/lines" to
                 ResourceKind.STATEMENT_LINE,

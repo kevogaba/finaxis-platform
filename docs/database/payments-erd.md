@@ -235,7 +235,7 @@ cancelled by reversing what was sent. Privileges: `SELECT, INSERT`, `UPDATE` on 
 and every column from `external_reference` down.
 
 **As built (`V114`).** #570 moves cash between tills only; the ends at a settlement account are
-columns until #576, and no code writes them. Three things differ from the design above. A
+columns that #576 uses, below. Three things differ from the design above. A
 cancellation records who and when, not its reason alone. `uq_till_session_till (organisation_id,
 till_id, id)` lets a movement's foreign key hold it to a session of its own till. A closed till holds
 nothing (`chk_till_cash_balance`).
@@ -246,6 +246,15 @@ can still be emptied; the destination's limit is checked when a transfer is aske
 again on receipt. `cash_balance` is locked and written with its movement in the posting transaction
 (`TillCash`), so the two never differ. A movement is reversed only through payments
 (`JournalReversalOwner`).
+
+**As built (#576, no migration).** A transfer with an account at either end is another resource,
+`/api/v1/treasury-transfers`, on the same table. Sending and receiving take `cash_transfer.request`
+at the branch of the end they are about, and a vault's cash moves only in the hands of the person
+who holds it that day. Receiving into an account names the statement line that shows it, which
+becomes `MATCHED`; receiving into a vault states the count. The account for money on its way is the
+one the mapping sets of both ends give the role `TRANSIT`. Money past its day is a filter of the
+list until
+#579 opens exceptions for it.
 
 ## Statements (#571)
 

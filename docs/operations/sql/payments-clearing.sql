@@ -1,7 +1,7 @@
 -- Payments clearing proof: money passes through the receipts and payouts clearing accounts and
 -- leaves them again (issue #573, ADR 0067 D2). A sound tenant returns ZERO rows. Read-only.
 --
--- Four checks, told apart by the finding column. Every net is credits minus debits:
+-- Five checks, told apart by the finding column. Every net but the last is credits minus debits:
 --   * RECEIPT_NOT_CLEARED: a receipt of the date range and a branch whose clearing lines do not sum
 --     to zero. The lines are those of every journal of the postings the receipt names, and of what
 --     reversed them. A cheque that has not cleared (UNCLEARED) and an employer's payment that is
@@ -12,10 +12,13 @@
 --     uncleared cheques and what its employers' payments have not credited yet.
 --   * PAYOUTS_ACCOUNT: a branch whose payouts clearing account does not hold exactly the payouts
 --     that were raised and not yet issued.
+--   * TRANSIT_ACCOUNT: a branch whose account for money on its way between a vault, a bank and a
+--     float (#576) does not hold exactly the transfers sent and not yet received, debits minus
+--     credits. The accounts are those a transfer was sent into.
 -- The daily proof sweep counts the same rows (moduleLedgerViolations). This file names them.
 --
 -- Parameters, bound by name: :organisation_id, :from_date and :to_date (the receipt's business
--- date, inclusive; the two account checks are of the whole account). With psql, pass them quoted:
+-- date, inclusive; the three account checks are of the whole account). With psql, pass them quoted:
 --   psql -v organisation_id="'<uuid>'" -v from_date="'2027-01-01'" -v to_date="'2027-01-31'" \
 --        --csv -f payments-clearing.sql
 --
@@ -90,6 +93,32 @@ waiting AS (
     FROM public.payout_instruction pi
     WHERE pi.organisation_id = :organisation_id AND pi.status IN ('PENDING', 'APPROVED')
     GROUP BY pi.branch_id
+),
+transit AS (
+    SELECT DISTINCT jl.gl_account_id
+    FROM public.cash_transfer ct
+    JOIN public.journal_line jl
+      ON jl.organisation_id = ct.organisation_id AND jl.journal_entry_id = ct.sent_journal_id
+    WHERE ct.organisation_id = :organisation_id AND jl.direction = 'DEBIT'
+),
+in_transit AS (
+    SELECT jl.gl_account_id, jl.branch_id,
+           pg_catalog.sum(CASE WHEN jl.direction = 'DEBIT' THEN jl.functional_amount
+                    ELSE -jl.functional_amount END) AS net
+    FROM transit t
+    JOIN public.journal_line jl
+      ON jl.organisation_id = :organisation_id AND jl.gl_account_id = t.gl_account_id
+    GROUP BY jl.gl_account_id, jl.branch_id
+),
+on_its_way AS (
+    SELECT jl.gl_account_id, jl.branch_id, pg_catalog.sum(jl.functional_amount) AS amount
+    FROM public.cash_transfer ct
+    JOIN public.journal_line jl
+      ON jl.organisation_id = ct.organisation_id AND jl.journal_entry_id = ct.sent_journal_id
+    WHERE ct.organisation_id = :organisation_id
+      AND ct.status = 'SENT'
+      AND jl.direction = 'DEBIT'
+    GROUP BY jl.gl_account_id, jl.branch_id
 )
 SELECT 'RECEIPT_NOT_CLEARED' AS finding,
        j.receipt_id,
@@ -137,4 +166,15 @@ SELECT CASE coalesce(a.designation, w.designation)
 FROM accounts a
 FULL JOIN waiting w ON w.designation = a.designation AND w.branch_id = a.branch_id
 WHERE coalesce(a.net, 0) <> coalesce(w.amount, 0)
+
+UNION ALL
+
+SELECT 'TRANSIT_ACCOUNT',
+       NULL::uuid,
+       t.branch_id,
+       t.net,
+       coalesce(w.amount, 0)
+FROM in_transit t
+LEFT JOIN on_its_way w ON w.gl_account_id = t.gl_account_id AND w.branch_id = t.branch_id
+WHERE t.net <> coalesce(w.amount, 0)
 ORDER BY finding, branch_id, receipt_id;

@@ -460,6 +460,16 @@ person in the layout of a `CHECKOFF_SCHEDULE` profile. Who left the employer or 
 no payroll number, is listed with the reason. A schedule is rebuilt on request until the employer
 answered it (#581), and its digest is the same for the same obligations. **Only `payments` may use
 `member::check-off`'s `CheckOffPayroll`, which opens payroll numbers** (`MemberBoundaryRuleTests`).
+#576 built the transfers between a vault, a bank account and a float, with no migration
+(`/api/v1/treasury-transfers`; `TreasuryTransferService` asks and decides under the permissions,
+the switch and the limit of a cash transfer, `TreasuryTransferMoving` moves, `SERIALIZABLE`).
+Sending posts into the account mapped to the role `TRANSIT`, and arriving out of it: a vault's
+holder counts the cash, and an account shows a line of its own statement, which is then `MATCHED`.
+Both ends must map `TRANSIT` to one account. What was sent is called off by reversing what sent it,
+by somebody else. An account with an open transfer is not closed. `GET
+/api/v1/tenant/settlement-accounts/{id}/float` tells the balance (`LedgerAccountBalances`,
+accounting's base package) against the account's limits, and `payments-clearing.sql` proves the
+transit account.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2018,11 +2028,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V114__tills_and_cash_transfers.sql` — **four tables, six permissions, no trigger** (#570, ADR 0067
   M10): `till` (one active vault per branch and currency), `till_session` (one per person and
   business date, one not closed per till), `till_movement` (append-only) and `cash_transfer` (its
-  settlement-account ends are #576's). The application role holds `SELECT, INSERT` and, but for the
-  movement, a column-level `UPDATE`. `till.view` (`LOW`, `45000000-…-005`), `till.manage`,
+  settlement-account ends are used since #576). The application role holds `SELECT, INSERT` and, but
+  for the movement, a column-level `UPDATE`. `till.view` (`LOW`, `45000000-…-005`), `till.manage`,
   `till_session.operate`, `cash_transfer.request` (`MEDIUM`, `…006`, `…007`, `…009`),
-  `till_session.supervise` and `cash_transfer.approve` (`HIGH`, `…008`, `…010`), `TENANT` scope, held
-  by the administrators only. The catalogue is now 176 codes, 175 `ACTIVE`.
+  `till_session.supervise` and `cash_transfer.approve` (`HIGH`, `…008`, `…010`), `TENANT` scope,
+  held by the administrators only. The catalogue is now 176 codes, 175 `ACTIVE`.
   `TillPermissionMigrationTests` re-runs the permission section.
 - `V115__statements.sql` — **two tables, two permissions, no trigger** (#571, ADR 0067 M9):
   `statement_import` (`UPLOADED`, `PARSED`, `REFUSED`, `MATCHED`; one file once per account unless

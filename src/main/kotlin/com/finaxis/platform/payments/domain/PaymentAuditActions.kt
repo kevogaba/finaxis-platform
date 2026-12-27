@@ -77,6 +77,27 @@ object PaymentAuditActions {
     /** A cash transfer arrived and was posted. */
     const val TRANSFER_RECEIVE = "cash_transfer.receive"
 
+    /** A transfer with a bank or float was asked for (#576). */
+    const val TREASURY_REQUEST = "treasury_transfer.request"
+
+    /** A treasury transfer was approved, or an approval was refused. */
+    const val TREASURY_APPROVE = "treasury_transfer.approve"
+
+    /** A treasury transfer was rejected, or a rejection was refused. */
+    const val TREASURY_REJECT = "treasury_transfer.reject"
+
+    /** A treasury transfer was withdrawn, or a withdrawal was refused. */
+    const val TREASURY_WITHDRAW = "treasury_transfer.withdraw"
+
+    /** A treasury transfer left. */
+    const val TREASURY_SEND = "treasury_transfer.send"
+
+    /** A treasury transfer arrived. */
+    const val TREASURY_RECEIVE = "treasury_transfer.receive"
+
+    /** A treasury transfer was called off. */
+    const val TREASURY_CANCEL = "treasury_transfer.cancel"
+
     /** A statement file was uploaded. */
     const val STATEMENT_IMPORT = "statement.import"
 

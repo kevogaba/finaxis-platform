@@ -2649,6 +2649,7 @@ reopened only on its own business date.
 | `409` | `payments.till_stale` | `row_version` is not current |
 | `409` | `payments.till_closed`, `payments.till_not_empty` | The till is closed; it still holds cash |
 | `409` | `payments.till_in_session` | The till has a session that is not closed |
+| `409` | `payments.till_in_use` | A transfer to or from the till is open |
 | `409` | `payments.teller_session_exists` | The caller already had a session on this business date |
 | `409` | `payments.till_session_not_open` | The act does not fit the session's status or date |
 | `409` | `payments.business_day_not_open` | The business date is not open |
@@ -2844,6 +2845,48 @@ shows them.
 | `409` | `payments.receipt_wrong_status`, `payments.receipt_matched` | The receipt is not `ALLOCATED`, or a statement shows that its money came |
 | `409` | `payments.receipt_reversal_already_requested`, `payments.receipt_reversal_not_pending` | A request waits already, or was decided |
 | `422` | `payments.amount_invalid`, `payments.receipt_reference_invalid`, `payments.receipt_payer_reference_invalid`, `payments.receipt_value_date_invalid`, `payments.receipt_account_invalid` | The amount, a text, the day or the account cannot be used |
+
+### Treasury transfers (#576)
+
+**Money that moves between a vault, a bank account and a mobile-money float.** It is asked and
+approved like a cash transfer, then sent, and is in transit until the other end shows that it
+arrived. Asking, deciding, sending and cancelling are checked at the source's branch, receiving at
+the destination's.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/treasury-transfers?status&expected_before&page&size` | `till.view` | `200` page, newest first, with an end in a branch the caller may see |
+| `GET /api/v1/treasury-transfers/{treasury_transfer_id}` | `till.view` | `200` |
+| `POST /api/v1/treasury-transfers` | `cash_transfer.request` | `201`, `PENDING` |
+| `POST /api/v1/treasury-transfers/{treasury_transfer_id}/approve` | `cash_transfer.approve`; not the requester, unless the tenant switched `require_maker_checker_for_cash_transfers` off | `200` |
+| `POST /api/v1/treasury-transfers/{treasury_transfer_id}/reject` `{reason}` | `cash_transfer.approve`; never the requester | `200` |
+| `POST /api/v1/treasury-transfers/{treasury_transfer_id}/withdraw` | `cash_transfer.request`; the requester | `200` |
+| `POST /api/v1/treasury-transfers/{treasury_transfer_id}/send` `{external_reference}` | `cash_transfer.request`; who holds the vault it leaves | `200`, `SENT`, with `sent_journal_entry_id` |
+| `POST /api/v1/treasury-transfers/{treasury_transfer_id}/receive` `{counted_amount}` or `{statement_line_id}` | `cash_transfer.request`; who holds the vault it goes to | `200`, `RECEIVED`, with `received_journal_entry_id` |
+| `POST /api/v1/treasury-transfers/{treasury_transfer_id}/cancel` `{reason}` | `cash_transfer.approve`; once sent, not who sent it | `200`; an `APPROVED` or `SENT` transfer |
+| `GET /api/v1/tenant/settlement-accounts/{settlement_account_id}/float` | `settlement_account.view` | `200` the balance and `BELOW`, `WITHIN` or `ABOVE` its limits |
+
+A request is `{from_till_id | from_settlement_account_id, to_till_id | to_settlement_account_id,
+amount, expected_on, reason}`: each end names one place, and at least one of the two is an account.
+`expected_on` is the business date or later; `status=SENT&expected_before=<today>` lists what is
+overdue. The mapping sets of both ends must map `TRANSIT` to the same account.
+
+Into a vault, `counted_amount` must be the amount sent. Into an account, `statement_line_id` names a
+line of that account's statement that brings the same amount in and explains nothing else yet. A
+transfer that was sent is cancelled by reversing its journal, and cash goes back into the vault it
+left, whose session must be open.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `payments.till_session_not_teller` | The caller does not hold the vault |
+| `403` | `payments.cash_transfer_self_decision`, `payments.cash_transfer_not_requester` | The requester decides; another person withdraws. Audited `DENIED` |
+| `403` | `payments.authority_limit_exceeded` | The amount is above the approver's limit; audited `DENIED` |
+| `409` | `payments.cash_transfer_not_pending`, `payments.cash_transfer_not_approved`, `payments.cash_transfer_not_sent` | The act does not fit the status |
+| `409` | `payments.cash_transfer_miscounted`, `payments.cash_transfer_not_on_statement` | The arrival is not shown |
+| `409` | `payments.transit_not_mapped`, `payments.mapping_set_missing` | The mapping sets do not say where money on its way is kept |
+| `409` | `payments.till_session_not_open`, `payments.till_cash_insufficient`, `payments.business_day_not_open` | The vault or the day cannot take part now |
+| `409` | `payments.settlement_account_in_use` | An account is closed while a transfer to or from it is open |
+| `422` | `payments.cash_transfer_invalid` | An end, the amount or the day is not admissible |
 
 ### Check-off (#575)
 

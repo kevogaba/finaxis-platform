@@ -11,6 +11,7 @@ import com.finaxis.platform.jooq.tables.references.TILL_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.TILL_SESSION
 import com.finaxis.platform.payments.application.payout.MemberPayoutAccountService
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.JSONB
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -81,7 +82,7 @@ internal class PaymentResourceSeeder(
             PayoutResourceSeeder(dsl, payoutAccounts, files)
                 .seed(organisation, admin, marker, paid) +
             ReceiptResourceSeeder(dsl).seed(organisation, admin, marker, paid) +
-            cash(organisation, admin, marker, seeded) +
+            cash(organisation, admin, marker, seeded, account) +
             CheckoffResourceSeeder(dsl).seed(
                 organisation,
                 admin,
@@ -97,6 +98,7 @@ internal class PaymentResourceSeeder(
         admin: UUID,
         marker: String,
         seeded: Map<ResourceKind, UUID>,
+        account: UUID,
     ): Map<ResourceKind, UUID> {
         val branch = seeded.getValue(ResourceKind.BRANCH)
         val till = till(organisation, branch, "TILL", marker)
@@ -129,28 +131,55 @@ internal class PaymentResourceSeeder(
             .set(TILL_MOVEMENT.JOURNAL_ENTRY_ID, seeded.getValue(ResourceKind.JOURNAL))
             .set(TILL_MOVEMENT.CREATED_AT, now)
             .execute()
-        val transfer =
-            dsl
-                .insertInto(CASH_TRANSFER)
-                .set(CASH_TRANSFER.ORGANISATION_ID, organisation)
-                .set(CASH_TRANSFER.FROM_TILL_ID, till)
-                .set(CASH_TRANSFER.TO_TILL_ID, vault)
-                .set(CASH_TRANSFER.AMOUNT, BigDecimal.TEN)
-                .set(CASH_TRANSFER.REQUEST_REASON, "Segregation $marker")
-                .set(CASH_TRANSFER.STATUS, "PENDING")
-                .set(CASH_TRANSFER.PROPOSED_BY, admin)
-                .set(CASH_TRANSFER.PROPOSED_AT, now)
-                .set(CASH_TRANSFER.CREATED_AT, now)
-                .set(CASH_TRANSFER.UPDATED_AT, now)
-                .returning(CASH_TRANSFER.ID)
-                .fetchSingle()
-                .id!!
         return mapOf(
             ResourceKind.TILL to till,
             ResourceKind.VAULT to vault,
             ResourceKind.TILL_SESSION to session,
-            ResourceKind.CASH_TRANSFER to transfer,
+            ResourceKind.CASH_TRANSFER to
+                transfer(
+                    organisation,
+                    admin,
+                    marker,
+                    till,
+                    mapOf(CASH_TRANSFER.TO_TILL_ID to vault),
+                ),
+            ResourceKind.TREASURY_TRANSFER to
+                transfer(
+                    organisation,
+                    admin,
+                    marker,
+                    vault,
+                    mapOf(
+                        CASH_TRANSFER.TO_SETTLEMENT_ACCOUNT_ID to account,
+                        CASH_TRANSFER.EXPECTED_ON to now.toLocalDate(),
+                    ),
+                ),
         )
+    }
+
+    private fun transfer(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+        from: UUID,
+        to: Map<out Field<*>, Any>,
+    ): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(CASH_TRANSFER)
+            .set(CASH_TRANSFER.ORGANISATION_ID, organisation)
+            .set(CASH_TRANSFER.FROM_TILL_ID, from)
+            .set(to)
+            .set(CASH_TRANSFER.AMOUNT, BigDecimal.TEN)
+            .set(CASH_TRANSFER.REQUEST_REASON, "Segregation $marker")
+            .set(CASH_TRANSFER.STATUS, "PENDING")
+            .set(CASH_TRANSFER.PROPOSED_BY, admin)
+            .set(CASH_TRANSFER.PROPOSED_AT, now)
+            .set(CASH_TRANSFER.CREATED_AT, now)
+            .set(CASH_TRANSFER.UPDATED_AT, now)
+            .returning(CASH_TRANSFER.ID)
+            .fetchSingle()
+            .id!!
     }
 
     private fun till(
