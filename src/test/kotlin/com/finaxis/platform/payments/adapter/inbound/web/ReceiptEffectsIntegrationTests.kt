@@ -351,7 +351,7 @@ class ReceiptEffectsIntegrationTests
             bean<JooqReceiptPersonalData>().erase(at.tenant.id, member, at.tenant.maker)
         }
 
-        /** What #579 will do with a statement: name the receipt on the line of its money. */
+        /** What matching does with a statement (#579): names the receipt on its line. */
         private fun match(
             at: Receiver,
             bank: UUID,

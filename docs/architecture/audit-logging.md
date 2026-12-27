@@ -777,6 +777,15 @@ member and `refusalCode`. The requests are `teller_approval.request`, `.approve`
 `TellerAuditCommands`: no amount, no limit and no reason. An approval by the requester carries
 `selfApproved`.
 
+## Reconciliation exceptions (#579)
+
+`reconciliation_exception.resolve`, resource type `RECONCILIATION_EXCEPTION`, severity `HIGH`, is
+built by `ReconciliationAuditCommands`: the reason, the account, the ids of the line, the record and
+the journal, and the resolution; no amount and no note. `independenceWaived` marks a settlement by
+somebody who had a part in the money, and a refusal of one is a `DENIED` row with `refusalCode`.
+`statement.request_matching` records that a person had a statement matched again. The matching
+itself records the receipts it makes (`receipt.record`), in the uploader's name.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

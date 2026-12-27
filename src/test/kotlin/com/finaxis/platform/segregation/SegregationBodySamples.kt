@@ -481,6 +481,17 @@ object SegregationBodySamples {
                     }
                     """.trimIndent(),
                 ),
+            // An exception is explained by a record of the books, or by a journal (#579).
+            "POST /api/{version}/reconciliation-exceptions/{exception_id}/resolve" to
+                listOf(
+                    """
+                    {
+                      "resolution": "JOURNAL_POSTED",
+                      "journal_id": "{{JOURNAL}}",
+                      "note": "Segregation"
+                    }
+                    """.trimIndent(),
+                ),
             // A teller asks for a payout, or for a receipt from a member (#578).
             "POST /api/{version}/till-sessions/{till_session_id}/teller-approvals" to
                 listOf(

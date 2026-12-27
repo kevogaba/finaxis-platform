@@ -111,7 +111,13 @@ class SettlementAccountDecisions(
         to: SettlementAccountStatus,
         reason: String? = null,
     ): SettlementAccount {
-        val after = accounts.decide(pending, to, actor.actorId, reason)
+        val from =
+            if (to == SettlementAccountStatus.APPROVED) {
+                checks.today(actor.organisationId)
+            } else {
+                null
+            }
+        val after = accounts.decide(pending, to, actor.actorId, reason, from)
         changes.settlementDecided(actor.actorId, after)
         return after
     }

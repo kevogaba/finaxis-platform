@@ -132,6 +132,14 @@ object PaymentBodySamples {
                 """
                 {"operation": "PAYOUT", "payout_id": "{{PAYOUT}}"}
                 """.trimIndent(),
+            "ResolveExceptionRequest" to
+                """
+                {
+                  "resolution": "MATCHED",
+                  "record": {"kind": "RECEIPT", "record_id": "{{RECEIPT}}"},
+                  "note": "Segregation"
+                }
+                """.trimIndent(),
             "TellerReasonRequest" to """{"reason": "Segregation"}""",
             "OpenCheckoffCycleRequest" to
                 """{"employer_id": "{{EMPLOYER}}", "period": "01-01-2099"}""",

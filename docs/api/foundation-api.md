@@ -2968,6 +2968,51 @@ The answer of a change leaves the reason out (`null`); the reads show it.
 | `409` | `payments.receipt_cash_session_over`, `payments.receipt_reference_conflict` | Undoing cash after its session; a reference used with other facts |
 | `422` | `payments.teller_approval_invalid`, `payments.teller_approval_unknown` | The request lacks what its operation needs or has more; no approval has the id |
 
+### Statement matching and exceptions (#579)
+
+**What the statements and the books do not agree on** (ADR 0067 M8, M9, M13). Every route is checked
+tenant-wide.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/tenant/statement-imports/{statement_import_id}/match` | `statement.import` | `200` the import; its matching is queued again |
+| `GET /api/v1/reconciliation-exceptions?status&reason&settlement_account_id&escalated&overdue_on&page&size` | `statement.view` | `200` page, oldest first |
+| `GET /api/v1/reconciliation-exceptions/{exception_id}` | `statement.view` | `200` the exception and its statement line |
+| `POST /api/v1/reconciliation-exceptions/{exception_id}/resolve` | `reconciliation_exception.resolve`; somebody who had no part in it, unless the tenant switched `require_maker_checker_for_payment_exceptions` off | `200` |
+
+A statement is matched on its own once it was read, and again every night. A line that names a
+recorded receipt, payout, transfer or refund proves it. Money in that nobody recorded becomes a
+receipt: the member's, when the payer gave exactly one member's number, and otherwise it waits in
+suspense. An import is `MATCHED` when no line waits. While the business day is closed the lines
+wait. A deposit equal to a transfer under way waits until that transfer is received. Money that may
+be a payout sent back is an exception; when the payer gave a member's number, only a failed payout to
+that member counts. Money refunded before its statement came is known, not booked again.
+
+| Reason | What it is about | How a person settles it |
+| --- | --- | --- |
+| `UNEXPLAINED_IN` | Money in that may be a payout sent back | `MATCHED`, `JOURNAL_POSTED`, `PROVIDER_CORRECTED`, `ACCEPTED` |
+| `UNEXPLAINED_OUT` | Money out that nothing explains, such as a charge | The same |
+| `AMOUNT_DIFFERS` | A line names a receipt or payout of another amount | The same, and `REVERSED` for a receipt that was undone: the line then brings the money anew |
+| `NOT_ON_STATEMENT` | A record that the statement of its day does not show | `REVERSED`, `ACCEPTED` |
+| `TRANSFER_OVERDUE` | A transfer that did not arrive | Settles itself when it is received or cancelled |
+| `BALANCE_DIFFERS` | The books and the newest statement | `ACCEPTED`, or itself when they agree |
+
+The body is `{resolution, record: {kind, record_id}, journal_id, note}`: `record` with `MATCHED` only
+(whoever had a part in that record had a part in the exception),
+`journal_id` with `JOURNAL_POSTED` only. The journal is an ordinary one, still standing, that moves
+exactly the missing amount on the account. Settling moves no money. The note is needed, and the
+answer leaves it out; the reads show it. What came after all settles its exception in nobody's name.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `payments.reconciliation_not_independent` | The caller recorded, approved or imported what it is about, or posted to the account since it was last reconciled. Audited `DENIED` |
+| `409` | `payments.statement_not_waiting` | No line of the import waits |
+| `409` | `payments.reconciliation_already_resolved` | It is settled |
+| `409` | `payments.reconciliation_record_mismatch`, `payments.reconciliation_journal_mismatch` | Another amount, or shown or used already |
+| `409` | `payments.reconciliation_not_reversed` | What it is about was not undone |
+| `422` | `payments.reconciliation_resolution_invalid` | The resolution does not settle such an exception, or a record or journal is missing or not needed |
+| `422` | `payments.reconciliation_record_unknown`, `payments.reconciliation_journal_unknown` | The account has no such record or journal |
+
 ### Check-off (#575)
 
 **What an employer is asked to deduct from its staff in one month** (ADR 0067 M15). Every route is

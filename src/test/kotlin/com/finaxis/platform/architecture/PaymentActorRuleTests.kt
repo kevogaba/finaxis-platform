@@ -21,6 +21,7 @@ class PaymentActorRuleTests {
     @Test
     fun `only the payment caller builds or copies a payment actor`() {
         ReadGateRules.paymentActorsAreBuiltOnlyByTheCaller().check(production)
+        ReadGateRules.onlyListedWorkActsOnRecord().check(production)
     }
 
     @Test

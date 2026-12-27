@@ -388,8 +388,10 @@ a new one is a new row; `FileLayoutRules` judges it) and the settlement accounts
 person while `require_maker_checker_for_settlement_accounts` is on, closed for good;
 `SettlementAccountChecks` runs at proposal and again at approval). The ports
 `PaymentPermissionGuard` (`iam`) and `PaymentTenantLookup` (`lifecycle`) are in its base package; a
-`PaymentActor` is built by `PaymentCaller` only, and an audit row by `PaymentAuditCommands` only. No
-code names a bank or a provider: `provider_code` is the tenant's own label.
+`PaymentActor` is built by `PaymentCaller` only (or, for a job that finishes a stored act, by
+`ActorOnRecord`, whose callers are listed in `ReadGateRules.ACTS_ON_RECORD`), and an audit row by
+`PaymentAuditCommands` only. No code names a bank or a provider: `provider_code` is the tenant's own
+label.
 #569 built the obligation port and the allocation engine, with no migration and no route yet:
 `ObligationProvider` (`common::payments`; **a product a member can pay implements it**, one bean per
 `ObligationType`, and `payments` alone calls it, because it checks no permission) and
@@ -489,6 +491,20 @@ and then paid once by a teller (`CASH_PAID`), which confirms it and is final. Ab
 `TELLER_RECEIPT` or `TELLER_PAYOUT` authority limit the act needs a `teller_approval`: asked at the
 session, decided by a person whose own limit covers it (`require_maker_checker_for_teller_limits`),
 good once for that member, payout and amount, and ended with the session.
+#579 built the matching of statements and the exceptions (`V121`; `StatementMatching`, queued after an
+import is read, by `POST /api/v1/tenant/statement-imports/{id}/match` and by the job
+`reconciliation-daily`; it checks no permission and acts in the uploader's name). Each line is one
+posting transaction (`StatementLineMatching`): a line that names a recorded receipt, payout,
+transfer or refund proves it, and money in that nobody recorded becomes a receipt, the member's
+whose exact number the payer gave, else in suspense. What is left is a `reconciliation_exception`
+(`/api/v1/reconciliation-exceptions`, `ReconciliationService`), settled by somebody who had no part
+in the money and did not post to the account since it was last reconciled
+(`require_maker_checker_for_payment_exceptions`; a refusal is audited `DENIED`). It moves no money:
+a bank charge is settled by naming the ordinary journal that records exactly it. Lines booked before
+`settlement_account.reconciled_from` are in the opening balance and ignored. The port
+`LedgerAccountActivity` (`accounting`) tells who posted to an account and what a journal moved
+there. **A new kind of record that moves a settlement account joins `StatementLineMatches` and
+`StatementComparison`, or its money is an exception.**
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2107,6 +2123,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `teller_transaction.approve` (`HIGH`, `45000000-…-026`, requires `till.view`), `TENANT` scope,
   held by the administrators only. The catalogue is now 192 codes, 191 `ACTIVE`.
   `TellerPermissionMigrationTests` re-runs the permission section.
+- `V121__reconciliation_exceptions.sql` — **one table, two columns, one widened CHECK, one
+  permission, no trigger** (#579, ADR 0067 M8, M9, M13): `reconciliation_exception` (`OPEN`,
+  `RESOLVED`; one open for each line, subject and account's balance; the reason fixes what it is
+  about; one journal settles one), `settlement_account.reconciled_from` (backfilled from the
+  approval) and `statement_line.payout_batch_id`. A record is shown once each way. The application
+  role holds `SELECT, INSERT` and a column-level `UPDATE` on the settlement and the escalation.
+  `reconciliation_exception.resolve` (`HIGH`, `45000000-…-027`, requires `statement.view`),
+  `TENANT` scope, held by the administrators only. The catalogue is now 193 codes, 192 `ACTIVE`.
+  `ReconciliationPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2238,6 +2263,7 @@ permissions).
 `V118` is the check-off cycles and their deduction schedules (two tables, two permissions).
 `V119` is the money in suspense and what is said of it (two tables, two permissions).
 `V120` is the approvals of cash above a teller's limit (one table, one permission).
+`V121` is the exceptions of the statements (one table, two columns, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

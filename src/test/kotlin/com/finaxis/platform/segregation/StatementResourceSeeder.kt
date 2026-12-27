@@ -1,16 +1,22 @@
 package com.finaxis.platform.segregation
 
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
+import com.finaxis.platform.jooq.tables.references.RECONCILIATION_EXCEPTION
 import com.finaxis.platform.jooq.tables.references.STATEMENT_IMPORT
 import com.finaxis.platform.jooq.tables.references.STATEMENT_LINE
 import com.finaxis.platform.jooq.tables.references.STORED_OBJECT
 import org.jooq.DSLContext
+import org.jooq.JSONB
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
-/** Plants a statement of a tenant's settlement account and its one line (#571), as rows. */
+/**
+ * Plants a statement of a tenant's settlement account and its one line (#571), as rows, and the
+ * exception about it (#579) where asked.
+ */
 internal class StatementResourceSeeder(
     private val dsl: DSLContext,
 ) {
@@ -62,6 +68,42 @@ internal class StatementResourceSeeder(
             ResourceKind.STATEMENT_IMPORT to import,
             ResourceKind.STATEMENT_LINE to line,
         )
+    }
+
+    /**
+     * An exception about [line], which nothing in the books explains. Its tenant lets anyone settle
+     * it, so the probes reach what a resolution names.
+     */
+    fun exception(
+        organisation: UUID,
+        account: UUID,
+        line: UUID,
+    ): UUID {
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(ORGANISATION_SETTING)
+            .set(ORGANISATION_SETTING.ORGANISATION_ID, organisation)
+            .set(ORGANISATION_SETTING.SETTING_KEY, "require_maker_checker_for_payment_exceptions")
+            .set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.valueOf("false"))
+            .set(ORGANISATION_SETTING.VALUE_TYPE, "BOOLEAN")
+            .set(ORGANISATION_SETTING.IS_SENSITIVE, false)
+            .set(ORGANISATION_SETTING.EFFECTIVE_FROM, now)
+            .set(ORGANISATION_SETTING.CREATED_AT, now)
+            .set(ORGANISATION_SETTING.UPDATED_AT, now)
+            .execute()
+        return dsl
+            .insertInto(RECONCILIATION_EXCEPTION)
+            .set(RECONCILIATION_EXCEPTION.ORGANISATION_ID, organisation)
+            .set(RECONCILIATION_EXCEPTION.REASON, "UNEXPLAINED_IN")
+            .set(RECONCILIATION_EXCEPTION.SETTLEMENT_ACCOUNT_ID, account)
+            .set(RECONCILIATION_EXCEPTION.STATEMENT_LINE_ID, line)
+            .set(RECONCILIATION_EXCEPTION.STATUS, "OPEN")
+            .set(RECONCILIATION_EXCEPTION.OPENED_ON, DAY)
+            .set(RECONCILIATION_EXCEPTION.CREATED_AT, now)
+            .set(RECONCILIATION_EXCEPTION.UPDATED_AT, now)
+            .returning(RECONCILIATION_EXCEPTION.ID)
+            .fetchSingle()
+            .id!!
     }
 
     /** The row of a file no route reads. */

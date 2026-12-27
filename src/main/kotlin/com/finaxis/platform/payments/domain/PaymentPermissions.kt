@@ -79,4 +79,7 @@ object PaymentPermissions {
 
     /** Approve or reject cash above a teller's own limit (`V120`). */
     const val TELLER_APPROVE = "teller_transaction.approve"
+
+    /** Settle what a statement and the books do not agree on (`V121`). */
+    const val RECONCILIATION_RESOLVE = "reconciliation_exception.resolve"
 }

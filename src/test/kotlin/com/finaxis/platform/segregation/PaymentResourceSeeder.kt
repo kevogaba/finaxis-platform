@@ -78,12 +78,19 @@ internal class PaymentResourceSeeder(
             PayoutResourceSeeder(dsl, payoutAccounts, files)
                 .seed(organisation, admin, marker, paid)
         val cash = cash(organisation, admin, marker, seeded, account)
+        val statement = statements.seed(organisation, account, profile, marker)
         return mapOf(
             ResourceKind.FILE_PROFILE to profile,
             ResourceKind.PAYOUT_FILE_PROFILE to payout,
             ResourceKind.CHECKOFF_FILE_PROFILE to schedule,
             ResourceKind.SETTLEMENT_ACCOUNT to account,
-        ) + statements.seed(organisation, account, profile, marker) +
+            ResourceKind.RECONCILIATION_EXCEPTION to
+                statements.exception(
+                    organisation,
+                    account,
+                    statement.getValue(ResourceKind.STATEMENT_LINE),
+                ),
+        ) + statement +
             payouts +
             ReceiptResourceSeeder(dsl).seed(organisation, admin, marker, paid) +
             SuspenseResourceSeeder(dsl).seed(organisation, admin, marker, paid) +

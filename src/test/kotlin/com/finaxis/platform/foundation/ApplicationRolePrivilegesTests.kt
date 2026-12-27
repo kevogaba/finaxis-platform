@@ -388,6 +388,7 @@ class ApplicationRolePrivilegesTests(
                 "suspense_item",
                 "suspense_resolution",
                 "teller_approval",
+                "reconciliation_exception",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

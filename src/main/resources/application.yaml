@@ -932,6 +932,9 @@ finaxis:
   payments:
     suspense:
       schedule: ${FINAXIS_PAYMENTS_SUSPENSE_SCHEDULE:0 20 4 * * *}
+    # The nightly look at statements and the exceptions between them and the books (#579).
+    reconciliation:
+      schedule: ${FINAXIS_PAYMENTS_RECONCILIATION_SCHEDULE:0 30 4 * * *}
 
 springdoc:
   # An operation that names no media type is `*/*` otherwise; the wire is JSON (an error body is

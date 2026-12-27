@@ -87,4 +87,15 @@ class PostingTransactions(
         operation: String,
         work: PostingUnitOfWork,
     ): PostingReceipt = boundary.execute(operation) { work.execute() }
+
+    /**
+     * Runs [work], which may post any number of times or not at all, as [execute] does. It answers
+     * nothing, so its caller keeps what it needs.
+     */
+    fun run(
+        operation: String,
+        work: Runnable,
+    ) {
+        boundary.execute(operation) { work.run() }
+    }
 }

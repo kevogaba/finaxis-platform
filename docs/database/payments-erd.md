@@ -597,9 +597,23 @@ STD, TENANT. `OPEN`, `RESOLVED`.
 | `independence_waived` | `BOOLEAN` | no | The resolver was involved and the tenant's switch was off |
 
 One `OPEN` exception for each reason and subject. Money in that nobody recorded becomes a receipt
-(M8), so `UNEXPLAINED_IN` is only for a line that cannot, such as a provider's reversal of a charge.
+(M8), so `UNEXPLAINED_IN` is only for a line that may be a payout sent back.
 Privileges: `SELECT, INSERT`, `UPDATE` on `status`, `escalated_on`, the resolution columns,
 `independence_waived` and the stamps.
+
+**As built (`V121`).**
+
+- An open exception is unique by line, by reason and record, and for a balance by account, however
+  many statements say that it differs. One journal settles one exception.
+- `resolved_by` and the note are null together on an exception that settled itself.
+- `settlement_account.reconciled_from` (`DATE`, null until approved) is the business date the
+  account came into use. Lines booked before it are `IGNORED`: their money is in the opening
+  balance.
+- `statement_line.payout_batch_id` names a payment file whose money the bank took as one amount. A
+  record is shown by at most one line each way, so a payout can leave and come back.
+- `EXPLAINED` is a line an ordinary journal records; `IGNORED` one a person decided needs nothing.
+- Locks: the member, the business date, the line, then the payout's batch and the payout; for a
+  settlement, the exception first and then the line.
 
 ## Cheques (#580)
 

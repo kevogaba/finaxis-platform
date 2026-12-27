@@ -211,4 +211,10 @@ object PaymentAuditActions {
 
     /** Did what was allowed. */
     const val TELLER_USE = "teller_approval.use"
+
+    /** Asked for the lines of a statement to be matched again (#579). */
+    const val STATEMENT_MATCH = "statement.request_matching"
+
+    /** Settled an exception, or was refused for having had a part in it. */
+    const val RECONCILIATION_RESOLVE = "reconciliation_exception.resolve"
 }

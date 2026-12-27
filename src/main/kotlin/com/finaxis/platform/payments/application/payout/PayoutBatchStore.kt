@@ -119,3 +119,14 @@ interface PayoutBatchStore {
         actorId: UUID,
     ): PayoutBatch
 }
+
+/** Settles the locked [batch] once none of its payouts is still under way. */
+internal fun PayoutBatchStore.settleIfOver(
+    batch: PayoutBatch,
+    actorId: UUID,
+) {
+    val open =
+        listOf(PayoutStatus.APPROVED, PayoutStatus.ISSUED)
+            .any { payoutIds(batch, it, limit = 1).isNotEmpty() }
+    if (!open) markSettled(batch, actorId)
+}

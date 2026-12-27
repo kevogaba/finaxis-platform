@@ -274,6 +274,12 @@ till's branch. It allows one act of cash above a teller's own limit, and the app
 has to cover it. A teller's role needs `till_session.operate`, `receipt.record` and `payout.view` at
 their branch. The catalogue is now 192 codes, 191 `ACTIVE`.
 
+`V121__reconciliation_exceptions.sql` (#579, ADR 0067) adds one, held by the same administrators
+only: `reconciliation_exception.resolve` (`…027`, `MUTATION`, `HIGH`), requiring `statement.view`.
+Holding it is not enough: whoever recorded, approved or imported what the exception is about, or
+posted to the account since it was last reconciled, is refused while
+`require_maker_checker_for_payment_exceptions` is on. The catalogue is now 193 codes, 192 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

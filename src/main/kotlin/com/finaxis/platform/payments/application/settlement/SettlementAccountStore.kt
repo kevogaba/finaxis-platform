@@ -5,6 +5,7 @@ import com.finaxis.platform.payments.domain.SettlementAccountKind
 import com.finaxis.platform.payments.domain.SettlementAccountStatus
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /** What may still be edited on an approved settlement account. */
@@ -107,12 +108,16 @@ interface SettlementAccountStore {
         size: Int,
     ): PaymentPage<SettlementAccount>
 
-    /** Decides the locked, pending account and returns it. */
+    /**
+     * Decides the locked, pending account and returns it. An approved one is compared with its
+     * statements from [reconciledFrom] on.
+     */
     fun decide(
         account: SettlementAccount,
         to: SettlementAccountStatus,
         actorId: UUID,
         reason: String?,
+        reconciledFrom: LocalDate? = null,
     ): SettlementAccount
 
     /** Replaces the settings of the locked account and returns it. */
