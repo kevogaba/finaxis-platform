@@ -118,6 +118,78 @@ class OpeningBalanceApiIntegrationTests(
     }
 
     @Test
+    fun `a waiting batch is withdrawn to a draft by its maker alone`() {
+        val t = tenant("withdrawn")
+        val id = draft(t)
+        post(t, t.maker, "$BATCHES/$id/withdraw", null).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") {
+                value(PostingErrorCodes.OPENING_BATCH_TRANSITION_NOT_ALLOWED)
+            }
+        }
+        put(t, t.maker, "$BATCHES/$id/lines", lines(0, t)).andExpect { status { isOk() } }
+        val submitted =
+            post(t, t.maker, "$BATCHES/$id/submit", null)
+                .andExpect { status { isOk() } }
+                .body()
+                .long("row_version")
+        val other = fx.newAdministrator(t.tenant, "other")
+        post(t, other, "$BATCHES/$id/withdraw", null).andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value(PostingErrorCodes.OPENING_BATCH_NOT_THE_MAKER) }
+        }
+        post(t, t.maker, "$BATCHES/$id/withdraw", """{"row_version":${submitted - 1}}""")
+            .andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value(PostingErrorCodes.OPENING_BATCH_STALE) }
+            }
+        post(t, t.maker, "$BATCHES/$id/withdraw", """{"row_version":$submitted}""")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("DRAFT") }
+                jsonPath("$.submitted_by") { value(null) }
+            }
+        // Nobody approves what its maker took back, and the maker may send it again.
+        post(t, t.checker, "$BATCHES/$id/approve", null).andExpect { status { isConflict() } }
+        post(t, t.maker, "$BATCHES/$id/submit", null).andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `readiness says everything a submission would refuse, and changes nothing`() {
+        val t = tenant("readiness")
+        val id = draft(t)
+        val empty = get(t, t.checker, "$BATCHES/$id/readiness")
+        assertEquals(false, empty.get("ready").asBoolean())
+        assertEquals(listOf(PostingErrorCodes.OPENING_BATCH_EMPTY), problems(empty))
+
+        // One line at a branch, the other at head office, and the two do not balance.
+        val unbalanced = lines(0, t, credit = "900.00", creditBranch = t.tenant.branchId)
+        val version =
+            put(t, t.maker, "$BATCHES/$id/lines", unbalanced)
+                .andExpect { status { isOk() } }
+                .body()
+                .long("row_version")
+        assertEquals(
+            listOf(
+                PostingErrorCodes.OPENING_BATCH_UNBALANCED,
+                PostingErrorCodes.INTER_BRANCH_ACCOUNT_MISSING,
+            ),
+            problems(get(t, t.checker, "$BATCHES/$id/readiness")),
+        )
+
+        put(t, t.maker, "$BATCHES/$id/lines", lines(version, t))
+            .andExpect { status { isOk() } }
+        val ready = get(t, t.checker, "$BATCHES/$id/readiness")
+        assertEquals(true, ready.get("ready").asBoolean())
+        assertEquals("DRAFT", get(t, t.maker, "$BATCHES/$id").text("status"))
+
+        // A batch that is cancelled has nothing left to be ready for.
+        post(t, t.maker, "$BATCHES/$id/cancel", null).andExpect { status { isOk() } }
+        getAs(t, t.maker, "$BATCHES/$id/readiness", AUTHORITIES)
+            .andExpect { status { isConflict() } }
+    }
+
+    @Test
     fun `an approved batch posts one journal, and only its reversal by another person undoes it`() {
         val t = tenant("reversed")
         val (id, journalId) = approved(t)
@@ -235,6 +307,7 @@ class OpeningBalanceApiIntegrationTests(
         getAs(t, t.maker, BATCHES, none).andExpect { status { isForbidden() } }
         getAs(t, t.maker, "$BATCHES/$id", none).andExpect { status { isForbidden() } }
         getAs(t, t.maker, "$BATCHES/$id/lines", none).andExpect { status { isForbidden() } }
+        getAs(t, t.maker, "$BATCHES/$id/readiness", none).andExpect { status { isForbidden() } }
         // Preparation needs the prepare code: a view-only caller is refused every one of them.
         post(t, t.maker, BATCHES, null, authorities = none).andExpect {
             status { isForbidden() }
@@ -246,6 +319,8 @@ class OpeningBalanceApiIntegrationTests(
         post(t, t.maker, "$BATCHES/$id/import", importJson(0, "x"), viewOnly)
             .andExpect { status { isForbidden() } }
         post(t, t.maker, "$BATCHES/$id/submit", null, viewOnly)
+            .andExpect { status { isForbidden() } }
+        post(t, t.maker, "$BATCHES/$id/withdraw", null, viewOnly)
             .andExpect { status { isForbidden() } }
         post(t, t.maker, "$BATCHES/$id/cancel", null, viewOnly)
             .andExpect { status { isForbidden() } }
@@ -384,11 +459,19 @@ class OpeningBalanceApiIntegrationTests(
     private fun lines(
         rowVersion: Long,
         t: Books,
-    ): String =
-        """{"row_version":$rowVersion,"lines":[
+        credit: String = "1500.00",
+        creditBranch: UUID? = null,
+    ): String {
+        val branch = creditBranch?.let { """"branch_id":"$it",""" }.orEmpty()
+        return """{"row_version":$rowVersion,"lines":[
             {"account_id":"${t.tenant.cashAccountId}","currency":"KES","side":"DEBIT",
              "amount":"1500.00"},
-            {"account_id":"${t.equity}","currency":"KES","side":"CREDIT","amount":"1500.00"}]}"""
+            {$branch"account_id":"${t.equity}","currency":"KES","side":"CREDIT",
+             "amount":"$credit"}]}"""
+    }
+
+    private fun problems(readiness: JsonNode): List<String> =
+        readiness.get("problems").toList().map { it.text("code") }
 
     private fun importJson(
         rowVersion: Long,

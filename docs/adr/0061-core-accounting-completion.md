@@ -313,6 +313,7 @@ stateDiagram-v2
     DRAFT --> CANCELLED: cancel stranded (administrator, break-glass, #520 ruling 3)
     DRAFT --> PENDING_APPROVAL: submit (balanced, accounts ACTIVE, rates, detail)
     PENDING_APPROVAL --> DRAFT: return (checker, reason)
+    PENDING_APPROVAL --> DRAFT: take back (maker)
     PENDING_APPROVAL --> POSTED: approve (checker is not maker; posts OPENING journals)
     POSTED --> REVERSED: reverse (break-glass, before trading)
     POSTED --> [*]

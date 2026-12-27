@@ -324,6 +324,30 @@ class OpeningBatchPreparationService(
         return moved
     }
 
+    /**
+     * Takes a batch that waits for a checker back to `DRAFT`, so its maker can correct it. The
+     * maker's act, and the submission it undoes is no longer on the row; the transition log keeps
+     * both. The checker's decision and this one lock the same row, so only one of them happens.
+     */
+    @Transactional
+    fun withdraw(
+        context: AccountingContext,
+        batchId: UUID,
+        expectedRowVersion: Long? = null,
+    ): OpeningBatch {
+        val attempt = prepared(context, AccountingAuditActions.OPENING_BALANCE_WITHDRAW, batchId)
+        val batch = lockBatch(context, batchId)
+        requireTheMaker(attempt, context, batch)
+        requireTransition(batch.status, OpeningBatchTransition.WITHDRAW)
+        batch.requireAsRead(expectedRowVersion)
+        val moved =
+            mover.move(context, batch, OpeningBatchTransition.WITHDRAW, reason = null) {
+                it.copy(status = OpeningBatchStatus.DRAFT, submittedBy = null, submittedAt = null)
+            }
+        audit(context, AccountingAuditActions.OPENING_BALANCE_WITHDRAW, moved, AuditSeverity.HIGH)
+        return moved
+    }
+
     /** Withdraws a draft. The maker's act, terminal, with an optional reason kept on the row. */
     @Transactional
     fun cancel(
@@ -415,9 +439,7 @@ class OpeningBatchPreparationService(
         expectedRowVersion: Long?,
     ): OpeningBatch {
         val batch = lockBatch(context, batchId)
-        if (batch.createdBy != context.actorId) {
-            controls.refuse(attempt, notTheMaker())
-        }
+        requireTheMaker(attempt, context, batch)
         if (batch.status != OpeningBatchStatus.DRAFT) {
             throw ConflictException(
                 code = PostingErrorCodes.OPENING_BATCH_NOT_EDITABLE,
@@ -426,6 +448,16 @@ class OpeningBatchPreparationService(
         }
         batch.requireAsRead(expectedRowVersion)
         return batch
+    }
+
+    private fun requireTheMaker(
+        attempt: ControlAttempt,
+        context: AccountingContext,
+        batch: OpeningBatch,
+    ) {
+        if (batch.createdBy != context.actorId) {
+            controls.refuse(attempt, notTheMaker())
+        }
     }
 
     private fun lockBatch(

@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.OpeningBatch
 import com.finaxis.platform.accounting.domain.OpeningBatchStatus
+import com.finaxis.platform.accounting.domain.OpeningBatchTransition
 import com.finaxis.platform.accounting.domain.OpeningLine
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.ResourceNotFoundException
@@ -37,6 +38,7 @@ data class OpeningBatchDetail(
 class OpeningBatchQueryService(
     private val batches: OpeningBatchStore,
     private val lineStore: OpeningLineStore,
+    private val validator: OpeningBatchValidator,
     private val permissions: AccountingPermissionGuard,
     private val snapshots: SnapshotIsolationGuard,
     private val pagination: PaginationProperties,
@@ -90,6 +92,30 @@ class OpeningBatchQueryService(
             totalDebit = totals.totalDebit,
             totalCredit = totals.totalCredit,
         )
+    }
+
+    /**
+     * What submitting a draft, or approving a batch that waits, would refuse now; nothing when it
+     * would pass. It locks nothing: the act judges the batch again. A batch that is past both is
+     * refused.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
+    fun problems(
+        organisationId: UUID,
+        actorId: UUID,
+        batchId: UUID,
+    ): List<OpeningBatchProblem> {
+        permissions.requireTenantPermission(
+            actorId,
+            organisationId,
+            AccountingPermissions.OPENING_BALANCE_VIEW,
+        )
+        val batch = requireBatch(organisationId, batchId)
+        if (batch.status != OpeningBatchStatus.DRAFT) {
+            requireTransition(batch.status, OpeningBatchTransition.APPROVE)
+        }
+        return validator.problems(batch, lineStore.linesOf(organisationId, batchId))
     }
 
     /** One page of a batch's lines in line-number order, or a 404 for another tenant's batch. */

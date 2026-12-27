@@ -327,6 +327,9 @@ object AccountingAuditActions {
     /** A second person rejected a batch back to draft; the reason stays on its row (#520). */
     const val OPENING_BALANCE_REJECT = "opening_balance.reject"
 
+    /** The maker took a batch that waited for approval back to draft. `HIGH`. */
+    const val OPENING_BALANCE_WITHDRAW = "opening_balance.withdraw"
+
     /** The maker withdrew a draft batch (#520). `HIGH`. */
     const val OPENING_BALANCE_CANCEL = "opening_balance.cancel"
 
@@ -424,6 +427,7 @@ object AccountingAuditActions {
             OPENING_BALANCE_SUBMIT,
             OPENING_BALANCE_APPROVE,
             OPENING_BALANCE_REJECT,
+            OPENING_BALANCE_WITHDRAW,
             OPENING_BALANCE_CANCEL,
             OPENING_BALANCE_CANCEL_STRANDED,
             OPENING_BALANCE_REVERSE,

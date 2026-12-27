@@ -17,11 +17,19 @@ import com.finaxis.platform.accounting.domain.OpeningBatch
 import com.finaxis.platform.accounting.domain.OpeningLine
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.util.UUID
+
+/** One thing that keeps a batch from being submitted or approved, at [lineNumber] if at a line. */
+data class OpeningBatchProblem(
+    val code: String,
+    val detail: String,
+    val lineNumber: Int?,
+)
 
 /**
  * Judges an opening batch's stored lines before it may be submitted or approved (#520, R6, R7).
@@ -51,21 +59,92 @@ class OpeningBatchValidator(
         batch: OpeningBatch,
         lines: List<OpeningLine>,
     ) {
-        val organisationId = batch.organisationId
-        requireSameFunctionalCurrency(batch)
-        requireBeforeBusinessDate(batch)
-        requireOpenPeriod(batch)
-        requireNoTradingYet(organisationId)
-        requireTwoLines(lines)
-        val accountsById = accounts.findByIds(organisationId, lines.map { it.accountId }.toSet())
-        requireLinesPass(lines, accountsById, batch.functionalCurrencyCode)
-        requireBranchesPostable(organisationId, lines)
-        requireRoundingBound(lines, accountsById, batch.functionalCurrencyCode)
-        val netByBranch = requireBalanced(lines)
-        requireInterBranchAccount(organisationId, netByBranch)
-        detail.require(organisationId, batch.id, lines, accountsById)
-        detail.requireDated(batch)
+        batchChecks(batch, lines).forEach { it() }
+        val accountsById = accountsOf(batch, lines)
+        val problems = lineProblems(batch, lines, accountsById)
+        if (problems.isNotEmpty()) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.OPENING_LINES_INVALID,
+                safeDetail =
+                    OpeningProblemDetail.of(problems.map { it.lineNumber to it.code }),
+            )
+        }
+        totalChecks(batch, lines, accountsById).forEach { it() }
     }
+
+    /**
+     * Everything [requirePostable] would refuse of [batch]'s [lines] now, in its order, so the
+     * maker corrects it all at once. A batch without enough good lines is judged no further:
+     * its totals mean nothing yet.
+     */
+    fun problems(
+        batch: OpeningBatch,
+        lines: List<OpeningLine>,
+    ): List<OpeningBatchProblem> {
+        val accountsById = accountsOf(batch, lines)
+        val ofLines =
+            lineProblems(batch, lines, accountsById).map {
+                OpeningBatchProblem(it.code, "Line ${it.lineNumber} is not valid.", it.lineNumber)
+            }
+        val found = batchChecks(batch, lines).mapNotNull(::refusalOf) + ofLines
+        val judgesTotals = lines.size >= MIN_LINES && ofLines.isEmpty()
+        val ofTotals =
+            if (judgesTotals) totalChecks(batch, lines, accountsById) else emptyList()
+        return found + ofTotals.mapNotNull(::refusalOf)
+    }
+
+    private fun refusalOf(check: () -> Unit): OpeningBatchProblem? =
+        try {
+            check()
+            null
+        } catch (refusal: ApplicationException) {
+            OpeningBatchProblem(refusal.code, refusal.safeDetail, lineNumber = null)
+        }
+
+    /** What does not depend on a line's own rules. */
+    private fun batchChecks(
+        batch: OpeningBatch,
+        lines: List<OpeningLine>,
+    ): List<() -> Unit> =
+        listOf(
+            { requireSameFunctionalCurrency(batch) },
+            { requireBeforeBusinessDate(batch) },
+            { requireOpenPeriod(batch) },
+            { requireNoTradingYet(batch.organisationId) },
+            { requireTwoLines(lines) },
+        )
+
+    /** What is judged on lines that each pass their own rules. */
+    private fun totalChecks(
+        batch: OpeningBatch,
+        lines: List<OpeningLine>,
+        accountsById: Map<UUID, GlAccount>,
+    ): List<() -> Unit> =
+        listOf(
+            { requireBranchesPostable(batch.organisationId, lines) },
+            { requireRoundingBound(lines, accountsById, batch.functionalCurrencyCode) },
+            { requireBalanced(lines) },
+            { requireJournalTotalsStorable(lines) },
+            { requireInterBranchAccount(batch.organisationId, lines) },
+            { detail.require(batch.organisationId, batch.id, lines, accountsById) },
+            { detail.requireDated(batch) },
+        )
+
+    private fun accountsOf(
+        batch: OpeningBatch,
+        lines: List<OpeningLine>,
+    ) = accounts.findByIds(batch.organisationId, lines.map { it.accountId }.toSet())
+
+    private fun lineProblems(
+        batch: OpeningBatch,
+        lines: List<OpeningLine>,
+        accountsById: Map<UUID, GlAccount>,
+    ) = OpeningLinePolicy.validate(
+        lines = lines.map { it.asInput() },
+        accounts = accountsById,
+        knownBranches = lines.mapNotNull { it.branchId }.toSet(),
+        functionalCurrency = batch.functionalCurrencyCode,
+    )
 
     private fun requireSameFunctionalCurrency(batch: OpeningBatch) {
         if (tenants.functionalCurrencyOf(batch.organisationId) != batch.functionalCurrencyCode) {
@@ -140,28 +219,6 @@ class OpeningBatchValidator(
         throw ConflictException(code = refusal.first, safeDetail = refusal.second)
     }
 
-    private fun requireLinesPass(
-        lines: List<OpeningLine>,
-        accountsById: Map<UUID, GlAccount>,
-        functionalCurrency: String,
-    ) {
-        val inputs = lines.map { it.asInput() }
-        val problems =
-            OpeningLinePolicy.validate(
-                lines = inputs,
-                accounts = accountsById,
-                knownBranches = lines.mapNotNull { it.branchId }.toSet(),
-                functionalCurrency = functionalCurrency,
-            )
-        if (problems.isNotEmpty()) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.OPENING_LINES_INVALID,
-                safeDetail =
-                    OpeningProblemDetail.of(problems.map { it.lineNumber to it.code }),
-            )
-        }
-    }
-
     private fun requireBranchesPostable(
         organisationId: UUID,
         lines: List<OpeningLine>,
@@ -189,28 +246,18 @@ class OpeningBatchValidator(
         )
     }
 
-    /** The batch's functional debits and credits must be equal; returns each branch's net. */
-    private fun requireBalanced(lines: List<OpeningLine>): Map<UUID?, BigDecimal> {
-        val net = HashMap<UUID?, BigDecimal>()
-        lines.forEach { line ->
-            val signed =
-                if (line.side ==
-                    PostingSide.DEBIT
-                ) {
-                    line.functionalAmount
-                } else {
-                    -line.functionalAmount
-                }
-            net.merge(line.branchId, signed, BigDecimal::add)
-        }
-        if (net.values.sumOf { it }.signum() != 0) {
+    /** The batch's functional debits and credits must be equal. */
+    private fun requireBalanced(lines: List<OpeningLine>) {
+        val net =
+            lines.sumOf {
+                if (it.side == PostingSide.DEBIT) it.functionalAmount else -it.functionalAmount
+            }
+        if (net.signum() != 0) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.OPENING_BATCH_UNBALANCED,
                 safeDetail = "The opening batch's debits and credits are not equal.",
             )
         }
-        requireJournalTotalsStorable(lines)
-        return net
     }
 
     /**
@@ -253,9 +300,9 @@ class OpeningBatchValidator(
      */
     private fun requireInterBranchAccount(
         organisationId: UUID,
-        netByBranch: Map<UUID?, BigDecimal>,
+        lines: List<OpeningLine>,
     ) {
-        if (netByBranch.size <= 1) {
+        if (lines.distinctBy { it.branchId }.size <= 1) {
             return
         }
         val account = accounts.findDesignated(organisationId, GlAccountDesignation.INTER_BRANCH)
