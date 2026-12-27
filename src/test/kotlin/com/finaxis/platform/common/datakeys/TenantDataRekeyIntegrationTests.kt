@@ -133,6 +133,7 @@ class TenantDataRekeyIntegrationTests(
                 "member_related_party" to 0,
                 "member_employment" to 0,
                 "member_revision" to 0,
+                "settlement_account" to 0,
             ),
             result.reencrypted,
         )
@@ -351,6 +352,7 @@ class TenantDataRekeyIntegrationTests(
                 "member_related_party" to 0,
                 "member_employment" to 0,
                 "member_revision" to 0,
+                "settlement_account" to 0,
             ),
             second.reencrypted,
         )

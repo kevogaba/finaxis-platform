@@ -2517,6 +2517,77 @@ default, then English; with no pack binding the default is English, and only `en
 An existing template can be switched off even when the pack no longer supports its language.
 Repeating the current content changes and records nothing.
 
+### Payment file profiles (#568)
+
+**How a statement, payout or check-off file is laid out** (ADR 0067 M9). A profile never changes: a
+new layout is a new profile, and the old one is retired. Every mutation of this section and the next
+is an idempotent tenant mutation in the default transaction, checked tenant-wide.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/payment-file-profiles?kind&status&page&size` | `settlement_account.view` | `200` page, by code |
+| `GET /api/v1/tenant/payment-file-profiles/{file_profile_id}` | `settlement_account.view` | `200` |
+| `POST /api/v1/tenant/payment-file-profiles` `{code, name, kind, format, layout}` | `file_profile.manage` | `201` |
+| `POST .../{file_profile_id}/retire` | `file_profile.manage` | `200` |
+
+A code is `^[A-Z][A-Z0-9_]{0,39}$`. `kind` is `STATEMENT`, `PAYOUT_BATCH`, `CHECKOFF_SCHEDULE` or
+`CHECKOFF_REMITTANCE`; `format` is `CSV`, or `CAMT_053` or `MT940` for a statement. `layout` is
+required for `CSV` and refused for the other two. Its fields and the meanings a column may have are
+in [the payment schema](../database/payments-erd.md#profile-definitions).
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `forbidden` | The permission is missing (named) |
+| `404` | `resource_not_found` | No profile has this id in the tenant |
+| `409` | `payments.file_profile_code_taken` | The tenant has a profile of this code |
+| `409` | `payments.file_profile_retired` | The profile is already retired |
+| `409` | `payments.file_profile_in_use` | A pending or approved settlement account uses it |
+| `422` | `payments.code_invalid`, `payments.name_invalid` | A code or name is not admissible |
+| `422` | `payments.file_profile_layout_invalid` | The layout could not read or write this kind of file |
+
+### Settlement accounts (#568)
+
+**The society's bank accounts, mobile-money floats and cheque-clearing accounts** (ADR 0067 M2, M3),
+each standing on the GL account its mapping set maps to `SETTLEMENT` and posting in one branch. One
+person proposes an account and another approves or rejects it.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/settlement-accounts?status&page&size` | `settlement_account.view` | `200` page, by code |
+| `GET /api/v1/tenant/settlement-accounts/{settlement_account_id}` | `settlement_account.view` | `200` |
+| `POST /api/v1/tenant/settlement-accounts` | `settlement_account.propose` | `201` the `PENDING` account |
+| `PUT .../{settlement_account_id}/settings` | `settlement_account.propose` | `200`; an `APPROVED` account only |
+| `POST .../{settlement_account_id}/approve` | `settlement_account.approve`; not the proposer, unless the tenant switched `require_maker_checker_for_settlement_accounts` off | `200` |
+| `POST .../{settlement_account_id}/reject` `{reason}` | `settlement_account.approve`; never the proposer | `200` |
+| `POST .../{settlement_account_id}/withdraw` | `settlement_account.propose`; the proposer only | `200` |
+| `POST .../{settlement_account_id}/close` | `settlement_account.approve` | `200`; for good |
+
+A proposal is `{code, name, kind, branch_id, mapping_set_id, provider_code, account_number,
+statement_profile_id, payout_profile_id, statement_expected, float_minimum, float_maximum}`. `kind`
+is `BANK`, `MOBILE_MONEY_FLOAT` or `CHEQUE_CLEARING`; `provider_code` is the tenant's own label; the
+float limits are decimal strings in the functional currency. Everything from `provider_code` on is
+optional. The account number is stored encrypted and only ever answered as `account_number_masked`.
+The settings are `{row_version, name, statement_profile_id, payout_profile_id, statement_expected,
+float_minimum, float_maximum}`, replaced whole. The code, kind, branch, mapping set, GL account and
+account number never change: close the account and propose another.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `forbidden` | The permission is missing (named) |
+| `403` | `payments.settlement_account_self_decision` | The proposer approves while a second person is required, or rejects; audited `DENIED` |
+| `403` | `payments.settlement_account_not_proposer` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found`, `accounting.mapping_set_not_found` | No account, or no mapping set, has this id in the tenant |
+| `409` | `payments.settlement_account_code_taken` | A pending, approved or closed account has this code |
+| `409` | `payments.settlement_account_gl_account_taken` | A pending or approved account stands on this GL account |
+| `409` | `payments.settlement_account_not_pending`, `payments.settlement_account_not_approved` | The act does not fit the status |
+| `409` | `payments.settlement_account_stale` | `row_version` is not current |
+| `422` | `payments.code_invalid`, `payments.name_invalid`, `payments.settlement_account_invalid` | A value is not admissible |
+| `422` | `payments.settlement_account_not_mapped` | The mapping set maps no `SETTLEMENT` account |
+| `422` | `payments.settlement_account_currency_not_functional` | The GL account is in another currency |
+| `422` | `payments.settlement_account_branch_not_active` | The branch is not an active branch of the tenant |
+| `422` | `payments.file_profile_not_usable` | No active profile of the needed kind has this id |
+| `422` | `payments.reason_required`, `payments.reason_too_long` | A rejection's reason (1 to 500 characters) |
+
 ### Share products (#553)
 
 **The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what
@@ -4617,7 +4688,9 @@ capital letters; omitted is the organisation's functional currency, an explicit 
 ISO 4217 settlement currency), `is_monetary` (an asset or a liability only; omitted takes the
 class default, `true` for an asset or a liability, and the period-end revaluation revalues only
 the accounts that carry it) and `designation` (`FX_ROUNDING`, `FX_REVALUATION`, `FX_REALISED`,
-`RETAINED_EARNINGS`, `INTER_BRANCH` or `STATUTORY_RESERVE`; at most one live account holds each,
+`RETAINED_EARNINGS`, `INTER_BRANCH`,
+`STATUTORY_RESERVE`, `RECEIPTS_CLEARING`, `PAYOUTS_CLEARING` or
+`CASH_OVER_SHORT`; at most one live account holds each,
 and an `FX_REVALUATION` account is a functional income or expense account that takes no manual journal
 and no posting rule). An `INTER_BRANCH` account (`V70`, ADR 0061 A1) is an asset or liability
 account, postable, not manual, not monetary and not watched, in the functional currency. It carries
@@ -4628,7 +4701,13 @@ a surplus appropriation, an opening and a reversal post to it (422
 `accounting.statutory_reserve_account_restricted`), and it is never deactivated (409
 `accounting.statutory_reserve_account_in_use`). The `RETAINED_EARNINGS` account likewise takes
 only a year-end close, an appropriation, an opening or a reversal (422
-`accounting.retained_earnings_account_restricted`). A PATCH carries any of `code`, `name`,
+`accounting.retained_earnings_account_restricted`). The `RECEIPTS_CLEARING` and `PAYOUTS_CLEARING`
+accounts (`V113`, ADR 0067 M2) are postable, non-contra, non-control asset or liability accounts
+with the `CLEARING` balance watch, and `CASH_OVER_SHORT` is such an income or expense account
+without one; all three are in the functional currency, take no manual journal and are never
+deactivated (409 `accounting.receipts_clearing_account_in_use`,
+`accounting.payouts_clearing_account_in_use`, `accounting.cash_over_short_account_in_use`).
+A PATCH carries any of `code`, `name`,
 `description`, `usage`, `parent_account_id`,
 `manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code`,
 `is_monetary` and `designation`: an absent field is unchanged and an explicit `null` clears

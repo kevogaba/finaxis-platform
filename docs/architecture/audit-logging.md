@@ -668,6 +668,22 @@ A change of a platform default template records `notification_default_template.m
 platform organisation (same resource, no text), with its changed columns in the change log under
 that organisation.
 
+## Payment configuration (#568)
+
+`PaymentAuditCommands` is the only builder of a payments audit row
+(`PaymentAuditFreeTextRuleTests`): no amount, no account number, no reason and no typed text.
+
+- `file_profile.create` and `file_profile.retire`, resource type `FILE_PROFILE`, with `kind`,
+  `format` and `status`.
+- `settlement_account.propose`, `.update`, `.approve`, `.reject`, `.withdraw` and `.close`, resource
+  type `SETTLEMENT_ACCOUNT`, severity `HIGH`, on the account's branch, with `kind`, `glAccountId`
+  and `status`. An approval by the proposer carries `selfApproved` (ADR 0066). A refused
+  self-decision, or a withdrawal by another person, is one `DENIED` row with `refusalCode`, written
+  independently.
+
+The values go to the change log (module `payments`), the account number masked. A rejection's reason
+stays on the account.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

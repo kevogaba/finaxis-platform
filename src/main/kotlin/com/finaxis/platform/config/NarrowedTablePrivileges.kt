@@ -313,6 +313,35 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V113 (#568): a file profile is only retired, and what an approval of a settlement
+            // account decided on is never rewritten; a key rotation seals its number again.
+            "file_profile" to
+                appendOnly.copy(
+                    updatableColumns = setOf("status", "updated_at", "updated_by", "row_version"),
+                ),
+            "settlement_account" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "name",
+                            "account_number_enc",
+                            "statement_profile_id",
+                            "payout_profile_id",
+                            "statement_expected",
+                            "float_minimum",
+                            "float_maximum",
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "closed_by",
+                            "closed_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

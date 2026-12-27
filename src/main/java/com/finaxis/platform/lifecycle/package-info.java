@@ -31,6 +31,7 @@
       "notifications::email",
       "regulatory",
       "regulatory::policy",
+      "payments",
       "shares",
       "jooq"
     })

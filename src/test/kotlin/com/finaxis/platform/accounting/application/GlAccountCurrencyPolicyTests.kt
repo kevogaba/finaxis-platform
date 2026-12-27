@@ -322,6 +322,58 @@ class GlAccountCurrencyPolicyTests {
         assertEquals(List(2) { GlAccountDesignation.INTER_BRANCH }, asked)
     }
 
+    @Test
+    fun `a payments clearing account is a watched, non-manual asset or liability`() {
+        listOf(
+            GlAccountDesignation.RECEIPTS_CLEARING,
+            GlAccountDesignation.PAYOUTS_CLEARING,
+        ).forEach { designation ->
+            val clearing = account().copy(designation = designation, balanceWatch = CLEARING)
+            policy.requireAdmissible(clearing, null)
+            policy.requireAdmissible(clearing.copy(accountClass = AccountClass.LIABILITY), null)
+
+            requireShapeRefused(
+                clearing.copy(accountClass = AccountClass.EXPENSE, balanceWatch = null),
+                clearing.copy(usage = AccountUsage.HEADER, balanceWatch = null),
+                clearing.copy(isContraAccount = true),
+                account(control = true).copy(designation = designation),
+                clearing.copy(manualPostingAllowed = true),
+                clearing.copy(balanceWatch = null),
+                clearing.copy(balanceWatch = BalanceWatchKind.SUSPENSE),
+                clearing.copy(currencyCode = "USD"),
+            )
+        }
+    }
+
+    @Test
+    fun `the cash over and short account is a non-manual income or expense`() {
+        val difference =
+            rounding().copy(
+                designation = GlAccountDesignation.CASH_OVER_SHORT,
+                manualPostingAllowed = false,
+            )
+        policy.requireAdmissible(difference, null)
+        policy.requireAdmissible(difference.copy(accountClass = AccountClass.INCOME), null)
+
+        requireShapeRefused(
+            difference.copy(accountClass = AccountClass.ASSET),
+            difference.copy(usage = AccountUsage.HEADER),
+            difference.copy(isContraAccount = true),
+            difference.copy(manualPostingAllowed = true),
+            difference.copy(currencyCode = "USD"),
+        )
+    }
+
+    private fun requireShapeRefused(vararg candidates: GlAccount) {
+        candidates.forEach { candidate ->
+            val failure =
+                assertFailsWith<InvalidOperationException>("$candidate") {
+                    policy.requireAdmissible(candidate, null)
+                }
+            assertEquals(PostingErrorCodes.GL_ACCOUNT_DESIGNATION_INVALID, failure.code)
+        }
+    }
+
     private fun account(
         control: Boolean = false,
         currency: String = "KES",

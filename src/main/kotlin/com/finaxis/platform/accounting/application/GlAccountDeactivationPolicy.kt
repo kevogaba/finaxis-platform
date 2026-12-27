@@ -119,36 +119,8 @@ class GlAccountDeactivationPolicy(
      * cancelled or released.
      */
     private fun requireNotDesignated(account: GlAccount) {
-        val (code, designation) =
-            when (account.designation) {
-                GlAccountDesignation.FX_ROUNDING -> {
-                    PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE to "FX-rounding"
-                }
-
-                GlAccountDesignation.FX_REVALUATION -> {
-                    PostingErrorCodes.FX_REVALUATION_ACCOUNT_IN_USE to "FX-revaluation"
-                }
-
-                GlAccountDesignation.FX_REALISED -> {
-                    PostingErrorCodes.FX_REALISED_ACCOUNT_IN_USE to "FX-realised"
-                }
-
-                GlAccountDesignation.RETAINED_EARNINGS -> {
-                    PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_IN_USE to "retained-earnings"
-                }
-
-                GlAccountDesignation.STATUTORY_RESERVE -> {
-                    PostingErrorCodes.STATUTORY_RESERVE_ACCOUNT_IN_USE to "statutory-reserve"
-                }
-
-                GlAccountDesignation.INTER_BRANCH -> {
-                    PostingErrorCodes.INTER_BRANCH_ACCOUNT_IN_USE to "inter-branch"
-                }
-
-                null -> {
-                    return
-                }
-            }
+        val designated = account.designation ?: return
+        val (code, designation) = IN_USE.getValue(designated)
         throw ConflictException(
             code = code,
             safeDetail =
@@ -278,6 +250,29 @@ class GlAccountDeactivationPolicy(
     }
 
     internal companion object {
+        /** The refusal code and the name of each designation; a new designation adds its own. */
+        val IN_USE: Map<GlAccountDesignation, Pair<String, String>> =
+            mapOf(
+                GlAccountDesignation.FX_ROUNDING to
+                    (PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE to "FX-rounding"),
+                GlAccountDesignation.FX_REVALUATION to
+                    (PostingErrorCodes.FX_REVALUATION_ACCOUNT_IN_USE to "FX-revaluation"),
+                GlAccountDesignation.FX_REALISED to
+                    (PostingErrorCodes.FX_REALISED_ACCOUNT_IN_USE to "FX-realised"),
+                GlAccountDesignation.RETAINED_EARNINGS to
+                    (PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_IN_USE to "retained-earnings"),
+                GlAccountDesignation.STATUTORY_RESERVE to
+                    (PostingErrorCodes.STATUTORY_RESERVE_ACCOUNT_IN_USE to "statutory-reserve"),
+                GlAccountDesignation.INTER_BRANCH to
+                    (PostingErrorCodes.INTER_BRANCH_ACCOUNT_IN_USE to "inter-branch"),
+                GlAccountDesignation.RECEIPTS_CLEARING to
+                    (PostingErrorCodes.RECEIPTS_CLEARING_ACCOUNT_IN_USE to "receipts-clearing"),
+                GlAccountDesignation.PAYOUTS_CLEARING to
+                    (PostingErrorCodes.PAYOUTS_CLEARING_ACCOUNT_IN_USE to "payouts-clearing"),
+                GlAccountDesignation.CASH_OVER_SHORT to
+                    (PostingErrorCodes.CASH_OVER_SHORT_ACCOUNT_IN_USE to "cash over and short"),
+            )
+
         /** The published code for an account an approved posting-rule version still names. */
         const val REFERENCED_BY_ACTIVE_RULE = "accounting.gl_account_referenced_by_active_rule"
 

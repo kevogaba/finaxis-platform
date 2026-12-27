@@ -209,6 +209,15 @@ and reverses a dividend; the reversal also needs `journal.reverse`. Submitting a
 with `dividend.prepare`. A person who declared or submitted a dividend approves it only while the
 tenant's switch is off. The catalogue is now 166 codes, 165 `ACTIVE`.
 
+`V113__settlement_accounts.sql` (#568, ADR 0067) opens the block `45000000-…` with four
+`TENANT`-scope codes in module `payments`, held by the same administrators only and checked
+tenant-wide: `settlement_account.view` (`…001`, `VIEW`, `LOW`), `settlement_account.propose`
+(`…002`, `MUTATION`, `MEDIUM`), `settlement_account.approve` (`…003`, `MUTATION`, `HIGH`) and
+`file_profile.manage` (`…004`, `MUTATION`, `MEDIUM`), the mutations requiring the view. The proposer
+approves their own account only while the tenant's switch is off, never rejects it, and alone
+withdraws it; closing one needs `settlement_account.approve`. The catalogue is now 170 codes, 169
+`ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

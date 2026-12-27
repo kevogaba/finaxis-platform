@@ -289,6 +289,8 @@ class SegregationSeeder(
                 marker,
                 seeded.ids + planted.ids + memberIds + changes.ids,
             )
+        val payments =
+            PaymentResourceSeeder(dsl).seed(organisation, admin, marker, seeded.ids + planted.ids)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -296,7 +298,7 @@ class SegregationSeeder(
             adminSubject = adminSubjectOf(admin),
             marker = marker,
             ids =
-                seeded.ids + planted.ids + shares +
+                seeded.ids + planted.ids + shares + payments +
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     memberIds +
@@ -310,11 +312,17 @@ class SegregationSeeder(
             values =
                 seeded.values + planted.values +
                     rowVersions(member, employed, group) + changes.values +
-                    ("employer_row_version" to employer.rowVersion.toString()) +
-                    ("document_type" to MemberDocumentType.ID_SCAN.name) +
+                    fixedValues(employer.rowVersion) +
                     templateValues(template),
         )
     }
+
+    private fun fixedValues(employerRowVersion: Long): Map<String, String> =
+        mapOf(
+            "employer_row_version" to employerRowVersion.toString(),
+            "settlement_account_row_version" to "0",
+            "document_type" to MemberDocumentType.ID_SCAN.name,
+        )
 
     /**
      * A second person to approve what the administrator proposes (ADR 0061 D2, maker-checker). Only

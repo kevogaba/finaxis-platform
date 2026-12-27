@@ -30,6 +30,7 @@
       "member",
       "notifications",
       "regulatory",
+      "payments",
       "shares",
       "jooq"
     })

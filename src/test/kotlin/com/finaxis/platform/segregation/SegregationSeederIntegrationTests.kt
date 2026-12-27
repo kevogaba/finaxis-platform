@@ -221,6 +221,11 @@ class SegregationSeederIntegrationTests(
                     Locator("bylaw_policy_version", "id", "organisation_id"),
                 ResourceKind.NOTIFICATION_TEMPLATE to
                     Locator("notification_template", "id", "organisation_id"),
+                ResourceKind.FILE_PROFILE to Locator("file_profile", "id", "organisation_id"),
+                ResourceKind.PAYOUT_FILE_PROFILE to
+                    Locator("file_profile", "id", "organisation_id"),
+                ResourceKind.SETTLEMENT_ACCOUNT to
+                    Locator("settlement_account", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT to Locator("share_product", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT_VERSION to
                     Locator("share_product_version", "id", "organisation_id"),

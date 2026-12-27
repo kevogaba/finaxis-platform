@@ -3,7 +3,7 @@
 This document is the database-design authority for epic #566 (E4 Payments, teller and check-off).
 [ADR 0067](../adr/0067-payments-teller-and-check-off.md) records the decisions (D1-D15), workflows
 (W1-W6), owner decisions (O1-O10) and design points (M1-M19) it implements. ADR 0067 is
-**Proposed**. Nothing here is built.
+**Proposed**. #568 (`V113`) is built; the rest is design only.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0067 where a decision moves) first, then write the forward-only migration.
@@ -93,7 +93,8 @@ STD, TENANT. One file layout. It never changes; a new layout is a new row (M9).
 | `definition` | `JSONB` | no | An object, at most 16 KiB; its fields are [below](#profile-definitions), checked by the service |
 | `status` | `TEXT` | no | `ACTIVE`, `RETIRED` |
 
-Privileges: `SELECT, INSERT`, `UPDATE (status, stamps)`.
+The definition is empty exactly when the format is a published one. Privileges: `SELECT, INSERT`,
+`UPDATE (status, stamps)`.
 
 ### `settlement_account`
 
@@ -101,13 +102,13 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CLOSED`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `code` | `TEXT` | no | `^[A-Z][A-Z0-9_]{0,39}$`; unique per tenant among rows not rejected or withdrawn |
+| `code` | `TEXT` | no | `^[A-Z][A-Z0-9_]{0,39}$`; unique per tenant among rows not rejected or withdrawn, so a closed account keeps its code |
 | `name` | `TEXT` | no | 1-200 |
 | `kind` | `TEXT` | no | `BANK`, `MOBILE_MONEY_FLOAT`, `CHEQUE_CLEARING` |
 | `branch_id` | `UUID` | no | FK(branch); the branch it posts in (M3) |
 | `currency_code` | `CHAR(3)` | no | The functional currency |
 | `mapping_set_id` | `UUID` | no | FK to `gl_account_mapping_set` (M2) |
-| `gl_account_id` | `UUID` | no | FK(gl_account); the set's `SETTLEMENT` account, unique per tenant among live rows |
+| `gl_account_id` | `UUID` | no | FK(gl_account); the set's `SETTLEMENT` account, unique per tenant among `PENDING` and `APPROVED` rows |
 | `provider_code` | `TEXT` | yes | The tenant's own label; no code reads it |
 | `account_number_enc` | Envelope | yes | The society's own account number |
 | `account_number_masked` | `TEXT` | yes | Set with it |
@@ -115,11 +116,13 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CLOSED`.
 | `payout_profile_id` | `UUID` | yes | FK(file_profile), kind `PAYOUT_BATCH` |
 | `statement_expected` | `BOOLEAN` | no | Whether a statement is due each business day (M14) |
 | `float_minimum`, `float_maximum` | Money | yes | `>= 0`, the maximum not below the minimum |
+| `closed_by`, `closed_at` | `UUID`, `TIMESTAMPTZ` | yes | Set exactly when `CLOSED` |
 
 A change to an approved account is a new row that supersedes nothing: its profiles, float limits,
 name and `statement_expected` are edited with an audit row and a configuration change, while its
 kind, branch, currency, set and account never change. Privileges: `SELECT, INSERT`, `UPDATE`
-on the decision columns, `name`, the profile, float and `statement_expected` columns.
+on the decision and closing columns, `name`, the profile, float and `statement_expected` columns,
+and `account_number_enc` (a key rotation seals it again).
 
 `#568` also widens `chk_gl_account_designation`, each with a shape `CHECK` (postable, not contra,
 not control, one live holder per tenant):
@@ -128,6 +131,12 @@ not control, one live holder per tenant):
 | --- | --- |
 | `RECEIPTS_CLEARING`, `PAYOUTS_CLEARING` | `LIABILITY` or `ASSET`; no manual posting; `balance_watch = 'CLEARING'` |
 | `CASH_OVER_SHORT` | `INCOME` or `EXPENSE`; no manual posting |
+
+**As built (`V113`).** The checks of the approval are those of the proposal, run again: the branch
+is `ACTIVE`, the mapping set is approved and maps `SETTLEMENT`, and each profile is `ACTIVE` and of
+its kind. A profile an account that is `PENDING` or `APPROVED` uses is not retired. Closing takes
+`settlement_account.approve`, is final, and frees the GL account but not the code. No check asks for
+a zero balance yet: an account takes no money before #571.
 
 ## Tills and cash (#570, #574, #576)
 

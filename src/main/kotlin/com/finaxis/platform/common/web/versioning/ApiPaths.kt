@@ -127,6 +127,12 @@ object ApiPaths {
         /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
         const val SHARE_PRODUCT_VERSIONS = "$TENANT/share-product-versions"
 
+        /** The accounts money moves through (#568, ADR 0067 M2). */
+        const val SETTLEMENT_ACCOUNTS = "$TENANT/settlement-accounts"
+
+        /** The layouts of payment files (#568, ADR 0067 M9). */
+        const val PAYMENT_FILE_PROFILES = "$TENANT/payment-file-profiles"
+
         /** Members' share accounts and their movements (#554, ADR 0064). */
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
@@ -353,6 +359,12 @@ object ApiPaths {
 
     /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
     const val SHARE_PRODUCT_VERSIONS = "$API_V1${Routes.SHARE_PRODUCT_VERSIONS}"
+
+    /** The accounts money moves through (#568, ADR 0067 M2). */
+    const val SETTLEMENT_ACCOUNTS = "$API_V1${Routes.SETTLEMENT_ACCOUNTS}"
+
+    /** The layouts of payment files (#568, ADR 0067 M9). */
+    const val PAYMENT_FILE_PROFILES = "$API_V1${Routes.PAYMENT_FILE_PROFILES}"
 
     /** Members' share accounts and their movements (#554, ADR 0064). */
     const val SHARE_ACCOUNTS = "$API_V1${Routes.SHARE_ACCOUNTS}"

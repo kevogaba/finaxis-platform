@@ -113,13 +113,13 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Current modules
 
-`accounting`, `iam`, `lifecycle`, `member`, `notifications`, `regulatory`, `shares`, `common`,
+`accounting`, `iam`, `lifecycle`, `member`, `notifications`, `payments` (partly built, see
+[below](#payments)), `regulatory`, `shares`, `common`,
 `config`, `jooq`.
 
 ### Planned modules
 
-savings/deposits, loans, payments (with tills, statements, channel reconciliation and check-off, see
-[below](#payments-planned)), billing/fees and financial statements as the product phases land.
+savings/deposits, loans, billing/fees and financial statements as the product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -325,10 +325,11 @@ members' opening shares from a file.
 BIAN has no domain for a member's equity in the society (FX-DEV-006). Finaxis **adapts** Position
 Keeping to the member's share position and Corporate Action to the dividend on it.
 
-### payments (planned)
+### payments
 
-Designed by #567 (epic #566, [ADR 0067](../adr/0067-payments-teller-and-check-off.md)), to be
-declared by #568. Nothing of it is built.
+Designed by #567 (epic #566, [ADR 0067](../adr/0067-payments-teller-and-check-off.md)) and declared
+by #568, which adds the file profiles and the settlement accounts (`V113`). No money moves through it
+yet: tills, receipts, payouts, statements and check-off follow in #569 to #584.
 
 | Field | Value |
 | --- | --- |

@@ -36,6 +36,7 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_member_status` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_member_import` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_member_import_verification` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_settlement_accounts` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_bylaws` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_employers` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_identity_verification` | `BOOLEAN` | no | no | `true` |
@@ -202,6 +203,10 @@ shares may approve it if they hold `share_offset.approve`, marked `selfApproved`
 approve it if they hold `dividend.approve`, marked `selfApproved` and audited `HIGH`. Whatever it
 says, the person who approved a dividend never reverses it, because accounting refuses a reversal by
 whoever posted (ADR 0064 S19).
+
+`require_maker_checker_for_settlement_accounts`: off, the person who proposed a settlement account
+may approve it if they hold `settlement_account.approve`, marked `selfApproved` and audited `HIGH`
+(ADR 0067 M18). A proposer never rejects their own proposal: they withdraw it.
 
 ## Platform route and retired rows
 

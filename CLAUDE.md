@@ -377,11 +377,19 @@ rule, ADR 0066's shape): off, the asker may approve if they hold the approval pe
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
 outside this epic yet.
 
-**Designed, not built:** the `payments` module (epic #566, E4: receipts, payouts, tills, statements,
+**Partly built:** the `payments` module (epic #566, E4: receipts, payouts, tills, statements,
 suspense, cheques and check-off). The design is `docs/adr/0067-payments-teller-and-check-off.md`
 (proposed until merged) and `docs/database/payments-erd.md`, which every E4 migration transcribes.
 Payments moves money and never posts a product's entry: the ports a product implements or calls are
-in `common::payments`, so no product depends on `payments`.
+in `common::payments`, so no product depends on `payments`. #568 built the descriptor, `V113`, the
+file profiles (`/api/v1/tenant/payment-file-profiles`, `FileProfileService`: a layout never changes,
+a new one is a new row; `FileLayoutRules` judges it) and the settlement accounts
+(`/api/v1/tenant/settlement-accounts`, `SettlementAccountService`: proposed, approved by a second
+person while `require_maker_checker_for_settlement_accounts` is on, closed for good;
+`SettlementAccountChecks` runs at proposal and again at approval). The ports
+`PaymentPermissionGuard` (`iam`) and `PaymentTenantLookup` (`lifecycle`) are in its base package; a
+`PaymentActor` is built by `PaymentCaller` only, and an audit row by `PaymentAuditCommands` only. No
+code names a bank or a provider: `provider_code` is the tenant's own label.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1925,6 +1933,18 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V112__retire_unapproved_share_reversal_switch_offs.sql` — **data only** (ADR 0064 S19, amended
   2026-12-26): closes every current `false` of `require_maker_checker_for_share_reversals`, which
   became a declared switch, on by default. Idempotent.
+- `V113__settlement_accounts.sql` — **two tables, three GL designations, four permissions, no
+  trigger** (#568, ADR 0067 M2, M3, M9, M18): `file_profile` (one file layout; only its status
+  changes) and `settlement_account` (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CLOSED`; one
+  live row per GL account; the account number is an envelope, a `TenantCiphertextSource`; the
+  decision rules are CHECKs). `chk_gl_account_designation` admits `RECEIPTS_CLEARING`,
+  `PAYOUTS_CLEARING` (postable, non-manual asset or liability under the `CLEARING` watch) and
+  `CASH_OVER_SHORT` (postable, non-manual income or expense). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` on both. `settlement_account.view` (`LOW`,
+  `45000000-…-001`), `.propose` (`MEDIUM`, `…002`), `.approve` (`HIGH`, `…003`) and
+  `file_profile.manage` (`MEDIUM`, `…004`), `TENANT` scope, held by the administrators only. The
+  catalogue is now 170 codes, 169 `ACTIVE`. `SettlementAccountPermissionMigrationTests` re-runs the
+  permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2047,7 +2067,8 @@ on a line, two settlement flags).
 `V110` relaxes the second-actor CHECKs that a maker-checker switch now governs.
 `V111` is the exit reason of an imported member (one column).
 `V112` retires the unapproved `false` of the share-reversal switch (data only).
-Do not invent accounting tables or columns outside those documents.
+`V113` is the file profiles and settlement accounts (two tables, three designations, four
+permissions). Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
 

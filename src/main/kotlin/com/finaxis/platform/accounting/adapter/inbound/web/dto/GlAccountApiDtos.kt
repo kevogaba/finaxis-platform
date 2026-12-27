@@ -71,8 +71,8 @@ data class CreateGlAccountRequest(
     @field:Schema(
         description =
             "Optional designation (FX_ROUNDING, FX_REVALUATION, FX_REALISED, " +
-                "RETAINED_EARNINGS, INTER_BRANCH, STATUTORY_RESERVE); at most one live " +
-                "account holds each.",
+                "RETAINED_EARNINGS, INTER_BRANCH, STATUTORY_RESERVE, RECEIPTS_CLEARING, " +
+                "PAYOUTS_CLEARING, CASH_OVER_SHORT); at most one live account holds each.",
     )
     val designation: GlAccountDesignation? = null,
     @field:Schema(

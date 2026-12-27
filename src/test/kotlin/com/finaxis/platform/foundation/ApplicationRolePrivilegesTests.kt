@@ -166,6 +166,8 @@ class ApplicationRolePrivilegesTests(
                 "dividend_product_rate",
                 "share_offset",
                 "share_opening_line",
+                "file_profile",
+                "settlement_account",
                 "share_product",
                 "share_product_version",
                 "share_reversal",
