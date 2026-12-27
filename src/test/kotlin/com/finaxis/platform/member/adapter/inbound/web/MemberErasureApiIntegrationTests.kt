@@ -201,6 +201,7 @@ class MemberErasureApiIntegrationTests
                     "share_transfer",
                     "member_payout_account",
                     "payout_instruction",
+                    "receipt",
                 )
             // What a person typed about shares is on the account's movements and reversals.
             val nothingPersonal =

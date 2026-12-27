@@ -121,4 +121,22 @@ object PaymentAuditActions {
 
     /** Every payout still open in a batch was confirmed. */
     const val PAYOUT_BATCH_SETTLE = "payout_batch.settle"
+
+    /** Money was received, or held money was applied. */
+    const val RECEIPT_RECORD = "receipt.record"
+
+    /** Undoing a receipt was asked for. */
+    const val RECEIPT_REVERSAL_REQUEST = "receipt.request_reversal"
+
+    /** A receipt was undone, or an approval was refused. */
+    const val RECEIPT_REVERSAL_APPROVE = "receipt.approve_reversal"
+
+    /** Undoing a receipt was rejected, or a rejection was refused. */
+    const val RECEIPT_REVERSAL_REJECT = "receipt.reject_reversal"
+
+    /** A request to undo a receipt was withdrawn, or a withdrawal was refused. */
+    const val RECEIPT_REVERSAL_WITHDRAW = "receipt.withdraw_reversal"
+
+    /** Money held for a member goes back to them. */
+    const val HELD_MONEY_PAY_OUT = "held_money.pay_out"
 }

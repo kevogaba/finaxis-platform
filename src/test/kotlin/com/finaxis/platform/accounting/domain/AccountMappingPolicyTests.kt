@@ -138,6 +138,25 @@ class AccountMappingPolicyTests {
     }
 
     @Test
+    fun `clearing is the receipts clearing account or one without a designation`() {
+        listOf(null, GlAccountDesignation.RECEIPTS_CLEARING).forEach { designation ->
+            AccountMappingPolicy.requireMappable(
+                AccountRole.CLEARING,
+                account(AccountClass.LIABILITY, designation = designation),
+            )
+        }
+        assertFailsWith<InvalidOperationException> {
+            AccountMappingPolicy.requireMappable(
+                AccountRole.CLEARING,
+                account(
+                    AccountClass.LIABILITY,
+                    designation = GlAccountDesignation.PAYOUTS_CLEARING,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `a rule of fixed legs resolves to itself`() {
         val legs = listOf(leg(1, LegAccount.Fixed(UUID.randomUUID()), PostingSide.DEBIT))
 

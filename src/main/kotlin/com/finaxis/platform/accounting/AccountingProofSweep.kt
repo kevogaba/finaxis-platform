@@ -92,6 +92,10 @@ fun interface AccountingProofSweep {
  * lines do not net to zero (#519, R5).
  * @property interBranchViolations the postings behind [interBranchOrganisations], capped at a
  * hundred per tenant.
+ * @property moduleLedgerOrganisations tenants with a record another module's own proof found to
+ * disagree with the ledger (#573).
+ * @property moduleLedgerViolations the records behind [moduleLedgerOrganisations], capped at a
+ * hundred per tenant and module.
  * @property projectionOrganisations how many tenants with a business date the projection-freshness
  * step measured (#451); every tenant, not a rotation window.
  * @property projectionLaggingOrganisations tenants with a settled journal the daily-balance build
@@ -141,6 +145,8 @@ data class ProofSweepRun(
     val yearCloseViolations: Int = 0,
     val interBranchOrganisations: Int = 0,
     val interBranchViolations: Int = 0,
+    val moduleLedgerOrganisations: Int = 0,
+    val moduleLedgerViolations: Int = 0,
     val projectionOrganisations: Int = 0,
     val projectionLaggingOrganisations: Int = 0,
     val projectionMaxLagDays: Int = 0,
@@ -157,8 +163,9 @@ data class ProofSweepRun(
      * foreign-currency account's), a journal that disagrees with its lines, a numbering counter or
      * gap, a posting outside its rule version's window, a realised-FX line that disagrees with its
      * journal, a closed year that still holds a profit-and-loss balance, a tenant whose projection
-     * is behind, a posting across branches that does not net to zero, a sub-ledger whose stored
-     * positions disagree with its movements, or a failed proof.
+     * is behind, a posting across branches that does not net to zero, a record of another module
+     * that disagrees with the ledger, a sub-ledger whose stored positions disagree with its
+     * movements, or a failed proof.
      */
     val needsAttention: Boolean
         get() =
@@ -166,7 +173,8 @@ data class ProofSweepRun(
                 journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed +
                 numberingCounterUnsound + numberingGapOrganisations +
                 postingRuleWindowOrganisations + realisedFxOrganisations +
-                yearCloseOrganisations + interBranchOrganisations + projectionLaggingOrganisations +
+                yearCloseOrganisations + interBranchOrganisations + moduleLedgerOrganisations +
+                projectionLaggingOrganisations +
                 projectionFreshnessFailed + suspenseOverThreshold + clearingOverThreshold +
                 balanceWatchFailed + subledgerPositionsUnsound > 0
 

@@ -1,0 +1,241 @@
+package com.finaxis.platform.payments.application.receipt
+
+import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
+import com.finaxis.platform.payments.PaymentPermissionGuard
+import com.finaxis.platform.payments.application.PaymentErrors
+import com.finaxis.platform.payments.application.ReceiptAuditCommands
+import com.finaxis.platform.payments.application.ReceiptReversalSwitch
+import com.finaxis.platform.payments.application.actingFor
+import com.finaxis.platform.payments.application.conflict
+import com.finaxis.platform.payments.application.query.PaymentActor
+import com.finaxis.platform.payments.application.requirePaymentReason
+import com.finaxis.platform.payments.application.unseen
+import com.finaxis.platform.payments.domain.PaymentAuditActions
+import com.finaxis.platform.payments.domain.PaymentPermissions
+import com.finaxis.platform.payments.domain.ReceiptReversalOutcome
+import com.finaxis.platform.payments.domain.ReceiptReversalStatus
+import com.finaxis.platform.payments.domain.ReceiptStatus
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/**
+ * Asks for a receipt to be undone, and decides it (#573, ADR 0067 M7). Another person approves,
+ * unless the tenant switched that off (ADR 0066); the ledger refuses whoever recorded the receipt
+ * in either case. A receipt a statement proves is not undone: its money did come.
+ *
+ * Every act is authorised at the receipt's branch and joins the route's posting transaction.
+ *
+ * Locks: the member, the receipt, the request, the business date, then what each product locks.
+ */
+@Service
+@Transactional(propagation = Propagation.MANDATORY)
+@Suppress("LongParameterList") // The collaborators of four acts; each is used directly.
+class ReceiptReversalService(
+    private val guard: PaymentPermissionGuard,
+    private val checks: ReceiptChecks,
+    private val receipts: ReceiptStore,
+    private val reversals: ReceiptReversalStore,
+    private val undoing: ReceiptUndoing,
+    private val switches: MakerCheckerSwitches,
+    private val secondPerson: ReceiptReversalSwitch,
+    private val auditService: AuditService,
+) {
+    /** Asks, with a reason, for a receipt to be undone. */
+    fun request(
+        actor: PaymentActor,
+        receiptId: UUID,
+        reason: String?,
+    ): ReceiptReversal {
+        val receipt = lock(actor, receiptId, PaymentPermissions.RECEIPT_REVERSAL_REQUEST)
+        val stated = requirePaymentReason(reason)
+        requireUndoable(receipt)
+        if (reversals.isWaitingFor(receipt)) {
+            conflict(PaymentErrors.REVERSAL_WAITING, "Undoing this receipt already waits.")
+        }
+        val pending = reversals.insert(receipt, stated, actor.actorId)
+        audit(PaymentAuditActions.RECEIPT_REVERSAL_REQUEST, actor, receipt, pending)
+        return pending
+    }
+
+    /** Approves a request, which undoes the receipt and everything it paid. */
+    fun approve(
+        actor: PaymentActor,
+        reversalId: UUID,
+    ): ReceiptReversal {
+        val act = PaymentAuditActions.RECEIPT_REVERSAL_APPROVE
+        val (receipt, pending) =
+            lockPending(actor, reversalId, PaymentPermissions.RECEIPT_REVERSAL_APPROVE)
+        if (pending.requestedBy == actor.actorId &&
+            switches.requiresSecondPerson(actor.organisationId, secondPerson)
+        ) {
+            denySelfDecision(act, actor, receipt, pending)
+        }
+        requireUndoable(receipt)
+        checks.openDay(actor.organisationId)
+        val undone =
+            actingFor(actor.organisationId, actor.actorId, receipt.branchId) {
+                undoing.undo(receipt, pending.requestReason, actor.actorId)
+            }
+        val approved =
+            reversals.decide(
+                pending,
+                ReceiptReversalStatus.APPROVED,
+                ReceiptReversalOutcome.REVERSED,
+                null,
+                actor.actorId,
+            )
+        audit(act, actor, undone, approved)
+        return approved
+    }
+
+    /** Rejects a request with a reason; never the person who asked, who withdraws. */
+    fun reject(
+        actor: PaymentActor,
+        reversalId: UUID,
+        reason: String?,
+    ): ReceiptReversal {
+        val act = PaymentAuditActions.RECEIPT_REVERSAL_REJECT
+        val (receipt, pending) =
+            lockPending(actor, reversalId, PaymentPermissions.RECEIPT_REVERSAL_APPROVE)
+        val stated = requirePaymentReason(reason)
+        if (pending.requestedBy == actor.actorId) denySelfDecision(act, actor, receipt, pending)
+        val rejected =
+            reversals.decide(
+                pending,
+                ReceiptReversalStatus.REJECTED,
+                null,
+                stated,
+                actor.actorId,
+            )
+        audit(act, actor, receipt, rejected)
+        return rejected
+    }
+
+    /** Takes a request back for the person who asked. */
+    fun withdraw(
+        actor: PaymentActor,
+        reversalId: UUID,
+    ): ReceiptReversal {
+        val act = PaymentAuditActions.RECEIPT_REVERSAL_WITHDRAW
+        val (receipt, pending) =
+            lockPending(actor, reversalId, PaymentPermissions.RECEIPT_REVERSAL_REQUEST)
+        if (pending.requestedBy != actor.actorId) {
+            deny(
+                act,
+                actor,
+                receipt,
+                pending,
+                PaymentErrors.REVERSAL_NOT_REQUESTER to
+                    "Only the person who asked may withdraw this request.",
+            )
+        }
+        val withdrawn =
+            reversals.decide(
+                pending,
+                ReceiptReversalStatus.WITHDRAWN,
+                null,
+                null,
+                actor.actorId,
+            )
+        audit(act, actor, receipt, withdrawn)
+        return withdrawn
+    }
+
+    private fun requireUndoable(receipt: Receipt) {
+        if (receipt.status != ReceiptStatus.ALLOCATED) {
+            conflict(PaymentErrors.RECEIPT_STATE, "Only an allocated receipt can be undone.")
+        }
+        if (receipts.isMatched(receipt)) {
+            conflict(
+                PaymentErrors.RECEIPT_MATCHED,
+                "A statement shows that this money came, so the receipt stands.",
+            )
+        }
+    }
+
+    private fun lockPending(
+        actor: PaymentActor,
+        reversalId: UUID,
+        permission: String,
+    ): Pair<Receipt, ReceiptReversal> {
+        val visibility = visibility(actor, permission)
+        val seen = reversals.find(actor.organisationId, reversalId) ?: throw unseen(visibility)
+        val receipt = lock(actor, seen.receiptId, permission)
+        val reversal =
+            checkNotNull(reversals.find(actor.organisationId, reversalId, forUpdate = true))
+        if (reversal.status != ReceiptReversalStatus.PENDING) {
+            conflict(PaymentErrors.REVERSAL_NOT_PENDING, "The request is not pending.")
+        }
+        return receipt to reversal
+    }
+
+    /** The receipt where [actor] may act on it, its member held first (ADR 0067 M19). */
+    private fun lock(
+        actor: PaymentActor,
+        receiptId: UUID,
+        permission: String,
+    ): Receipt {
+        val visibility = visibility(actor, permission)
+        val seen =
+            receipts
+                .find(actor.organisationId, receiptId)
+                ?.takeIf { visibility.covers(it.branchId) }
+                ?: throw unseen(visibility)
+        seen.memberId?.let { checks.holdMember(actor, it) }
+        return checkNotNull(receipts.find(actor.organisationId, receiptId, forUpdate = true))
+    }
+
+    private fun visibility(
+        actor: PaymentActor,
+        permission: String,
+    ) = guard.mutationBranchVisibility(actor.actorId, actor.organisationId, permission)
+
+    private fun audit(
+        action: String,
+        actor: PaymentActor,
+        receipt: Receipt,
+        reversal: ReceiptReversal,
+    ) = auditService.record(
+        ReceiptAuditCommands.reversal(action, actor.actorId, receipt, reversal),
+    )
+
+    private fun denySelfDecision(
+        action: String,
+        actor: PaymentActor,
+        receipt: Receipt,
+        reversal: ReceiptReversal,
+    ): Nothing =
+        deny(
+            action,
+            actor,
+            receipt,
+            reversal,
+            PaymentErrors.REVERSAL_SELF_DECISION to
+                "The person who asked may not decide on this request.",
+        )
+
+    /** Records the refusal `DENIED` in its own transaction, then raises the 403. */
+    private fun deny(
+        action: String,
+        actor: PaymentActor,
+        receipt: Receipt,
+        reversal: ReceiptReversal,
+        refusal: Pair<String, String>,
+    ): Nothing {
+        val (code, detail) = refusal
+        auditService.recordIndependently(
+            ReceiptAuditCommands.reversal(
+                action,
+                actor.actorId,
+                receipt,
+                reversal,
+                refusalCode = code,
+            ),
+        )
+        throw ForbiddenOperationException(code = code, safeDetail = detail)
+    }
+}

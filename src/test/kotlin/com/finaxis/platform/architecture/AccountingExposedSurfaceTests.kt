@@ -78,6 +78,7 @@ class AccountingExposedSurfaceTests {
                 "CloseReadinessSnapshot",
                 "ControlSubledgerKind",
                 "JournalReversalOwner",
+                "ModuleLedgerProof",
                 "OpeningBatchDrafts",
                 "OpeningDetailPosting",
                 "OpeningDetailTotal",

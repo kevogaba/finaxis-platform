@@ -15,12 +15,14 @@ package com.finaxis.platform.accounting.domain
  * whether a control account (a sub-ledger's own control) may be the mapped account. Both are
  * checked by [AccountMappingPolicy.requireMappable] when a mapping set is written and approved.
  * [designation] is the designation the mapped account must hold: with one, the role can only be the
- * tenant's one account of that kind; without, a designated account is refused.
+ * tenant's one account of that kind; without, a designated account is refused, save the one
+ * [alsoDesignated] names.
  */
 enum class AccountRole(
     val allowedClasses: Set<AccountClass>,
     val admitsControlAccount: Boolean,
     val designation: GlAccountDesignation? = null,
+    val alsoDesignated: GlAccountDesignation? = null,
 ) {
     /** Notes and coin held by a till or vault; the `TELLER_CASH` control account (ADR 0067 M2). */
     CASH(setOf(AccountClass.ASSET), admitsControlAccount = true),
@@ -79,8 +81,16 @@ enum class AccountRole(
     /** Recoveries on balances already written off. */
     RECOVERY_INCOME(setOf(AccountClass.INCOME), admitsControlAccount = false),
 
-    /** Items in transit between two steps of one process. */
-    CLEARING(setOf(AccountClass.ASSET, AccountClass.LIABILITY), admitsControlAccount = false),
+    /**
+     * Items in transit between two steps of one process. It may be the designated receipts clearing
+     * account, which receipts require of it (ADR 0067 M2), or any other: a tenant that does not
+     * record receipts keeps the clearing account it has.
+     */
+    CLEARING(
+        setOf(AccountClass.ASSET, AccountClass.LIABILITY),
+        admitsControlAccount = false,
+        alsoDesignated = GlAccountDesignation.RECEIPTS_CLEARING,
+    ),
 
     /** Surplus an appropriation has set aside for dividends (ADR 0064 S10). */
     DIVIDEND_RESERVE(setOf(AccountClass.EQUITY), admitsControlAccount = false),
@@ -94,4 +104,10 @@ enum class AccountRole(
         admitsControlAccount = false,
         designation = GlAccountDesignation.PAYOUTS_CLEARING,
     ),
+    ;
+
+    /** Whether an account designated [designation], or not at all, may be mapped to this role. */
+    internal fun admitsDesignation(designation: GlAccountDesignation?): Boolean =
+        designation == this.designation ||
+            (designation != null && designation == alsoDesignated)
 }

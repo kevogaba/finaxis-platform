@@ -1,10 +1,12 @@
 package com.finaxis.platform.accounting.application.mapping
 
+import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.rules.PostingRuleStore
 import com.finaxis.platform.accounting.domain.AccountMappingPolicy
 import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.PostingRule
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRulePolicy
@@ -30,6 +32,7 @@ import java.util.UUID
 class DefaultAccountMappingSets(
     private val sets: AccountMappingSetStore,
     private val rules: PostingRuleStore,
+    private val accounts: GlAccountStore,
 ) : AccountMappingSets {
     @Transactional(propagation = Propagation.MANDATORY)
     override fun requireCovers(
@@ -68,6 +71,18 @@ class DefaultAccountMappingSets(
             .findMappings(organisationId, mappingSetId)
             .firstOrNull { it.role == role }
             ?.glAccountId
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun mapsDesignated(
+        organisationId: UUID,
+        mappingSetId: UUID,
+        role: AccountRole,
+        designation: GlAccountDesignation,
+    ): Boolean {
+        val mapped = accountOf(organisationId, mappingSetId, role)
+        return mapped != null &&
+            mapped == accounts.findDesignated(organisationId, designation)?.id
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -34,7 +34,7 @@ object AccountMappingPolicy {
             account != null &&
                 account.isPostable &&
                 account.accountClass in role.allowedClasses &&
-                account.designation == role.designation &&
+                role.admitsDesignation(account.designation) &&
                 (!account.isControlAccount || role.admitsControlAccount)
         if (!admitted) {
             throw InvalidOperationException(

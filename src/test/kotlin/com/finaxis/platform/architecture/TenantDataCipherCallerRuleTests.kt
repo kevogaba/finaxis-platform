@@ -19,11 +19,13 @@ import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifier
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberPersonCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRelatedPartyCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRevisionCiphertextSource
+import com.finaxis.platform.payments.adapter.outbound.persistence.JooqReceiptStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqSettlementAccountStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.JooqStatementStore
 import com.finaxis.platform.payments.adapter.outbound.persistence.MemberPayoutAccountCiphertextSource
 import com.finaxis.platform.payments.adapter.outbound.persistence.PayoutBeneficiaryCipher
 import com.finaxis.platform.payments.adapter.outbound.persistence.PayoutCiphertextSource
+import com.finaxis.platform.payments.adapter.outbound.persistence.ReceiptCiphertextSource
 import com.finaxis.platform.payments.adapter.outbound.persistence.SettlementAccountCiphertextSource
 import com.finaxis.platform.payments.adapter.outbound.persistence.StatementLineCiphertextSource
 import com.tngtech.archunit.base.DescribedPredicate
@@ -167,6 +169,9 @@ class TenantDataCipherCallerRuleTests {
                 PayoutBeneficiaryCipher::class.java.name,
                 MemberPayoutAccountCiphertextSource::class.java.name,
                 PayoutCiphertextSource::class.java.name,
+                // What a payer typed (#573).
+                JooqReceiptStore::class.java.name,
+                ReceiptCiphertextSource::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;
                 // the source re-seals them on a rotation (#535).
                 DocumentStoreService::class.java.name,

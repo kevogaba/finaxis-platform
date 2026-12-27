@@ -137,6 +137,7 @@ class TenantDataRekeyIntegrationTests(
                 "statement_line" to 0,
                 "member_payout_account" to 0,
                 "payout_instruction" to 0,
+                "receipt" to 0,
             ),
             result.reencrypted,
         )
@@ -359,6 +360,7 @@ class TenantDataRekeyIntegrationTests(
                 "statement_line" to 0,
                 "member_payout_account" to 0,
                 "payout_instruction" to 0,
+                "receipt" to 0,
             ),
             second.reencrypted,
         )

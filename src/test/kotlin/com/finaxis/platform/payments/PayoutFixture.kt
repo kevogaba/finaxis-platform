@@ -225,11 +225,16 @@ internal class PayoutFixture(
         sourceJournalId = journal,
     )
 
-    private fun clearingAccount(organisation: UUID): UUID {
-        val account = schema.insertAccount(organisation, "2090", "LIABILITY")
+    /** A liability account [code] of [organisation] with a clearing [designation]. */
+    fun clearingAccount(
+        organisation: UUID,
+        code: String = "2090",
+        designation: String = "PAYOUTS_CLEARING",
+    ): UUID {
+        val account = schema.insertAccount(organisation, code, "LIABILITY")
         dsl
             .update(GL_ACCOUNT)
-            .set(GL_ACCOUNT.DESIGNATION, "PAYOUTS_CLEARING")
+            .set(GL_ACCOUNT.DESIGNATION, designation)
             .set(GL_ACCOUNT.BALANCE_WATCH, "CLEARING")
             .where(GL_ACCOUNT.ID.eq(account))
             .execute()

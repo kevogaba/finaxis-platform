@@ -39,7 +39,7 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 183 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 187 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
@@ -158,7 +158,8 @@ class PermissionCatalogueMetadataTests(
                 "accounting_draft.cancel, the second and third of fx_revaluation.run, the " +
                 "second view of each account-mapping mutation, and the second view of each " +
                 "opening-balance mutation that needs one (V71) and of each appropriation " +
-                "mutation (V74), and of each member-payout-account mutation (V116)",
+                "mutation (V74), of each member-payout-account mutation (V116) and of " +
+                "receipt.record (V117)",
         )
     }
 
@@ -287,13 +288,13 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 183
-        const val VIEW_COUNT = 43
+        const val CATALOGUE_SIZE = 187
+        const val VIEW_COUNT = 44
         const val CONTEXT_COUNT = 3
-        const val EXTRA_VIEW_COUNT = 13
-        const val MUTATION_COUNT = 137
+        const val EXTRA_VIEW_COUNT = 14
+        const val MUTATION_COUNT = 140
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 157
+        const val TENANT_SCOPE_COUNT = 161
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -426,6 +427,9 @@ class PermissionCatalogueMetadataTests(
                 "payout.approve" to setOf("payout.view"),
                 "member_payout_account.propose" to setOf("payout.view", "member.view"),
                 "member_payout_account.approve" to setOf("payout.view", "member.view"),
+                "receipt.record" to setOf("receipt.view", "member.view"),
+                "receipt.request_reversal" to setOf("receipt.view"),
+                "receipt.approve_reversal" to setOf("receipt.view"),
                 "share_product.propose" to setOf("share_product.view"),
                 "share_product.approve" to setOf("share_product.view"),
                 "share_movement.post" to setOf("share_account.view"),

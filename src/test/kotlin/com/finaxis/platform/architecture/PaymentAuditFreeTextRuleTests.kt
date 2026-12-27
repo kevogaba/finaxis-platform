@@ -76,7 +76,7 @@ class PaymentAuditFreeTextRuleTests {
 
         /** None takes a free text; a new one is a reviewed addition. */
         val FACTORIES =
-            listOf("PaymentAuditCommands", "PayoutAuditCommands")
+            listOf("PaymentAuditCommands", "PayoutAuditCommands", "ReceiptAuditCommands")
                 .map { "$PAYMENTS_PACKAGE.application.$it" }
 
         val COPIES = setOf("copy", "copy${'$'}default")

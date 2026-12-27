@@ -15,4 +15,19 @@ enum class PaymentPostingEvent(
 
     /** Money a product released leaves a settlement account (#572). */
     PAYOUT_ISSUED(setOf(AccountRole.PAYOUTS_CLEARING), setOf(AccountRole.SETTLEMENT)),
+
+    /** Money arrived in a settlement account (#573). */
+    RECEIPT_RECORDED(setOf(AccountRole.SETTLEMENT), setOf(AccountRole.CLEARING)),
+
+    /** A part of a receipt moved to the branch of what it pays. */
+    CLEARING_MOVED(setOf(AccountRole.CLEARING), setOf(AccountRole.CLEARING)),
+
+    /** A part of a receipt is held for the member. */
+    EXCESS_HELD(setOf(AccountRole.CLEARING), setOf(AccountRole.MEMBER_PAYABLE)),
+
+    /** Held money pays what the member owes. */
+    HELD_MONEY_APPLIED(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.CLEARING)),
+
+    /** Held money goes back to the member. */
+    HELD_MONEY_PAYOUT(setOf(AccountRole.MEMBER_PAYABLE), setOf(AccountRole.PAYOUTS_CLEARING)),
 }

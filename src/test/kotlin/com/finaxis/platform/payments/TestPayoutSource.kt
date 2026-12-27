@@ -3,6 +3,7 @@ package com.finaxis.platform.payments
 import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
 import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.common.payments.ObligationType
 import com.finaxis.platform.common.payments.PayoutSource
 import com.finaxis.platform.common.payments.ReturnedPayout
 import org.springframework.beans.factory.ObjectProvider
@@ -47,9 +48,17 @@ class TestPayoutSource(
     }
 }
 
-/** Registers [TestPayoutSource] for the test context that imports it. */
+/** Registers [TestPayoutSource] and the products that take a member's money, for who imports it. */
 @TestConfiguration(proxyBeanMethods = false)
 class PayoutSourceTestConfiguration {
     @Bean
     fun testPayoutSource(posting: ObjectProvider<PostingService>) = TestPayoutSource(posting)
+
+    @Bean
+    fun testLoanObligations(posting: ObjectProvider<PostingService>) =
+        LedgerObligationProvider(ObligationType.LOAN, posting)
+
+    @Bean
+    fun testDepositObligations(posting: ObjectProvider<PostingService>) =
+        LedgerObligationProvider(ObligationType.DEPOSIT, posting)
 }

@@ -52,4 +52,16 @@ object PaymentPermissions {
 
     /** Approve, reject or end the account a member is paid on. */
     const val PAYOUT_ACCOUNT_APPROVE = "member_payout_account.approve"
+
+    /** Read receipts, what each paid and what is held for a member (`V117`). */
+    const val RECEIPT_VIEW = "receipt.view"
+
+    /** Record money received and apply what is held for a member. */
+    const val RECEIPT_RECORD = "receipt.record"
+
+    /** Ask for a receipt to be undone, and withdraw that. */
+    const val RECEIPT_REVERSAL_REQUEST = "receipt.request_reversal"
+
+    /** Approve or reject undoing a receipt. */
+    const val RECEIPT_REVERSAL_APPROVE = "receipt.approve_reversal"
 }

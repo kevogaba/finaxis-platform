@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.posting
 
 import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import java.time.LocalDate
 import java.util.UUID
 
@@ -35,6 +36,18 @@ interface AccountMappingSets {
         mappingSetId: UUID,
         role: AccountRole,
     ): UUID?
+
+    /**
+     * Whether the `APPROVED` set [mappingSetId] maps [role] to the tenant's one live account
+     * designated [designation]. A product asks it where money that passes through two sets has to
+     * clear in one account (ADR 0067 M2).
+     */
+    fun mapsDesignated(
+        organisationId: UUID,
+        mappingSetId: UUID,
+        role: AccountRole,
+        designation: GlAccountDesignation,
+    ): Boolean
 
     /**
      * The account the posting behind [journalEntryId] used for [role], or null when it named no

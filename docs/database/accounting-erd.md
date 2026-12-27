@@ -3742,7 +3742,7 @@ marked as control.
 | `LOSS_ALLOWANCE` | Expected credit loss allowance (contra asset) | ASSET, LIABILITY | no |
 | `IMPAIRMENT_EXPENSE` | Charge or release of the loss allowance | EXPENSE | no |
 | `RECOVERY_INCOME` | Recoveries on balances already written off | INCOME | no |
-| `CLEARING` | Items in transit between two steps of one process | ASSET, LIABILITY | no |
+| `CLEARING` | Items in transit between two steps of one process; may be the account designated `RECEIPTS_CLEARING`, which a receipt requires (#573) | ASSET, LIABILITY | no |
 | `DIVIDEND_RESERVE` | Surplus an appropriation has set aside for dividends (ADR 0064) | EQUITY | no |
 | `MEMBER_PAYABLE` | What the society owes a member until it is paid out (ADR 0064) | LIABILITY | yes |
 | `PAYOUTS_CLEARING` | Money a product released, until it is paid out; only the account designated `PAYOUTS_CLEARING` (ADR 0067) | ASSET, LIABILITY | no |
@@ -3751,7 +3751,8 @@ marked as control.
   IFRIC 2. The tenant's chart decides.
 - No role is given to a designated account (`FX_*`, `RETAINED_EARNINGS`, `STATUTORY_RESERVE`,
   `INTER_BRANCH`). The engine, or its own service, finds those. The exception is a role that names a
-  designation (`AccountRole.designation`, #572): it takes that designated account and no other.
+  designation (`AccountRole.designation`, #572): it takes that designated account and no other. `CLEARING`
+  takes an undesignated account or the receipts clearing one (`AccountRole.alsoDesignated`, #573).
 
 ### Entry types and designations (#519, #520, #524)
 

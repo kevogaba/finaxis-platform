@@ -331,7 +331,8 @@ Designed by #567 (epic #566, [ADR 0067](../adr/0067-payments-teller-and-check-of
 by #568, which adds the file profiles and the settlement accounts (`V113`). #570 adds the tills, their
 sessions and the cash transfers between them (`V114`): Branch Currency Management. #571 adds the bank
 and mobile-money statements (`V115`): Account Reconciliation. #572 adds the payouts and their batch
-files (`V116`): Payment Order Initiation. Receipts and check-off follow in #573 to #584.
+files (`V116`): Payment Order Initiation. #573 adds the receipts and the money held for members
+(`V117`). Cash, cheques and check-off follow in #574 to #584.
 
 | Field | Value |
 | --- | --- |

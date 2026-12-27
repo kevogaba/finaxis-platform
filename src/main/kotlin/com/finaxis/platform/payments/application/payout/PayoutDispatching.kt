@@ -4,7 +4,7 @@ import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.common.payments.PayoutDispatcher
 import com.finaxis.platform.common.payments.PayoutRequest
 import com.finaxis.platform.common.payments.PayoutTicket
-import com.finaxis.platform.member.MemberRegisterLookup
+import com.finaxis.platform.member.MemberStandings
 import com.finaxis.platform.payments.PaymentTenantLookup
 import com.finaxis.platform.payments.application.PaymentErrors
 import com.finaxis.platform.payments.application.conflict
@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional
 class PayoutDispatching(
     private val sources: PayoutSources,
     private val tenants: PaymentTenantLookup,
-    private val register: MemberRegisterLookup,
+    private val standings: MemberStandings,
     private val accounts: MemberPayoutAccountStore,
     private val payouts: PayoutStore,
 ) : PayoutDispatcher {
@@ -46,8 +46,10 @@ class PayoutDispatching(
             request.amount.signum() > 0 &&
                 PaymentAmounts.fits(request.amount, request.currencyCode),
         ) { "The amount of a payout is not one that can be paid." }
-        checkNotNull(register.find(organisation, request.memberId)) {
-            "A payout is for an admitted member."
+        // An applicant who was refused is paid back what they had paid (M6), so anyone on the
+        // register will do.
+        checkNotNull(standings.of(organisation, request.memberId)) {
+            "A payout is for a member of this tenant."
         }
         val channel =
             request.channel

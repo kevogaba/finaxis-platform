@@ -37,6 +37,10 @@ import java.util.UUID
  * lines do not net to zero (#519, R5).
  * @property interBranchViolations the postings behind [interBranchOrganisations], capped per
  * tenant.
+ * @property moduleLedgerOrganisations tenants with a record another module's own proof found to
+ * disagree with the ledger (#573).
+ * @property moduleLedgerViolations the records behind [moduleLedgerOrganisations], capped per
+ * tenant and module.
  */
 data class JournalSweepTally(
     val organisations: Int,
@@ -57,6 +61,8 @@ data class JournalSweepTally(
     val yearCloseViolations: Int = 0,
     val interBranchOrganisations: Int = 0,
     val interBranchViolations: Int = 0,
+    val moduleLedgerOrganisations: Int = 0,
+    val moduleLedgerViolations: Int = 0,
 ) {
     /** Constants. */
     companion object {
@@ -106,6 +112,8 @@ class JournalIntegrityProofSweep(
             yearCloseViolations = proofs.sumOf { it.yearCloseViolations },
             interBranchOrganisations = proofs.count { it.interBranchViolations > 0 },
             interBranchViolations = proofs.sumOf { it.interBranchViolations },
+            moduleLedgerOrganisations = proofs.count { it.moduleLedgerViolations > 0 },
+            moduleLedgerViolations = proofs.sumOf { it.moduleLedgerViolations },
         )
     }
 

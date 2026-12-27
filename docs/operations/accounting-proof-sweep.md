@@ -90,6 +90,13 @@ Then, once per run and across every tenant rather than per tenant (#451):
    never reads the tenant total: the period close proves that (it is the close guard, not a step
    here). A tenant with such a request is counted in `interBranchOrganisations` and its requests (at
    most 100) in `interBranchViolations`.
+9d. **What other modules prove of themselves** (#573, ADR 0067). Every implementation of
+   `ModuleLedgerProof` is asked, over the same window and in the same transaction, how many of its
+   records disagree with the ledger. Payments is the first:
+   [`sql/payments-clearing.sql`](sql/payments-clearing.sql) says that each receipt clears in every
+   branch and is wholly applied, and that both clearing accounts hold only what is still on its way.
+   A tenant with such a record is counted in `moduleLedgerOrganisations` and its records (at most
+   100 a module) in `moduleLedgerViolations`.
 10. **Projection freshness.** One aggregate over every tenant that has a business date: how many
     have a journal recorded on a business date they have already left, after the projection
     watermark (so the daily-balance build missed or did not finish that day), how many of those
@@ -124,9 +131,9 @@ Then, once per run and across every tenant rather than per tenant (#451):
     judged on, against the balances.
 
 Each `WARN` names the tenant and entry numbers, never an amount (the year-close `WARN` names the
-year, never an account balance). These five are reported beside the header proof, not as part of
+year, never an account balance). These six are reported beside the header proof, not as part of
 its outcome: a tenant whose numbering is broken but whose journals balance is counted
-`journalOrganisationsSound`. A failure of any of the six reads fails the tenant's whole transaction
+`journalOrganisationsSound`. A failure of any of the seven reads fails the tenant's whole transaction
 and counts it in `journalProofsFailed`.
 
 A `BREAK` it records is resolved by a person holding `reconciliation.resolve`, as any other. Nothing
@@ -154,6 +161,7 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `numberingCounterUnsound`, `numberingGapOrganisations`, `numberingGaps` | > 0: **critical** (alert A3). A tenant's journal counter disagrees with its numbers, or its newest numbers are not consecutive; nothing in the posting path or the application role's privileges does either |
 | `realisedFxOrganisations`, `realisedFxViolations` | > 0 (alert W14). A journal's realised-FX line is not what its restated lines declare; the engine derives the line, so a writer bypassed it |
 | `interBranchOrganisations`, `interBranchViolations` | > 0 (#519): a posting across branches does not net to zero on `INTER_BRANCH`; reverse the group, never edit a journal |
+| `moduleLedgerOrganisations`, `moduleLedgerViolations` | > 0 (#573): a module's records disagree with the ledger; for payments, [`sql/payments-clearing.sql`](sql/payments-clearing.sql) names the receipts, branches and accounts. Undo through the module, never edit a journal |
 | `yearCloseOrganisations`, `yearCloseViolations` | > 0: a closed year still holds an income or expense balance (alert W14): a stale close or a backdated journal; reopen and re-close the final period, never edit a journal |
 | `yearCloseYears` | informational: how many tenants had a closed year to prove |
 | `projectionLaggingOrganisations`, `projectionMaxLagDays` | > 0 for two sweeps (alert W12): a settled day was not projected; `projectionMaxLagDays` is days, not a count |

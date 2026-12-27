@@ -242,6 +242,9 @@ class SegregationSeederIntegrationTests(
                     Locator("payout_batch", "id", "organisation_id"),
                 ResourceKind.EXPORTED_PAYOUT_BATCH to
                     Locator("payout_batch", "id", "organisation_id"),
+                ResourceKind.RECEIPT to Locator("receipt", "id", "organisation_id"),
+                ResourceKind.RECEIPT_REVERSAL to
+                    Locator("receipt_reversal", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT to Locator("share_product", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT_VERSION to
                     Locator("share_product_version", "id", "organisation_id"),

@@ -226,4 +226,52 @@ object PaymentErrors {
 
     /** A payout of the batch still waits to be posted (409). */
     const val BATCH_NOT_ISSUED = "payments.payout_batch_not_issued"
+
+    /** A receipt's reference is not 1 to 100 characters (422). */
+    const val RECEIPT_REFERENCE_INVALID = "payments.receipt_reference_invalid"
+
+    /** What the payer typed is longer than 200 characters, or blank (422). */
+    const val RECEIPT_PAYER_INVALID = "payments.receipt_payer_reference_invalid"
+
+    /** The day the money moved is after the business date (422). */
+    const val RECEIPT_VALUE_DATE = "payments.receipt_value_date_invalid"
+
+    /** The settlement account takes no receipts of this kind (422). */
+    const val RECEIPT_ACCOUNT_INVALID = "payments.receipt_account_invalid"
+
+    /** The reference was recorded before, with other facts (409). */
+    const val RECEIPT_CONFLICT = "payments.receipt_reference_conflict"
+
+    /** The member has left the society (409). */
+    const val RECEIPT_MEMBER_LEFT = "payments.receipt_member_left"
+
+    /** A mapping set does not clear receipts in the receipts clearing account (409). */
+    const val CLEARING_NOT_DESIGNATED = "payments.clearing_not_designated"
+
+    /** A product cannot take a stated part of the receipt (409). */
+    const val RECEIPT_PART_DECLINED = "payments.receipt_part_declined"
+
+    /** The society holds less for the member than is asked for (409). */
+    const val HELD_MONEY_INSUFFICIENT = "payments.held_money_insufficient"
+
+    /** Held money must all be applied; what nothing is due for stays held (409). */
+    const val HELD_MONEY_NOT_APPLIED = "payments.held_money_not_applied"
+
+    /** The receipt is not in the state this act needs (409). */
+    const val RECEIPT_STATE = "payments.receipt_wrong_status"
+
+    /** A statement proves that the money of the receipt came (409). */
+    const val RECEIPT_MATCHED = "payments.receipt_matched"
+
+    /** A request to undo the receipt already waits (409). */
+    const val REVERSAL_WAITING = "payments.receipt_reversal_already_requested"
+
+    /** The request to undo a receipt was decided already (409). */
+    const val REVERSAL_NOT_PENDING = "payments.receipt_reversal_not_pending"
+
+    /** The requester may not decide on undoing a receipt (403). */
+    const val REVERSAL_SELF_DECISION = "payments.receipt_reversal_self_decision"
+
+    /** Only the requester may withdraw (403). */
+    const val REVERSAL_NOT_REQUESTER = "payments.receipt_reversal_not_requester"
 }

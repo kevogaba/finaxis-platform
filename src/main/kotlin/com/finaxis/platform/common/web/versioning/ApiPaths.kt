@@ -146,6 +146,10 @@ object ApiPaths {
         const val PAYOUT_BATCHES = "/payout-batches"
         const val MEMBER_PAYOUT_ACCOUNTS = "/member-payout-accounts"
 
+        /** Money received and the requests to undo it (#573). */
+        const val RECEIPTS = "/receipts"
+        const val RECEIPT_REVERSALS = "/receipt-reversals"
+
         /** Members' share accounts and their movements (#554, ADR 0064). */
         const val SHARE_ACCOUNTS = "/share-accounts"
         const val SHARE_MOVEMENTS = "/share-movements"
@@ -403,6 +407,12 @@ object ApiPaths {
 
     /** Where members are paid, across the tenant (#572). */
     const val MEMBER_PAYOUT_ACCOUNTS = "$API_V1${Routes.MEMBER_PAYOUT_ACCOUNTS}"
+
+    /** Money received (#573). */
+    const val RECEIPTS = "$API_V1${Routes.RECEIPTS}"
+
+    /** Requests to undo a receipt (#573). */
+    const val RECEIPT_REVERSALS = "$API_V1${Routes.RECEIPT_REVERSALS}"
 
     /** The payments for shares an officer records (#555). */
     const val SHARE_CONTRIBUTIONS = "$API_V1${Routes.SHARE_CONTRIBUTIONS}"

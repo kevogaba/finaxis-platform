@@ -66,6 +66,12 @@ enum class ResourceKind {
     /** A batch whose file was made and can be downloaded (#572). */
     EXPORTED_PAYOUT_BATCH,
 
+    /** Money of [CHANGED_MEMBER] that came to [SETTLEMENT_ACCOUNT] and is held (#573). */
+    RECEIPT,
+
+    /** The PENDING request to undo it (#573). */
+    RECEIPT_REVERSAL,
+
     /** A share product the tenant's administrator created (#553). */
     SHARE_PRODUCT,
 
@@ -301,6 +307,8 @@ object SegregationRegistry {
             "{payout_account_id}" to resource(ResourceKind.MEMBER_PAYOUT_ACCOUNT),
             "{payout_id}" to resource(ResourceKind.PAYOUT),
             "{payout_batch_id}" to resource(ResourceKind.PAYOUT_BATCH),
+            "{receipt_id}" to resource(ResourceKind.RECEIPT),
+            "{reversal_id}" to resource(ResourceKind.RECEIPT_REVERSAL),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -321,100 +329,8 @@ object SegregationRegistry {
                 notAnId("a data key version is a small integer, not an id", "data_key_version"),
         )
 
-    /**
-     * Path variables a single route takes a different kind for, keyed `"<route key>|{var}"`, looked
-     * up before [PATH_VARIABLE_KINDS]. The route's answer depends on the state of the named row, so
-     * the route is probed against the row that reaches its check (review item 1c and item 6).
-     */
-    val PATH_VARIABLE_KIND_OVERRIDES: Map<String, PathKind> =
+    private val ROUTE_PATH_KINDS: Map<String, PathKind> =
         mapOf(
-            "PUT /api/{version}/members/{member_id}/employments|{member_id}" to
-                resource(ResourceKind.EMPLOYED_MEMBER),
-            "GET /api/{version}/members/{member_id}/employments|{member_id}" to
-                resource(ResourceKind.EMPLOYED_MEMBER),
-            // A review is of an admitted member (#546).
-            "GET /api/{version}/members/{member_id}/kyc-reviews|{member_id}" to
-                resource(ResourceKind.REVIEWED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/kyc-reviews/{review_id}/submit|{member_id}" to
-                resource(ResourceKind.REVIEWED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/kyc-reviews/{review_id}/withdraw|{member_id}" to
-                resource(ResourceKind.REVIEWED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/kyc-reviews/{review_id}/approve|{member_id}" to
-                resource(ResourceKind.REVIEWED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/kyc-reviews/{review_id}/return|{member_id}" to
-                resource(ResourceKind.REVIEWED_MEMBER),
-            // A status change is of an admitted member (#547).
-            "GET /api/{version}/members/{member_id}/status-requests|{member_id}" to
-                resource(ResourceKind.SUSPENDING_MEMBER),
-            "POST /api/{version}/members/{member_id}/status-requests|{member_id}" to
-                resource(ResourceKind.ADMITTED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/status-requests/{request_id}/approve|{member_id}" to
-                resource(ResourceKind.SUSPENDING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/status-requests/{request_id}/reject|{member_id}" to
-                resource(ResourceKind.SUSPENDING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/status-requests/{request_id}/withdraw|{member_id}" to
-                resource(ResourceKind.SUSPENDING_MEMBER),
-            // Shares are divided among nominees only once a death is recorded (#561).
-            "GET /api/{version}/share-accounts/{share_account_id}" +
-                "/nominee-parts|{share_account_id}" to
-                resource(ResourceKind.DECEASED_SHARE_ACCOUNT),
-            // An exit is of an admitted member (#547).
-            "GET /api/{version}/members/{member_id}/exits|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            "POST /api/{version}/members/{member_id}/exits|{member_id}" to
-                resource(ResourceKind.ADMITTED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/exits/{exit_id}/resolution|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/exits/{exit_id}/documents/{document_type}|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/exits/{exit_id}/withdraw|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/exits/{exit_id}/withdrawal/approve|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/exits/{exit_id}/withdrawal/reject|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/exits/{exit_id}/withdrawal/cancel|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/exits/{exit_id}/complete|{member_id}" to
-                resource(ResourceKind.EXITING_MEMBER),
-            // A request is made of an admitted member (#548).
-            "GET /api/{version}/members/{member_id}/acknowledgements|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/acknowledgements/{acknowledgement_id}/signed-form|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/acknowledgements/{acknowledgement_id}/signed-form/confirm|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/acknowledgements/{acknowledgement_id}/signed-form/return|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/acknowledgements/{acknowledgement_id}/resend|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/acknowledgements/{acknowledgement_id}/confirm|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/acknowledgements/{acknowledgement_id}/decline|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
-            "POST /api/{version}/members/{member_id}" +
-                "/acknowledgements/{acknowledgement_id}/cancel|{member_id}" to
-                resource(ResourceKind.ACKNOWLEDGED_MEMBER),
             // An admitted member is paid (#572).
             "GET /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -436,6 +352,13 @@ object SegregationRegistry {
             // Another member, who has no proposal waiting.
             "POST /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
                 resource(ResourceKind.ADMITTED_MEMBER),
+            // Money is held for an admitted member (#573).
+            "GET /api/{version}/members/{member_id}/held-money|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/held-money/applications|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/held-money/payouts|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -485,6 +408,14 @@ object SegregationRegistry {
         )
 
     /**
+     * Path variables a single route takes a different kind for, keyed `"<route key>|{var}"`, looked
+     * up before [PATH_VARIABLE_KINDS]. The route's answer depends on the state of the named row, so
+     * the route is probed against the row that reaches its check (review item 1c and item 6).
+     */
+    val PATH_VARIABLE_KIND_OVERRIDES: Map<String, PathKind> =
+        MemberPathKinds.OVERRIDES + ROUTE_PATH_KINDS
+
+    /**
      * Uuid query parameters, by wire name, to the resource they name. `entity_id` here is the GL
      * account of the audit routes, the only kind the audit probe covers; a route whose `entity_id`
      * names another kind has its own entry in [QUERY_PARAMETER_KIND_OVERRIDES], which wins.
@@ -525,6 +456,8 @@ object SegregationRegistry {
             "GET /api/{version}/share-accounts|member_id" to ResourceKind.CHANGED_MEMBER,
             // The seeded payout is the admitted member's (#572).
             "GET /api/{version}/payouts|member_id" to ResourceKind.CHANGED_MEMBER,
+            // So is the seeded receipt (#573).
+            "GET /api/{version}/receipts|member_id" to ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
@@ -690,6 +623,12 @@ object SegregationRegistry {
                 "/documents/{document_type}" to
                 "`replaces` is read after the change's row_version, which a probe cannot state; " +
                 "MemberChangeReplacementApiIntegrationTests refuses another tenant's document",
+            "POST /api/{version}/members/{member_id}/held-money/applications" to
+                "the branch only says where money is held, so an unknown one holds none; " +
+                "ReceiptApiIntegrationTests refuses another tenant's branch",
+            "POST /api/{version}/members/{member_id}/held-money/payouts" to
+                "the branch only says where money is held, so an unknown one holds none; " +
+                "ReceiptApiIntegrationTests refuses another tenant's branch",
             "POST /api/{version}/payout-batches" to
                 "the payouts are read after the posting rule of the account, which the suite " +
                 "does not set up; PayoutApiIntegrationTests refuses another tenant's payout",
@@ -906,6 +845,8 @@ object SegregationRegistry {
             "GET /api/{version}/member-payout-accounts" to ResourceKind.MEMBER_PAYOUT_ACCOUNT,
             "GET /api/{version}/payouts" to ResourceKind.PAYOUT,
             "GET /api/{version}/payout-batches" to ResourceKind.PAYOUT_BATCH,
+            "GET /api/{version}/receipts" to ResourceKind.RECEIPT,
+            "GET /api/{version}/receipt-reversals" to ResourceKind.RECEIPT_REVERSAL,
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,

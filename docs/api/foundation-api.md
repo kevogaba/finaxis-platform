@@ -2793,6 +2793,51 @@ and `journal.post_inter_branch` across branches.
 | `422` | `payments.payout_account_invalid`, `payments.payout_reference_invalid`, `payments.payout_batch_account_invalid` | The details, the reference or the settlement account cannot be used |
 | `503` | `document_store.unavailable` | The document store cannot be used; try again |
 
+### Receipts and held money (#573)
+
+**Money the society received** (ADR 0067 M5 to M7). Each act is checked at the branch that holds the
+money, tenant-wide or there. The reads show a branch-scoped caller its own branches' receipts.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/receipts?from&to&branch_id&member_id&settlement_account_id&channel&status&page&size` | `receipt.view` | `200` page, latest first |
+| `GET /api/v1/receipts/{receipt_id}` | `receipt.view` | `200` the receipt, its parts and what the payer typed |
+| `POST /api/v1/receipts` | `receipt.record` | `201` the receipt and what it paid |
+| `POST /api/v1/receipts/{receipt_id}/reversals` | `receipt.request_reversal` | `201` `PENDING`; takes a `reason` |
+| `GET /api/v1/receipt-reversals?status&page&size` | `receipt.view` | `200` page, latest first |
+| `POST /api/v1/receipt-reversals/{reversal_id}/approve`, `/reject` | `receipt.approve_reversal` | `200`; a rejection takes a `reason` |
+| `POST /api/v1/receipt-reversals/{reversal_id}/withdraw` | `receipt.request_reversal` | `200`; the person who asked only |
+| `GET /api/v1/members/{member_id}/held-money` | `receipt.view` | `200` what is held, for each branch |
+| `POST /api/v1/members/{member_id}/held-money/applications` | `receipt.record` | `201` a receipt with channel `INTERNAL` |
+| `POST /api/v1/members/{member_id}/held-money/payouts` | `payout.prepare` | `201` a payout, `PENDING` |
+
+A receipt names an approved bank or mobile-money account, the member, the amount and the bank's or
+provider's `reference`. Without a `split` the by-laws' order decides what it pays; with one, every
+part is stated and one that a product cannot take refuses the receipt. What nothing takes is held for
+the member. **Repeating a reference with the same facts answers with the first receipt**, and with
+other facts is refused, whatever `Idempotency-Key` it carries.
+
+Approving a reversal undoes everything the receipt paid, or nothing. Accounting also asks for
+`journal.reverse`, for a person other than whoever recorded the receipt, whatever the tenant's switch
+says, and for `journal.post_inter_branch` across branches.
+The answer to asking, approving, rejecting or withdrawing leaves the reasons out (`null`); the list
+shows them.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `payments.receipt_reversal_self_decision` | The person who asked approves, while the tenant's switch is on, or rejects |
+| `403` | `payments.receipt_reversal_not_requester` | Another person withdraws |
+| `409` | `payments.receipt_reference_conflict` | The reference was recorded with other facts |
+| `409` | `payments.receipt_member_left` | The member has left |
+| `409` | `payments.business_day_not_open` | The business day is not open |
+| `409` | `payments.receipt_part_declined` | A product cannot take a stated part |
+| `409` | `payments.mapping_set_missing`, `payments.clearing_not_designated` | The tenant's or the account's mapping set is missing, or clears in another account |
+| `409` | `payments.held_money_insufficient` | Less is held for the member in that branch, or money of the receipt has been used since |
+| `409` | `payments.held_money_not_applied` | The member owes less than the held money to apply |
+| `409` | `payments.receipt_wrong_status`, `payments.receipt_matched` | The receipt is not `ALLOCATED`, or a statement shows that its money came |
+| `409` | `payments.receipt_reversal_already_requested`, `payments.receipt_reversal_not_pending` | A request waits already, or was decided |
+| `422` | `payments.amount_invalid`, `payments.receipt_reference_invalid`, `payments.receipt_payer_reference_invalid`, `payments.receipt_value_date_invalid`, `payments.receipt_account_invalid` | The amount, a text, the day or the account cannot be used |
+
 ### Share products (#553)
 
 **The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what
