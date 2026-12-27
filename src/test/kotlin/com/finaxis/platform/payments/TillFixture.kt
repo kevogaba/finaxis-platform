@@ -40,6 +40,7 @@ import org.springframework.context.ApplicationContext
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 
 /**
@@ -232,9 +233,11 @@ internal class TillFixture(
         today: LocalDate,
     ) {
         val now = OffsetDateTime.now()
-        // An opening batch is dated before today, so yesterday has to be open too.
+        // An opening batch is dated before today and a day end needs the next day's books, so
+        // yesterday and tomorrow have to be open too.
         val from = today.minusDays(1).withDayOfMonth(1)
-        val yearStart = if (from.year < today.year) from else today.withDayOfYear(1)
+        val until = today.plusDays(1).with(TemporalAdjusters.lastDayOfMonth())
+        val yearStart = if (from.year < until.year) from else today.withDayOfYear(1)
         val year =
             dsl
                 .insertInto(ACCOUNTING_FISCAL_YEAR)
@@ -255,7 +258,7 @@ internal class TillFixture(
             .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, today.monthValue)
             .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NAME, "Period ${today.monthValue}")
             .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, from)
-            .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, today.withDayOfMonth(today.lengthOfMonth()))
+            .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, until)
             .set(ACCOUNTING_FISCAL_PERIOD.STATUS, "OPEN")
             .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now)
             .set(ACCOUNTING_FISCAL_PERIOD.UPDATED_AT, now)

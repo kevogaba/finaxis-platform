@@ -7,6 +7,7 @@ import com.finaxis.platform.iam.domain.AuthoritySubjectType
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_OVERRIDE
 import com.finaxis.platform.jooq.tables.references.PERMISSION
 import com.finaxis.platform.jooq.tables.references.ROLE
 import com.finaxis.platform.jooq.tables.references.ROLE_PERMISSION
@@ -22,8 +23,10 @@ import com.finaxis.platform.lifecycle.application.makerchecker.MakerCheckerSwitc
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
+import org.jooq.JSONB
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
@@ -88,28 +91,31 @@ class LifecycleResourceSeeder(
                     ResourceKind.USER to admin,
                     ResourceKind.CLOSURE to closure.id,
                     ResourceKind.SWITCH_REQUEST to switchRequestOf(organisation, admin, marker),
+                    ResourceKind.BUSINESS_DATE_OVERRIDE to
+                        overrideOf(organisation, admin, marker, businessDate),
                     ResourceKind.AUTHORITY_LIMIT to limit.id,
                     ResourceKind.AUDIT_EVENT to auditEventOf(organisation),
                 )
         // The NotAnId samples (SegregationRegistry): a catalogue setting key (a read-only
         // mirror, so every tenant reads it), and a permission id of the global catalogue.
-        val permission =
-            checkNotNull(
-                dsl
-                    .select(PERMISSION.ID)
-                    .from(PERMISSION)
-                    .where(PERMISSION.PERMISSION_CODE.eq(VIEW_PERMISSION))
-                    .fetchOne(PERMISSION.ID),
-            )
         val values =
             mapOf(
                 "closure_reason" to closureReason,
                 "setting_key" to TenantSettingCatalog.BASE_CURRENCY_KEY,
-                "permission_id" to permission.toString(),
+                "permission_id" to viewPermission().toString(),
                 "data_key_version" to "1",
             )
         return Seeded(ids = ids, values = values)
     }
+
+    private fun viewPermission(): UUID =
+        checkNotNull(
+            dsl
+                .select(PERMISSION.ID)
+                .from(PERMISSION)
+                .where(PERMISSION.PERMISSION_CODE.eq(VIEW_PERMISSION))
+                .fetchOne(PERMISSION.ID),
+        )
 
     /**
      * A pending request to turn a switch off. No flow declares one yet, so it is written through
@@ -127,6 +133,30 @@ class LifecycleResourceSeeder(
                 "$marker switch",
                 admin,
             ).id
+
+    /** A request to end [day] although a till is still open. */
+    private fun overrideOf(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+        day: LocalDate,
+    ): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(BUSINESS_DATE_OVERRIDE)
+            .set(BUSINESS_DATE_OVERRIDE.ORGANISATION_ID, organisation)
+            .set(BUSINESS_DATE_OVERRIDE.BUSINESS_DATE, day)
+            .set(BUSINESS_DATE_OVERRIDE.FAILED_CHECKS, JSONB.jsonb("""["tills_closed"]"""))
+            .set(BUSINESS_DATE_OVERRIDE.REQUEST_REASON, "$marker override")
+            .set(BUSINESS_DATE_OVERRIDE.STATUS, "PENDING")
+            .set(BUSINESS_DATE_OVERRIDE.PROPOSED_BY, admin)
+            .set(BUSINESS_DATE_OVERRIDE.PROPOSED_AT, now)
+            .set(BUSINESS_DATE_OVERRIDE.CREATED_AT, now)
+            .set(BUSINESS_DATE_OVERRIDE.UPDATED_AT, now)
+            .returning(BUSINESS_DATE_OVERRIDE.ID)
+            .fetchSingle()
+            .id!!
+    }
 
     /**
      * The organisation's head office, the administrator's membership, role assignment and branch

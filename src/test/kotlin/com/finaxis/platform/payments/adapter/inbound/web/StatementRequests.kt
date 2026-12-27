@@ -10,6 +10,7 @@ import com.finaxis.platform.payments.adapter.inbound.web.PaymentRequests.Caller
 import org.springframework.context.ApplicationContext
 import org.springframework.test.web.servlet.ResultActionsDsl
 import tools.jackson.databind.JsonNode
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
@@ -37,21 +38,22 @@ internal class StatementRequests(
         }
 
     /**
-     * Has the maker upload a statement of today with [lines], each `reference;amount;type;member
-     * number;balance`, and runs the jobs that read and match it; its id.
+     * Has the maker upload a statement of [day] (today) and the day after with [lines], each
+     * `reference;amount;type;member number;balance`, and runs the jobs that read and match it; its
+     * id.
      */
     fun import(
         receiver: Receiver,
         account: UUID,
         vararg lines: String,
+        day: LocalDate = receiver.payer.society.today,
     ): UUID =
         with(requests) {
-            val today = receiver.payer.society.today
             val file =
-                (listOf("Ref;Amount;Type;Account;Balance;Date") + lines.map { "$it;$today" })
+                (listOf("Ref;Amount;Type;Account;Balance;Date") + lines.map { "$it;$day" })
                     .joinToString("\n")
-            val tomorrow = today.plusDays(1)
-            val period = "period_from=${API.format(today)}&period_to=${API.format(tomorrow)}"
+            val next = day.plusDays(1)
+            val period = "period_from=${API.format(day)}&period_to=${API.format(next)}"
             val path = "${ApiPaths.SETTLEMENT_ACCOUNTS}/$account/statement-imports?$period"
             val id = upload(receiver.payer.maker(), path, file.toByteArray()).expect(201).id()
             context

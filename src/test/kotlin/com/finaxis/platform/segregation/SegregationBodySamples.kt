@@ -380,6 +380,8 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            "RequestEndOfDayOverrideRequest" to """{"reason": "Segregation probe reason."}""",
+            "RejectEndOfDayOverrideRequest" to """{"reason": "Segregation probe reason."}""",
             "RejectSwitchOffRequest" to
                 """
                 {
@@ -509,6 +511,13 @@ object SegregationBodySamples {
                       "note": "Segregation"
                     }
                     """.trimIndent(),
+                ),
+            // A statement, unidentified money or an exception stays open over the end of a day
+            // (#582).
+            "POST /api/{version}/day-end-carry-forwards" to
+                listOf(
+                    """{"suspense_item_id": "{{SUSPENSE_ITEM}}", "reason": "Segregation"}""",
+                    """{"settlement_account_id": "{{SETTLEMENT_ACCOUNT}}", "reason": "Seg"}""",
                 ),
             // A teller asks for a payout, or for a receipt from a member (#578).
             "POST /api/{version}/till-sessions/{till_session_id}/teller-approvals" to

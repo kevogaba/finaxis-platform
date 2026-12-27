@@ -41,6 +41,7 @@
       "common::authority",
       "common::context",
       "common::data-keys",
+      "common::day-end",
       "common::documents",
       "common::id",
       "common::jobs",

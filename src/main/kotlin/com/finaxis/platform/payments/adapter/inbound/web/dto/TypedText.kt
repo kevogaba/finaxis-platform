@@ -22,3 +22,6 @@ internal fun CheckoffRemittanceResponse.withoutTypedText() = copy(decisionReason
 
 /** The approval as the answer of a change. */
 internal fun TellerApprovalResponse.withoutTypedText() = copy(decisionReason = null)
+
+/** The carry-forward as the answer of a change. */
+internal fun CarryForwardResponse.withoutTypedText() = copy(reason = null)

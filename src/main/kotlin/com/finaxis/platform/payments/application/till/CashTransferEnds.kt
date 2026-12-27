@@ -1,5 +1,6 @@
 package com.finaxis.platform.payments.application.till
 
+import com.finaxis.platform.payments.PaymentTenantLookup
 import com.finaxis.platform.payments.application.PaymentErrors
 import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.invalid
@@ -23,7 +24,17 @@ data class LockedEnds(
 class CashTransferEnds(
     private val tills: TillStore,
     private val sessions: TillSessionStore,
+    private val tenants: PaymentTenantLookup,
 ) {
+    /**
+     * Requires the open business day, held until the transaction ends: a transfer that waits stops
+     * the day from ending (#582).
+     */
+    fun requireOpenDay(organisationId: UUID) {
+        tenants.lockOpenBusinessDate(organisationId)
+            ?: conflict(PaymentErrors.DAY_NOT_OPEN, "The business day is not open.")
+    }
+
     /**
      * Both ends, able to take part in [transfer] now: two different active tills of one currency,
      * the source in the hands of somebody who may send and with the cash in it, and room for it at

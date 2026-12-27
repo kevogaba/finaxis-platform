@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.ManualJournalTransition
+import com.finaxis.platform.accounting.domain.PostingDatePolicy
 import com.finaxis.platform.accounting.support.FakeManualJournalStore
 import com.finaxis.platform.accounting.support.ManualJournalAccessKind
 import com.finaxis.platform.common.application.ConflictException
@@ -83,6 +84,18 @@ class ManualJournalApprovalServiceTests : ManualJournalServiceTestFixture() {
             assertFailsWith<InvalidOperationException> { service.submit(move(revoked, MAKER)) }
 
         assertEquals(PostingErrorCodes.ACCOUNT_NOT_POSTABLE, closed.code)
+        assertTrue(journals.statusMoves.isEmpty())
+    }
+
+    @Test
+    fun `a draft is not submitted once the day has stopped taking entries`() {
+        val journal = seed()
+        businessDates.open = false
+
+        val refused =
+            assertFailsWith<ConflictException> { service.submit(move(journal, MAKER)) }
+
+        assertEquals(PostingDatePolicy.BUSINESS_DATE_NOT_OPEN, refused.code)
         assertTrue(journals.statusMoves.isEmpty())
     }
 

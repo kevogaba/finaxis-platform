@@ -4850,6 +4850,12 @@ Base path: `/api/v1/tenant/business-date`.
 | POST   | `/cob/start`    | Start close of business    | `cob.start` + `business_date.view` | mutation |
 | POST   | `/cob/complete` | Complete close of business | `cob.complete` + `business_date.view` | mutation |
 | POST   | `/reopen`       | Reopen business date       | `business_date.reopen` + `business_date.view` | mutation |
+| GET    | `/overrides`    | List overrides of unsettled days | `business_date.view` | page |
+| GET    | `/overrides/{override_id}` | Read one | `business_date.view` | item |
+| POST   | `/overrides` `{reason, new_business_date?}` | Ask to end the open day although a check fails; `new_business_date` when it is to move further than the next day | `cob.start` + `business_date.view` | mutation |
+| POST   | `/overrides/{override_id}/approve` | Authorise it | `business_date.override`; not who asked, unless `require_maker_checker_for_end_of_day_overrides` is off | mutation |
+| POST   | `/overrides/{override_id}/reject` `{reason}` | Refuse it | `business_date.override`; not who asked | mutation |
+| POST   | `/overrides/{override_id}/withdraw` | Take it back | `cob.start`; who asked | mutation |
 
 Every mutation on this base path takes a row lock that postings in flight for the tenant may be
 holding, so each can return `409` with `lifecycle.business_date_lock_timeout` when it cannot acquire
@@ -4859,14 +4865,16 @@ optimistic-lock clash produces. See
 
 Close-of-business readiness (#168, [ADR 0038](../adr/0038-cob-readiness-and-approval-counts.md)):
 `GET /cob/readiness` reports whether the tenant is ready to start close-of-business. It is one
-object, so it is not paginated, and it is **advice**: a point-in-time snapshot read without a lock,
-which `cob/start` and `cob/complete` do not consult (no new `409`). `ready` is `true` when no
-`BLOCKING` check failed. A `BLOCKING` check can `FAIL`, an `ADVISORY` check can only `WARN`, and a
-check that finds nothing is `PASS`. `count` is present on the three accounting checks (`0` when
-they pass) and omitted on the two lifecycle checks. It needs `cob.start` and the
+object, so it is not paginated, and a snapshot read without a lock. **`cob/start` and `advance` read
+the same checks again under the business date's lock and are refused while a `BLOCKING` one fails**
+(#582, ADR 0067 M14): `409 lifecycle.end_of_day_blocked`, whose detail names the checks, unless an
+authorised override of the day covers every failure. `cob/complete` checks nothing more. `ready` is
+`true` when no `BLOCKING` check failed. A `BLOCKING` check can `FAIL`, an `ADVISORY` check can only
+`WARN`, and a check that finds nothing is `PASS`. `count` is present on the three accounting checks
+(`0` when they pass) and omitted on the two lifecycle checks. It needs `cob.start` and the
 `business_date.view` it implies (a missing code is the named 403), tenant-wide. A tenant with no
-accounting data, no fiscal calendar and no approved GL account is `ready` with every check
-`PASS`: the calendar check below is not applicable to it.
+accounting data, no fiscal calendar and no approved GL account is `ready` with every check `PASS`:
+the calendar check below is not applicable to it.
 
 ```json
 {
@@ -4908,8 +4916,16 @@ it is not yet opened, or it is closed), because advancing onto a day nothing can
 every current-dated posting refused; the scheduled advance holds back on it too. For a tenant with
 **no fiscal year and no approved GL account** it is not applicable and `PASS`es with a detail
 saying accounting is not in use: such a tenant has not adopted accounting and is not protected
-until it has. There is deliberately no check for pending posting requests
-(none is ever committed `PENDING`) and none for background jobs or the audit stream (no signal).
+until it has.
+
+Payments adds its own checks (#582), all `PASS` for a tenant without tills, settlement accounts or
+check-off: `tills_closed`, `vaults_closed`, `till_variances_decided`, `till_cash_returned`,
+`cash_transfers_decided`, `payout_batches_decided`, `checkoff_credited`, `statements_imported`,
+`suspense_resolved`, `reconciliation_resolved` and `receipts_cleared` (`BLOCKING`), and
+`floats_within_limits` (`ADVISORY`). A missing statement, and unidentified money or a statement
+difference past its last day, passes once its reason is carried forward (below). There is
+deliberately no check for pending posting requests (none is ever committed `PENDING`) and none for
+background jobs or the audit stream (no signal).
 
 Advance request and response:
 
@@ -4927,6 +4943,38 @@ Advance request and response:
   "new_business_date": "26-07-2026"
 }
 ```
+
+**An override** (#582) is for the open day and for the checks that fail when it is asked
+(`failed_checks`); one that fails later is not covered. It is `PENDING`, then `APPROVED`, `REJECTED`
+or `WITHDRAWN`, and `USED` once a day ended under it. Whoever authorised it may not end the day
+under it, unless the tenant's switch is off. A mutation answers without the reasons.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `lifecycle.end_of_day_operator_authorised` | Who ends the day authorised the override |
+| `403` | `lifecycle.end_of_day_override_self_decision`, `lifecycle.end_of_day_override_not_requester` | The caller asked for it, or did not |
+| `409` | `lifecycle.end_of_day_blocked` | A blocking check fails and no authorised override covers it |
+| `409` | `lifecycle.end_of_day_nothing_to_override` | No blocking check fails |
+| `409` | `lifecycle.end_of_day_override_open` | A request waits for the day, or one already covers what fails |
+| `409` | `lifecycle.end_of_day_override_not_pending`, `lifecycle.end_of_day_override_stale` | It was decided, or its day is over |
+
+### What stays open over the end of a day (#582)
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/day-end-carry-forwards?business_date&page&size` | `statement.view` | `200` page, newest first |
+| `POST /api/v1/day-end-carry-forwards` | `day_end.carry_forward` | `201` |
+
+The body names exactly one of `settlement_account_id` (its statement is missing), `suspense_item_id`
+and `reconciliation_exception_id`, with a `reason` of 1 to 500 characters. It holds for the open
+business day only, so what is still open the next day is explained again.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `404` | `not_found` | Nothing has the id in the tenant |
+| `409` | `payments.carry_forward_not_needed` | It does not stop the day, or its reason was given already |
+| `409` | `payments.business_day_not_open` | The day is not open |
+| `422` | `payments.carry_forward_subject_invalid` | None or more than one is named |
 
 ### Accounting Approvals
 

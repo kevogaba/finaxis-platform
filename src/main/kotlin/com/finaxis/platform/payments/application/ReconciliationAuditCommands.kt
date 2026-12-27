@@ -3,6 +3,7 @@ package com.finaxis.platform.payments.application
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.payments.application.dayend.DayEndCarryForward
 import com.finaxis.platform.payments.application.reconciliation.ReconciliationException
 import com.finaxis.platform.payments.domain.PaymentAuditActions
 import java.util.UUID
@@ -44,5 +45,24 @@ object ReconciliationAuditCommands {
                     }
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** Somebody said why [carried] stays open for one business day; the reason is not here. */
+    fun carriedForward(carried: DayEndCarryForward): AuditCommand =
+        AuditCommand(
+            actorType = "USER",
+            actorId = carried.createdBy.toString(),
+            tenantId = carried.organisationId.toString(),
+            action = PaymentAuditActions.DAY_END_CARRY_FORWARD,
+            resourceType = "DAY_END_CARRY_FORWARD",
+            resourceId = carried.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.MEDIUM,
+            metadata =
+                mapOf(
+                    "businessDate" to carried.businessDate.toString(),
+                    "subjectKind" to carried.subject.kind.name,
+                    "subjectId" to carried.subject.id.toString(),
+                ),
         )
 }

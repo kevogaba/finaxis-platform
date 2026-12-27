@@ -6,9 +6,10 @@ Accepted, **implemented** in the release containing this change (issues #168 and
 
 Date: 2026-10-25
 
-Amendment proposed 2026-12-26 by [ADR 0067](0067-payments-teller-and-check-off.md) (M14): the
-blocking checks will stop `cob/start` and a manual advance, unless a second person overrides them.
-It takes effect with #582; until then the readiness is advice, as decided below.
+Amended 2026-12-26 by [ADR 0067](0067-payments-teller-and-check-off.md) (M14, built by #582): the
+blocking checks now stop `cob/start` and a manual advance, unless a second person authorised an
+override; see "Later: enforcement". Where the text below calls the readiness advice, it describes
+the time before #582.
 
 Amended 2026-12-24: accounting has a list of its pending approvals; see "Amendment: accounting
 approvals".
@@ -113,8 +114,16 @@ that must close anyway, and `completeCob` would need the same treatment or an ex
 that it does not. The check list and the `BLOCKING` / `ADVISORY` split are written so that this is
 a change to who reads them, not to what they say.
 
-[ADR 0067](0067-payments-teller-and-check-off.md) (M14) makes that decision and answers each of these
-points; #582 builds it.
+[ADR 0067](0067-payments-teller-and-check-off.md) (M14) makes that decision, and #582 built it
+(`V124`). Each point is answered so:
+
+- The checks are read again under the business-date row's lock, in the transaction that ends the day
+  (`EndOfDayGate`). Whatever can make a blocking check fail holds that row `FOR SHARE` and needs an
+  `OPEN` day, the submission of a manual journal included. A backdated posting still changes no
+  check.
+- The override has a reason, a second person, the permission `business_date.override` and `HIGH`
+  audit rows. It covers one day and only the checks that failed when it was asked.
+- `completeCob` checks nothing more, because nothing can slip in once the day is `CLOSING`.
 
 #### Checks that are not there, and why
 
@@ -206,6 +215,6 @@ alone has one:
 
 ## Not covered
 
-- Enforcing readiness in `cob/start` or `cob/complete`; see "Later: enforcement".
+- Enforcing readiness in `cob/complete`; see "Later: enforcement".
 - A cross-resource inbox outside accounting (for accounting, see the amendment).
 - Counts for resources that need no approval, such as assignments (ADR 0029, point 2).

@@ -218,6 +218,9 @@ object PaymentAuditActions {
     /** Settled an exception, or was refused for having had a part in it. */
     const val RECONCILIATION_RESOLVE = "reconciliation_exception.resolve"
 
+    /** Said why something stays open when a business day ends (#582). */
+    const val DAY_END_CARRY_FORWARD = "day_end.carry_forward"
+
     /** The bank has the money of a member's cheque (#580). */
     const val CHEQUE_CLEAR = "cheque.clear"
 

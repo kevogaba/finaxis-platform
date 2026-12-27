@@ -392,6 +392,7 @@ class ApplicationRolePrivilegesTests(
                 "cheque",
                 "checkoff_remittance",
                 "checkoff_remittance_line",
+                "business_date_override",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

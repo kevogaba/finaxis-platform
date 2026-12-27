@@ -343,6 +343,21 @@ class JooqBusinessDateStore(
             .fetchOne(::businessDateSnapshot)
     }
 
+    override fun lockForChange(organisationId: UUID): BusinessDateSnapshot? {
+        check(TransactionSynchronizationManager.isActualTransactionActive()) {
+            "Locking an organisation's business date requires an active transaction."
+        }
+        return dsl
+            .select(
+                BUSINESS_DATE.CURRENT_BUSINESS_DATE,
+                BUSINESS_DATE.STATUS,
+                BUSINESS_DATE.ROW_VERSION,
+            ).from(BUSINESS_DATE)
+            .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
+            .forNoKeyUpdate()
+            .fetchOne(::businessDateSnapshot)
+    }
+
     override fun advance(
         organisationId: UUID,
         newDate: LocalDate,
@@ -444,6 +459,7 @@ class JooqBusinessDateHistoryStore(
             .set(BUSINESS_DATE_HISTORY.TO_BUSINESS_DATE, entry.toBusinessDate)
             .set(BUSINESS_DATE_HISTORY.ACTOR_ID, entry.actorId)
             .set(BUSINESS_DATE_HISTORY.REASON, entry.reason)
+            .set(BUSINESS_DATE_HISTORY.BUSINESS_DATE_OVERRIDE_ID, entry.overrideId)
             .set(BUSINESS_DATE_HISTORY.OCCURRED_AT, entry.occurredAt.atOffset(ZoneOffset.UTC))
             .set(BUSINESS_DATE_HISTORY.CREATED_AT, now)
             .set(BUSINESS_DATE_HISTORY.CREATED_BY, entry.actorId)
@@ -475,6 +491,7 @@ class JooqBusinessDateHistoryStore(
                     BUSINESS_DATE_HISTORY.ACTOR_ID,
                     BUSINESS_DATE_HISTORY.REASON,
                     BUSINESS_DATE_HISTORY.OCCURRED_AT,
+                    BUSINESS_DATE_HISTORY.BUSINESS_DATE_OVERRIDE_ID,
                 ).from(BUSINESS_DATE_HISTORY)
                 .where(BUSINESS_DATE_HISTORY.ORGANISATION_ID.eq(organisationId))
                 .orderBy(BUSINESS_DATE_HISTORY.OCCURRED_AT.desc())
@@ -494,5 +511,6 @@ class JooqBusinessDateHistoryStore(
             actorId = record.get(BUSINESS_DATE_HISTORY.ACTOR_ID),
             reason = record.get(BUSINESS_DATE_HISTORY.REASON),
             occurredAt = requireNotNull(record.get(BUSINESS_DATE_HISTORY.OCCURRED_AT)).toInstant(),
+            overrideId = record.get(BUSINESS_DATE_HISTORY.BUSINESS_DATE_OVERRIDE_ID),
         )
 }

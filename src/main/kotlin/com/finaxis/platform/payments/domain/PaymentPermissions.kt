@@ -85,4 +85,7 @@ object PaymentPermissions {
 
     /** Approve or reject who stays unpaid when an employer pays less than its file (`V123`). */
     const val CHECKOFF_APPROVE = "checkoff.approve"
+
+    /** Say why something stays open when a business day ends (`V124`). */
+    const val DAY_END_CARRY_FORWARD = "day_end.carry_forward"
 }

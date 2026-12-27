@@ -527,6 +527,24 @@ object NarrowedTablePrivileges {
                             "updated_by",
                         ),
                 ),
+            // V124 (#582): why something stays open when a day ends never changes; what was decided
+            // about ending an unsettled day does.
+            "day_end_carry_forward" to appendOnly,
+            "business_date_override" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                            "used_at",
+                        ),
+                ),
             // V123 (#581): what an employer's file says never changes; what was decided does.
             "checkoff_remittance" to
                 appendOnly.copy(

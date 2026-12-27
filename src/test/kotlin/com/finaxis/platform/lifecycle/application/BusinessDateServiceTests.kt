@@ -18,6 +18,13 @@ import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.api.InvalidPageRequestException
 import com.finaxis.platform.lifecycle.BranchVisibility
 import com.finaxis.platform.lifecycle.PermissionGuard
+import com.finaxis.platform.lifecycle.application.dayend.EndOfDayGate
+import com.finaxis.platform.lifecycle.application.dayend.EndOfDayOverrideSwitch
+import com.finaxis.platform.lifecycle.application.dayend.EndOfDayRecorder
+import com.finaxis.platform.lifecycle.application.dayend.EndOfDaySecondPerson
+import com.finaxis.platform.lifecycle.application.dayend.FakeDayEndChecks
+import com.finaxis.platform.lifecycle.application.dayend.FakeEndOfDayOverrides
+import com.finaxis.platform.lifecycle.application.dayend.FakeEndOfDaySwitch
 import com.finaxis.platform.lifecycle.domain.BusinessDateLeft
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import org.springframework.dao.CannotAcquireLockException
@@ -50,15 +57,29 @@ class BusinessDateServiceTests {
     private val dailyBalanceBuilds = RecordingDailyBalanceBuilds()
     private val closeReadiness = FakeCloseReadiness()
     private val settings = FakeAutoAdvanceSettings()
+    private val moduleChecks = FakeDayEndChecks()
+    private val overrides = FakeEndOfDayOverrides()
+    private val auditService = AuditService(auditEvents, clock)
+    private val overrideSwitch = FakeEndOfDaySwitch()
+    private val endOfDay =
+        EndOfDayGate(
+            lifecycleStore,
+            closeReadiness,
+            listOf(moduleChecks),
+            overrides,
+            EndOfDaySecondPerson(overrideSwitch, EndOfDayOverrideSwitch()),
+            EndOfDayRecorder(auditService),
+        )
     private val service =
         BusinessDateService(
             lifecycleStore,
             businessDateStore,
             historyStore,
             guard,
-            AuditService(auditEvents, clock),
+            auditService,
             dailyBalanceBuilds,
             closeReadiness,
+            endOfDay,
             settings,
             lockBound,
             BusinessDateProperties(CONFIGURED_LOCK_TIMEOUT),
@@ -316,26 +337,32 @@ class BusinessDateServiceTests {
     }
 
     @Test
-    fun `a person's advance onto a date with no open period still succeeds`() {
-        // ADR 0038: a person may choose to advance past a readiness finding. The advance is not
-        // silent (it warns, and the readiness check names it beforehand) but it is not refused.
+    fun `a person moves onto a date with no open period only under an override`() {
+        // #582 amends ADR 0038: a readiness finding that blocks stops a person too, unless a second
+        // person authorised an override of that day which covers what fails.
         val organisationId = activeOrganisation()
         businessDateStore.snapshots[organisationId] =
             BusinessDateSnapshot(LocalDate.parse("2026-07-15"), "OPEN", 0)
         closeReadiness.availability = PostingPeriodAvailability.MISSING
-
-        val result =
-            service.advance(
-                AdvanceBusinessDateCommand(
-                    organisationId,
-                    LocalDate.parse("2026-07-16"),
-                    uuidV7(),
-                    "Next day",
-                ),
+        val command =
+            AdvanceBusinessDateCommand(
+                organisationId,
+                LocalDate.parse("2026-07-16"),
+                uuidV7(),
+                "Next day",
             )
 
-        assertEquals(LocalDate.parse("2026-07-16"), result.newBusinessDate)
+        val refused = assertFailsWith<ConflictException> { service.advance(command) }
+        assertEquals(LifecycleErrorCodes.END_OF_DAY_BLOCKED, refused.code)
+        assertTrue("next_business_date_period_open" in refused.safeDetail)
         assertEquals(listOf(LocalDate.parse("2026-07-16")), closeReadiness.availabilityAsked)
+
+        overrides.authorise(
+            organisationId,
+            LocalDate.parse("2026-07-15"),
+            listOf("next_business_date_period_open"),
+        )
+        assertEquals(LocalDate.parse("2026-07-16"), service.advance(command).newBusinessDate)
     }
 
     @Test
@@ -886,6 +913,11 @@ private class FakeBusinessDateStore : BusinessDateStore {
 
     override fun current(organisationId: UUID): BusinessDateSnapshot? = snapshots[organisationId]
 
+    override fun lockForChange(organisationId: UUID): BusinessDateSnapshot? {
+        failTheLock()
+        return snapshots[organisationId]
+    }
+
     override fun lockCurrentForPosting(organisationId: UUID): BusinessDateSnapshot? =
         error("only the posting path takes the business-date lock, and it is not under test here")
 
@@ -929,14 +961,18 @@ private class FakeBusinessDateStore : BusinessDateStore {
         return true
     }
 
+    /** A change of the day waits for the row before it reads anything. */
+    private fun failTheLock() {
+        if (lockWaitExpires) throw CannotAcquireLockException("lock_timeout expired")
+        if (serializationFails) throw PessimisticLockingFailureException("could not serialize")
+    }
+
     override fun startCob(
         organisationId: UUID,
         cobDate: LocalDate,
         expectedRowVersion: Long,
         actorId: UUID,
     ): Boolean {
-        if (lockWaitExpires) throw CannotAcquireLockException("lock_timeout expired")
-        if (serializationFails) throw PessimisticLockingFailureException("could not serialize")
         val current = snapshots[organisationId] ?: return false
         if (current.rowVersion != expectedRowVersion) return false
         snapshots[organisationId] =

@@ -117,6 +117,11 @@ internal class PaymentRequests(
                         PaymentPermissions.SUSPENSE_APPROVE,
                         PaymentPermissions.TELLER_APPROVE,
                         PaymentPermissions.RECONCILIATION_RESOLVE,
+                        PaymentPermissions.DAY_END_CARRY_FORWARD,
+                        "business_date.view",
+                        "business_date.advance",
+                        "business_date.override",
+                        "cob.start",
                     ),
             ),
         )

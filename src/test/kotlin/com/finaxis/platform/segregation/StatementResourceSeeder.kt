@@ -1,6 +1,7 @@
 package com.finaxis.platform.segregation
 
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.references.DAY_END_CARRY_FORWARD
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.jooq.tables.references.RECONCILIATION_EXCEPTION
 import com.finaxis.platform.jooq.tables.references.STATEMENT_IMPORT
@@ -69,6 +70,25 @@ internal class StatementResourceSeeder(
             ResourceKind.STATEMENT_LINE to line,
         )
     }
+
+    /** Why [exception] stays open when the day of the seeded statement ends. */
+    fun carryForward(
+        organisation: UUID,
+        admin: UUID,
+        exception: UUID,
+        marker: String,
+    ): UUID =
+        dsl
+            .insertInto(DAY_END_CARRY_FORWARD)
+            .set(DAY_END_CARRY_FORWARD.ORGANISATION_ID, organisation)
+            .set(DAY_END_CARRY_FORWARD.BUSINESS_DATE, DAY)
+            .set(DAY_END_CARRY_FORWARD.RECONCILIATION_EXCEPTION_ID, exception)
+            .set(DAY_END_CARRY_FORWARD.REASON, "$marker carried")
+            .set(DAY_END_CARRY_FORWARD.CREATED_AT, OffsetDateTime.now())
+            .set(DAY_END_CARRY_FORWARD.CREATED_BY, admin)
+            .returning(DAY_END_CARRY_FORWARD.ID)
+            .fetchSingle()
+            .id!!
 
     /**
      * An exception about [line], which nothing in the books explains. Its tenant lets anyone settle

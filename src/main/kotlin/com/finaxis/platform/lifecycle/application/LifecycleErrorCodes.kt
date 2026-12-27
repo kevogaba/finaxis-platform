@@ -49,6 +49,30 @@ object LifecycleErrorCodes {
      */
     const val BUSINESS_DATE_LOCK_TIMEOUT = "lifecycle.business_date_lock_timeout"
 
+    /** The day may not end while a blocking check fails and no override covers it (#582). */
+    const val END_OF_DAY_BLOCKED = "lifecycle.end_of_day_blocked"
+
+    /** Whoever authorised the override may not be the one who ends the day under it (#582). */
+    const val END_OF_DAY_OPERATOR_AUTHORISED = "lifecycle.end_of_day_operator_authorised"
+
+    /** Every check an override may cover passes, so there is nothing to override (#582). */
+    const val END_OF_DAY_NOTHING_TO_OVERRIDE = "lifecycle.end_of_day_nothing_to_override"
+
+    /** An override of this day waits, or already covers what fails (#582). */
+    const val END_OF_DAY_OVERRIDE_OPEN = "lifecycle.end_of_day_override_open"
+
+    /** The override has been decided, used or withdrawn (#582). */
+    const val END_OF_DAY_OVERRIDE_NOT_PENDING = "lifecycle.end_of_day_override_not_pending"
+
+    /** The business date is no longer the open day the override was asked for (#582). */
+    const val END_OF_DAY_OVERRIDE_STALE = "lifecycle.end_of_day_override_stale"
+
+    /** The person who asked may not decide their own override (#582). */
+    const val END_OF_DAY_OVERRIDE_SELF_DECISION = "lifecycle.end_of_day_override_self_decision"
+
+    /** Only the person who asked withdraws an override (#582). */
+    const val END_OF_DAY_OVERRIDE_NOT_REQUESTER = "lifecycle.end_of_day_override_not_requester"
+
     /**
      * A platform checker step was refused because the tenant already has its own active members or
      * branches beyond the bootstrap ones, so its own approvers must approve (ADR 0028).

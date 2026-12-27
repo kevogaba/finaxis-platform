@@ -787,12 +787,21 @@ STD, TENANT, DECISION. In `lifecycle`. `PENDING`, `APPROVED`, `USED`, `REJECTED`
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `business_date` | `DATE` | no | One `PENDING` or `APPROVED` per day |
+| `business_date` | `DATE` | no | One `PENDING` per day |
 | `failed_checks` | `JSONB` | no | The codes that failed when it was asked; non-empty |
 | `request_reason` | `TEXT` | no | 1-500 |
 | `used_at` | `TIMESTAMPTZ` | yes | Exactly when `USED` |
 
 Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns and `used_at`.
+
+**As built (`V124`).**
+
+- `failed_checks` holds 1 to 50 codes. `USED` has a `used_at` and keeps its decision; it covers its
+  day again after a reopening.
+- A self-authorised row says so (`self_approved`); the second person is the service's rule, behind
+  the switch `require_maker_checker_for_end_of_day_overrides`.
+- `business_date_history.business_date_override_id` names the override a day ended under.
+- Nothing about a carry-forward changes, and a day has one for each subject.
 
 ## Permissions
 
@@ -831,7 +840,8 @@ rule). Each migration seeds its own with `kind`, `grant_scope` and view requirem
 | `…028` | `checkoff.approve` | `MUTATION`, `HIGH` | #581 |
 | `…029` | `day_end.carry_forward` | `MUTATION`, `MEDIUM`; requires `statement.view` | #582 |
 
-`business_date.override` (`MUTATION`, `HIGH`, module `lifecycle`) joins the foundation block with
+`business_date.override` (`MUTATION`, `HIGH`, module `settings`, `…073`) joins the foundation block
+with
 #582. Reads of a till, receipt or payout are target-aware on its branch (ADR 0030); settlement
 accounts, statements and check-off are the whole society's. A cash receipt also needs
 `till_session.operate` and an open session of the caller's own.

@@ -17,6 +17,7 @@
       "common::audit",
       "common::context",
       "common::data-keys",
+      "common::day-end",
       "common::id",
       "common::integration",
       "common::jobs",

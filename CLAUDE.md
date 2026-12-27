@@ -515,15 +515,25 @@ A cheque of the society pays one approved payout, which it confirms once present
 cancelled. No permission and no switch of its own: whoever recorded or drew a cheque never bounces or
 cancels it.
 #581 built what an employer sends back (`V123`; `/api/v1/checkoff-remittances`,
-`CheckoffRemittanceService`). `ReadRemittanceJob` compares a file with the month's schedule by
-payroll number and says how each person differs; a person joins it to the employer's one receipt
-(`SPLIT`, an `employer_id`), and the file less who stays unpaid is exactly that receipt. A shortfall
-takes a second person (`checkoff.approve`, `require_maker_checker_for_checkoff_shortfalls`).
-`CreditRemittanceJob` (`CheckoffCrediting`, no permission check, one caller) then makes one
-`CHECK_OFF` receipt for each member, each in its own posting transaction, and goes on where it
-stopped. A number nobody has goes to suspense, and what a product refuses is held for the member. A
-closed month takes no more. The port `DeductionVariances` (`common::payments`) tells a product which
-of its members an employer did not pay for.
+`CheckoffRemittanceService`). `ReadRemittanceJob` compares a file with the month's schedule by payroll
+number and says how each person differs; a person joins it to the employer's one receipt (`SPLIT`, an
+`employer_id`), and the file less who stays unpaid is exactly that receipt. A shortfall takes a second
+person (`checkoff.approve`, `require_maker_checker_for_checkoff_shortfalls`). `CreditRemittanceJob`
+(`CheckoffCrediting`, no permission check, one caller) then makes one `CHECK_OFF` receipt for each
+member, each in its own posting transaction, and goes on where it stopped. A number nobody has goes to
+suspense, and what a product refuses is held for the member. A closed month takes no more. The port
+`DeductionVariances` (`common::payments`) tells a product which of its members an employer did not
+pay for.
+#582 built the end-of-day gate (`V124`; `EndOfDayGate`, `lifecycle`): `cob/start` and a manual
+advance are refused while a `BLOCKING` readiness check fails (`lifecycle.end_of_day_blocked`),
+unless a second person authorised an override of that day and those checks
+(`/api/v1/tenant/business-date/overrides`, `business_date.override`, switch
+`require_maker_checker_for_end_of_day_overrides`); whoever authorised it never ends the day under
+it. A module adds its checks through `DayEndChecks` (`common::day-end`); payments does
+(`PaymentsDayEndChecks`), and a missing statement, suspense or an exception past its last day passes
+once carried forward with a reason (`/api/v1/day-end-carry-forwards`). **An act that can make a
+blocking check fail holds the open business date** (`lockOpenBusinessDate`), so a manual journal is
+submitted only while the day is `OPEN`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2167,6 +2177,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   that reaches nothing the file says. `checkoff.approve` (`HIGH`, `45000000-…-028`, requires
   `checkoff.view`), `TENANT` scope, held by the administrators only. The catalogue is now 194 codes,
   193 `ACTIVE`. `CheckoffApprovalPermissionMigrationTests` re-runs the permission section.
+- `V124__end_of_day_gate.sql` — **two tables, one column, two permissions, no trigger** (#582,
+  ADR 0067 M14): `day_end_carry_forward` (why a statement, unidentified money or an exception stays
+  open for one day; `SELECT, INSERT` only), `business_date_override` (`PENDING`, `APPROVED`, `USED`,
+  `REJECTED`, `WITHDRAWN`; one `PENDING` per day; the decision rules are CHECKs; a column-level
+  `UPDATE` of the decision and `used_at`) and `business_date_history.business_date_override_id`.
+  `day_end.carry_forward` (`MEDIUM`, `45000000-…-029`, requires `statement.view`) and
+  `business_date.override` (`HIGH`, `40000000-…-073`, requires `business_date.view`), `TENANT`
+  scope, held by the administrators only. The catalogue is now 196 codes, 195 `ACTIVE`.
+  `DayEndPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2301,6 +2320,7 @@ permissions).
 `V121` is the exceptions of the statements (one table, two columns, one permission).
 `V122` is the cheques (one table, one CHECK).
 `V123` is the employers' payments for deductions (two tables, one column, one permission).
+`V124` is the end-of-day gate (two tables, one column, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

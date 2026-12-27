@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.payments.PaymentTenantLookup
 import com.finaxis.platform.payments.application.PaymentErrors
+import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.invalid
 import com.finaxis.platform.payments.application.profile.FileProfileStore
 import com.finaxis.platform.payments.application.profile.ProfileLock
@@ -29,6 +30,15 @@ class SettlementAccountChecks(
 ) {
     /** The day from which the statements of an account approved now count, if there is one. */
     fun today(organisationId: UUID): LocalDate? = tenants.currentBusinessDate(organisationId)
+
+    /**
+     * Requires the open business day, held until the transaction ends: an account whose statements
+     * are now expected can stop the day from ending (#582).
+     */
+    fun requireOpenDay(organisationId: UUID) {
+        tenants.lockOpenBusinessDate(organisationId)
+            ?: conflict(PaymentErrors.DAY_NOT_OPEN, "The business day is not open.")
+    }
 
     /** Requires a code, provider code and account number the columns can hold. */
     fun requireStorable(proposal: SettlementProposal) {

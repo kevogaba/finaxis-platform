@@ -51,6 +51,7 @@ class SettlementAccountDecisions(
         check(checks.ledgerOf(organisation, pending.mappingSetId) == pending.ledger) {
             "The mapping set settles through another account than the proposal."
         }
+        if (pending.settings.statementExpected) checks.requireOpenDay(organisation)
         return decide(actor, pending, SettlementAccountStatus.APPROVED)
     }
 

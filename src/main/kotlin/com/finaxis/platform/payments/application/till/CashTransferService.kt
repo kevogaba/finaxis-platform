@@ -60,6 +60,7 @@ class CashTransferService(
                 safeDetail = "Only the person who holds the till may send its cash.",
             )
         }
+        ends.requireOpenDay(organisation)
         val pending = transfers.insert(organisation, transfer, actor.actorId)
         audit(PaymentAuditActions.TRANSFER_REQUEST, actor, from.till, pending)
         return pending
