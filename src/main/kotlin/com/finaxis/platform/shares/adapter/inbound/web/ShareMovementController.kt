@@ -4,9 +4,9 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareReversalMutationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareReversalReasonRequest
-import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareReversalResponse
-import com.finaxis.platform.shares.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.shares.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.shares.application.account.ShareReversalService
 import com.finaxis.platform.shares.domain.SharePermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -47,8 +47,9 @@ class ShareMovementController(
     @Operation(
         summary = "Reverse a share movement",
         description =
-            "Reverses a contribution at once and answers APPROVED, or answers PENDING while the " +
-                "setting `require_maker_checker_for_share_reversals` is on. Requires " +
+            "Answers PENDING while the setting `require_maker_checker_for_share_reversals` is " +
+                "on (the default), or reverses the contribution at once and answers APPROVED " +
+                "while it is off. The answer carries no typed reason. Requires " +
                 "`share_movement.reverse` and `journal.reverse`, in a session on the account's " +
                 "branch.",
         parameters = [
@@ -64,7 +65,11 @@ class ShareMovementController(
         ApiResponse(
             responseCode = "201",
             description = "The movement is reversed (APPROVED) or the request waits (PENDING)",
-            content = [Content(schema = Schema(implementation = ShareReversalResponse::class))],
+            content = [
+                Content(
+                    schema = Schema(implementation = ShareReversalMutationResponse::class),
+                ),
+            ],
         ),
         ApiResponse(
             responseCode = "403",
@@ -85,8 +90,8 @@ class ShareMovementController(
     fun reverse(
         @PathVariable("share_movement_id") movementId: UUID,
         @RequestBody @Valid request: ShareReversalReasonRequest,
-    ): ResponseEntity<ShareReversalResponse> {
+    ): ResponseEntity<ShareReversalMutationResponse> {
         val reversal = reversals.request(ShareCaller.tenant(), movementId, request.reason)
-        return ResponseEntity.status(HttpStatus.CREATED).body(reversal.toResponse())
+        return ResponseEntity.status(HttpStatus.CREATED).body(reversal.toMutationResponse())
     }
 }

@@ -238,7 +238,9 @@ documents or signatories takes the member row lock.
 `member_import_verification`. Erasure has none. Member changes being switchable carries a SASRA
 12.a warning. Migrations: #547 took three (`V93`, `V95`, `V97`), #549 two (`V96`, `V98`), and
 #550 `V92` and `V109`-`V111`. The E2 gate's report is
-`docs/architecture/member-readiness-report.md`; the owner has not signed it off.
+`docs/architecture/member-readiness-report.md`: the owner signed the epic off on 2026-12-26 and
+#550 and #530 are closed. **It is not a go-live approval**: the report's conditions C1-C10 and C12
+are open.
 
 #547's dormancy (no migration; `docs/operations/member-dormancy.md`): the daily
 `member-dormancy-daily` job (`MemberDormancyDaily`, `ACTIVE` tenants) is the only thing that makes a
@@ -281,8 +283,7 @@ row by `ShareAuditCommands` only. The pack keys `share_refund_allowed`,
 `compulsory_shares_seizable` and `share_terms_increase_requires_approval` are in no pack version
 yet, so a term that needs one is refused `regulatory.parameter_missing`. An act reads its switch
 through `ShareApprovalControls`; the declared switches (ADR 0066) are in `shares.application`, never
-the base package, where Modulith proxies a bean and its key reads null. The reversal's, off
-by default, is an ordinary setting read through the port `ShareReversalControls` (`lifecycle`).
+the base package, where Modulith proxies a bean and its key reads null.
 #554 built the share accounts, movements and reversals (`V102`): `ShareMovementService` is the one
 writer of `share_movement`, `share_balance` and `share_capital_total` (`ShareLedgerRuleTests`;
 `MANDATORY`, inside `PostingTransactions`; locks: the member, the tenant's total, the account), and
@@ -295,9 +296,10 @@ pack's `max_share_ownership_percent` of the capital (in no pack version yet), ex
 minimum is always allowed. Reads are target-aware (`GET /api/v1/share-accounts`, `/{id}`,
 `/{id}/movements`, `share_account.view`); `POST /api/v1/share-movements/{id}/reversals` asks for a
 reversal and `/api/v1/share-reversals/{id}/{approve,reject,withdraw}` decides it
-(`ShareReversalService`): one step unless the tenant stores `true` for
-`require_maker_checker_for_share_reversals`, and never by the person who posted the payment, whose
-reversal accounting refuses. No typed text reaches the ledger or an audit row. `member`'s base
+(`ShareReversalService`): a request that a second person approves, or one step once two people
+turned `require_maker_checker_for_share_reversals` off, and never by the person who posted the
+payment, whose reversal accounting refuses. **A change to a reversal, transfer or offset answers
+with no typed reason** (only the reads show it), so the idempotency record never holds one. No typed text reaches the ledger or an audit row. `member`'s base
 package offers `MemberDataEraser`, `MemberHoldings` (the access export) and `MemberRegisterLookup`
 to a module that keeps accounts for members.
 #556 built the transfers (`V103`; `/api/v1/share-transfers`, `ShareTransferService`): asked by one
@@ -1914,6 +1916,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V111__member_imported_exit_reason.sql` — **one column and one CHECK, no grant, no trigger**
   (#550): `member.imported_exit_reason`, why a member a legacy import brought in as `EXITED` had
   left. Personal data: exported, and nulled by erasure.
+- `V112__retire_unapproved_share_reversal_switch_offs.sql` — **data only** (ADR 0064 S19, amended
+  2026-12-26): closes every current `false` of `require_maker_checker_for_share_reversals`, which
+  became a declared switch, on by default. Idempotent.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2035,6 +2040,7 @@ on a line, two settlement flags).
 `V109` retires the unapproved `false` of the two older maker-checker switches (data only).
 `V110` relaxes the second-actor CHECKs that a maker-checker switch now governs.
 `V111` is the exit reason of an imported member (one column).
+`V112` retires the unapproved `false` of the share-reversal switch (data only).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -2213,8 +2219,7 @@ Do not invent accounting tables or columns outside those documents.
   switch off takes two `maker_checker_switch.disable` holders
   (`/api/v1/tenant/maker-checker-switch-requests`); turning it on is an ordinary settings write,
   and no ordinary write takes it from on to off. The older user-invite, branch-creation and
-  period-close switches follow the same rule (period close stays off by default). The share
-  reversal's switch (ADR 0064 S19, off by default) is still an ordinary setting.
+  period-close switches follow the same rule (period close stays off by default).
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

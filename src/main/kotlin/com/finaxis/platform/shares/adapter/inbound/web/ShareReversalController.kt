@@ -6,8 +6,10 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareReversalMutationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareReversalReasonRequest
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareReversalResponse
+import com.finaxis.platform.shares.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.shares.application.account.ShareReversalService
 import com.finaxis.platform.shares.application.query.ShareAccountQueryService
@@ -104,7 +106,8 @@ class ShareReversalController(
             "Reverses the movement. The person who asked may approve only while the setting " +
                 "`require_maker_checker_for_share_reversals` is off, and never the person who " +
                 "posted the movement. Requires `share_movement.reverse` and `journal.reverse`, " +
-                "in a session on the account's branch.",
+                "in a session on the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -128,7 +131,8 @@ class ShareReversalController(
     )
     fun approve(
         @PathVariable("share_reversal_id") reversalId: UUID,
-    ): ShareReversalResponse = reversals.approve(ShareCaller.tenant(), reversalId).toResponse()
+    ): ShareReversalMutationResponse =
+        reversals.approve(ShareCaller.tenant(), reversalId).toMutationResponse()
 
     /** Refuses a request, with a reason. */
     @PostMapping("/{share_reversal_id}/reject")
@@ -141,7 +145,8 @@ class ShareReversalController(
         summary = "Reject a share reversal",
         description =
             "Refuses the request; the movement stands. Never the person who asked. Requires " +
-                "`share_movement.reverse` at the account's branch.",
+                "`share_movement.reverse` at the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -163,8 +168,8 @@ class ShareReversalController(
     fun reject(
         @PathVariable("share_reversal_id") reversalId: UUID,
         @RequestBody @Valid request: ShareReversalReasonRequest,
-    ): ShareReversalResponse =
-        reversals.reject(ShareCaller.tenant(), reversalId, request.reason).toResponse()
+    ): ShareReversalMutationResponse =
+        reversals.reject(ShareCaller.tenant(), reversalId, request.reason).toMutationResponse()
 
     /** Withdraws one's own request. */
     @PostMapping("/{share_reversal_id}/withdraw")
@@ -177,7 +182,8 @@ class ShareReversalController(
         summary = "Withdraw a share reversal",
         description =
             "Gives the request up; only the person who asked may. Requires " +
-                "`share_movement.reverse` at the account's branch.",
+                "`share_movement.reverse` at the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -198,5 +204,6 @@ class ShareReversalController(
     )
     fun withdraw(
         @PathVariable("share_reversal_id") reversalId: UUID,
-    ): ShareReversalResponse = reversals.withdraw(ShareCaller.tenant(), reversalId).toResponse()
+    ): ShareReversalMutationResponse =
+        reversals.withdraw(ShareCaller.tenant(), reversalId).toMutationResponse()
 }

@@ -4,13 +4,9 @@ The E2 gate of epic #530 (the SACCO member register, KYC and lifecycle), issue #
 
 ## Verdict
 
-**Awaiting the owner's sign-off.** This report is evidence, not a decision: it records no GO.
-
-Two things stand between it and a sign-off, whatever the owner decides about the rest:
-
-1. `qualityGate` has not passed on `main` with this work. The last part of #550 is a stack of
-   unmerged pull requests (criterion 10).
-2. The go-live conditions below are open. None of them is closed by signing off the code.
+**Signed off by the owner on 2026-12-26**; #550 and #530 are closed. The sign-off accepts the
+go-live conditions below (C1-C10 and C12) as **open**, not resolved. **This is not a go-live
+approval.**
 
 ## Completion criteria of #530
 
@@ -28,15 +24,15 @@ today. Test class names are under `src/test/kotlin/com/finaxis/platform`.
 | 7 | An exit waits its notice period and a clearance port; a deceased exit needs a death record | `MemberExitApiIntegrationTests` (`a voluntary exit waits the by-law notice ...`, `an exit takes its evidence and names what is missing`, `with nothing held an exit completes after the notice`), `MemberExitCompletionApiIntegrationTests` (`... once every product has cleared`, refusal `member.exit_evidence_missing`) | **Met.** **Only share capital (`shares`, `ShareExitClearance`) implements `MemberExitClearance`: no savings or loan balance is checked, because no such product exists yet** (C10) |
 | 8 | Consent and data-subject requests are recorded and their due dates tracked | `MemberPrivacyApiIntegrationTests`, `MemberErasureApiIntegrationTests` | **Met in code.** `data_subject_response_days` is in no pack version, so an officer states each due date. Nothing sends marketing, and nothing yet would stop it (C7) |
 | 9 | A legacy file imports with member numbers kept, through maker-checker | `MemberImportApiIntegrationTests`, `MemberImportApplyIntegrationTests`, `MemberImportValidationIntegrationTests`, `MemberImportVerificationApiIntegrationTests` | **Met.** The second person is switchable (`require_maker_checker_for_member_import`). Holding imported data without a recorded consent needs a lawyer's view (C8) |
-| 10 | `qualityGate` passes on `main` | none | **Not met.** See the verdict |
+| 10 | `qualityGate` passes on `main` | CI `Quality Gate` on `1159a9da`; `main` at `a83acb8d` (#843 merged) has the same tree | **Met** |
 
 ## Criteria of #550
 
 | Criterion | Result |
 | --- | --- |
-| Every epic completion criterion is ticked with evidence | Criteria 1-9 above, each with its limits. Criterion 10 is **not met** |
-| `qualityGate` passes on `main` | **Not met** |
-| The owner signs off the epic | **Not met**: awaiting the owner |
+| Every epic completion criterion is ticked with evidence | Criteria 1-10 above, each with its limits |
+| `qualityGate` passes on `main` | **Met** (criterion 10) |
+| The owner signs off the epic | **Met**, 2026-12-26 |
 
 ## Switch register
 
@@ -68,18 +64,20 @@ their typed reasons, with the job server running and the email provider failing 
 repeats the address. It then searches every table of `public` and
 `platform_runtime` as text (and as the hex of its bytes), the meter names and tags, and the logs.
 
-It found **one copy that erasure does not reach** (below) and no other leak:
+It finds no leak:
 
 - None of the values is in `audit_event`, `configuration_change`, `member_transition_log`,
   `api_idempotency_record`, `notification_dispatch`, `outbox_record`, `jobrunr_jobs`, the meters or
-  the captured logs, **except the reasons typed for share reversals, transfers and offsets**: those
-  routes answer with the reason, and `api_idempotency_record` keeps the answer to replay it until it
-  expires (`finaxis.api.idempotency.retention`, 24 hours by default), erasure or not. The test pins
-  exactly this.
+  the captured logs.
 - Date of birth, identity and tax numbers, phones, email, payroll numbers and relatives' contacts
   and numbers are in no table as text.
 - The test fails when a value is planted in an audit row (as text and as bytes), a log line and a
   meter tag.
+
+The first run of this check found that `api_idempotency_record` kept the reasons typed for share
+reversals, transfers and offsets until it expired, erasure or not. Changes to those no longer answer
+with a typed reason (only the reads do). A record written before that release keeps its answer until
+it expires (`finaxis.api.idempotency.retention`, 24 hours by default).
 
 **Kept as text by design** (the test fails on any other table or value):
 
@@ -126,7 +124,6 @@ applied `V97` says "V97 (#549)" where it means `V96`, and an applied migration i
 | C8 | **A lawyer's view on holding imported members' data** before their consent is collected (owner decision 51) |
 | C9 | **By-law legal limits are published for Kenya only** (#814, #821): `V100` seeds `max_exit_notice_days` and `min_dormancy_months` for both Kenyan packs, from a date it works out when it runs (2027-01-02 at the earliest), and leaves with a `WARNING` a pack it cannot extend. The Tanzanian packs state neither. The Kenyan regulations were read as first made; later amendments are unchecked ([how](../operations/publish-bylaw-limits.md)) |
 | C10 | **Only share capital implements `MemberExitClearance`** (#561: an exit waits while shares are held, or a share request or opening is pending): no savings or loan product exists, so no other balance is checked. **No product implements `MemberActivity` or `GuarantorCheck`**: no member becomes dormant, and guarantor eligibility judges only the member's standing |
-| C11 | **No gate run on the merged `main`** (criterion 10) |
 | C12 | The conditions of the [accounting](accounting-readiness-report.md) and [regulatory](regulatory-readiness-report.md) reports that are still open |
 
 ## Later
@@ -144,6 +141,6 @@ The pull request that adds this report records what was run on its head: scoped 
 
 | Field | Value |
 | --- | --- |
-| Decision | *awaiting the owner* |
-| Date | |
-| Conditions accepted as open | |
+| Decision | Signed off; not a go-live approval |
+| Date | 2026-12-26 |
+| Conditions accepted as open | C1-C10, C12 (C11, the gate on the merged `main`, is resolved by criterion 10) |

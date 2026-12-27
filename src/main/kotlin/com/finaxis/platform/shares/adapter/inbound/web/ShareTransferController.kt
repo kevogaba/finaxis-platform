@@ -9,7 +9,9 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ApproveShareTransferRequest
 import com.finaxis.platform.shares.adapter.inbound.web.dto.RejectShareTransferRequest
 import com.finaxis.platform.shares.adapter.inbound.web.dto.RequestShareTransferRequest
+import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareTransferMutationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.ShareTransferResponse
+import com.finaxis.platform.shares.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.shares.application.account.CommitteeMinute
 import com.finaxis.platform.shares.application.account.RequestShareTransferCommand
@@ -114,7 +116,8 @@ class ShareTransferController(
                 "an applicant, who then has to be admitted first. The regulatory pack decides " +
                 "whether shares may be transferred and how long they are held first; the member " +
                 "keeps the required shares unless they are leaving. Requires " +
-                "`share_transfer.request` at the account's branch.",
+                "`share_transfer.request` at the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -128,7 +131,11 @@ class ShareTransferController(
         ApiResponse(
             responseCode = "201",
             description = "The transfer awaits a decision",
-            content = [Content(schema = Schema(implementation = ShareTransferResponse::class))],
+            content = [
+                Content(
+                    schema = Schema(implementation = ShareTransferMutationResponse::class),
+                ),
+            ],
         ),
         ApiResponse(
             responseCode = "403",
@@ -154,7 +161,7 @@ class ShareTransferController(
     )
     fun request(
         @RequestBody @Valid request: RequestShareTransferRequest,
-    ): ResponseEntity<ShareTransferResponse> {
+    ): ResponseEntity<ShareTransferMutationResponse> {
         val pending =
             transfers.request(
                 RequestShareTransferCommand(
@@ -165,7 +172,7 @@ class ShareTransferController(
                     reason = request.reason,
                 ),
             )
-        return ResponseEntity.status(HttpStatus.CREATED).body(pending.toResponse())
+        return ResponseEntity.status(HttpStatus.CREATED).body(pending.toMutationResponse())
     }
 
     /** Approves a transfer and moves the shares. */
@@ -183,7 +190,8 @@ class ShareTransferController(
                 "`require_maker_checker_for_share_transfers` is off. " +
                 "Every rule is checked again. " +
                 "Requires `share_transfer.approve`, in a session on the giver's branch; accounts " +
-                "of two branches also need `journal.post_inter_branch`.",
+                "of two branches also need `journal.post_inter_branch`. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -216,13 +224,13 @@ class ShareTransferController(
     fun approve(
         @PathVariable("share_transfer_id") transferId: UUID,
         @RequestBody @Valid request: ApproveShareTransferRequest,
-    ): ShareTransferResponse {
+    ): ShareTransferMutationResponse {
         val minute =
             CommitteeMinute(
                 reference = checkNotNull(request.committeeMinuteReference),
                 metOn = checkNotNull(request.committeeMetOn),
             )
-        return transfers.approve(ShareCaller.tenant(), transferId, minute).toResponse()
+        return transfers.approve(ShareCaller.tenant(), transferId, minute).toMutationResponse()
     }
 
     /** Refuses a transfer, with a reason. */
@@ -236,7 +244,8 @@ class ShareTransferController(
         summary = "Reject a share transfer",
         description =
             "Refuses the request; no share moves. Never the person who asked. Requires " +
-                "`share_transfer.approve` at the account's branch.",
+                "`share_transfer.approve` at the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -258,8 +267,8 @@ class ShareTransferController(
     fun reject(
         @PathVariable("share_transfer_id") transferId: UUID,
         @RequestBody @Valid request: RejectShareTransferRequest,
-    ): ShareTransferResponse =
-        transfers.reject(ShareCaller.tenant(), transferId, request.reason).toResponse()
+    ): ShareTransferMutationResponse =
+        transfers.reject(ShareCaller.tenant(), transferId, request.reason).toMutationResponse()
 
     /** Withdraws one's own request. */
     @PostMapping("/{share_transfer_id}/withdraw")
@@ -272,7 +281,8 @@ class ShareTransferController(
         summary = "Withdraw a share transfer",
         description =
             "Gives the request up; only the person who asked may. Requires " +
-                "`share_transfer.request` at the account's branch.",
+                "`share_transfer.request` at the account's branch. " +
+                "The answer carries no typed reason; the read does.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -293,5 +303,6 @@ class ShareTransferController(
     )
     fun withdraw(
         @PathVariable("share_transfer_id") transferId: UUID,
-    ): ShareTransferResponse = transfers.withdraw(ShareCaller.tenant(), transferId).toResponse()
+    ): ShareTransferMutationResponse =
+        transfers.withdraw(ShareCaller.tenant(), transferId).toMutationResponse()
 }

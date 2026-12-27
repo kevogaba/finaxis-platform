@@ -90,6 +90,7 @@ class ShareContributionApiIntegrationTests
         @Test
         fun `the receipt of a reversed payment never pays again`() {
             val society = fixture.society()
+            fixture.switchReversals(society, on = false)
             val member = fixture.member(society, "M-0001")
             val paid = society.pays(member, "1000", "RCT-1").expect(201)
             val corrector =

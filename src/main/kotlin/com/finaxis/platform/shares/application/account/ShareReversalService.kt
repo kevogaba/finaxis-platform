@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 /**
- * Reversals of share movements (ADR 0064 S19). While the tenant keeps the second person on, one
- * person asks and another approves; while it is off (the default), asking reverses at once and the
+ * Reversals of share movements (ADR 0064 S19). While the tenant keeps the second person on (the
+ * default), one person asks and another approves; while it is off, asking reverses at once and the
  * row and its audit say that one person did both. Either way accounting refuses a reversal by the
  * person who posted the movement, asks for `journal.reverse` and applies the amount limit.
  *

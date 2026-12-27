@@ -40,6 +40,7 @@ import tools.jackson.databind.JsonNode
 import java.util.UUID
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -133,6 +134,7 @@ class ShareAccountApiIntegrationTests
         @Test
         fun `with the switch off one person reverses, marked HIGH as their own approval`() {
             val society = fixture.society()
+            fixture.switchReversals(society, on = false)
             val member = fixture.member(society, "M-0001")
             val movement = paid(society, member, "1000")
             val reverser = society.reverser()
@@ -141,7 +143,9 @@ class ShareAccountApiIntegrationTests
 
             assertEquals("APPROVED", reversed.text("status"))
             assertEquals("true", reversed.text("self_approved"))
-            assertEquals("Wrong member", reversed.text("request_reason"))
+            assertNoTypedReason(reversed)
+            val stored = get(reverser, "$REVERSALS/${reversed.id()}").expect(200)
+            assertEquals("Wrong member", stored.text("request_reason"))
             assertEquals("0.00", account(reverser, member).text("paid_amount"))
             val rows = get(reverser, "$ACCOUNTS/${accountOf(member)}/movements").expect(200).items()
             assertEquals(listOf("REVERSAL", "CONTRIBUTION"), rows.map { it.text("movement_type") })
@@ -164,6 +168,7 @@ class ShareAccountApiIntegrationTests
         @Test
         fun `a share journal is not reversed in accounting alone`() {
             val society = fixture.society()
+            fixture.switchReversals(society, on = false)
             val member = fixture.member(society, "M-0001")
             val movement = paid(society, member, "1000")
             val journal =
@@ -188,6 +193,7 @@ class ShareAccountApiIntegrationTests
         @Test
         fun `the person who posted a payment never reverses it, whatever the switch says`() {
             val society = fixture.society()
+            fixture.switchReversals(society, on = false)
             val member = fixture.member(society, "M-0001")
             // Before the payment: it caches what the poster may do.
             fixture.grantReversal(society, society.poster)
@@ -205,15 +211,15 @@ class ShareAccountApiIntegrationTests
         }
 
         @Test
-        fun `with the switch on a second person decides`() {
+        fun `unless the tenant switched it off, a second person decides`() {
             val society = fixture.society()
-            fixture.switchReversals(society, on = true)
             val member = fixture.member(society, "M-0001")
             val movement = paid(society, member, "1000")
             val (asker, checker) = society.reverser() to society.reverser()
 
             val asked = reverse(asker, movement, "Wrong member").expect(201)
             assertEquals("PENDING", asked.text("status"))
+            assertNoTypedReason(asked)
             assertEquals("1000.00", account(asker, member).text("paid_amount"))
             refused(409, "shares.reversal_pending_exists") { reverse(checker, movement) }
             listOf("approve", "reject").forEach { verb ->
@@ -227,14 +233,15 @@ class ShareAccountApiIntegrationTests
             }
 
             val rejected = decide(checker, asked.id(), "reject", "Receipt is right").expect(200)
-            assertEquals("Receipt is right", rejected.text("decision_reason"))
+            assertNoTypedReason(rejected)
             refused(409, "shares.reversal_not_pending") { decide(checker, asked.id(), "approve") }
             val withdrawn = reverse(asker, movement).expect(201).id()
-            decide(asker, withdrawn, "withdraw").expect(200)
+            assertNoTypedReason(decide(asker, withdrawn, "withdraw").expect(200))
 
             val again = reverse(asker, movement).expect(201).id()
             val approved = decide(checker, again, "approve").expect(200)
             assertEquals("false", approved.text("self_approved"))
+            assertNoTypedReason(approved)
             assertEquals("0.00", account(asker, member).text("paid_amount"))
             val page = get(asker, REVERSALS).expect(200).items()
             assertEquals(
@@ -243,6 +250,8 @@ class ShareAccountApiIntegrationTests
             )
             val one = get(asker, "$REVERSALS?status=REJECTED").expect(200).items().single()
             assertEquals(asked.id(), one.id())
+            assertEquals("Wrong member", one.text("request_reason"))
+            assertEquals("Receipt is right", one.text("decision_reason"))
             assertEquals(one, get(asker, "$REVERSALS/${asked.id()}").expect(200))
         }
 
@@ -265,6 +274,7 @@ class ShareAccountApiIntegrationTests
         @Test
         fun `a reversal needs a reason, the permission and an account that still holds it`() {
             val society = fixture.society()
+            fixture.switchReversals(society, on = false)
             val two = fixture.branch(society.id, "TWO")
             val member = fixture.member(society, "M-0001")
             val movement = paid(society, member, "1000")
@@ -288,6 +298,7 @@ class ShareAccountApiIntegrationTests
         @Test
         fun `an export holds the member's shares and an erasure leaves only the figures`() {
             val society = fixture.society()
+            fixture.switchReversals(society, on = false)
             val member = fixture.member(society, "M-0001")
             val bystander = fixture.member(society, "M-0002")
             val reverser = society.reverser()
@@ -316,6 +327,11 @@ class ShareAccountApiIntegrationTests
                 personalData.of(society.id, bystander).single().notes,
             )
         }
+
+        private fun assertNoTypedReason(answer: JsonNode) =
+            listOf("request_reason", "decision_reason").forEach {
+                assertFalse(answer.has(it), "$it in $answer")
+            }
 
         private fun advanceBusinessDate(society: Society) {
             dsl

@@ -609,7 +609,9 @@ Owner `member`. #534. APP, TENANT.
 `V77__member_bylaws.sql` transcribes both tables and `bylaw.*`. It also holds the window, superseded
 closed, decision, non-blank reason and row-version checks of `V63`, and a key-shape `CHECK` on
 `parameter_key` (the closed catalogue is code: `BylawParameterCatalog`). "Neither author nor
-submitter" of the issue means "not the proposer"; the pack-bound check is deferred. Values are
+submitter" of the issue means "not the proposer". The pack-bound check on values, deferred by #534,
+was built by #814: a proposal and an approval refuse a value outside the pack's legal limit
+(`member.bylaw_beyond_legal_limit`). Values are
 stored canonically: `entrance_fee` as `{"amount": "500", "currency": "KES"}` (a decimal string,
 zero allowed, in the functional currency), the two counts as numbers and the member types as a list
 in enum order; `minimum_share_capital` has the form of `entrance_fee` and may be left out (ADR 0064,

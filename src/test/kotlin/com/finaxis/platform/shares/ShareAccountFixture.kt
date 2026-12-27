@@ -18,7 +18,6 @@ import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
-import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.MemberSchemaFixture
 import com.finaxis.platform.shares.ShareProductFixture.PackFlags
@@ -322,7 +321,7 @@ internal class ShareAccountFixture(
     ) = products.switchSecondPerson(
         society.tenant,
         on,
-        TenantSettingCatalog.MAKER_CHECKER_SHARE_REVERSALS_KEY,
+        "require_maker_checker_for_share_reversals",
     )
 
     /** Stores the society's switch for the second person on a share transfer (ADR 0064 S19). */
