@@ -497,6 +497,7 @@ object NarrowedTablePrivileges {
                 appendOnly.copy(
                     updatableColumns =
                         setOf(
+                            "employer_id",
                             "member_id",
                             "payer_reference_enc",
                             "reversed_at",
@@ -524,6 +525,40 @@ object NarrowedTablePrivileges {
                             "status",
                             "updated_at",
                             "updated_by",
+                        ),
+                ),
+            // V123 (#581): what an employer's file says never changes; what was decided does.
+            "checkoff_remittance" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "credited_at",
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "file_amount",
+                            "findings",
+                            "line_count",
+                            "proposed_at",
+                            "proposed_by",
+                            "receipt_id",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "unpaid_amount",
+                            "unpaid_count",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "checkoff_remittance_line" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "payroll_number_enc",
+                            "receipt_id",
+                            "unpaid_amount",
+                            "variance_kind",
                         ),
                 ),
             "receipt_allocation" to

@@ -53,9 +53,20 @@ class SuspenseSettling(
         claim: SuspenseClaim,
         actor: PaymentActor,
     ): SuspenseClaim {
-        val facts = listOf(claim.memberId != null, claim.refundReference == null)
-        if (facts.any { it != (claim.kind == SuspenseResolutionKind.IDENTIFY) }) {
-            unfit("IDENTIFY names a member, REFUND how the money was sent back.")
+        val stated =
+            listOfNotNull(
+                claim.memberId?.let { SuspenseResolutionKind.IDENTIFY },
+                claim.employerId?.let { SuspenseResolutionKind.EMPLOYER },
+                claim.refundReference?.let { SuspenseResolutionKind.REFUND },
+            )
+        if (stated != listOf(claim.kind)) {
+            unfit(
+                "IDENTIFY names a member, EMPLOYER an employer, REFUND how the money was sent " +
+                    "back, and no kind anything else.",
+            )
+        }
+        if (claim.split != null && claim.kind != SuspenseResolutionKind.IDENTIFY) {
+            unfit("Only a member's money is split.")
         }
         requireFree(receipt)
         val today = checks.openDay(receipt.organisationId)
@@ -65,8 +76,12 @@ class SuspenseSettling(
                 claim.copy(split = claim.split?.map { it.atMinorUnit(receipt.currencyCode) })
             }
 
+            SuspenseResolutionKind.EMPLOYER -> {
+                requireEmployerPayment(receipt, claim)
+                claim
+            }
+
             SuspenseResolutionKind.REFUND -> {
-                if (claim.split != null) unfit("Money that is sent back is not split.")
                 accountOf(receipt)
                 claim.copy(refundReference = checks.reference(claim.refundReference.orEmpty()))
             }
@@ -85,6 +100,7 @@ class SuspenseSettling(
         return actingFor(receipt.organisationId, actor.actorId, receipt.branchId) {
             when (claim.kind) {
                 SuspenseResolutionKind.IDENTIFY -> identify(receipt, item, claim, actor, today)
+                SuspenseResolutionKind.EMPLOYER -> employer(receipt, item, claim, actor, today)
                 SuspenseResolutionKind.REFUND -> refund(receipt, item, actor.actorId, today)
             }
         }
@@ -109,6 +125,29 @@ class SuspenseSettling(
         val tenantSet = posting.tenantSet(receipt.organisationId)
         allocating.carryOut(theirs, plan, actor.actorId, tenantSet)
         return closed
+    }
+
+    /** The money waits in clearing for the file that says whom it is for. */
+    private fun employer(
+        receipt: Receipt,
+        item: SuspenseItem,
+        claim: SuspenseClaim,
+        actor: PaymentActor,
+        today: LocalDate,
+    ): SuspenseItem {
+        requireEmployerPayment(receipt, claim)
+        val closed = keeping.release(item, receipt, today, actor.actorId)
+        receipts.identifyEmployer(receipt, checkNotNull(claim.employerId), actor.actorId)
+        return closed
+    }
+
+    /** One person's part of an employer's payment is not itself such a payment. */
+    private fun requireEmployerPayment(
+        receipt: Receipt,
+        claim: SuspenseClaim,
+    ) {
+        checks.requireEmployer(receipt.organisationId, checkNotNull(claim.employerId))
+        if (receipt.parentReceiptId != null) unfit("This money is a part of such a payment.")
     }
 
     /** The bank or provider sends it back itself, so no payout is made. */
@@ -160,12 +199,16 @@ class SuspenseSettling(
      * already sent back.
      */
     private fun accountOf(receipt: Receipt): SettlementAccount =
-        receipt.settlementAccountId
+        // A member's part of an employer's payment has none: it came to where that did.
+        (receipt.settlementAccountId ?: parentOf(receipt)?.settlementAccountId)
             ?.let { accounts.find(receipt.organisationId, it) }
             ?: conflict(
                 PaymentErrors.SETTLEMENT_NOT_APPROVED,
                 "The money did not come to an account.",
             )
+
+    private fun parentOf(receipt: Receipt): Receipt? =
+        receipt.parentReceiptId?.let { receipts.find(receipt.organisationId, it) }
 
     /** A receipt that somebody asks to undo is not settled meanwhile. */
     private fun requireFree(receipt: Receipt) {

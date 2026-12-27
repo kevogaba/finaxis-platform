@@ -226,6 +226,8 @@ class JooqStatementLineMatches(
 
     override fun refundReferencedBy(line: MatchableLine): UUID? =
         line.reference?.let { reference ->
+            // A member's part of an employer's payment is sent back from where that came to.
+            val whole = RECEIPT.`as`("whole")
             dsl
                 .selectDistinct(RECEIPT.ID)
                 .from(SUSPENSE_RESOLUTION)
@@ -235,12 +237,18 @@ class JooqStatementLineMatches(
                 .join(RECEIPT)
                 .on(RECEIPT.ORGANISATION_ID.eq(SUSPENSE_ITEM.ORGANISATION_ID))
                 .and(RECEIPT.ID.eq(SUSPENSE_ITEM.RECEIPT_ID))
+                .leftJoin(whole)
+                .on(whole.ORGANISATION_ID.eq(RECEIPT.ORGANISATION_ID))
+                .and(whole.ID.eq(RECEIPT.PARENT_RECEIPT_ID))
                 .where(SUSPENSE_RESOLUTION.ORGANISATION_ID.eq(line.organisationId))
                 .and(SUSPENSE_RESOLUTION.KIND.eq(SuspenseResolutionKind.REFUND.name))
                 .and(SUSPENSE_RESOLUTION.STATUS.eq(SuspenseResolutionStatus.APPROVED.name))
                 .and(SUSPENSE_RESOLUTION.REFUND_REFERENCE.eq(reference))
-                .and(RECEIPT.SETTLEMENT_ACCOUNT_ID.eq(line.settlementAccountId))
-                .and(RECEIPT.AMOUNT.eq(line.amount))
+                .and(
+                    DSL
+                        .coalesce(whole.SETTLEMENT_ACCOUNT_ID, RECEIPT.SETTLEMENT_ACCOUNT_ID)
+                        .eq(line.settlementAccountId),
+                ).and(RECEIPT.AMOUNT.eq(line.amount))
                 .andNot(
                     shown(
                         ReconciledKind.RECEIPT,

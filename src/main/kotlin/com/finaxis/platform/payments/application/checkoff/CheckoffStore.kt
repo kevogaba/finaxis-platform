@@ -53,6 +53,7 @@ data class CheckoffCycle(
     val schedule: CheckoffSchedule?,
     val openedBy: UUID?,
     val openedAt: Instant,
+    val closedAt: Instant?,
     val rowVersion: Long,
 )
 
@@ -118,6 +119,13 @@ interface CheckoffStore {
         cycle: CheckoffCycle,
         failure: CheckoffFailure,
         excluded: List<CheckoffLine>,
+    ): CheckoffCycle
+
+    /** Moves the locked cycle to `REMITTED`, `RECONCILED` or, for good, `CLOSED`. */
+    fun mark(
+        cycle: CheckoffCycle,
+        to: CheckoffCycleStatus,
+        actorId: UUID,
     ): CheckoffCycle
 
     /**

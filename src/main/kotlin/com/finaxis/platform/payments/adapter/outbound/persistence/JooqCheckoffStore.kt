@@ -148,6 +148,24 @@ class JooqCheckoffStore(
             .write(cycle)
     }
 
+    override fun mark(
+        cycle: CheckoffCycle,
+        to: CheckoffCycleStatus,
+        actorId: UUID,
+    ): CheckoffCycle {
+        val marked =
+            dsl
+                .update(CHECKOFF_CYCLE)
+                .set(CHECKOFF_CYCLE.STATUS, to.name)
+                .set(CHECKOFF_CYCLE.UPDATED_BY, actorId)
+        val closed = CHECKOFF_CYCLE.CLOSED_AT
+        return if (to == CheckoffCycleStatus.CLOSED) {
+            marked.set(closed, DSL.currentOffsetDateTime()).write(cycle)
+        } else {
+            marked.write(cycle)
+        }
+    }
+
     override fun lines(
         cycle: CheckoffCycle,
         excluded: Boolean?,
@@ -269,6 +287,7 @@ internal fun CheckoffCycleRecord.toCycle() =
             },
         openedBy = createdBy,
         openedAt = checkNotNull(createdAt).toInstant(),
+        closedAt = closedAt?.toInstant(),
         rowVersion = checkNotNull(rowVersion),
     )
 

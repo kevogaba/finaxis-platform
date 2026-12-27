@@ -311,6 +311,36 @@ object PaymentErrors {
     /** The cycle is not in the state this act needs (409). */
     const val CHECKOFF_STATE = "payments.checkoff_wrong_status"
 
+    /** The month of the cycle is not over (409). */
+    const val CHECKOFF_PERIOD_OPEN = "payments.checkoff_period_not_over"
+
+    /** The remittance is not in the state this act needs (409). */
+    const val REMITTANCE_STATE = "payments.checkoff_remittance_wrong_status"
+
+    /** Another remittance of the cycle is not finished (409). */
+    const val REMITTANCE_WAITING = "payments.checkoff_remittance_waiting"
+
+    /** The cycle has the file already (409). */
+    const val REMITTANCE_DUPLICATE = "payments.checkoff_remittance_duplicate"
+
+    /** The receipt is no payment of the cycle's employer (422). */
+    const val REMITTANCE_RECEIPT_INVALID = "payments.checkoff_receipt_invalid"
+
+    /** Another remittance explains the payment (409). */
+    const val REMITTANCE_RECEIPT_USED = "payments.checkoff_receipt_used"
+
+    /** What stays unpaid is not of the file, or more than it says (422). */
+    const val REMITTANCE_UNPAID_INVALID = "payments.checkoff_unpaid_invalid"
+
+    /** The file less what stays unpaid is not the payment (422). */
+    const val REMITTANCE_TOTAL = "payments.checkoff_total_mismatch"
+
+    /** The person who marked who stays unpaid may not decide on it (403). */
+    const val REMITTANCE_SELF_DECISION = "payments.checkoff_remittance_self_decision"
+
+    /** Only the person who submitted may withdraw (403). */
+    const val REMITTANCE_NOT_PROPOSER = "payments.checkoff_remittance_not_proposer"
+
     /** The month of the cycle is over (409). */
     const val CHECKOFF_PERIOD_OVER = "payments.checkoff_period_over"
 

@@ -232,4 +232,25 @@ object PaymentAuditActions {
 
     /** Stopped a cheque the bank had not paid. */
     const val CHEQUE_CANCEL = "cheque.cancel"
+
+    /** Closed an employer's month (#581). */
+    const val CHECKOFF_CLOSE = "checkoff_cycle.close"
+
+    /** Uploaded what an employer says it deducted. */
+    const val REMITTANCE_UPLOAD = "checkoff_remittance.upload"
+
+    /** Named the payment, and who stays unpaid. */
+    const val REMITTANCE_SUBMIT = "checkoff_remittance.submit"
+
+    /** Agreed to who stays unpaid. */
+    const val REMITTANCE_APPROVE = "checkoff_remittance.approve"
+
+    /** Refused it. */
+    const val REMITTANCE_REJECT = "checkoff_remittance.reject"
+
+    /** Took a remittance back. */
+    const val REMITTANCE_WITHDRAW = "checkoff_remittance.withdraw"
+
+    /** Asked for the crediting to go on. */
+    const val REMITTANCE_RESUME = "checkoff_remittance.resume"
 }

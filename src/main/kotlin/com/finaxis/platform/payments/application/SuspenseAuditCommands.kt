@@ -38,6 +38,7 @@ object SuspenseAuditCommands {
                     put("kind", resolution.claim.kind.name)
                     put("resolutionStatus", resolution.status.name)
                     resolution.claim.memberId?.let { put("memberId", it.toString()) }
+                    resolution.claim.employerId?.let { put("employerId", it.toString()) }
                     if (resolution.selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },

@@ -2907,12 +2907,12 @@ agrees whose the money is, or that the bank or provider sent it back.
 | `POST /api/v1/suspense-resolutions/{suspense_resolution_id}/reject` `{reason}` | `suspense.approve`; never the requester | `200` |
 | `POST /api/v1/suspense-resolutions/{suspense_resolution_id}/withdraw` | `suspense.resolve`; the requester | `200` |
 
-A request is `{kind, member_id, parts, refund_reference, reason}`. `IDENTIFY` names the member, and
-`parts` when a person states what the money pays; without them it follows the by-laws' order.
-`parts` has at most 50, and what it leaves out, or all of it when it is empty, is held for them.
-`REFUND` names the reference under which the money went back, and nothing else; the account the
-money came to may have closed since.
-The answer of a change leaves both reasons out (`null`); the reads show them.
+A request is `{kind, member_id, employer_id, parts, refund_reference, reason}`. `EMPLOYER` (#581)
+names the employer whose payment for deductions it is. `IDENTIFY` names the member, and `parts` when
+a person states what the money pays; without them it follows the by-laws' order. `parts` has at most
+50, and what it leaves out, or all of it when it is empty, is held for them. `REFUND` names the
+reference under which the money went back, and nothing else; the account the money came to may have
+closed since. The answer of a change leaves both reasons out (`null`); the reads show them.
 
 `overdue_on` is a business date (`dd-MM-yyyy`) and keeps the open items whose `resolve_by` is before
 it. `escalated=true` lists what the daily run brought to management. Both days are absent while the
@@ -3065,6 +3065,7 @@ checked tenant-wide: an employer's staff may belong to any branch.
 | `GET /api/v1/checkoff-cycles/{checkoff_cycle_id}/file` | `checkoff.prepare` | `200` the file for the employer; audited |
 | `POST /api/v1/checkoff-cycles` `{employer_id, period}` | `checkoff.prepare` | `201` `OPEN` |
 | `POST /api/v1/checkoff-cycles/{checkoff_cycle_id}/schedule` `{schedule_profile_id}` | `checkoff.prepare` | `200` `BUILDING` |
+| `POST /api/v1/checkoff-cycles/{checkoff_cycle_id}/close` | `checkoff.prepare` | `200` `CLOSED` (#581) |
 
 `period` is the first day of the business date's month or of the next one. A schedule states what is
 owed and who works there on `schedule_as_of`: the business date it was asked for on, or the first
@@ -3085,6 +3086,49 @@ for a member who owes something.
 | `409` | `payments.checkoff_employer_inactive`, `payments.checkoff_cycle_exists` | The employer is not in use, or has a cycle for the month |
 | `409` | `payments.checkoff_wrong_status`, `payments.checkoff_period_over` | A schedule is being built or was answered, or the month is over |
 | `422` | `payments.checkoff_period_invalid`, `payments.file_profile_not_usable` | The month cannot be opened, or the layout is not an active one of the kind `CHECKOFF_SCHEDULE` |
+| `503` | `document_store.unavailable` | The document store cannot be used; try again |
+
+### Employers' payments for deductions (#581)
+
+**What an employer says it deducted, and the payment that brings it** (ADR 0067 M15). Every route is
+checked tenant-wide.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/checkoff-remittances?checkoff_cycle_id&page&size` | `checkoff.view` | `200` page, newest first |
+| `GET /api/v1/checkoff-remittances/{checkoff_remittance_id}` | `checkoff.view` | `200` |
+| `GET /api/v1/checkoff-remittances/{checkoff_remittance_id}/lines?variance&page&size` | `checkoff.view` | `200` page |
+| `POST /api/v1/checkoff-remittances?checkoff_cycle_id&file_profile_id` | `checkoff.prepare` | `201` `UPLOADED` |
+| `POST .../{checkoff_remittance_id}/submit` `{receipt_id, unpaid}` | `checkoff.prepare` | `200` `APPROVED`, or `PENDING` when somebody stays unpaid |
+| `POST .../{checkoff_remittance_id}/approve` | `checkoff.approve`; not who submitted it, unless the tenant switched `require_maker_checker_for_checkoff_shortfalls` off | `200` `APPROVED` |
+| `POST .../{checkoff_remittance_id}/reject` `{reason}` | `checkoff.approve`; not who submitted it | `200` `REJECTED` |
+| `POST .../{checkoff_remittance_id}/withdraw` | `checkoff.prepare`; who submitted it, or anyone while no payment is named | `200` `WITHDRAWN` |
+| `POST .../{checkoff_remittance_id}/credit` | `checkoff.prepare` | `200`; goes on with a crediting that stopped |
+
+The body of the upload is the file itself (`application/octet-stream`), laid out as an active
+`CHECKOFF_REMITTANCE` profile says: a payroll number and an amount on each line. It is read after
+the answer: it is then `READ`, or `REFUSED` with its `findings`, as a statement is. Each line has a
+`variance`: `NONE`, `SHORT`, `EXCESS`, `STOPPED` (on the schedule and not in the file),
+`LEFT_EMPLOYMENT` or `UNKNOWN` (a `payroll_number` nobody has).
+
+The employer's payment is a receipt with an `employer_id`, recorded or found on a statement, or
+money in suspense that a resolution of the kind `EMPLOYER` says is the employer's. `submit` joins it
+to the file. `unpaid` is a list of `{line_id, amount}`, without `amount` for the whole line; what
+the file says less what stays unpaid is exactly the payment. Members are credited after the answer,
+each with a receipt whose `parent_receipt_id` is the payment, and the remittance is then `CREDITED`
+and the cycle `RECONCILED`. What stayed unpaid is still owed and is asked for again as overdue.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `payments.checkoff_remittance_self_decision`, `payments.checkoff_remittance_not_proposer` | The caller submitted it, or did not |
+| `404` | `not_found` | No cycle or remittance has the id in the tenant |
+| `409` | `payments.checkoff_wrong_status`, `payments.checkoff_remittance_wrong_status` | The act does not fit the status; a closed cycle takes no file |
+| `409` | `payments.checkoff_remittance_waiting`, `payments.checkoff_remittance_duplicate` | Another file of the cycle is at work, or it has this very file |
+| `409` | `payments.checkoff_receipt_used`, `payments.receipt_reversal_already_requested` | The payment explains another file, or may be undone |
+| `409` | `payments.checkoff_period_not_over` | The month cannot close yet |
+| `422` | `payments.checkoff_receipt_invalid` | Not a payment of the cycle's employer |
+| `422` | `payments.checkoff_unpaid_invalid`, `payments.checkoff_total_mismatch` | A stated line is not one of the file or is too much, or the sums differ |
+| `422` | `payments.file_profile_not_usable` | Not an active layout of the kind `CHECKOFF_REMITTANCE` |
 | `503` | `document_store.unavailable` | The document store cannot be used; try again |
 
 ### Share products (#553)

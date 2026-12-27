@@ -381,6 +381,11 @@ class DataKeySegregationTests(
                     ".ChequeCiphertextSource",
                 "com.finaxis.platform.payments.adapter.outbound.persistence" +
                     ".JooqChequeStore",
+                // What employers say they deducted (#581): seals a payroll number nobody has.
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".JooqCheckoffRemittanceStore",
+                "com.finaxis.platform.payments.adapter.outbound.persistence" +
+                    ".CheckoffRemittanceLineCiphertextSource",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",

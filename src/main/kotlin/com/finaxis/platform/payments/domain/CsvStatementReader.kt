@@ -1,7 +1,6 @@
 package com.finaxis.platform.payments.domain
 
 import java.math.BigDecimal
-import java.nio.charset.Charset
 import java.text.ParsePosition
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -20,45 +19,20 @@ internal class CsvStatementReader(
 ) {
     private val dates =
         DateTimeFormatter.ofPattern(checkNotNull(layout.dateFormat), Locale.ENGLISH)
+    private val text = LaidOutText(layout)
     private val balances = ArrayList<Movement>()
 
     /** Everything [content] says. */
     fun read(content: ByteArray): StatementReading {
-        val text = StatementLines.decode(content, Charset.forName(layout.encoding.charsetName))
-        val records =
-            DelimitedText(text, layout.delimiter.character)
-                .records(layout.skipLines, layout.footerLines)
-                .iterator()
-        val places = places(records)
-        val collector = StatementCollector()
-        records.forEach { record ->
-            collector.collect { entry(Row(record, places)) }
-        }
+        val collector = LineCollector<StatementEntry>()
+        text.forEachRow(content) { row -> collector.collect { entry(row()) } }
         return collector.reading(closingBalance())
     }
 
-    /** Where each meaning stands, from the header line or from the layout's own positions. */
-    private fun places(records: Iterator<DelimitedRecord>): Map<ColumnMeaning, Int> {
-        if (!layout.hasHeader) {
-            return layout.columns.associate { it.meaning to checkNotNull(it.position) - 1 }
-        }
-        if (!records.hasNext()) StatementLines.refuse(0, StatementFindingCode.COLUMN_MISSING)
-        val header = records.next()
-        val names = header.cells.map { it.trim() }
-        return layout.columns.associate { column ->
-            val name = checkNotNull(column.header).trim()
-            val place = names.indexOf(name)
-            if (place < 0 || place != names.lastIndexOf(name)) {
-                StatementLines.refuse(header.line, StatementFindingCode.COLUMN_MISSING)
-            }
-            column.meaning to place
-        }
-    }
-
-    private fun entry(row: Row): StatementEntry? {
+    private fun entry(row: LaidOutRow): StatementEntry? {
         if (row.has(ColumnMeaning.STATUS) && !accepts(row[ColumnMeaning.STATUS])) return null
         val signed = signedAmount(row) ?: return null
-        val balance = row[ColumnMeaning.BALANCE]?.let(::number)
+        val balance = row[ColumnMeaning.BALANCE]?.let(text::number)
         balances += Movement(signed, balance)
         return StatementLines.entry(
             line = row.line,
@@ -82,14 +56,14 @@ internal class CsvStatementReader(
     private fun accepts(status: String?) = status != null && status in layout.acceptedStatuses
 
     /** What the line adds to the account, negative when paid; null when it moves nothing. */
-    private fun signedAmount(row: Row): BigDecimal? =
+    private fun signedAmount(row: LaidOutRow): BigDecimal? =
         when (checkNotNull(layout.direction)) {
             AmountDirection.TWO_COLUMNS -> fromTwoColumns(row)
             AmountDirection.SIGNED -> amount(row, ColumnMeaning.AMOUNT)
             AmountDirection.CODE -> fromCode(row)
         }
 
-    private fun fromTwoColumns(row: Row): BigDecimal? {
+    private fun fromTwoColumns(row: LaidOutRow): BigDecimal? {
         val received = amount(row, ColumnMeaning.MONEY_IN)
         // Some providers write what was paid with a minus, in its own column too.
         val paid = amount(row, ColumnMeaning.MONEY_OUT)?.abs()
@@ -99,7 +73,7 @@ internal class CsvStatementReader(
         return received ?: paid?.negate()
     }
 
-    private fun fromCode(row: Row): BigDecimal? =
+    private fun fromCode(row: LaidOutRow): BigDecimal? =
         amount(row, ColumnMeaning.AMOUNT)?.let { amount ->
             if (amount.signum() < 0) invalidAmount(row)
             when (row[ColumnMeaning.DIRECTION]) {
@@ -111,23 +85,13 @@ internal class CsvStatementReader(
 
     /** The number in a column, null when the cell is blank or says zero. */
     private fun amount(
-        row: Row,
+        row: LaidOutRow,
         meaning: ColumnMeaning,
     ): BigDecimal? =
-        row[meaning]?.let { number(it) ?: invalidAmount(row) }?.takeIf { it.signum() != 0 }
-
-    private fun number(cell: String): BigDecimal? {
-        val ungrouped = layout.groupSeparator?.let { cell.replace(it, "") } ?: cell
-        // A group separator of a space is often written as a no-break one.
-        val plain =
-            ungrouped.filterNot { it.isWhitespace() || it == NO_BREAK_SPACE }.let {
-                if (layout.decimalSeparator == ".") it else it.replace(layout.decimalSeparator, ".")
-            }
-        return plain.takeIf { NUMBER.matches(it) }?.let(::BigDecimal)
-    }
+        row[meaning]?.let { text.number(it) ?: invalidAmount(row) }?.takeIf { it.signum() != 0 }
 
     private fun date(
-        row: Row,
+        row: LaidOutRow,
         meaning: ColumnMeaning,
     ): LocalDate? = row[meaning]?.let { parsed(it) ?: invalidDate(row) }
 
@@ -162,12 +126,14 @@ internal class CsvStatementReader(
         }
     }
 
-    private fun invalidDate(row: Row): Nothing = refuse(row, StatementFindingCode.DATE_INVALID)
+    private fun invalidDate(row: LaidOutRow): Nothing =
+        refuse(row, StatementFindingCode.DATE_INVALID)
 
-    private fun invalidAmount(row: Row): Nothing = refuse(row, StatementFindingCode.AMOUNT_INVALID)
+    private fun invalidAmount(row: LaidOutRow): Nothing =
+        refuse(row, StatementFindingCode.AMOUNT_INVALID)
 
     private fun refuse(
-        row: Row,
+        row: LaidOutRow,
         code: StatementFindingCode,
     ): Nothing = StatementLines.refuse(row.line, code)
 
@@ -179,30 +145,5 @@ internal class CsvStatementReader(
         fun after(): BigDecimal = checkNotNull(balance)
 
         fun before(): BigDecimal = after() - signed
-    }
-
-    /** One record, by what its columns mean. */
-    private class Row(
-        private val record: DelimitedRecord,
-        private val places: Map<ColumnMeaning, Int>,
-    ) {
-        val line = record.line
-
-        init {
-            if (places.values.any { it >= record.cells.size }) {
-                StatementLines.refuse(line, StatementFindingCode.LINE_TOO_SHORT)
-            }
-        }
-
-        fun has(meaning: ColumnMeaning): Boolean = meaning in places
-
-        /** The trimmed cell, null when it is blank or the layout has no such column. */
-        operator fun get(meaning: ColumnMeaning): String? =
-            places[meaning]?.let { record.cells[it].trim() }?.takeIf { it.isNotEmpty() }
-    }
-
-    private companion object {
-        const val NO_BREAK_SPACE = '\u00A0'
-        val NUMBER = Regex("[+-]?[0-9]{1,17}(?:\\.[0-9]{1,6})?")
     }
 }

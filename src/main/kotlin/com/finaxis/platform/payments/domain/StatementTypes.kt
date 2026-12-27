@@ -45,7 +45,7 @@ enum class StatementMatchStatus {
     IGNORED,
 }
 
-/** Why a statement file is refused. A finding names one, and never what the file says. */
+/** Why a file that is read is refused. A finding names one, and never what the file says. */
 enum class StatementFindingCode {
     /** The file is not text of the stated encoding, or not of its format. */
     FILE_UNREADABLE,
@@ -79,6 +79,12 @@ enum class StatementFindingCode {
 
     /** The line was booked outside the period stated with the file. */
     OUTSIDE_PERIOD,
+
+    /** A payroll number is missing or is not one. */
+    PAYROLL_NUMBER_INVALID,
+
+    /** An employer's file says that nothing was deducted from anybody. */
+    NOTHING_DEDUCTED,
 }
 
 /** One thing wrong with a file; [line] is 0 for the file as a whole. */

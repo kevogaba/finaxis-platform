@@ -8,6 +8,7 @@ import com.finaxis.platform.payments.application.PaymentErrors
 import com.finaxis.platform.payments.application.ReceiptAuditCommands
 import com.finaxis.platform.payments.application.ReceiptReversalSwitch
 import com.finaxis.platform.payments.application.actingFor
+import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceStore
 import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.requirePaymentReason
@@ -51,6 +52,7 @@ class ReceiptReversalService(
     private val suspense: SuspenseKeeping,
     private val items: SuspenseItemStore,
     private val resolutions: SuspenseResolutionStore,
+    private val remittances: CheckoffRemittanceStore,
     private val switches: MakerCheckerSwitches,
     private val secondPerson: ReceiptReversalSwitch,
     private val auditService: AuditService,
@@ -179,9 +181,23 @@ class ReceiptReversalService(
                 requireMistake(receipt)
             }
 
+            ReceiptStatus.SPLIT -> {
+                requireUnexplained(receipt)
+            }
+
             else -> {
                 conflict(PaymentErrors.RECEIPT_STATE, "This receipt cannot be undone.")
             }
+        }
+    }
+
+    /** Once members are credited from an employer's payment, each of them is undone instead. */
+    private fun requireUnexplained(receipt: Receipt) {
+        if (remittances.isExplained(receipt)) {
+            conflict(
+                PaymentErrors.REMITTANCE_RECEIPT_USED,
+                "A remittance says what this payment is for.",
+            )
         }
     }
 

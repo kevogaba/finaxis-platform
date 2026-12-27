@@ -160,6 +160,14 @@ object PaymentBodySamples {
                 """{"employer_id": "{{EMPLOYER}}", "period": "01-01-2099"}""",
             "RequestCheckoffScheduleRequest" to
                 """{"schedule_profile_id": "{{CHECKOFF_FILE_PROFILE}}"}""",
+            "SubmitRemittanceRequest" to
+                """
+                {
+                  "receipt_id": "{{RECEIPT}}",
+                  "unpaid": [{"line_id": "{{CHECKOFF_REMITTANCE_LINE}}", "amount": "1.00"}]
+                }
+                """.trimIndent(),
+            "RemittanceReasonRequest" to """{"reason": "Segregation"}""",
             "ApplyHeldMoneyRequest" to HELD_MONEY,
             "PayHeldMoneyBackRequest" to HELD_MONEY,
         )

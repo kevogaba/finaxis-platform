@@ -68,6 +68,12 @@ data class RecordReceiptRequest(
             "Who paid. Omit it when nobody knows: the money waits in suspense, without a split.",
     )
     val memberId: UUID?,
+    @field:Schema(
+        description =
+            "The employer that paid it for its staff, in place of a member and without a " +
+                "split. The money waits for the employer's remittance file.",
+    )
+    val employerId: UUID?,
     @field:NotNull
     @field:Pattern(regexp = PAYMENT_AMOUNT_PATTERN)
     @field:Schema(example = "1500.00")
@@ -112,6 +118,10 @@ data class ReceiptResponse(
     @field:Schema(description = "The session of the teller who took it, for cash.")
     val tillSessionId: UUID?,
     val memberId: UUID?,
+    @field:Schema(description = "The employer that paid it, for its staff to share.")
+    val employerId: UUID?,
+    @field:Schema(description = "The employer's payment this is a member's part of.")
+    val parentReceiptId: UUID?,
     @field:Schema(example = "1500.00")
     val amount: String,
     val currencyCode: String,
@@ -225,6 +235,7 @@ internal fun RecordReceiptRequest.toCommand() =
     RecordReceipt(
         settlementAccountId = checkNotNull(settlementAccountId),
         memberId = memberId,
+        employerId = employerId,
         amount = checkNotNull(amount).toBigDecimal(),
         reference = checkNotNull(reference),
         valueDate = valueDate,
@@ -241,6 +252,8 @@ internal fun Receipt.toResponse() =
         settlementAccountId = settlementAccountId,
         tillSessionId = tillSessionId,
         memberId = memberId,
+        employerId = employerId,
+        parentReceiptId = parentReceiptId,
         amount = amount.inCurrency(currencyCode),
         currencyCode = currencyCode,
         businessDate = businessDate,

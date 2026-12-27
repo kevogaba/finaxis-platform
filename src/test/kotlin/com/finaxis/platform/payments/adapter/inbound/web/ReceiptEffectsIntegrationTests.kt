@@ -294,6 +294,7 @@ class ReceiptEffectsIntegrationTests
                         RecordReceipt(
                             settlementAccountId = bank,
                             memberId = member,
+                            employerId = null,
                             amount = BigDecimal("400"),
                             reference = reference,
                             valueDate = null,

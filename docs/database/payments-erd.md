@@ -518,7 +518,8 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`.
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `suspense_item_id` | `UUID` | no | FK(suspense_item); one `PENDING` per item |
-| `kind` | `TEXT` | no | `IDENTIFY`, `REFUND` |
+| `kind` | `TEXT` | no | `IDENTIFY`, `EMPLOYER` (`V123`), `REFUND` |
+| `employer_id` | `UUID` | yes | FK(employer); exactly for `EMPLOYER` (`V123`) |
 | `member_id` | `UUID` | yes | FK(member); exactly for `IDENTIFY` |
 | `split` | `JSONB` | yes | An explicit split, at most 50 parts of type, reference and amount |
 | `refund_reference` | `TEXT` | yes | 1-100; exactly for `REFUND`: how the bank or provider returned it |
@@ -698,8 +699,8 @@ answered it, is a new run with its own lines, and those of the run before are ke
 
 ### `checkoff_remittance`
 
-STD, TENANT, DECISION. `UPLOADED`, `PENDING`, `APPROVED`, `CREDITED`, `REFUSED`, `REJECTED`,
-`WITHDRAWN`.
+STD, TENANT, DECISION. `UPLOADED`, `REFUSED`, `READ`, `PENDING`, `APPROVED`, `CREDITED`,
+`REJECTED`, `WITHDRAWN`. At most one of a cycle is `UPLOADED`, `READ`, `PENDING` or `APPROVED`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -708,7 +709,8 @@ STD, TENANT, DECISION. `UPLOADED`, `PENDING`, `APPROVED`, `CREDITED`, `REFUSED`,
 | `stored_object_id`, `content_digest` | | no | As a statement's; the digest unique per cycle among live rows |
 | `receipt_id` | `UUID` | yes | FK(receipt); the employer's payment, one live remittance each |
 | `line_count`, `file_amount` | | yes | What the file says |
-| `unpaid_count`, `unpaid_amount` | | yes | Who is left out; both 0 on an exact match |
+| `unpaid_count`, `unpaid_amount` | | yes | Who is left out; both 0 on an exact match; set with `receipt_id` |
+| `credited_at` | `TIMESTAMPTZ` | yes | Exactly when `CREDITED` |
 | `findings` | `JSONB` | yes | Line numbers and codes; exactly when `REFUSED` |
 
 It is approved only when the file's amount less the unpaid equals the receipt's.
@@ -717,17 +719,19 @@ Only a shortfall is a request and a decision, so DECISION's checks hold here in 
 
 | `status` | `proposed_by`, `proposed_at` | `decided_by`, `decided_at` |
 | --- | --- | --- |
-| `UPLOADED`, `REFUSED` | Null | Null |
+| `UPLOADED`, `REFUSED`, `READ` | Null | Null |
 | `PENDING` | Who marked the unpaid | Null |
-| `REJECTED`, `WITHDRAWN` | Set | Set |
+| `REJECTED` | Set | Set |
+| `WITHDRAWN` | Set when a payment was named | Set |
 | `APPROVED`, `CREDITED`, `unpaid_count > 0` | Set | Set |
 | `APPROVED`, `CREDITED`, `unpaid_count = 0` | Null | Null |
 
-An exact match goes from `UPLOADED` to `APPROVED` with no decision. Both `proposed_` columns are
+An exact match goes from `READ` to `APPROVED` with no decision. Both `proposed_` columns are
 therefore nullable, `created_by` names who uploaded the file, and the rules on the second person,
 the withdrawal, the reason and `self_approved` are the shared ones. Privileges: `SELECT, INSERT`,
-`UPDATE` on `proposed_by`, `proposed_at`, the decision columns, `receipt_id`, the counts, amounts
-and `findings`.
+`UPDATE` on `proposed_by`, `proposed_at`, the decision columns, `receipt_id`, the counts, amounts,
+`findings` and `credited_at`. The file is destroyed once it is refused, rejected or withdrawn, and
+those of a closed cycle with it.
 
 ### `checkoff_remittance_line`
 
@@ -736,20 +740,32 @@ APP, TENANT, plus its outcome.
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `checkoff_remittance_id` | `UUID` | no | FK(checkoff_remittance) |
-| `line_number` | `INTEGER` | no | `> 0`; unique per remittance |
-| `payroll_index` | `BYTEA` | yes | Blind index of the payroll number; null once erased |
-| `payroll_number_enc` | Envelope | yes | To follow up a number nobody has; null once erased |
+| `line_number` | `INTEGER` | yes | `> 0`; unique per remittance; null for somebody the file omits |
+| `payroll_number_enc` | Envelope | yes | Only on an `UNKNOWN` line, to ask the employer about it |
 | `member_id` | `UUID` | yes | FK(member); null for `UNKNOWN` |
 | `amount` | Money | no | `>= 0` |
-| `expected_amount` | Money | no | The member's schedule total |
+| `expected_amount` | Money | no | The member's schedule total, less what earlier files of the month credited |
 | `variance_kind` | `TEXT` | no | `NONE`, `SHORT`, `EXCESS`, `STOPPED`, `LEFT_EMPLOYMENT`, `UNKNOWN` |
-| `unpaid` | `BOOLEAN` | no | Marked by staff, until approval (O2) |
+| `unpaid_amount` | Money | no | The part the payment does not cover, marked by staff (O2); up to `amount` |
 | `receipt_id` | `UUID` | yes | FK(receipt); set once credited; unique |
 
 A member on the schedule and missing from the file gets a `STOPPED` line of 0. The epic made this
 table insert-only, but marking and crediting write to it. Privileges: `SELECT, INSERT`, `UPDATE
-(variance_kind, unpaid, receipt_id, payroll_number_enc, payroll_index)`: the last two for erasure
-and key rotation.
+(variance_kind, unpaid_amount, receipt_id, payroll_number_enc)`: the last for key rotation.
+
+**As built (`V123`).**
+
+- A number is matched when the file is read, so no index of it is kept, and it is stored only while
+  it belongs to nobody. The number of a member stays on their employment.
+- A member named twice in a file has one line with the sum. Part of a line may stay unpaid.
+- A line whose member's money a product refuses is held for the member. A member who left the
+  society meanwhile has a receipt that waits in suspense.
+- What stays unpaid is still owed, so the next schedule asks for it as overdue.
+- `V123` also lets a suspense resolution name an employer (`EMPLOYER`, `employer_id`), and the
+  application role write `receipt.employer_id`: a transfer nobody could tell apart is then the
+  employer's payment.
+- Locks: the member, the line, the business date and the posting; to finish, the cycle, then the
+  remittance.
 
 ## End of day (#582)
 
@@ -924,7 +940,7 @@ row for each receipt, payout and cash transfer.
 | `receipt` | What the payer typed | Overwritten |
 | `cheque` | The drawer | Overwritten |
 | `statement_line` | Narrative and counterparty | Overwritten on lines matched to the member |
-| `checkoff_remittance_line` | Payroll number | Overwritten on the member's lines |
+| `checkoff_remittance_line` | A payroll number nobody has | It names no member, so there is nothing of a member's to erase |
 | The reasons marked above | Free text | Overwritten with a fixed text |
 | Stored files | Whole statements and lists | Not one member's to erase: destroyed when refused; how long a read one is kept is settled at the gate (#584) |
 

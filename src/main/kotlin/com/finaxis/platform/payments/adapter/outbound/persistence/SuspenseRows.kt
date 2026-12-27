@@ -68,6 +68,7 @@ internal fun SuspenseResolutionRecord.toResolution() =
             SuspenseClaim(
                 kind = SuspenseResolutionKind.valueOf(checkNotNull(kind)),
                 memberId = memberId,
+                employerId = employerId,
                 split = split?.toParts(),
                 refundReference = refundReference,
                 reason = checkNotNull(requestReason),

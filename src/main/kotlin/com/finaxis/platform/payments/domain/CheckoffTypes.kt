@@ -72,6 +72,9 @@ object CheckoffPeriods {
     /** The first day of the month of [date]. */
     fun of(date: LocalDate): LocalDate = date.withDayOfMonth(1)
 
+    /** The last day of the month that starts on [period]. */
+    fun lastDayOf(period: LocalDate): LocalDate = period.plusMonths(1).minusDays(1)
+
     /** Whether a cycle may be opened for [period] on [today]: this month's or the next one's. */
     fun isOpenable(
         period: LocalDate,

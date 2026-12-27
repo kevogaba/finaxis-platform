@@ -2,6 +2,8 @@ package com.finaxis.platform.payments.adapter.inbound.outbox
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.deterministicJobId
+import com.finaxis.platform.payments.domain.CheckoffCreditingRequested
+import com.finaxis.platform.payments.domain.CheckoffRemittanceUploaded
 import com.finaxis.platform.payments.domain.CheckoffScheduleRequested
 import io.namastack.outbox.annotation.OutboxHandler
 import org.jobrunr.jobs.mappers.JobMapper
@@ -32,25 +34,44 @@ class CheckoffOutboxHandlersTests {
     }
 
     @Test
-    fun `the handler keeps its stored id and is registered for the native image`() {
-        val method =
-            CheckoffOutboxHandlers::class.java.declaredMethods.single {
+    fun `a file is read once, and crediting is asked for again under the row's next version`() {
+        val organisation = uuidV7()
+        val remittance = uuidV7()
+        repeat(2) {
+            handlers.read(CheckoffRemittanceUploaded(organisation, remittance))
+            handlers.credit(CheckoffCreditingRequested(organisation, remittance, 3))
+        }
+        handlers.credit(CheckoffCreditingRequested(organisation, remittance, 4))
+
+        assertEquals(3L, storage.jobStats.enqueued)
+    }
+
+    @Test
+    fun `the handlers keep their stored ids and are registered for the native image`() {
+        val methods =
+            CheckoffOutboxHandlers::class.java.declaredMethods.filter {
                 it.isAnnotationPresent(OutboxHandler::class.java)
             }
         val hints =
             RuntimeHints().also { CheckoffOutboxHints().registerHints(it, javaClass.classLoader) }
 
         assertEquals(
-            "payments.build-checkoff-schedule",
-            method.getAnnotation(OutboxHandler::class.java).id,
+            setOf(
+                "payments.build-checkoff-schedule",
+                "payments.read-checkoff-remittance",
+                "payments.credit-checkoff-remittance",
+            ),
+            methods.map { it.getAnnotation(OutboxHandler::class.java).id }.toSet(),
         )
-        assertTrue(RuntimeHintsPredicates.reflection().onMethodInvocation(method).test(hints))
-        assertTrue(
-            RuntimeHintsPredicates
-                .reflection()
-                .onType(CheckoffScheduleRequested::class.java)
-                .withMemberCategory(MemberCategory.INVOKE_DECLARED_CONSTRUCTORS)
-                .test(hints),
-        )
+        methods.forEach { method ->
+            assertTrue(RuntimeHintsPredicates.reflection().onMethodInvocation(method).test(hints))
+            assertTrue(
+                RuntimeHintsPredicates
+                    .reflection()
+                    .onType(method.parameterTypes.single())
+                    .withMemberCategory(MemberCategory.INVOKE_DECLARED_CONSTRUCTORS)
+                    .test(hints),
+            )
+        }
     }
 }

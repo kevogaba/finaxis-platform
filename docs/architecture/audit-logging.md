@@ -793,6 +793,15 @@ the status, and the ids of the bank account and of the receipt or payout. No amo
 nothing about the drawer. A bounced or cancelled cheque is `HIGH`, any other act `INFO`. The receipt
 or payout it belongs to keeps its own rows.
 
+## Employers' payments for deductions (#581)
+
+`checkoff_remittance.upload`, `.submit`, `.approve`, `.reject`, `.withdraw` and `.resume`, resource
+type `CHECKOFF_REMITTANCE`, built by `RemittanceAuditCommands` with the ids of the cycle and the
+payment, the status and counts: no amount, reason, name or payroll number. An approval by who
+submitted it carries `selfApproved`, and a refused decision is a `DENIED` row with `refusalCode`,
+written independently. `checkoff_cycle.close` ends the month. Each member's credit is a
+`receipt.record` row in the name of who approved the payment, or who submitted an exact one.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

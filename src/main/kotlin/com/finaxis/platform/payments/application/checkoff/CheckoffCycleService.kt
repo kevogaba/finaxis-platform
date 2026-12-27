@@ -17,6 +17,7 @@ import com.finaxis.platform.payments.application.profile.ProfileLock
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.domain.CheckoffCycleStatus
 import com.finaxis.platform.payments.domain.CheckoffPeriods
+import com.finaxis.platform.payments.domain.CheckoffRemittanceStatus
 import com.finaxis.platform.payments.domain.CheckoffScheduleRequested
 import com.finaxis.platform.payments.domain.FileKind
 import com.finaxis.platform.payments.domain.FileProfileStatus
@@ -35,6 +36,7 @@ class CheckoffChecks(
     private val tenants: PaymentTenantLookup,
     private val payroll: CheckOffPayroll,
     private val profiles: FileProfileStore,
+    private val remittances: CheckoffRemittanceStore,
 ) {
     /** The business date, held open until the transaction ends. */
     fun today(organisationId: UUID): LocalDate =
@@ -57,18 +59,27 @@ class CheckoffChecks(
         }
     }
 
-    /** Requires an active layout of a deduction schedule, and holds it so. */
+    /** Requires that no remittance of the locked [cycle] waits for something. */
+    fun requireNothingUndecided(cycle: CheckoffCycle) {
+        if (remittances.isUndecided(cycle)) {
+            conflict(
+                PaymentErrors.REMITTANCE_WAITING,
+                "Another remittance of the cycle is not finished.",
+            )
+        }
+    }
+
+    /** Requires an active layout of a file of [kind], and holds it so. */
     fun requireProfile(
         organisationId: UUID,
         profileId: UUID,
+        kind: FileKind,
     ) {
         val profile = profiles.find(organisationId, profileId, ProfileLock.SHARE)
-        if (profile?.kind != FileKind.CHECKOFF_SCHEDULE ||
-            profile.status != FileProfileStatus.ACTIVE
-        ) {
+        if (profile?.kind != kind || profile.status != FileProfileStatus.ACTIVE) {
             invalid(
                 PaymentErrors.PROFILE_NOT_USABLE,
-                "No active file profile of the kind CHECKOFF_SCHEDULE has this id.",
+                "No active file profile of the kind $kind has this id.",
             )
         }
     }
@@ -81,9 +92,11 @@ class CheckoffChecks(
  */
 @Service
 @Transactional
+@Suppress("LongParameterList") // The collaborators of three acts; each is used directly.
 class CheckoffCycleService(
     private val guard: PaymentPermissionGuard,
     private val cycles: CheckoffStore,
+    private val remittances: CheckoffRemittanceStore,
     private val checks: CheckoffChecks,
     private val documents: DocumentStore,
     private val events: TransitionEventPublisher,
@@ -136,13 +149,18 @@ class CheckoffCycleService(
             cycles.find(actor.organisationId, cycleId, forUpdate = true)
                 ?: throw ResourceNotFoundException()
         val today = checks.today(actor.organisationId)
-        checks.requireProfile(actor.organisationId, fileProfileId)
+        checks.requireProfile(
+            actor.organisationId,
+            fileProfileId,
+            FileKind.CHECKOFF_SCHEDULE,
+        )
         if (cycle.status !in REPLACEABLE) {
             conflict(PaymentErrors.CHECKOFF_STATE, "The cycle is not OPEN or SCHEDULED.")
         }
         if (cycle.period.isBefore(CheckoffPeriods.of(today))) {
             conflict(PaymentErrors.CHECKOFF_PERIOD_OVER, "The month of the cycle is over.")
         }
+        checks.requireNothingUndecided(cycle)
         cycle.schedule?.let {
             documents.requestPurge(actor.organisationId, it.storedObjectId, actor.actorId)
         }
@@ -157,6 +175,39 @@ class CheckoffCycleService(
         )
         audit(PaymentAuditActions.CHECKOFF_REQUEST_SCHEDULE, actor, building)
         return building
+    }
+
+    /**
+     * Closes the cycle for good once its month is over: it takes no remittance any more, and the
+     * files it was made from and into are destroyed. What stayed unpaid is asked for again as
+     * overdue on the next schedule.
+     */
+    fun close(
+        actor: PaymentActor,
+        cycleId: UUID,
+    ): CheckoffCycle {
+        require(actor)
+        val cycle =
+            cycles.find(actor.organisationId, cycleId, forUpdate = true)
+                ?: throw ResourceNotFoundException()
+        if (cycle.status in UNFINISHED) {
+            conflict(PaymentErrors.CHECKOFF_STATE, "The cycle is ${cycle.status}.")
+        }
+        checks.requireNothingUndecided(cycle)
+        val today = checks.today(actor.organisationId)
+        if (today.isBefore(CheckoffPeriods.lastDayOf(cycle.period))) {
+            conflict(PaymentErrors.CHECKOFF_PERIOD_OPEN, "The month of the cycle is not over.")
+        }
+        val files =
+            listOfNotNull(cycle.schedule?.storedObjectId) +
+                remittances
+                    .of(cycle)
+                    .filter { it.status == CheckoffRemittanceStatus.CREDITED }
+                    .map { it.storedObjectId }
+        files.forEach { documents.requestPurge(actor.organisationId, it, actor.actorId) }
+        val closed = cycles.mark(cycle, CheckoffCycleStatus.CLOSED, actor.actorId)
+        audit(PaymentAuditActions.CHECKOFF_CLOSE, actor, closed)
+        return closed
     }
 
     private fun require(actor: PaymentActor) {
@@ -175,5 +226,6 @@ class CheckoffCycleService(
 
     private companion object {
         val REPLACEABLE = setOf(CheckoffCycleStatus.OPEN, CheckoffCycleStatus.SCHEDULED)
+        val UNFINISHED = setOf(CheckoffCycleStatus.BUILDING, CheckoffCycleStatus.CLOSED)
     }
 }

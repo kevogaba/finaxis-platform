@@ -331,6 +331,13 @@ class JooqStatementComparison(
                 WHERE r.organisation_id = {0} AND r.settlement_account_id = {1}
                   AND r.reversed_at IS NULL
                 UNION ALL
+                SELECT -part.amount
+                FROM public.receipt part
+                JOIN public.receipt r
+                  ON r.organisation_id = part.organisation_id AND r.id = part.parent_receipt_id
+                WHERE r.organisation_id = {0} AND r.settlement_account_id = {1}
+                  AND part.reversed_at IS NOT NULL
+                UNION ALL
                 SELECT -pi.amount
                 FROM public.payout_instruction pi
                 WHERE pi.organisation_id = {0} AND pi.settlement_account_id = {1}

@@ -20,6 +20,9 @@ enum class SuspenseResolutionKind {
     /** It is a member's. */
     IDENTIFY,
 
+    /** It is an employer's payment for its staff (M15). */
+    EMPLOYER,
+
     /** It went back to a payer nobody knows. */
     REFUND,
 }

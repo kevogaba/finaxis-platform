@@ -38,6 +38,8 @@ data class SuspenseClaim(
     val kind: SuspenseResolutionKind,
     /** Whose money it is; exactly for `IDENTIFY`. */
     val memberId: UUID?,
+    /** Which employer paid it; exactly for `EMPLOYER`. */
+    val employerId: UUID?,
     /** What it pays, the rest being held for them, or null to follow the by-laws. */
     val split: List<RequestedPart>?,
     /** How the bank or provider sent it back; exactly for `REFUND`. */
