@@ -8,11 +8,13 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.payments.adapter.inbound.web.dto.ProposeSettlementAccountRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.SettlementAccountReasonRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.SettlementAccountResponse
+import com.finaxis.platform.payments.adapter.inbound.web.dto.SettlementFloatResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.UpdateSettlementAccountRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toProposal
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toSettings
 import com.finaxis.platform.payments.application.settlement.SettlementAccountService
+import com.finaxis.platform.payments.application.treasury.TreasuryQueryService
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import com.finaxis.platform.payments.domain.SettlementAccountStatus
 import io.swagger.v3.oas.annotations.Operation
@@ -51,6 +53,7 @@ import java.util.UUID
 @Validated
 class SettlementAccountController(
     private val accounts: SettlementAccountService,
+    private val treasury: TreasuryQueryService,
 ) {
     /** Lists the tenant's settlement accounts by code. */
     @GetMapping
@@ -96,6 +99,26 @@ class SettlementAccountController(
     fun get(
         @PathVariable("settlement_account_id") accountId: UUID,
     ): SettlementAccountResponse = accounts.get(PaymentCaller.tenant(), accountId).toResponse()
+
+    /** Reads what an account holds against its limits. */
+    @GetMapping("/{settlement_account_id}/float")
+    @Operation(
+        summary = "Read a settlement account's float",
+        description =
+            "Returns the balance of the account in the books at the end of the business date, " +
+                "and whether it is BELOW, WITHIN or ABOVE its limits. Requires " +
+                "`settlement_account.view`.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What the account holds"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No settlement account has this id in the tenant",
+        ),
+    )
+    fun float(
+        @PathVariable("settlement_account_id") accountId: UUID,
+    ): SettlementFloatResponse = treasury.float(PaymentCaller.tenant(), accountId).toResponse()
 
     /** Proposes a settlement account, which waits as PENDING for a second person. */
     @PostMapping

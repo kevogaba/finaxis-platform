@@ -19,6 +19,18 @@ enum class PaymentPostingEvent(
     /** Less cash was counted in a till than it should hold. */
     CASH_SHORT(setOf(AccountRole.CASH_OVER_SHORT), setOf(AccountRole.CASH)),
 
+    /** Money left a bank account or float for another place (#576). */
+    TRANSFER_SENT(setOf(AccountRole.TRANSIT), setOf(AccountRole.SETTLEMENT)),
+
+    /** Money on its way arrived in a bank account or float. */
+    TRANSFER_RECEIVED(setOf(AccountRole.SETTLEMENT), setOf(AccountRole.TRANSIT)),
+
+    /** Cash left the vault for a bank account or float. */
+    VAULT_CASH_SENT(setOf(AccountRole.TRANSIT), setOf(AccountRole.CASH)),
+
+    /** Money on its way arrived in the vault. */
+    VAULT_CASH_RECEIVED(setOf(AccountRole.CASH), setOf(AccountRole.TRANSIT)),
+
     /** Money a product released leaves a settlement account (#572). */
     PAYOUT_ISSUED(setOf(AccountRole.PAYOUTS_CLEARING), setOf(AccountRole.SETTLEMENT)),
 

@@ -13,6 +13,8 @@ import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.invalid
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.requirePaymentName
+import com.finaxis.platform.payments.application.treasury.TreasuryEnd
+import com.finaxis.platform.payments.application.treasury.TreasuryTransferStore
 import com.finaxis.platform.payments.application.unseen
 import com.finaxis.platform.payments.domain.PaymentAmounts
 import com.finaxis.platform.payments.domain.PaymentAuditActions
@@ -39,11 +41,13 @@ data class UpdateTillCommand(
  */
 @Service
 @Transactional
+@Suppress("LongParameterList") // Each is used directly.
 class TillService(
     private val guard: PaymentPermissionGuard,
     private val tenants: PaymentTenantLookup,
     private val tills: TillStore,
     private val sessions: TillSessionStore,
+    private val transfers: TreasuryTransferStore,
     private val auditService: AuditService,
     private val recorder: ConfigurationChangeRecorder,
 ) {
@@ -112,7 +116,10 @@ class TillService(
         return after
     }
 
-    /** Closes a till that is empty and in nobody's hands. Its code is never used again. */
+    /**
+     * Closes a till that is empty, in nobody's hands and at no end of an open transfer: what it
+     * sent may still come back. Its code is never used again.
+     */
     fun close(
         actor: PaymentActor,
         tillId: UUID,
@@ -123,6 +130,9 @@ class TillService(
         }
         if (till.cashBalance.signum() != 0) {
             conflict(PaymentErrors.TILL_NOT_EMPTY, "The till still holds cash.")
+        }
+        if (transfers.hasOpen(actor.organisationId, TreasuryEnd.Vault(tillId))) {
+            conflict(PaymentErrors.TILL_IN_USE, "A transfer from or to this till is still open.")
         }
         val after = tills.close(till, actor.actorId)
         recorded(

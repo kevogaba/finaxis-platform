@@ -4,9 +4,6 @@ import com.finaxis.platform.jooq.tables.references.CASH_TRANSFER
 import com.finaxis.platform.jooq.tables.references.TILL
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.till.CashTransfer
-import com.finaxis.platform.payments.application.till.CashTransferCancellation
-import com.finaxis.platform.payments.application.till.CashTransferDecision
-import com.finaxis.platform.payments.application.till.CashTransferReceipt
 import com.finaxis.platform.payments.application.till.CashTransferStore
 import com.finaxis.platform.payments.application.till.NewCashTransfer
 import com.finaxis.platform.payments.domain.CashTransferStatus
@@ -202,31 +199,9 @@ class JooqCashTransferStore(
             status = CashTransferStatus.valueOf(checkNotNull(get(CASH_TRANSFER.STATUS))),
             requestedBy = checkNotNull(get(CASH_TRANSFER.PROPOSED_BY)),
             requestedAt = checkNotNull(get(CASH_TRANSFER.PROPOSED_AT)).toInstant(),
-            decision =
-                get(CASH_TRANSFER.DECIDED_BY)?.let {
-                    CashTransferDecision(
-                        by = it,
-                        at = checkNotNull(get(CASH_TRANSFER.DECIDED_AT)).toInstant(),
-                        reason = get(CASH_TRANSFER.DECISION_REASON),
-                        selfApproved = checkNotNull(get(CASH_TRANSFER.SELF_APPROVED)),
-                    )
-                },
-            receipt =
-                get(CASH_TRANSFER.RECEIVED_BY)?.let {
-                    CashTransferReceipt(
-                        by = it,
-                        at = checkNotNull(get(CASH_TRANSFER.RECEIVED_AT)).toInstant(),
-                        journalEntryId = checkNotNull(get(CASH_TRANSFER.RECEIVED_JOURNAL_ID)),
-                    )
-                },
-            cancellation =
-                get(CASH_TRANSFER.CANCELLED_BY)?.let {
-                    CashTransferCancellation(
-                        by = it,
-                        at = checkNotNull(get(CASH_TRANSFER.CANCELLED_AT)).toInstant(),
-                        reason = checkNotNull(get(CASH_TRANSFER.CANCEL_REASON)),
-                    )
-                },
+            decision = toDecision(),
+            receipt = toArrival(),
+            cancellation = toCancellation(),
             rowVersion = checkNotNull(get(CASH_TRANSFER.ROW_VERSION)),
         )
 }

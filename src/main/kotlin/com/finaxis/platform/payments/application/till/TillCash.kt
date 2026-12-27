@@ -143,6 +143,18 @@ class TillCash(
         return journalId
     }
 
+    /** Writes [movement] of the locked [held], which its caller posted, and its balance. */
+    fun record(
+        held: HeldTill,
+        movement: NewTillMovement,
+        actorId: UUID,
+    ) {
+        if (held.till.cashBalance + movement.amount < BigDecimal.ZERO) {
+            conflict(PaymentErrors.CASH_INSUFFICIENT, "The till holds less than the transfer.")
+        }
+        tills.move(held.till, held.session, movement, actorId)
+    }
+
     /** Posts [entry] in the branch of [at], where the person works. */
     private fun post(
         entry: CashEntry,

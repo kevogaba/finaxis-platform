@@ -481,6 +481,18 @@ object SegregationBodySamples {
                     }
                     """.trimIndent(),
                 ),
+            // Money may also leave an account for a vault (#576).
+            "POST /api/{version}/treasury-transfers" to
+                listOf(
+                    """
+                    {
+                      "from_settlement_account_id": "{{SETTLEMENT_ACCOUNT}}",
+                      "to_till_id": "{{TILL}}",
+                      "amount": "10.00",
+                      "expected_on": "01-01-2099"
+                    }
+                    """.trimIndent(),
+                ),
             // A branch-scoped role assignment names a branch: the branch is B's in the probe, so
             // the branch-scope lookup of a role assignment is probed (review item 2).
             ROLE_ASSIGNMENTS_ROUTE to

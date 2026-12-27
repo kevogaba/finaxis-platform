@@ -111,6 +111,9 @@ enum class AccountRole(
         admitsControlAccount = false,
         designation = GlAccountDesignation.CASH_OVER_SHORT,
     ),
+
+    /** Money on its way between a vault, a bank and a float (ADR 0067 M10). */
+    TRANSIT(setOf(AccountClass.ASSET), admitsControlAccount = false),
     ;
 
     /** Whether an account designated [designation], or not at all, may be mapped to this role. */

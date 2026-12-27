@@ -11,6 +11,8 @@ import com.finaxis.platform.payments.application.PaymentErrors
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.conflict
 import com.finaxis.platform.payments.application.query.PaymentActor
+import com.finaxis.platform.payments.application.treasury.TreasuryEnd
+import com.finaxis.platform.payments.application.treasury.TreasuryTransferStore
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import com.finaxis.platform.payments.domain.SettlementAccountStatus
 import org.springframework.dao.DataIntegrityViolationException
@@ -32,6 +34,7 @@ class SettlementAccountService(
     private val checks: SettlementAccountChecks,
     private val decisions: SettlementAccountDecisions,
     private val changes: PaymentChangeRecorder,
+    private val transfers: TreasuryTransferStore,
 ) {
     /** Proposes an account, which waits as `PENDING` for a second person. */
     @Transactional
@@ -127,6 +130,12 @@ class SettlementAccountService(
             conflict(
                 PaymentErrors.SETTLEMENT_PAYING_OUT,
                 "A payout batch out of this account is not finished.",
+            )
+        }
+        if (transfers.hasOpen(actor.organisationId, TreasuryEnd.Account(accountId))) {
+            conflict(
+                PaymentErrors.SETTLEMENT_IN_USE,
+                "A transfer from or to this account is still open.",
             )
         }
         val closed = accounts.close(account, actor.actorId)

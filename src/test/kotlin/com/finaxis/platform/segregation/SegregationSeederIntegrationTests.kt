@@ -230,6 +230,8 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.VAULT to Locator("till", "id", "organisation_id"),
                 ResourceKind.TILL_SESSION to Locator("till_session", "id", "organisation_id"),
                 ResourceKind.CASH_TRANSFER to Locator("cash_transfer", "id", "organisation_id"),
+                ResourceKind.TREASURY_TRANSFER to
+                    Locator("cash_transfer", "id", "organisation_id"),
                 ResourceKind.STATEMENT_IMPORT to
                     Locator("statement_import", "id", "organisation_id"),
                 ResourceKind.STATEMENT_LINE to

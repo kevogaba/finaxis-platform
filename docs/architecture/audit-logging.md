@@ -752,6 +752,14 @@ type `CHECKOFF_CYCLE`, built by `PaymentAuditCommands`, with `employerId`, `peri
 once asked for, `scheduleRun`, `fileProfileId` and `lineCount`: no amount, name or payroll number.
 The job that builds a schedule writes no row: the request did.
 
+## Treasury transfers (#576)
+
+`treasury_transfer.request`, `.approve`, `.reject`, `.withdraw`, `.send`, `.receive` and `.cancel`,
+resource type `TREASURY_TRANSFER`, severity `HIGH`, built by `TreasuryAuditCommands` with the status,
+the ends, the expected day and the journals: no amount, reference or reason. An approval by the
+requester carries `selfApproved`, and a refused decision is a `DENIED` row with `refusalCode`,
+written independently.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

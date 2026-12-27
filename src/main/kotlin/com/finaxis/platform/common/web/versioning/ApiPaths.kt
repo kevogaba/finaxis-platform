@@ -138,6 +138,9 @@ object ApiPaths {
         const val TILL_SESSIONS = "/till-sessions"
         const val CASH_TRANSFERS = "/cash-transfers"
 
+        /** Money between the vaults, banks and floats (#576). */
+        const val TREASURY_TRANSFERS = "/treasury-transfers"
+
         /** The statement files of settlement accounts (#571). */
         const val STATEMENT_IMPORTS = "$TENANT/statement-imports"
 
@@ -394,6 +397,9 @@ object ApiPaths {
 
     /** Cash moving between tills (#570). */
     const val CASH_TRANSFERS = "$API_V1${Routes.CASH_TRANSFERS}"
+
+    /** Money between the vaults, banks and floats (#576). */
+    const val TREASURY_TRANSFERS = "$API_V1${Routes.TREASURY_TRANSFERS}"
 
     /** Members' share accounts and their movements (#554, ADR 0064). */
     const val SHARE_ACCOUNTS = "$API_V1${Routes.SHARE_ACCOUNTS}"

@@ -38,6 +38,9 @@ object PaymentErrors {
     /** The till has a session that is not closed (409). */
     const val TILL_IN_SESSION = "payments.till_in_session"
 
+    /** A transfer from or to the till is still open (409). */
+    const val TILL_IN_USE = "payments.till_in_use"
+
     /** The till's branch is not active (422). */
     const val TILL_BRANCH = "payments.till_branch_not_active"
 
@@ -101,6 +104,15 @@ object PaymentErrors {
     /** What was counted is not what was sent (409). */
     const val TRANSFER_MISCOUNTED = "payments.cash_transfer_miscounted"
 
+    /** The transfer was not sent, or arrived already (409). */
+    const val TRANSFER_NOT_SENT = "payments.cash_transfer_not_sent"
+
+    /** No unexplained statement line shows that the transfer arrived (409). */
+    const val TRANSFER_NOT_SHOWN = "payments.cash_transfer_not_on_statement"
+
+    /** The mapping sets do not keep money in transit in one account (409). */
+    const val TRANSIT_NOT_MAPPED = "payments.transit_not_mapped"
+
     /** The amount is above the actor's authority limit (403). */
     const val AUTHORITY_LIMIT = "payments.authority_limit_exceeded"
 
@@ -160,6 +172,9 @@ object PaymentErrors {
 
     /** A settlement account is not closed while a payout batch out of it is unfinished. */
     const val SETTLEMENT_PAYING_OUT = "payments.settlement_account_paying_out"
+
+    /** A transfer of the settlement account is still open (409). */
+    const val SETTLEMENT_IN_USE = "payments.settlement_account_in_use"
 
     /** The settlement account changed since it was read (409). */
     const val SETTLEMENT_STALE = "payments.settlement_account_stale"

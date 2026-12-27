@@ -68,6 +68,17 @@ object PaymentBodySamples {
                 }
                 """.trimIndent(),
             "ReceiveCashTransferRequest" to """{"counted_amount": "10.00"}""",
+            "RequestTreasuryTransferRequest" to
+                """
+                {
+                  "from_till_id": "{{TILL}}",
+                  "to_settlement_account_id": "{{SETTLEMENT_ACCOUNT}}",
+                  "amount": "10.00",
+                  "expected_on": "01-01-2099"
+                }
+                """.trimIndent(),
+            "SendTreasuryTransferRequest" to """{"external_reference": "SEG"}""",
+            "ReceiveTreasuryTransferRequest" to """{"statement_line_id": "{{STATEMENT_LINE}}"}""",
             "SettlementAccountReasonRequest" to """{"reason": "Segregation"}""",
             "ProposePayoutAccountRequest" to
                 """
