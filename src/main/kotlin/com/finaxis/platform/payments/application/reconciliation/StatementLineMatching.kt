@@ -2,6 +2,11 @@ package com.finaxis.platform.payments.application.reconciliation
 
 import com.finaxis.platform.member.MemberNumberLookup
 import com.finaxis.platform.member.MemberStandingStatus
+import com.finaxis.platform.payments.application.cheque.Cheque
+import com.finaxis.platform.payments.application.cheque.ChequeClearing
+import com.finaxis.platform.payments.application.cheque.ChequeStore
+import com.finaxis.platform.payments.application.cheque.HeldCheque
+import com.finaxis.platform.payments.application.cheque.ReceivedCheques
 import com.finaxis.platform.payments.application.payout.PayoutArrivals
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.receipt.Booking
@@ -13,6 +18,7 @@ import com.finaxis.platform.payments.application.receipt.ReceiptPlace
 import com.finaxis.platform.payments.application.receipt.ReceiptPosting
 import com.finaxis.platform.payments.application.receipt.ReceiptStore
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
+import com.finaxis.platform.payments.domain.ChequeStatus
 import com.finaxis.platform.payments.domain.PaymentPostingEvent
 import com.finaxis.platform.payments.domain.ReceiptSource
 import com.finaxis.platform.payments.domain.Reconciled
@@ -101,6 +107,12 @@ class StatementReceipts(
     }
 }
 
+/** A member's cheque that a line shows; [held] unless it was cleared before. */
+private data class AwaitedCheque(
+    val receiptId: UUID,
+    val held: HeldCheque?,
+)
+
 /**
  * Says what one statement line is (#579, ADR 0067 M9), in its caller's posting transaction and
  * under a context for the branch of the account. A receipt a person recorded is found by the bank's
@@ -119,6 +131,9 @@ class StatementLineMatching(
     private val statementReceipts: StatementReceipts,
     private val checks: ReceiptChecks,
     private val numbers: MemberNumberLookup,
+    private val cheques: ChequeStore,
+    private val held: ReceivedCheques,
+    private val clearing: ChequeClearing,
 ) {
     /**
      * Matches the line, or leaves it when it waits for something. With [credit] its money goes to
@@ -131,13 +146,24 @@ class StatementLineMatching(
     ) {
         val organisation = run.actor.organisationId
         val seen = checkNotNull(lines.find(organisation, lineId)) { "Unknown statement line." }
-        val memberId = if (credit) payingMember(run, seen) else null
+        val shown = chequesShown(seen)
+        val cheque = awaited(run, shown)
+        val memberId = if (credit && shown.isEmpty()) payingMember(run, seen) else null
         checks.openDay(organisation)
         val line = checkNotNull(lines.find(organisation, lineId, forUpdate = true))
         if (line.status != StatementMatchStatus.UNMATCHED) return
         when {
             run.from != null && line.bookedOn < run.from -> {
                 lines.mark(line, StatementMatchStatus.IGNORED)
+            }
+
+            cheque != null -> {
+                cleared(run, line, cheque, credit)
+            }
+
+            // The books have the money of one of them, or will: a person says of which.
+            shown.isNotEmpty() -> {
+                unexplained(run, line, ReconciliationReason.UNEXPLAINED_IN)
             }
 
             line.direction == StatementDirection.IN -> {
@@ -148,6 +174,57 @@ class StatementLineMatching(
                 outgoing(run, line)
             }
         }
+    }
+
+    /** The members' cheques [line] may be: more than one when it does not say which. */
+    private fun chequesShown(line: MatchableLine): List<Cheque> =
+        line.reference
+            ?.takeIf { line.direction == StatementDirection.IN }
+            ?.let {
+                cheques.awaited(
+                    line.organisationId,
+                    line.settlementAccountId,
+                    it,
+                    line.amount,
+                )
+            }.orEmpty()
+
+    /** The one cheque of [shown], held when it waits for the bank. */
+    private fun awaited(
+        run: MatchingRun,
+        shown: List<Cheque>,
+    ): AwaitedCheque? =
+        shown.singleOrNull()?.let { cheque ->
+            AwaitedCheque(
+                receiptId = checkNotNull(cheque.receiptId),
+                held =
+                    cheque
+                        .takeIf { it.status == ChequeStatus.RECEIVED }
+                        ?.let { held.hold(run.actor, it) },
+            )
+        }
+
+    /** The bank has the money of [cheque], so it pays what its member owes. */
+    private fun cleared(
+        run: MatchingRun,
+        line: MatchableLine,
+        cheque: AwaitedCheque,
+        credit: Boolean,
+    ) {
+        cheque.held?.let {
+            clearing.clear(
+                it,
+                run.today,
+                minOf(line.valueDate, run.today),
+                credit,
+                run.actor.actorId,
+            )
+        }
+        lines.mark(
+            line,
+            StatementMatchStatus.MATCHED,
+            Reconciled(ReconciledKind.RECEIPT, cheque.receiptId),
+        )
     }
 
     /** The member the payer names, held; a member who left is not paid for. */

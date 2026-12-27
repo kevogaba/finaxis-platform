@@ -9,8 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /**
- * The products that take payments, one for each [ObligationType] (ADR 0067 M1). The application
- * does not start with two providers of one type, because a receipt could not tell them apart.
+ * The products that take payments (ADR 0067 M1). Several may serve one [ObligationType], such as
+ * fees: each then says which references are its own.
  */
 @Component
 class ObligationProviders(
@@ -20,28 +20,33 @@ class ObligationProviders(
     @Autowired
     constructor(providers: ObjectProvider<ObligationProvider>) : this(providers.toList())
 
-    private val byType = providers.associateBy { it.type }
+    private val inOrder = providers.sortedBy { it.type }
 
-    init {
-        check(byType.size == providers.size) { "Two obligation providers serve one type." }
+    /** The provider that named [reference], or null when no product serves it. */
+    fun of(
+        type: ObligationType,
+        reference: String,
+    ): ObligationProvider? {
+        val owners = inOrder.filter { it.type == type && it.owns(reference) }
+        check(owners.size <= 1) { "Two obligation providers claim one reference of $type." }
+        return owners.firstOrNull()
     }
 
-    /** The provider of [type], or null when no product serves it yet. */
-    fun of(type: ObligationType): ObligationProvider? = byType[type]
-
     /** Everything the member can pay, in the order of the types and then of each provider. */
-    fun openOf(query: ObligationQuery): List<OpenObligation> =
-        byType.values.sortedBy { it.type }.flatMap { provider ->
-            val open = provider.obligationsOf(query)
-            check(open.distinctBy { it.reference }.size == open.size) {
-                "The provider of ${provider.type} named an obligation twice."
+    fun openOf(query: ObligationQuery): List<OpenObligation> {
+        val open =
+            inOrder.flatMap { provider ->
+                provider.obligationsOf(query).map { OpenObligation(provider.type, it) }
             }
-            open.map { OpenObligation(provider.type, it) }
+        check(open.distinctBy { it.type to it.obligation.reference }.size == open.size) {
+            "An obligation was named twice."
         }
+        return open
+    }
 
     /** Where money goes that nothing was due for, or null when no product has such a place. */
     fun excessTargetOf(query: ObligationQuery): OpenObligation? =
-        byType.values.sortedBy { it.type }.firstNotNullOfOrNull { provider ->
+        inOrder.firstNotNullOfOrNull { provider ->
             provider.excessTargetOf(query)?.let { OpenObligation(provider.type, it) }
         }
 }

@@ -66,6 +66,7 @@ data class SocietyPolicyValues(
     val dividendDefaultPayoutRoute: String? = null,
     val paymentAllocationPriority: List<ObligationType>? = null,
     val excessMoneyRoute: String? = null,
+    val chequeBounceFee: SocietyMoney? = null,
 )
 
 /**
@@ -134,6 +135,10 @@ class SocietyPolicySnapshot(
      */
     val excessMoneyRoute: String
         get() = values.excessMoneyRoute ?: "PAYABLE"
+
+    /** What a member owes when their cheque bounces; null, or zero, for nothing. */
+    val chequeBounceFee: SocietyMoney?
+        get() = values.chequeBounceFee
 
     private fun missing(key: String): Nothing =
         throw ConflictException(

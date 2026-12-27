@@ -10,9 +10,11 @@ import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.RECEIPT_ALLOCATION
 import com.finaxis.platform.jooq.tables.references.SUSPENSE_ITEM
+import com.finaxis.platform.payments.ChequeFixture
 import com.finaxis.platform.payments.PayoutSourceTestConfiguration
 import com.finaxis.platform.payments.ReceiptFixture
 import com.finaxis.platform.payments.ReceiptFixture.Receiver
+import com.finaxis.platform.payments.adapter.inbound.web.ChequeRequests
 import com.finaxis.platform.payments.adapter.inbound.web.PaymentRequests
 import com.finaxis.platform.payments.adapter.inbound.web.ReceiptRequests
 import com.finaxis.platform.payments.adapter.inbound.web.checker
@@ -52,7 +54,7 @@ class PaymentsClearingProofIntegrationTests
         mockMvc: MockMvc,
         codec: ApiJsonCodec,
         private val dsl: DSLContext,
-        context: ApplicationContext,
+        private val context: ApplicationContext,
         private val sweep: JournalIntegrityScheduledProof,
         private val proof: JooqPaymentsClearingProof,
         private val database: IsolatedPostgresDatabase,
@@ -91,6 +93,30 @@ class PaymentsClearingProofIntegrationTests
                     .where(SUSPENSE_ITEM.ID.eq(item))
                     .execute()
                 assertFindings(at, "RECEIPT_NOT_CLEARED")
+            }
+
+        @Test
+        fun `cheques that wait, clear, bounce and charge a fee leave it sound`(): Unit =
+            with(requests) {
+                val society = ChequeFixture(context, dsl).society()
+                val at = society.receiver
+                val cheques = ChequeRequests(this, context)
+                val accounts = cheques.accounts(society)
+                val member = fixture.payouts.member(at.payer, "M-0001")
+                val ids =
+                    listOf("1", "2", "3").map {
+                        cheques
+                            .receive(society, accounts, member, "cheque_number" to it)
+                            .expect(201)
+                            .id()
+                    }
+                assertEquals(emptyList(), findings(at))
+                cheques.act(at.payer.maker(), ids[0], "clear").expect(200)
+                cheques.bounce(at.payer.checker(), ids[1]).expect(200)
+                // Pays the fee of the one that bounced.
+                receipts.record(at, accounts.bank, member, "40").expect(201)
+                assertEquals(emptyList(), findings(at))
+                assertEquals(0, sweep.prove(at.tenant.id).moduleLedgerViolations)
             }
 
         @Test

@@ -81,8 +81,11 @@ class AllocationPlannerTests {
     }
 
     @Test
-    fun `two products of one type do not start, and one names an obligation once`() {
-        assertFailsWith<IllegalStateException> { ObligationProviders(listOf(fees, fees)) }
+    fun `an obligation is named once, by one product`() {
+        assertFailsWith<IllegalStateException> { plan("1", providers = listOf(fees, fees)) }
+        assertFailsWith<IllegalStateException> {
+            ObligationProviders(listOf(fees, fees)).of(ObligationType.FEE, "entrance")
+        }
         val twice =
             TestObligationProvider(ObligationType.FEE, listOf(obligation("a"), obligation("a")))
         assertFailsWith<IllegalStateException> { plan("1", providers = listOf(twice)) }

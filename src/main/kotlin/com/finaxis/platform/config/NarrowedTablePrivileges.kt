@@ -501,7 +501,26 @@ object NarrowedTablePrivileges {
                             "payer_reference_enc",
                             "reversed_at",
                             "row_version",
+                            "settlement_account_id",
                             "split_by",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                            "value_date",
+                        ),
+                ),
+            // V122 (#580): the cheque never changes; what the bank answered does.
+            "cheque" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "bounce_fee",
+                            "bounce_fee_paid",
+                            "bounce_reason",
+                            "drawer_enc",
+                            "row_version",
+                            "settled_journal_id",
+                            "settled_on",
                             "status",
                             "updated_at",
                             "updated_by",

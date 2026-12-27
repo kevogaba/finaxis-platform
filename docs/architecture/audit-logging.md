@@ -786,6 +786,13 @@ somebody who had a part in the money, and a refusal of one is a `DENIED` row wit
 `statement.request_matching` records that a person had a statement matched again. The matching
 itself records the receipts it makes (`receipt.record`), in the uploader's name.
 
+## Cheques (#580)
+
+`ChequeAuditCommands` builds the row of each act on a cheque, resource type `CHEQUE`: the direction,
+the status, and the ids of the bank account and of the receipt or payout. No amount, no number and
+nothing about the drawer. A bounced or cancelled cheque is `HIGH`, any other act `INFO`. The receipt
+or payout it belongs to keeps its own rows.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

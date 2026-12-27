@@ -397,4 +397,22 @@ object PaymentErrors {
 
     /** The person who asked for a payout may not approve it. */
     const val PAYOUT_SELF_DECISION = "payments.payout_self_decision"
+
+    /** The accounts named cannot take or draw a cheque (422). */
+    const val CHEQUE_ACCOUNT_INVALID = "payments.cheque_account_invalid"
+
+    /** The number of a cheque or the code of its bank has another form (422). */
+    const val CHEQUE_NUMBER_INVALID = "payments.cheque_number_invalid"
+
+    /** The date on a cheque is after the business date (422). */
+    const val CHEQUE_DATE = "payments.cheque_date_invalid"
+
+    /** What was typed about the drawer is empty or too long (422). */
+    const val CHEQUE_DRAWER = "payments.cheque_drawer_invalid"
+
+    /** The cheque is past the act that was asked (409). */
+    const val CHEQUE_STATE = "payments.cheque_state_invalid"
+
+    /** The account's cheque of this number was drawn before (409). */
+    const val CHEQUE_NUMBER_USED = "payments.cheque_number_already_used"
 }

@@ -76,6 +76,7 @@ class BylawSocietyPolicy(
                         (stated[BylawParameterKey.PAYMENT_ALLOCATION_PRIORITY] as List<*>?)
                             ?.map { ObligationType.valueOf(it as String) },
                     excessMoneyRoute = stated[BylawParameterKey.EXCESS_MONEY_ROUTE] as String?,
+                    chequeBounceFee = money(stated[BylawParameterKey.CHEQUE_BOUNCE_FEE]),
                 ),
         )
     }

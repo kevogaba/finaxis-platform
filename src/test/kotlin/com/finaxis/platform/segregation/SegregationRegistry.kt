@@ -78,6 +78,9 @@ enum class ResourceKind {
     /** The PENDING request to undo it (#573). */
     RECEIPT_REVERSAL,
 
+    /** A cheque of [CHANGED_MEMBER] that waits for the bank of [SETTLEMENT_ACCOUNT] (#580). */
+    CHEQUE,
+
     /** Money that came to [SETTLEMENT_ACCOUNT] and nobody recognises (#577). */
     SUSPENSE_ITEM,
 
@@ -334,6 +337,7 @@ object SegregationRegistry {
             "{payout_batch_id}" to resource(ResourceKind.PAYOUT_BATCH),
             "{receipt_id}" to resource(ResourceKind.RECEIPT),
             "{reversal_id}" to resource(ResourceKind.RECEIPT_REVERSAL),
+            "{cheque_id}" to resource(ResourceKind.CHEQUE),
             "{suspense_item_id}" to resource(ResourceKind.SUSPENSE_ITEM),
             "{suspense_resolution_id}" to resource(ResourceKind.SUSPENSE_RESOLUTION),
             "{exception_id}" to resource(ResourceKind.RECONCILIATION_EXCEPTION),
@@ -491,6 +495,8 @@ object SegregationRegistry {
             "GET /api/{version}/payouts|member_id" to ResourceKind.CHANGED_MEMBER,
             // So is the seeded receipt (#573).
             "GET /api/{version}/receipts|member_id" to ResourceKind.CHANGED_MEMBER,
+            // And the seeded cheque (#580).
+            "GET /api/{version}/cheques|member_id" to ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
@@ -509,6 +515,8 @@ object SegregationRegistry {
             "row_version" to "0",
             "period_from" to "{{TODAY}}",
             "period_to" to "{{TODAY}}",
+            // The seeded cheque is one a member paid with (#580).
+            "direction" to "IN",
         )
 
     /**
@@ -886,6 +894,7 @@ object SegregationRegistry {
             "GET /api/{version}/payouts" to ResourceKind.PAYOUT,
             "GET /api/{version}/payout-batches" to ResourceKind.PAYOUT_BATCH,
             "GET /api/{version}/receipts" to ResourceKind.RECEIPT,
+            "GET /api/{version}/cheques" to ResourceKind.CHEQUE,
             "GET /api/{version}/receipt-reversals" to ResourceKind.RECEIPT_REVERSAL,
             "GET /api/{version}/suspense-items" to ResourceKind.SUSPENSE_ITEM,
             "GET /api/{version}/suspense-resolutions" to ResourceKind.SUSPENSE_RESOLUTION,

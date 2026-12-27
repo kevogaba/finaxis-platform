@@ -389,6 +389,7 @@ class ApplicationRolePrivilegesTests(
                 "suspense_resolution",
                 "teller_approval",
                 "reconciliation_exception",
+                "cheque",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

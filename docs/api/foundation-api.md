@@ -2466,7 +2466,8 @@ Two optional keys say where a member's money goes when the officer states no spl
 M5). `payment_allocation_priority` is a list of each of `FEE`, `LOAN`, `SHARES` and `DEPOSIT` once,
 in the order they are paid; without it that is the order. `excess_money_route` is `SAVINGS` or
 `PAYABLE`, for what is left once nothing is due; without it, and while no product keeps savings, the
-society holds the money for the member.
+society holds the money for the member. A third, `cheque_bounce_fee` (#580), is what a member owes
+when their cheque bounces; without it, or at zero, they owe nothing.
 
 A value may be stricter than the tenant's market allows, never looser: `exit_notice_days` may not
 pass the pack's `max_exit_notice_days`, nor `dormancy_months` fall below its `min_dormancy_months`,
@@ -3012,6 +3013,44 @@ answer leaves it out; the reads show it. What came after all settles its excepti
 | `409` | `payments.reconciliation_not_reversed` | What it is about was not undone |
 | `422` | `payments.reconciliation_resolution_invalid` | The resolution does not settle such an exception, or a record or journal is missing or not needed |
 | `422` | `payments.reconciliation_record_unknown`, `payments.reconciliation_journal_unknown` | The account has no such record or journal |
+
+### Cheques (#580)
+
+**Cheques members pay with, and those the society draws** (ADR 0067 M12).
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/cheques?direction&status&settlement_account_id&member_id&branch_id&page&size` | `receipt.view` for `direction=IN`, `payout.view` for `OUT`; target-aware | `200` page, latest first |
+| `GET /api/v1/cheques/{cheque_id}` | The same, at the cheque's branch | `200` the cheque and who drew it |
+| `POST /api/v1/cheques` | `receipt.record` at the branch | `201` |
+| `POST /api/v1/cheques/{cheque_id}/clear` | `receipt.record` at the branch | `200` |
+| `POST /api/v1/cheques/{cheque_id}/bounce` | `receipt.approve_reversal` at the branch; never who recorded it | `200` |
+| `POST /api/v1/payouts/{payout_id}/cheque` | `payout.prepare` at the branch | `201` |
+| `POST /api/v1/cheques/{cheque_id}/present` | `payout.prepare` at the branch | `200` |
+| `POST /api/v1/cheques/{cheque_id}/cancel` | `payout.approve` at the branch; never who drew it | `200` |
+
+A member's cheque makes a receipt at once, `UNCLEARED`: its money waits in the cheque-clearing
+account and pays nothing. When it clears, the money moves to the bank account and pays what the
+member owes. When it bounces, exactly what was posted is reversed, and the member owes the by-laws'
+`cheque_bounce_fee` as a `FEE`, unless the reason is `RECORDED_IN_ERROR`. The same cheque may then
+be recorded again. A cheque of the society is confirmed once the bank paid it; cancelling one before
+that fails its payout, and the member is owed the money again. An imported statement that shows the
+number and the amount clears or presents a cheque without anybody asking. When two members' cheques
+have both, the line is an `UNEXPLAINED_IN` exception until a person says which it is. Leading zeros
+make no difference to a number, also when it is asked whether the society used it before.
+
+A cheque that the bank takes back after it cleared is undone as a receipt (#573). An unpaid bounce
+fee does not hold a member's exit.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `409` | `payments.cheque_state_invalid` | It cleared, bounced, was presented or was cancelled already |
+| `409` | `payments.clearing_not_designated` | The account where cheques wait clears elsewhere than receipts do |
+| `409` | `payments.cheque_number_already_used` | The society drew a cheque of that number on the account |
+| `409` | `payments.payout_wrong_status` | The payout does not wait to be paid by cheque |
+| `409` | `payments.receipt_reference_conflict` | The same cheque was recorded with other facts |
+| `422` | `payments.cheque_account_invalid` | The account is not of the kind, currency or branch needed |
+| `422` | `payments.cheque_number_invalid`, `payments.cheque_date_invalid`, `payments.cheque_drawer_invalid` | What the paper says is not usable |
 
 ### Check-off (#575)
 

@@ -97,8 +97,8 @@ class TreasuryTransferMoving(
                     },
                     "$REFERENCE$transferId:sent",
                     listOf(
-                        ReceiptFact(SENT_FACT, branch, leg.place.code),
-                        ReceiptFact(TRANSIT_IN_FACT, branch),
+                        ReceiptFact(TransferFacts.SENT, branch, leg.place.code),
+                        ReceiptFact(TransferFacts.TRANSIT_IN, branch),
                     ),
                 ),
             )
@@ -143,8 +143,8 @@ class TreasuryTransferMoving(
                     },
                     "$REFERENCE$transferId:received",
                     listOf(
-                        ReceiptFact(TRANSIT_OUT_FACT, from.branchId),
-                        ReceiptFact(RECEIVED_FACT, leg.place.branchId, leg.place.code),
+                        ReceiptFact(TransferFacts.TRANSIT_OUT, from.branchId),
+                        ReceiptFact(TransferFacts.RECEIVED, leg.place.branchId, leg.place.code),
                     ),
                 ),
             )
@@ -313,9 +313,5 @@ class TreasuryTransferMoving(
 
     private companion object {
         const val REFERENCE = "treasury-transfer:"
-        const val SENT_FACT = "MONEY_SENT"
-        const val TRANSIT_IN_FACT = "TRANSIT_IN"
-        const val TRANSIT_OUT_FACT = "TRANSIT_OUT"
-        const val RECEIVED_FACT = "MONEY_RECEIVED"
     }
 }

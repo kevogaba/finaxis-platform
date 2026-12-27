@@ -108,11 +108,14 @@ class PayoutReturns(
     private val accounts: SettlementAccountStore,
     private val sources: PayoutSources,
 ) {
-    /** Undoes the posting that issued the failed [payout], in every branch it touched. */
+    /**
+     * Undoes the posting that issued the failed [payout], in every branch it touched, and returns
+     * the journal that did.
+     */
     fun reverseIssue(
         payout: Payout,
         actorId: UUID,
-    ) {
+    ): UUID {
         val issue = checkNotNull(payout.issue) { "A payout that was not issued cannot fail." }
         val organisation = payout.organisationId
         val account =
@@ -131,6 +134,7 @@ class PayoutReturns(
                 )
             }
         check(!receipt.replayed) { "The posting of a payout that had not failed was reversed." }
+        return receipt.journalEntryId
     }
 
     /** Has the product of [payout] take its money back. */

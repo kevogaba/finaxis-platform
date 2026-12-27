@@ -369,6 +369,14 @@ class JooqReconciliationStore(
             UNION
             SELECT person
             FROM about a
+            JOIN public.cheque c
+              ON c.organisation_id = a.organisation_id
+             AND (c.receipt_id = a.receipt_id
+                  OR c.payout_instruction_id = a.payout_instruction_id)
+            CROSS JOIN LATERAL pg_catalog.unnest(ARRAY[c.created_by, c.updated_by]) AS person
+            UNION
+            SELECT person
+            FROM about a
             JOIN public.cash_transfer ct
               ON ct.organisation_id = a.organisation_id AND ct.id = a.cash_transfer_id
             CROSS JOIN LATERAL pg_catalog.unnest(ARRAY[

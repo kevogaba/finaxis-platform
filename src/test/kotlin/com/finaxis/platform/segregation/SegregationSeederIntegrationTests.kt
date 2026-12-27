@@ -245,6 +245,7 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.EXPORTED_PAYOUT_BATCH to
                     Locator("payout_batch", "id", "organisation_id"),
                 ResourceKind.RECEIPT to Locator("receipt", "id", "organisation_id"),
+                ResourceKind.CHEQUE to Locator("cheque", "id", "organisation_id"),
                 ResourceKind.RECEIPT_REVERSAL to
                     Locator("receipt_reversal", "id", "organisation_id"),
                 ResourceKind.SUSPENSE_ITEM to Locator("suspense_item", "id", "organisation_id"),

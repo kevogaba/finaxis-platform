@@ -318,6 +318,10 @@ operations guide says to set limits first.
   obligation, and earns it when it is paid.
 - An issued cheque belongs to a payout. It is cancelled only before it is presented, which reverses
   the issue.
+- **As built (#580).** Clearing, bouncing and presenting are said by a person, or by an imported
+  statement that shows the number and the amount. Whoever recorded a cheque does not bounce it, and
+  whoever drew one does not cancel it: this has no switch. A cheque recorded in error costs no fee.
+  An unpaid fee holds no exit. A cheque that comes back after it cleared is undone like any receipt.
 
 ### M13. Exceptions and independence (settles D12)
 

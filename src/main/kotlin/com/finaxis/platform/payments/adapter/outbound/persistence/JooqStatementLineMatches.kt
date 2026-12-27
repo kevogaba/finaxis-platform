@@ -2,8 +2,10 @@ package com.finaxis.platform.payments.adapter.outbound.persistence
 
 import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.decryptText
+import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.jooq.tables.records.StatementLineRecord
 import com.finaxis.platform.jooq.tables.references.CASH_TRANSFER
+import com.finaxis.platform.jooq.tables.references.CHEQUE
 import com.finaxis.platform.jooq.tables.references.PAYOUT_BATCH
 import com.finaxis.platform.jooq.tables.references.PAYOUT_INSTRUCTION
 import com.finaxis.platform.jooq.tables.references.RECEIPT
@@ -16,6 +18,7 @@ import com.finaxis.platform.payments.application.reconciliation.MatchableLine
 import com.finaxis.platform.payments.application.reconciliation.StatementLineMatches
 import com.finaxis.platform.payments.application.statement.StatementImport
 import com.finaxis.platform.payments.domain.CashTransferStatus
+import com.finaxis.platform.payments.domain.ChequeNumbers
 import com.finaxis.platform.payments.domain.PayoutBatchStatus
 import com.finaxis.platform.payments.domain.PayoutStatus
 import com.finaxis.platform.payments.domain.Reconciled
@@ -183,7 +186,10 @@ class JooqStatementLineMatches(
 
     override fun payoutNamedBy(line: MatchableLine): UUID? =
         line.reference?.let { reference ->
-            payouts(line, PAYOUT_INSTRUCTION.PAYOUT_NUMBER.eq(reference)).singleOrNull()
+            payouts(
+                line,
+                PAYOUT_INSTRUCTION.PAYOUT_NUMBER.eq(reference).or(drawnAs(reference)),
+            ).singleOrNull()
         }
 
     override fun payoutReferencedBy(line: MatchableLine): UUID? =
@@ -266,6 +272,7 @@ class JooqStatementLineMatches(
                 .eq(line.organisationId)
                 .and(PAYOUT_INSTRUCTION.SETTLEMENT_ACCOUNT_ID.eq(line.settlementAccountId))
                 .and(PAYOUT_INSTRUCTION.STATUS.eq(PayoutStatus.FAILED.name))
+                .and(NOT_A_CHEQUE)
                 .and(PAYOUT_INSTRUCTION.AMOUNT.eq(line.amount))
                 .and(memberId?.let(PAYOUT_INSTRUCTION.MEMBER_ID::eq) ?: DSL.noCondition())
                 .andNot(
@@ -306,6 +313,7 @@ class JooqStatementLineMatches(
                     PAYOUT_INSTRUCTION.STATUS.`in`(
                         if (incoming) listOf(PayoutStatus.FAILED.name) else PAID,
                     ),
+                    LEFT_OR_CAME_BACK,
                 )
             }
 
@@ -421,7 +429,8 @@ class JooqStatementLineMatches(
                         PAID
                     },
                 ),
-            ).and(condition)
+            ).and(LEFT_OR_CAME_BACK)
+            .and(condition)
             .andNot(
                 shown(
                     ReconciledKind.PAYOUT,
@@ -438,6 +447,19 @@ class JooqStatementLineMatches(
                 ),
             ).fetch { checkNotNull(it.value1()) }
 
+    /** Payouts whose cheque has the number the bank shows, with or without leading zeros. */
+    private fun drawnAs(reference: String): Condition =
+        ChequeNumbers.significant(reference)?.let { number ->
+            DSL.exists(
+                DSL
+                    .selectOne()
+                    .from(CHEQUE)
+                    .where(CHEQUE.ORGANISATION_ID.eq(PAYOUT_INSTRUCTION.ORGANISATION_ID))
+                    .and(CHEQUE.PAYOUT_INSTRUCTION_ID.eq(PAYOUT_INSTRUCTION.ID))
+                    .and(DSL.ltrim(CHEQUE.CHEQUE_NUMBER, "0").eq(number)),
+            )
+        } ?: DSL.falseCondition()
+
     private fun amount(
         field: TableField<*, BigDecimal?>,
         vararg conditions: Condition,
@@ -449,6 +471,12 @@ class JooqStatementLineMatches(
             .fetchOne { it.value1() }
 
     private companion object {
+        /** A cheque that was cancelled never left the account, so it never comes back either. */
+        val NOT_A_CHEQUE: Condition =
+            PAYOUT_INSTRUCTION.CHANNEL.ne(PayoutChannel.CHEQUE.name)
+        val LEFT_OR_CAME_BACK: Condition =
+            NOT_A_CHEQUE.or(PAYOUT_INSTRUCTION.STATUS.ne(PayoutStatus.FAILED.name))
+
         /** A payout that failed left the account all the same, if only for a while. */
         val PAID =
             listOf(

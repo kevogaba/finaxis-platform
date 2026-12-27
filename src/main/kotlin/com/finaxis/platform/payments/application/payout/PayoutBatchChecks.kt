@@ -16,6 +16,7 @@ import com.finaxis.platform.payments.domain.PayoutFileWriter
 import com.finaxis.platform.payments.domain.SettlementAccountStatus
 import com.finaxis.platform.payments.domain.payoutChannel
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.util.UUID
 
 /** A settlement account that pays by file, how, and in which layout. */
@@ -66,12 +67,10 @@ class PayoutBatchChecks(
 
     /**
      * Requires the day open, held so until the transaction ends, and a posting rule and accounts
-     * for what will be posted, or the batch would be approved and never issued.
+     * for what will be posted, or the batch would be approved and never issued. Returns the day.
      */
-    fun requirePostable(account: SettlementAccount) {
-        val today =
-            tenants.lockOpenBusinessDate(account.organisationId)
-                ?: conflict(PaymentErrors.DAY_NOT_OPEN, "The business day is not open.")
+    fun requirePostable(account: SettlementAccount): LocalDate {
+        val today = openDay(account.organisationId)
         mappingSets.requireCovers(
             organisationId = account.organisationId,
             mappingSetId = account.mappingSetId,
@@ -79,7 +78,13 @@ class PayoutBatchChecks(
             productClass = null,
             date = today,
         )
+        return today
     }
+
+    /** The open business date, held so until the transaction ends. */
+    fun openDay(organisationId: UUID): LocalDate =
+        tenants.lockOpenBusinessDate(organisationId)
+            ?: conflict(PaymentErrors.DAY_NOT_OPEN, "The business day is not open.")
 
     /** Requires that the file of [batch] can hold every name of [lines]. */
     fun requireWritable(
