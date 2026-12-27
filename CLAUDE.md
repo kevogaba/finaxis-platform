@@ -545,6 +545,12 @@ and its direct entry route asks `ReceiptsOnly` first.**
 limits and go-live conditions; **not a go-live approval**), the set-up order in
 `docs/operations/payments-setup.md` and the month-end peak test, `./gradlew checkoffPeak`.
 
+**Designed, not built:** the `deposits` module (epic #585, E5: BOSA deposits and FOSA savings on one
+engine). The design is `docs/adr/0068-member-deposits-and-savings.md` (proposed until merged) and
+`docs/database/deposits-erd.md`, which every E5 migration transcribes. BOSA money is never
+withdrawn, only refunded on leaving; only `FamilyPolicy` branches on the family; money comes in only
+through receipts and goes out only through payouts.
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and

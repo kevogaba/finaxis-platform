@@ -1,0 +1,551 @@
+# Deposit Schema
+
+This document is the database-design authority for epic #585 (E5 Deposits and savings).
+[ADR 0068](../adr/0068-member-deposits-and-savings.md) records the decisions (D1-D13), workflows
+(W1-W8), owner decisions (O1-O7) and design points (N1-N16) it implements. Nothing below is built.
+
+Each sub-issue transcribes its tables. If implementation proves a change is required, change this
+document (and ADR 0068 where a decision moves) first, then write the forward-only migration.
+
+## Conventions
+
+| Shorthand | Meaning |
+| --- | --- |
+| **STD** | `id UUID PK DEFAULT uuidv7()`; `guid UUID NOT NULL DEFAULT uuidv7()` unique; `created_at TIMESTAMPTZ NOT NULL`; `created_by UUID` null; `updated_at TIMESTAMPTZ NOT NULL`; `updated_by UUID` null; `row_version BIGINT NOT NULL DEFAULT 0 CHECK (>= 0)` |
+| **APP** | `id`, `guid`, `created_at`, `created_by` only (append-only) |
+| **TENANT** | `organisation_id UUID NOT NULL` FK `organisation (id)`, and `UNIQUE (organisation_id, id)` |
+| **FK(x)** | Composite `(organisation_id, x_id)` to the target's `(organisation_id, id)` |
+| **DECISION** | `proposed_by UUID NOT NULL`, `proposed_at TIMESTAMPTZ NOT NULL`, `decided_by UUID`, `decided_at TIMESTAMPTZ`, `decision_reason TEXT`, `self_approved BOOLEAN NOT NULL DEFAULT FALSE`, with the checks below |
+| Money | `NUMERIC(23, 6)`, the ledger's type |
+| Rate | `NUMERIC(9, 6)`, percent a year, 0 to 100 |
+| Envelope | `TEXT`, a `TenantDataCipher` envelope; its table registers a `TenantCiphertextSource` |
+| Family | `TEXT`, `BOSA` or `FOSA` |
+
+**DECISION's checks:** decided exactly when the status is neither `PENDING` nor one of the states
+the table lists before it (`rebate_declaration`: `DRAFT`; `unclaimed_asset_case`: `OPEN` and
+`NOTIFIED`), whose proposer is the person who prepares it; the decider of a rejection is not the
+proposer; `self_approved` is true exactly when an approval's decider is the proposer, which the
+service allows only while the tenant has the switch off (N13); a withdrawal is the proposer's; a
+reason of 1-500 characters, not only spaces, exactly when `REJECTED`. "Decision columns" in a grant
+means `status`, `decided_by`, `decided_at`, `decision_reason`, `self_approved`, `updated_at`,
+`updated_by` and `row_version`; "stamps" means the last three.
+
+Rules for every table:
+
+- The application role gets what each table states, after a `REVOKE ALL`. Nothing grants `DELETE`,
+  `TRUNCATE`, `REFERENCES` or `TRIGGER`, except `DELETE` on `deposit_opening_line`. Each table is
+  listed in `NarrowedTablePrivileges`, `ApplicationRolePrivilegesTests` and `SegregationRegistry`.
+- Actor columns have no foreign key: the record outlives the actor (`V47`).
+- No trigger (ADR 0024).
+- No member name, number or reason in an audit row, log, metric or job argument. Refusals never
+  state an amount.
+- A journal is named by id only. No table copies a journal line.
+- A typed reason is personal data where it can name a person: exported with the member, and
+  overwritten with a fixed text by erasure (ADR 0064 S18). "Reason" in a grant means that.
+- Every migration is safe on a tenant in use: it adds tables and codes, and rewrites no tenant's
+  row.
+
+## Entity relationships
+
+```mermaid
+erDiagram
+    deposit_product ||--o{ deposit_product_version : "terms"
+    gl_account_mapping_set ||--o{ deposit_product_version : "posts through"
+    deposit_product ||--o{ deposit_account : "opened as"
+    member ||--o{ deposit_account : "owns"
+    deposit_account ||--|| deposit_balance : "position"
+    deposit_account ||--o{ deposit_movement : "moves"
+    deposit_movement }o--|| journal_entry : "posted as"
+    deposit_movement |o--o| deposit_movement : "reverses"
+    deposit_account ||--o{ deposit_contribution_plan : "agreed monthly"
+    deposit_account ||--o{ deposit_account_request : "asked about"
+    deposit_account ||--o{ deposit_hold : "held by"
+    deposit_account ||--o{ savings_withdrawal : "pays out"
+    deposit_account ||--o{ deposit_term : "placed for"
+    deposit_account ||--o{ standing_instruction : "pays by"
+    standing_instruction ||--o{ standing_instruction_run : "runs"
+    deposit_account ||--o{ unclaimed_asset_case : "may become"
+    deposit_account ||--o{ deposit_offset : "set off from"
+    opening_balance_batch ||--o{ deposit_opening_line : "detailed by"
+    deposit_product ||--o{ interest_accrual_run : "accrues"
+    interest_accrual_run }o--o| journal_entry : "posted as"
+    deposit_product ||--o{ rebate_declaration : "earns at"
+    surplus_appropriation |o--o{ rebate_declaration : "may fund"
+    rebate_declaration ||--o{ rebate_allocation : "allocates"
+    deposit_account ||--o{ rebate_allocation : "earns"
+```
+
+## Products (#587)
+
+### `deposit_product`
+
+STD, TENANT. What never changes. It has no status: a product can be used while one of its versions
+is in force, as a share product.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `code` | `TEXT` | no | `^[A-Z][A-Z0-9_]{0,19}$`; `uq_deposit_product_code (organisation_id, code)` |
+| `name` | `TEXT` | no | 1-200, not only spaces |
+| `deposit_family` | Family | no | `uq_deposit_product_family (organisation_id, id, deposit_family)`, the target of an account's key |
+| `product_type` | `TEXT` | no | `MEMBER_DEPOSIT` exactly for `BOSA`; `ORDINARY`, `TARGET`, `CHILDREN`, `HOLIDAY`, `FIXED`, `CALL` for `FOSA` |
+| `currency_code` | `CHAR(3)` | no | The functional currency |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the stamps. The family cannot be updated by anyone the
+application connects as.
+
+### `deposit_product_version`
+
+STD, TENANT, DECISION. Proposed whole and never edited.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_product_id` | `UUID` | no | With `deposit_family` and `product_type`, a key to the product |
+| `deposit_family`, `product_type` | `TEXT` | no | Copied, so that the checks below can be stated |
+| `version_number` | `INTEGER` | no | `> 0`, unique per product |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED` |
+| `rate_tiers` | `JSONB` | yes | `[{from, rate}]`, decimals as text, the first from `0`, ascending, at most 20; set for `FOSA` only |
+| `tier_method` | `TEXT` | yes | `WHOLE`, `SLICE`; set with the tiers |
+| `day_count` | `TEXT` | no | `ACTUAL_365`, `ACTUAL_360`, `ACTUAL_ACTUAL` |
+| `interest_payment` | `TEXT` | no | `NONE`, `MONTHLY`, `QUARTERLY`, `YEARLY`, `AT_MATURITY`; `YEARLY` for `BOSA`; the last for `FIXED` and `CALL` only |
+| `minimum_interest_balance` | Money | no | `>= 0` |
+| `minimum_balance` | Money | no | `>= 0`; what a withdrawal must leave |
+| `withdrawal_limit_count` | `INTEGER` | yes | Withdrawals a month, `> 0`; `FOSA` only |
+| `withdrawals_from`, `withdrawals_to` | `SMALLINT` | yes | The months of a `HOLIDAY` product, 1-12, both or neither |
+| `charges` | `JSONB` | yes | `{withdrawal, monthly, below_minimum}`, each an amount as text; `FOSA` only |
+| `dormancy_months` | `INTEGER` | yes | 1-120; required for `FOSA` but `FIXED` and `CALL` |
+| `term_months_min`, `term_months_max` | `INTEGER` | yes | 1-120; set exactly for `FIXED` |
+| `call_notice_days` | `INTEGER` | yes | 1-365; set exactly for `CALL` |
+| `early_interest_percent` | `NUMERIC(5, 2)` | yes | 0-100; the interest kept when ended early; set exactly for `FIXED` and `CALL` |
+| `mapping_set_id` | `UUID` | no | FK to `gl_account_mapping_set` |
+| `effective_from`, `effective_to` | `DATE` | no, yes | The end is set when `SUPERSEDED` |
+
+| Constraint or index | Definition |
+| --- | --- |
+| `ex_deposit_product_version_no_overlap` | GiST exclusion on `(deposit_product_id, daterange(effective_from, effective_to, '[]'))` where `APPROVED` or `SUPERSEDED` |
+| `uq_deposit_product_version_pending` | Unique `(organisation_id, deposit_product_id) WHERE status = 'PENDING'` |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns and `effective_to`.
+
+The service checks what no `CHECK` can, at proposal and again at approval: the pack admits the type
+(N1); receipts are on (N3); the family's role in the mapping set resolves to the family's control
+account (N2); every role of the product's events is mapped; the amounts fit the minor unit; the
+pack's dormancy bounds `dormancy_months`; and the start, as for a share product. A product's name
+and terms are recorded in the configuration change log.
+
+The migration also widens `chk_gl_account_control_kind` with `MEMBER_DEPOSITS` and seeds version 2
+of each `SACCO-GENERIC` template with the second control account.
+
+## Accounts and movements (#588)
+
+### `deposit_account`
+
+STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `deposit_product_id`, `deposit_family` | `UUID`, Family | no | Together a key to the product, so the two agree |
+| `branch_id` | `UUID` | no | FK(branch); never changed |
+| `account_number` | `TEXT` | no | 1-61, unique per tenant: `D-` or `S-`, the member number, the product code, and a counter from the member's second savings account of a product |
+| `name` | `TEXT` | yes | 1-100; what the member calls a savings account |
+| `beneficiary_name_enc`, `beneficiary_born_on_enc` | Envelope | yes | Set exactly for a `CHILDREN` product (a service rule: the type is the product's) |
+| `target_amount`, `target_on` | Money, `DATE` | yes | A `TARGET` product's goal; both or neither |
+| `interest_route` | `TEXT` | yes | `DEPOSITS`, `SAVINGS`, `CASH`, `PAYABLE`; `BOSA` only; null means the by-law's |
+| `status` | `TEXT` | no | `OPEN`, `FROZEN`, `DORMANT`, `CLOSED`; `DORMANT` for `FOSA` only |
+| `opened_on` | `DATE` | no | Business date |
+| `dormant_since`, `closed_on` | `DATE` | yes | Set exactly for their status |
+
+`uq_deposit_account_bosa (organisation_id, member_id, deposit_product_id) WHERE deposit_family =
+'BOSA'`: a member has one account of a BOSA product and any number of savings accounts.
+
+Privileges: `SELECT, INSERT`, `UPDATE (name, beneficiary_name_enc, beneficiary_born_on_enc,
+target_amount, target_on, interest_route, status, dormant_since, closed_on)` and the stamps.
+
+### `deposit_balance`
+
+The sub-ledger position. Key `(deposit_account_id)`, so no `id`; it has `guid`, the audit columns,
+`row_version` and `organisation_id`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | PK; FK(deposit_account) |
+| `ledger_balance` | Money | no | `>= 0`; the sum of the movements |
+| `accrued_interest` | Money | no | `>= 0`; earned, not paid |
+| `accrued_to` | `DATE` | yes | The last day accrued |
+| `last_member_activity_on` | `DATE` | yes | The member's own last act |
+| `last_movement_id` | `UUID` | yes | FK(deposit_movement) |
+
+The epic's `held_amount` is **not stored**: it is the sum of the active holds, read under the
+balance's lock. Privileges: `SELECT, INSERT, UPDATE`.
+
+### `deposit_movement`
+
+APP, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id`, `deposit_family` | `UUID`, Family | no | Together a key to the account |
+| `movement_type` | `TEXT` | no | `CREDIT`, `WITHDRAWAL`, `TRANSFER_IN`, `TRANSFER_OUT`, `INTEREST`, `CHARGE`, `OFFSET`, `REFUND`, `UNCLAIMED`, `OPENING`, `REVERSAL` |
+| `amount` | Money | no | Signed and not zero: positive for `CREDIT`, `TRANSFER_IN`, `INTEREST`, `OPENING`; negative for the others; either for `REVERSAL` |
+| `value_date` | `DATE` | no | The journal's posting date |
+| `source_reference` | `TEXT` | no | 1-200; `uq_deposit_movement_source (organisation_id, source_reference, deposit_account_id)` |
+| `journal_entry_id` | `UUID` | no | FK(journal_entry) |
+| `reverses_movement_id` | `UUID` | yes | FK(deposit_movement); set exactly for `REVERSAL`; unique |
+
+`chk_deposit_movement_family`: a `BOSA` movement is never `WITHDRAWAL`, `TRANSFER_OUT`, `CHARGE` or
+`UNCLAIMED`. Index `(organisation_id, deposit_account_id, value_date, id)` for statements and for
+the balance at the end of a day. Privileges: `SELECT, INSERT`. It holds no reason: one is kept by
+the request or the receipt that caused it.
+
+### `deposit_contribution_plan`
+
+APP, TENANT. What a member agreed to pay each month (O4).
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account), a BOSA one |
+| `monthly_amount` | Money | no | `>= 0`; not below the by-law (service rule) |
+| `effective_from` | `DATE` | no | The first of a month, this one or later; the last row for a month counts |
+
+Privileges: `SELECT, INSERT`.
+
+### `deposit_account_request`
+
+STD, TENANT, DECISION. An act on an account that a second person approves.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account) |
+| `kind` | `TEXT` | no | `FREEZE`, `UNFREEZE`, `REACTIVATE`, `END_TERM` |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` |
+| `request_reason` | `TEXT` | no | 1-500, not only spaces; reason |
+
+One `PENDING` per account. Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns and the
+reason. #596 uses `END_TERM` and #599 `REACTIVATE`; both are refused until then.
+
+## Holds (#590)
+
+### `deposit_hold`
+
+STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account) |
+| `hold_kind` | `TEXT` | no | `LOAN_COLLATERAL`, `GUARANTEE_LIEN`, `UNCLEARED`, `LEGAL` |
+| `amount` | Money | no | `> 0`; lowered by a partial release |
+| `obligation_reference` | `TEXT` | no | 1-200; for `LEGAL` the order's reference, a reason |
+| `status` | `TEXT` | no | `REQUESTED`, `ACTIVE`, `REFUSED`, `RELEASED`, `OFFSET`; the second and third only for `LEGAL` before a decision |
+| `placed_by`, `placed_at` | | no | Who asked |
+| `approved_by`, `approved_at`, `self_approved` | | yes | Set for a decided `LEGAL` hold |
+| `release_requested_by`, `released_by`, `ended_at` | | yes | |
+
+`uq_deposit_hold_obligation (organisation_id, hold_kind, obligation_reference) WHERE status IN
+('REQUESTED', 'ACTIVE')`: a pledge backs one obligation, whichever account it is on.
+
+Privileges: `SELECT, INSERT`, `UPDATE` of `amount`, `obligation_reference`, the state columns and
+the stamps.
+
+## Opening detail (#591)
+
+### `deposit_opening_line`
+
+STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `opening_balance_batch_id` | `UUID` | no | FK to the batch |
+| `member_id`, `deposit_product_id` | `UUID` | no | |
+| `line_reference` | `TEXT` | no | 1-60; the old account number; unique with the batch and product |
+| `branch_id` | `UUID` | no | Where the account opens |
+| `amount`, `accrued_interest` | Money | no | `>= 0`, not both zero |
+| `monthly_amount` | Money | yes | A BOSA plan |
+| `last_activity_on` | `DATE` | yes | For dormancy; not after the opening |
+| `term_placed_on`, `term_matures_on`, `term_rate`, `term_instruction` | | yes | All or none; a fixed deposit's |
+
+Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps. Without `last_activity_on` the opening
+date counts as activity, so nobody turns dormant for want of history.
+
+## Savings interest (#592)
+
+### `interest_accrual_run`
+
+STD, TENANT. One day of one product in one branch.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `accrued_on` | `DATE` | no | `uq_interest_accrual_run (organisation_id, accrued_on, deposit_product_id, branch_id)` |
+| `deposit_product_id`, `branch_id` | `UUID` | no | |
+| `status` | `TEXT` | no | `RUNNING`, `POSTED`, `PAID`; the last on a payment day |
+| `last_account_id` | `UUID` | yes | How far the batches are |
+| `accounts` | `INTEGER` | no | `>= 0` |
+| `total_accrued` | Money | no | `>= 0`; the day's sum, six decimals |
+| `carried_in`, `carried_out` | Money | no | `>= 0` and below one unit; what whole units left over |
+| `journal_entry_id` | `UUID` | yes | Null when no whole unit was reached |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of what a run changes and the stamps. The posted amount is
+`carried_in + total_accrued - carried_out`. The migration adds the entry type `ACCRUAL` to
+`chk_journal_entry_type`, `NOT VALID` and then validated, as `V58` did.
+
+## BOSA interest (#593)
+
+### `rebate_declaration`
+
+STD, TENANT, DECISION.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `kind` | `TEXT` | no | `YEAR`, `INTERIM` |
+| `deposit_product_id` | `UUID` | no | FK(deposit_product), a BOSA one |
+| `fiscal_year_id` | `UUID` | yes | Set exactly for `YEAR`; one live declaration per year and product |
+| `effective_from` | `DATE` | yes | Set exactly for `INTERIM`; the latest approved one is in force |
+| `rate_percent` | Rate | no | Zero is allowed |
+| `basis` | `TEXT` | yes | `YEAR_END_BALANCE`, `WEIGHTED_AVERAGE`; the by-law's; set exactly for `YEAR` |
+| `interest_source` | `TEXT` | no | `EXPENSE`, `SURPLUS`; by the by-laws in force on the year's last day; `EXPENSE` for `INTERIM` |
+| `appropriation_id` | `UUID` | yes | FK to `surplus_appropriation`; set exactly for `SURPLUS` |
+| `status` | `TEXT` | no | `DRAFT`, `PENDING`, `APPROVED`, `POSTED`, `PAYING`, `PAID`, `REJECTED`, `WITHDRAWN`, `REVERSED`; an `INTERIM` one ends at `APPROVED` |
+| `total_gross` | Money | yes | Set when it was worked out |
+| `meeting_document_id` | `UUID` | yes | FK(stored_object); required from `PAYING` |
+| `withholding_tax_percent`, `pack_version_id` | | yes | What applied when it was paid |
+
+Under the appropriation's lock the service refuses an approval that takes the year's declarations
+above its `DEPOSIT_INTEREST` line.
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns and what a run or an act sets.
+
+### `rebate_allocation`
+
+STD, TENANT. One row for each account of a `YEAR` declaration, changed by its own run only.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `rebate_declaration_id`, `deposit_account_id` | `UUID` | no | Unique together |
+| `basis_amount`, `gross` | Money | no | `>= 0` |
+| `withholding_tax`, `net` | Money | yes | Set when paid; they add up to the gross |
+| `posting_journal_id`, `payment_journal_id` | `UUID` | yes | |
+| `paid_route` | `TEXT` | yes | As the account's `interest_route` |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of what posting and paying set.
+
+## Withdrawals (#595)
+
+### `savings_withdrawal`
+
+STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account), a savings one |
+| `amount` | Money | no | `> 0` |
+| `status` | `TEXT` | no | `NOTICE`, `POSTED`, `RETURNED`, `CANCELLED` |
+| `notice_given_on`, `available_on` | `DATE` | yes | Both or neither |
+| `channel` | `TEXT` | yes | `CASH`, `BANK`, `MOBILE_MONEY`, `CHEQUE`; null for the member's own |
+| `signed_by` | `UUID[]` | yes | The signatories' member ids, for a member with a mandate |
+| `movement_id`, `payout_id` | `UUID` | yes | From `POSTED` on; the payout is named by id only, since no product depends on `payments` |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the state, the channel, the signatories, the ids and the
+stamps.
+
+## Fixed and call deposits (#596)
+
+### `deposit_term`
+
+STD, TENANT. One term; a rollover is a new row.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account); one `RUNNING` per account |
+| `deposit_product_version_id` | `UUID` | no | Whose rules were copied |
+| `principal` | Money | no | `> 0` |
+| `rate_percent` | Rate | no | Fixed for the term |
+| `early_interest_percent` | `NUMERIC(5, 2)` | no | |
+| `placed_on`, `matures_on` | `DATE` | no, yes | A `CALL` term has no maturity until it is called |
+| `called_on` | `DATE` | yes | `CALL` only |
+| `instruction` | `TEXT` | no | `ROLL_PRINCIPAL`, `ROLL_ALL`, `TRANSFER`, `PAY_OUT` |
+| `transfer_to_account_id` | `UUID` | yes | Set exactly for `TRANSFER`; the member's own |
+| `status` | `TEXT` | no | `RUNNING`, `MATURED`, `ROLLED`, `ENDED`, `ENDED_EARLY` |
+| `ended_on`, `rolled_from_term_id` | | yes | |
+
+Privileges: `SELECT, INSERT`, `UPDATE (matures_on, called_on, instruction, transfer_to_account_id,
+status, ended_on)` and the stamps. The rate and the principal cannot be rewritten.
+
+## Charges and standing orders (#597)
+
+A charge is a movement whose source reference names the account and the month, so it is taken once.
+It takes no more than is available; what is missing is not owed.
+
+### `standing_instruction`
+
+STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `from_account_id` | `UUID` | no | FK(deposit_account), a savings one |
+| `kind` | `TEXT` | no | `FIXED_AMOUNT`, `SWEEP_ABOVE` (what is above `amount`) |
+| `target_type` | `TEXT` | no | `DEPOSIT_ACCOUNT`, `OBLIGATION`, `PAYOUT` |
+| `target_account_id` | `UUID` | yes | Set exactly for `DEPOSIT_ACCOUNT` |
+| `target_obligation` | `TEXT` | yes | Set exactly for `OBLIGATION`: a type, else by the by-laws' order |
+| `amount` | Money | no | `> 0` |
+| `frequency` | `TEXT` | no | `WEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY` |
+| `starts_on`, `next_run_on`, `ends_on` | `DATE` | no, yes, yes | |
+| `retries` | `SMALLINT` | no | 0-5, one a day |
+| `status` | `TEXT` | no | `ACTIVE`, `PAUSED`, `ENDED` |
+
+Privileges: `SELECT, INSERT`, `UPDATE (next_run_on, ends_on, status)` and the stamps. Another amount
+is another instruction.
+
+### `standing_instruction_run`
+
+STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `standing_instruction_id`, `due_on` | `UUID`, `DATE` | no | Unique together: once for each due date |
+| `status` | `TEXT` | no | `RETRYING`, `DONE`, `FAILED`, `NOTHING_DUE` |
+| `attempts` | `SMALLINT` | no | `> 0` |
+| `failure_code` | `TEXT` | yes | A code; set for `RETRYING` and `FAILED` |
+| `movement_id` | `UUID` | yes | Set exactly for `DONE` |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the outcome and the stamps.
+
+## Unclaimed money (#599)
+
+### `unclaimed_asset_case`
+
+STD, TENANT, DECISION (for its end).
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account); one open case per account |
+| `asset_class` | `TEXT` | no | `SAVINGS`, `MATURED_TERM`, `RENEWING_TERM` |
+| `presumed_on` | `DATE` | no | When the pack's months were over |
+| `pack_version_id` | `UUID` | no | Whose rule applied |
+| `destination` | `TEXT` | no | `AUTHORITY`, `SOCIETY_RESERVE` |
+| `member_told_on`, `kin_told_on` | `DATE` | yes | |
+| `notice_ends_on` | `DATE` | yes | |
+| `status` | `TEXT` | no | `OPEN`, `NOTIFIED`, `PENDING`, `REMITTED`, `RESERVED`, `RETURNED`, `RESTORED`, `RECLAIMED` |
+| `amount` | Money | yes | What was paid or moved |
+| `movement_id`, `meeting_document_id` | `UUID` | yes | |
+| `external_reference` | `TEXT` | yes | 1-200; the authority's |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the progress and decision columns.
+
+## Offsets (#600)
+
+### `deposit_offset`
+
+STD, TENANT, DECISION. The shape of [`share_offset`](shares-erd.md#share_offset).
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account) |
+| `obligation_reference` | `TEXT` | no | 1-200; the lender's; one `PENDING` per account and reference |
+| `requested_amount` | Money | no | `> 0` |
+| `principal_amount`, `interest_amount`, `fees_amount` | Money | yes | Set exactly when `APPROVED`; `>= 0`, not all zero |
+| `notice_given_on` | `DATE` | no | |
+| `request_reason` | `TEXT` | no | 1-500; reason |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns, the three parts and the reason.
+
+## Permissions
+
+Block `46000000-…`, module `deposits`, all `TENANT` scope, held by the administrators only (`V23`'s
+rule). Each migration seeds its own with `kind`, `grant_scope` and view requirements.
+
+| Id | Code | Kind, risk | Added by |
+| --- | --- | --- | --- |
+| `…001` | `bosa_product.view` | `VIEW`, `LOW` | #587 |
+| `…002` | `bosa_product.propose` | `MUTATION`, `MEDIUM` | #587 |
+| `…003` | `bosa_product.approve` | `MUTATION`, `HIGH` | #587 |
+| `…004` | `savings_product.view` | `VIEW`, `LOW` | #587 |
+| `…005` | `savings_product.propose` | `MUTATION`, `MEDIUM` | #587 |
+| `…006` | `savings_product.approve` | `MUTATION`, `HIGH` | #587 |
+| `…007` | `bosa_deposit.view` | `VIEW`, `LOW` | #588 |
+| `…008` | `bosa_deposit.maintain` | `MUTATION`, `MEDIUM`; requires `member.view` too | #588 |
+| `…009` | `bosa_deposit.approve` | `MUTATION`, `HIGH` | #588 |
+| `…010` | `savings.view` | `VIEW`, `LOW` | #588 |
+| `…011` | `savings.maintain` | `MUTATION`, `MEDIUM`; requires `member.view` too | #588 |
+| `…012` | `savings.approve` | `MUTATION`, `HIGH` | #588 |
+| `…013` | `savings.transfer` | `MUTATION`, `HIGH` | #588, for #589 |
+| `…014` | `bosa_deposit.hold` | `MUTATION`, `HIGH` | #590 |
+| `…015` | `savings.hold` | `MUTATION`, `HIGH` | #590 |
+| `…016` | `bosa_interest.prepare` | `MUTATION`, `MEDIUM`; requires `bosa_deposit.view` | #593 |
+| `…017` | `bosa_interest.approve` | `MUTATION`, `HIGH`; requires the same | #593 |
+| `…018` | `savings.withdraw` | `MUTATION`, `HIGH` | #595 |
+| `…019` | `unclaimed_asset.manage` | `MUTATION`, `MEDIUM`; requires `savings.view` | #599 |
+| `…020` | `unclaimed_asset.approve` | `MUTATION`, `HIGH`; requires the same | #599 |
+| `…021` | `bosa_deposit.offset` | `MUTATION`, `HIGH` | #600 |
+| `…022` | `savings.offset` | `MUTATION`, `HIGH` | #600 |
+
+Each mutation requires the view of its own family. `maintain` opens accounts, sets plans, routes and
+instructions, and asks for what `approve` decides. #589 has no migration, so #588 seeds the
+code its transfers check. Reads of an
+account are target-aware on its branch (ADR 0030); products and declarations are the whole
+society's.
+
+## Changes outside `deposits`
+
+| Object | Change | Issue |
+| --- | --- | --- |
+| `chk_gl_account_control_kind`, `ControlSubledgerKind` | `MEMBER_DEPOSITS` | #587 |
+| `chart_template`, `chart_template_account` | Version 2 for each pack (rows) | #587 |
+| `AccountRole` | `SAVINGS_DEPOSITS`; `DEPOSIT_INTEREST_RESERVE`; `UNCLAIMED_RESERVE` (code only) | #587; #593; #599 |
+| `surplus_appropriation_line` kinds | `DEPOSIT_INTEREST`, at most one for an appropriation | #593 |
+| `regulatory_pack_version` | The Tanzanian packs' next version, with the unclaimed values (rows) | #599 |
+| `chk_journal_entry_type`, `JournalEntryType` | `ACCRUAL` | #592 |
+| Accounting's base package | The port `PeriodCloseCheck` (code only) | #592 |
+| `common::dayend` | The port `DayLeftTask`, run by `lifecycle` (code only) | #592 |
+| `StandingReason` | `BOSA_CONTRIBUTION_OVERDUE` (code only) | #598 |
+| `BylawParameterKey`, `RegulatoryParameterCatalog`, `TenantSettingCatalog` | The keys and switches of ADR 0068 (code only) | as listed there |
+| `notification_template` | Default messages: behind with contributions (#598 has no migration, so with #597's), a failed instruction, maturity, dormancy, unclaimed notices | #596, #597, #599 |
+
+## Proofs
+
+Read-only queries under `docs/operations/sql/`, each run by the daily sweep and tested with a
+planted violation. Each runs once for each family, and neither reads the other's rows.
+
+| Proof | Holds | Added by |
+| --- | --- | --- |
+| Positions | Each `ledger_balance` equals the sum of its movements | #591 |
+| Control | For each branch, a family's balances equal its control account | #591 |
+| Accrued interest | For each product and branch, the accounts' accrued interest less the last `carried_out` equals what was posted to interest payable and not paid | #592 |
+| Days | No calendar day between the first and the last run is missing | #592 |
+| Declared interest | The allocations of a posted declaration equal its journals, and those of an appropriation are within its line | #593 |
+| Holds | No active hold but a legal one is above its account's balance | #590 |
+
+## Personal data
+
+| Table | What | On erasure |
+| --- | --- | --- |
+| `deposit_account` | The child's name and date of birth; the account's own name | Overwritten |
+| `deposit_account_request`, `deposit_offset` | Reasons | Overwritten with a fixed text |
+| `deposit_hold` | A legal order's reference | Overwritten once the hold has ended |
+| `savings_withdrawal` | Who signed | Kept: ids only |
+
+`deposits` registers a `MemberDataEraser` for each, a `TenantCiphertextSource` for the envelopes,
+and a `MemberHoldings` for the access export.
+
+## Quoted clauses
+
+GN 496 of 2014 (Tanzania), as published by TanzLII and read on 2026-12-27. In force from its
+publication in 2014; whether it still applies beside GN 675 of 2019 is open (ADR 0068 O7).
+
+> 62.(1) A SACCOS shall deem an account as dormant if no transactions have been made for a period of
+> one year and shall maintain a separate accounting to record for all such accounts.
+>
+> (2) A SACCOS shall deem an account abandoned if a member or his legal representative has not
+> contacted the SACCOS in person or in writing within a period of five years, or has otherwise not
+> indicated an interest in the funds.
+>
+> (3) Where funds have been deemed abandoned, pursuant to sub-regulation (2), a SACCOS shall give a
+> ninety day notice to the member or representative at their last known address that the account
+> will be closed and the amount transferred to SACCOS reserve fund account.
+>
+> (5) Where the member or legal representative cannot be reached, the Board with approval of the
+> annual general meeting may transfer the funds to a SACCOS reserve fund account [...]
+>
+> (6) Where a dormant member returns and contacts the SACCOS in respect of his dormant account the
+> SACCOS shall reactivate his account and restore the old balance.
+
+The Kenyan clauses were read in summary only (ADR 0068, "Market facts"). They are quoted here when a
+platform pair prepares their values.
