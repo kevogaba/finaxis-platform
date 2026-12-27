@@ -1,5 +1,6 @@
 package com.finaxis.platform.payments.application
 
+import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
@@ -106,7 +107,7 @@ object PaymentAuditCommands {
             resourceId = session.id.toString(),
             outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
             severity =
-                if (action == PaymentAuditActions.SESSION_REOPEN) {
+                if (action in SUPERVISED) {
                     AuditSeverity.HIGH
                 } else {
                     AuditSeverity.INFO
@@ -119,8 +120,30 @@ object PaymentAuditCommands {
                     put("businessDate", session.businessDate.toString())
                     put("status", session.status.name)
                     session.count?.variance?.let { put("varianceStatus", it.status.name) }
+                    session.count?.variance?.approval?.let {
+                        put("journalEntryId", it.journalEntryId.toString())
+                        if (it.selfApproved) put("selfApproved", true)
+                    }
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** What an opening batch gave [tills] tills, or took back from them (#574). */
+    fun opening(
+        action: String,
+        posting: OpeningDetailPosting,
+        tills: Int,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = posting.actorId.toString(),
+            tenantId = posting.organisationId.toString(),
+            action = action,
+            resourceType = "OPENING_BALANCE_BATCH",
+            resourceId = posting.batchId.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            metadata = mapOf("tillCount" to tills),
         )
 
     /** An act on [transfer] out of [from]; it succeeded unless [refusalCode] says why not. */
@@ -178,4 +201,8 @@ object PaymentAuditCommands {
         )
 
     private const val ACTOR_TYPE_USER = "USER"
+
+    /** What a person who supervises does to another's session. */
+    private val SUPERVISED =
+        setOf(PaymentAuditActions.SESSION_REOPEN, PaymentAuditActions.VARIANCE_APPROVE)
 }

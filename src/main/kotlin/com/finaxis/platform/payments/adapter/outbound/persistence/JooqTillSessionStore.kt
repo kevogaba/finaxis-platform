@@ -9,6 +9,7 @@ import com.finaxis.platform.payments.application.till.TillReopening
 import com.finaxis.platform.payments.application.till.TillSession
 import com.finaxis.platform.payments.application.till.TillSessionStore
 import com.finaxis.platform.payments.application.till.TillVariance
+import com.finaxis.platform.payments.application.till.TillVarianceApproval
 import com.finaxis.platform.payments.domain.CashCount
 import com.finaxis.platform.payments.domain.TillSessionStatus
 import com.finaxis.platform.payments.domain.TillVarianceStatus
@@ -25,6 +26,7 @@ import java.util.UUID
 /** `till_session` (`V114`); tenant-scoped throughout. */
 @Component
 @RegisterReflectionForBinding(CashCount::class)
+@Suppress("TooManyFunctions") // One method per write and query of the port.
 class JooqTillSessionStore(
     private val dsl: DSLContext,
 ) : TillSessionStore {
@@ -129,6 +131,41 @@ class JooqTillSessionStore(
             ),
         )
 
+    override fun approveVariance(
+        session: TillSession,
+        journalId: UUID,
+        actorId: UUID,
+    ): TillSession =
+        write(
+            session,
+            session.status,
+            actorId,
+            mapOf(
+                TILL_SESSION.VARIANCE_STATUS to TillVarianceStatus.APPROVED.name,
+                TILL_SESSION.VARIANCE_DECIDED_BY to actorId,
+                TILL_SESSION.VARIANCE_DECIDED_AT to DSL.currentOffsetDateTime(),
+                TILL_SESSION.VARIANCE_SELF_APPROVED to (actorId == session.tellerUserId),
+                TILL_SESSION.VARIANCE_JOURNAL_ID to journalId,
+            ),
+        )
+
+    override fun unsettle(
+        session: TillSession,
+        actorId: UUID,
+    ): TillSession =
+        write(
+            session,
+            session.status,
+            actorId,
+            mapOf(
+                TILL_SESSION.VARIANCE_STATUS to TillVarianceStatus.PENDING.name,
+                TILL_SESSION.VARIANCE_DECIDED_BY to null,
+                TILL_SESSION.VARIANCE_DECIDED_AT to null,
+                TILL_SESSION.VARIANCE_SELF_APPROVED to false,
+                TILL_SESSION.VARIANCE_JOURNAL_ID to null,
+            ),
+        )
+
     override fun resume(
         session: TillSession,
         actorId: UUID,
@@ -219,8 +256,19 @@ class JooqTillSessionStore(
                             amount = checkNotNull(variance),
                             status = TillVarianceStatus.valueOf(it),
                             reason = checkNotNull(varianceReason),
+                            approval = toApproval(),
                         )
                     },
+            )
+        }
+
+    private fun TillSessionRecord.toApproval(): TillVarianceApproval? =
+        varianceDecidedBy?.let {
+            TillVarianceApproval(
+                by = it,
+                at = checkNotNull(varianceDecidedAt).toInstant(),
+                journalEntryId = checkNotNull(varianceJournalId),
+                selfApproved = checkNotNull(varianceSelfApproved),
             )
         }
 

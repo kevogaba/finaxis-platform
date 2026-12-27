@@ -59,6 +59,17 @@ data class TillVariance(
     val amount: BigDecimal,
     val status: TillVarianceStatus,
     val reason: String,
+    /** Who approved it, and the journal that did; null while it waits. */
+    val approval: TillVarianceApproval? = null,
+)
+
+/** The approval of an excess or shortage. */
+data class TillVarianceApproval(
+    val by: UUID,
+    val at: Instant,
+    val journalEntryId: UUID,
+    /** Whether the person who holds the till approved it (ADR 0066). */
+    val selfApproved: Boolean,
 )
 
 /** The latest reopening of a session. */
@@ -222,6 +233,19 @@ interface TillSessionStore {
     fun count(
         session: TillSession,
         count: TillCount,
+        actorId: UUID,
+    ): TillSession
+
+    /** Settles the difference of the locked, counted [session] by [journalId]. */
+    fun approveVariance(
+        session: TillSession,
+        journalId: UUID,
+        actorId: UUID,
+    ): TillSession
+
+    /** Makes the settled difference of the locked, counted [session] wait again. */
+    fun unsettle(
+        session: TillSession,
         actorId: UUID,
     ): TillSession
 

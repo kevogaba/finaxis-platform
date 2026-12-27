@@ -109,7 +109,8 @@ data class SubledgerAggregate(
  * The contract is deliberately narrow and read-only. Accounting asks *"what did your ledger total,
  * in this scope, as of this date"*, receives one aggregate, and never reaches into the module's
  * persistence. The module never reaches into accounting's. `shares` implements it for
- * `SHARE_CAPITAL` (#557). `SubledgerProofProviderRegistry` resolves providers by [supports] and
+ * `SHARE_CAPITAL` (#557) and `payments` for `TELLER_CASH` (#574).
+ * `SubledgerProofProviderRegistry` resolves providers by [supports] and
  * validates every registration once at startup, and a control class with no provider is reported
  * per run rather than silently matched.
  */

@@ -193,18 +193,19 @@ class JooqTillStore(
             status = TillStatus.valueOf(checkNotNull(status)),
             rowVersion = checkNotNull(rowVersion),
         )
-
-    private fun TillMovementRecord.toMovement() =
-        TillMovement(
-            id = checkNotNull(id),
-            tillId = checkNotNull(tillId),
-            sessionId = checkNotNull(tillSessionId),
-            type = TillMovementType.valueOf(checkNotNull(movementType)),
-            amount = checkNotNull(amount),
-            businessDate = checkNotNull(businessDate),
-            sourceReference = checkNotNull(sourceReference),
-            journalEntryId = checkNotNull(journalEntryId),
-            createdBy = createdBy,
-            createdAt = checkNotNull(createdAt).toInstant(),
-        )
 }
+
+/** The movement a row holds. */
+internal fun TillMovementRecord.toMovement() =
+    TillMovement(
+        id = checkNotNull(id),
+        tillId = checkNotNull(tillId),
+        sessionId = checkNotNull(tillSessionId),
+        type = TillMovementType.valueOf(checkNotNull(movementType)),
+        amount = checkNotNull(amount),
+        businessDate = checkNotNull(businessDate),
+        sourceReference = checkNotNull(sourceReference),
+        journalEntryId = checkNotNull(journalEntryId),
+        createdBy = createdBy,
+        createdAt = checkNotNull(createdAt).toInstant(),
+    )

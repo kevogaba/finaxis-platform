@@ -141,6 +141,11 @@ data class TillSessionResponse(
     val variance: String?,
     val varianceStatus: TillVarianceStatus?,
     val varianceReason: String?,
+    val varianceDecidedBy: UUID?,
+    val varianceDecidedAt: OffsetDateTime?,
+    @field:Schema(description = "Whether the person who holds the till approved it themselves.")
+    val varianceSelfApproved: Boolean,
+    val varianceJournalEntryId: UUID?,
     val reopenedBy: UUID?,
     val reopenedAt: OffsetDateTime?,
     val reopenReason: String?,
@@ -230,8 +235,9 @@ internal fun Till.toResponse() =
     )
 
 /** The response of one session of a till in [currencyCode]. */
-internal fun TillSession.toResponse(currencyCode: String) =
-    TillSessionResponse(
+internal fun TillSession.toResponse(currencyCode: String): TillSessionResponse {
+    val approval = count?.variance?.approval
+    return TillSessionResponse(
         id = id,
         tillId = tillId,
         tellerUserId = tellerUserId,
@@ -246,12 +252,17 @@ internal fun TillSession.toResponse(currencyCode: String) =
         variance = count?.let { (it.counted - it.expected).inCurrency(currencyCode) },
         varianceStatus = count?.variance?.status,
         varianceReason = count?.variance?.reason,
+        varianceDecidedBy = approval?.by,
+        varianceDecidedAt = approval?.at?.atOffset(ZoneOffset.UTC),
+        varianceSelfApproved = approval?.selfApproved == true,
+        varianceJournalEntryId = approval?.journalEntryId,
         reopenedBy = reopening?.by,
         reopenedAt = reopening?.at?.atOffset(ZoneOffset.UTC),
         reopenReason = reopening?.reason,
         closedAt = closedAt?.atOffset(ZoneOffset.UTC),
         rowVersion = rowVersion,
     )
+}
 
 /** The response of one movement of a till in [currencyCode]. */
 internal fun TillMovement.toResponse(currencyCode: String) =

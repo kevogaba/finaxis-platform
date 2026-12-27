@@ -3,6 +3,7 @@ package com.finaxis.platform.payments.adapter.inbound.web
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
+import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.payments.adapter.inbound.web.dto.CashReasonRequest
@@ -15,6 +16,7 @@ import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.till.TillQueryService
 import com.finaxis.platform.payments.application.till.TillSession
 import com.finaxis.platform.payments.application.till.TillSessionService
+import com.finaxis.platform.payments.application.till.TillVarianceService
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -48,6 +50,7 @@ import java.util.UUID
 class TillSessionController(
     private val reads: TillQueryService,
     private val sessions: TillSessionService,
+    private val variances: TillVarianceService,
 ) {
     /** Reads one session. */
     @GetMapping("/{till_session_id}")
@@ -185,6 +188,52 @@ class TillSessionController(
     fun resume(
         @PathVariable("till_session_id") sessionId: UUID,
     ): TillSessionResponse = respond { caller -> sessions.resume(caller, sessionId) }
+
+    /** Approves the difference. */
+    @PostMapping("/{till_session_id}/variance/approve")
+    @PreAuthorize("hasAuthority('${PaymentPermissions.SESSION_SUPERVISE}')")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @Operation(
+        summary = "Approve a till's excess or shortage",
+        description =
+            "Posts the difference of a counted session to cash over and short, on today's " +
+                "business date, and makes the till hold what was counted. Another person " +
+                "than the one who holds the till approves, unless the tenant switched " +
+                "`require_maker_checker_for_till_variances` off. To refuse a count, have it " +
+                "made again. Requires `till_session.supervise` at its branch, and to be " +
+                "working in that branch.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "The till session",
+            content = [Content(schema = Schema(implementation = TillSessionResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "No till session has this id; only a tenant-wide caller is told so",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description =
+                "No difference waits, cash moved since the count, the business day is not " +
+                    "open, or the payments mapping set is missing",
+        ),
+    )
+    fun approveVariance(
+        @PathVariable("till_session_id") sessionId: UUID,
+    ): TillSessionResponse = respond { caller -> variances.approve(caller, sessionId) }
 
     /** Closes the session. */
     @PostMapping("/{till_session_id}/close")

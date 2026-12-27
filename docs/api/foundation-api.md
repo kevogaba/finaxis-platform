@@ -2615,6 +2615,7 @@ tenant-wide or there.
 | `GET /api/v1/till-sessions/{till_session_id}/movements?page&size` | `till.view` | `200` page of the cash in and out |
 | `POST /api/v1/till-sessions/{till_session_id}/count` | `till_session.operate`; the holder | `200`, `BALANCING` |
 | `POST /api/v1/till-sessions/{till_session_id}/resume` | `till_session.operate`; the holder | `200`, `OPEN` again, its count dropped |
+| `POST /api/v1/till-sessions/{till_session_id}/variance/approve` | `till_session.supervise`; not the holder, unless the tenant switched `require_maker_checker_for_till_variances` off | `200`, the difference `APPROVED` and posted |
 | `POST /api/v1/till-sessions/{till_session_id}/close` | `till_session.operate`; the holder | `200`, `CLOSED` |
 | `POST /api/v1/till-sessions/{till_session_id}/reopen` `{reason}` | `till_session.supervise`; never the holder | `200`, `OPEN` again |
 
@@ -2626,7 +2627,11 @@ A count is `{denominations: [{value, count}], variance_reason}`: at most 50 valu
 each one of the tenant's `cash_denominations` when it states them. An empty list says that there is
 no cash. The count is compared with what the till should hold (`expected_closing`). A difference
 (`variance`, counted less expected) needs a reason and waits `PENDING`: the session cannot close
-until it is approved, which #574 builds. Until then the holder resumes and counts again.
+until it is approved (#574). Until then the holder may resume and count again, which is also how a
+wrong count is refused. The approval posts `CASH_OVER` or `CASH_SHORT` in the till's branch, where
+the approver works, on the current business date, with the tenant's own rule and
+`payments_mapping_set_id`; the till then holds what was counted. The response names the approver
+(`variance_decided_by`), the journal and whether the holder approved it themselves.
 
 A teller's till closes only when it is empty, so its cash goes to the vault after the count. A vault
 closes holding what was counted. Counting and closing need no open business day, so yesterday's
@@ -2638,6 +2643,7 @@ reopened only on its own business date.
 | `403` | `forbidden` | The permission is missing (named), or a branch-scoped caller names a till or session it may not see (unnamed) |
 | `403` | `payments.till_session_not_teller` | The caller does not hold the till |
 | `403` | `payments.till_session_self_reopen` | The holder reopens their own session; audited `DENIED` |
+| `403` | `payments.till_variance_self_decision` | The holder approves their own difference while the switch is on; audited `DENIED` |
 | `404` | `resource_not_found` | A tenant-wide holder names an unknown till or session |
 | `409` | `payments.till_code_taken`, `payments.vault_exists` | A till has this code; the branch has an active vault |
 | `409` | `payments.till_stale` | `row_version` is not current |
@@ -2646,7 +2652,8 @@ reopened only on its own business date.
 | `409` | `payments.teller_session_exists` | The caller already had a session on this business date |
 | `409` | `payments.till_session_not_open` | The act does not fit the session's status or date |
 | `409` | `payments.business_day_not_open` | The business date is not open |
-| `409` | `payments.till_variance_pending`, `payments.cash_count_outdated` | The difference is not approved; the vault no longer holds what was counted |
+| `409` | `payments.till_variance_pending`, `payments.cash_count_outdated` | The difference is not approved; the till no longer holds what was counted |
+| `409` | `payments.till_variance_not_pending` | No difference waits |
 | `422` | `payments.till_invalid`, `payments.name_invalid`, `payments.till_branch_not_active` | A value is not admissible |
 | `422` | `payments.cash_count_invalid` | A note or coin is unknown, repeated or counted as nothing |
 | `422` | `payments.reason_required`, `payments.reason_too_long` | A difference or a reopening without its reason (1 to 500 characters) |

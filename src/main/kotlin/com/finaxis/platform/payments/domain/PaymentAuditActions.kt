@@ -50,6 +50,15 @@ object PaymentAuditActions {
     /** A closed session was reopened, or that was refused. */
     const val SESSION_REOPEN = "till_session.reopen"
 
+    /** The excess or shortage of a counted till was approved and posted, or that was refused. */
+    const val VARIANCE_APPROVE = "till_session.approve_variance"
+
+    /** The cash counted in the tills became their opening balance. */
+    const val TILL_OPENING_POST = "till_opening.post"
+
+    /** The tills' opening balance was taken back. */
+    const val TILL_OPENING_REVERSE = "till_opening.reverse"
+
     /** A cash transfer was asked for. */
     const val TRANSFER_REQUEST = "cash_transfer.request"
 

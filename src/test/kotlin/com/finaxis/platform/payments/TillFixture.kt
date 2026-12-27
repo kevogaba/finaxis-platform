@@ -33,6 +33,7 @@ import com.finaxis.platform.payments.application.till.NewTill
 import com.finaxis.platform.payments.application.till.TillService
 import com.finaxis.platform.payments.application.till.TillSession
 import com.finaxis.platform.payments.application.till.TillSessionService
+import com.finaxis.platform.payments.domain.CashCount
 import com.finaxis.platform.payments.domain.TillKind
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
@@ -58,6 +59,8 @@ internal class TillFixture(
         val tenant: Tenant,
         val today: LocalDate,
         val cash: UUID,
+        /** The account of what is counted over or short. */
+        val difference: UUID,
         val vault: UUID,
         val till: UUID,
     )
@@ -80,11 +83,12 @@ internal class TillFixture(
                 "ASSET",
                 ControlSubledgerKind.TELLER_CASH,
             )
+        val difference = differenceAccount(tenant)
         val set =
             approvedMappingSet(
                 context.getBean(AccountMappingSetService::class.java),
                 payments.ledger(tenant),
-                mapOf(AccountRole.CASH to cash),
+                mapOf(AccountRole.CASH to cash, AccountRole.CASH_OVER_SHORT to difference),
             )
         payments.store(tenant, "payments_mapping_set_id", set.id.toString())
         approveRule(tenant, today)
@@ -92,10 +96,55 @@ internal class TillFixture(
             tenant = tenant,
             today = today,
             cash = cash,
+            difference = difference,
             vault = till(tenant, "VAULT", TillKind.VAULT),
             till = till(tenant, "TILL-1", TillKind.TILL),
         )
     }
+
+    private fun differenceAccount(tenant: Tenant): UUID {
+        val account = schema.insertAccount(tenant.id, "5900", "EXPENSE")
+        dsl
+            .update(GL_ACCOUNT)
+            .set(GL_ACCOUNT.DESIGNATION, "CASH_OVER_SHORT")
+            .where(GL_ACCOUNT.ID.eq(account))
+            .execute()
+        return account
+    }
+
+    /** Approves the rules of what is counted over and short. */
+    fun approveDifferenceRules(society: Society) =
+        mapOf(
+            "CASH_OVER" to (AccountRole.CASH to AccountRole.CASH_OVER_SHORT),
+            "CASH_SHORT" to (AccountRole.CASH_OVER_SHORT to AccountRole.CASH),
+        ).forEach { (event, roles) ->
+            approveRule(
+                society.tenant,
+                society.today,
+                event,
+                listOf(
+                    roleLeg(1, PostingSide.DEBIT, roles.first).copy(amountSource = event),
+                    roleLeg(2, PostingSide.CREDIT, roles.second).copy(amountSource = event),
+                ),
+            )
+        }
+
+    /** Counts [amount] in shillings of one in the till of [session], held by [person]. */
+    fun count(
+        society: Society,
+        session: UUID,
+        person: UUID,
+        amount: Int,
+        reason: String? = "Counted",
+    ): TillSession =
+        withRequestContext {
+            context.getBean(TillSessionService::class.java).count(
+                PaymentActor(person, society.tenant.id),
+                session,
+                listOf(CashCount(BigDecimal.ONE, amount)).filter { it.count > 0 },
+                reason,
+            )
+        }
 
     /** One more till [code] in [branch]; a teller's till holds at most 1000. */
     fun till(
@@ -183,14 +232,17 @@ internal class TillFixture(
         today: LocalDate,
     ) {
         val now = OffsetDateTime.now()
+        // An opening batch is dated before today, so yesterday has to be open too.
+        val from = today.minusDays(1).withDayOfMonth(1)
+        val yearStart = if (from.year < today.year) from else today.withDayOfYear(1)
         val year =
             dsl
                 .insertInto(ACCOUNTING_FISCAL_YEAR)
                 .set(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID, tenant.id)
                 .set(ACCOUNTING_FISCAL_YEAR.YEAR_CODE, "FY${today.year}")
                 .set(ACCOUNTING_FISCAL_YEAR.YEAR_NAME, "Financial year ${today.year}")
-                .set(ACCOUNTING_FISCAL_YEAR.START_DATE, today.withDayOfYear(1))
-                .set(ACCOUNTING_FISCAL_YEAR.END_DATE, today.withDayOfYear(today.lengthOfYear()))
+                .set(ACCOUNTING_FISCAL_YEAR.START_DATE, yearStart)
+                .set(ACCOUNTING_FISCAL_YEAR.END_DATE, yearStart.plusYears(1).minusDays(1))
                 .set(ACCOUNTING_FISCAL_YEAR.CREATED_AT, now)
                 .set(ACCOUNTING_FISCAL_YEAR.UPDATED_AT, now)
                 .returning(ACCOUNTING_FISCAL_YEAR.ID)
@@ -202,7 +254,7 @@ internal class TillFixture(
             .set(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID, year)
             .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, today.monthValue)
             .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NAME, "Period ${today.monthValue}")
-            .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, today.withDayOfMonth(1))
+            .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, from)
             .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, today.withDayOfMonth(today.lengthOfMonth()))
             .set(ACCOUNTING_FISCAL_PERIOD.STATUS, "OPEN")
             .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now)

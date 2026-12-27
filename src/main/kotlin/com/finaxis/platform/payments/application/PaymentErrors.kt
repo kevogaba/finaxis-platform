@@ -62,6 +62,15 @@ object PaymentErrors {
     /** The excess or shortage waits for its approval (409). */
     const val VARIANCE_PENDING = "payments.till_variance_pending"
 
+    /** The session has no excess or shortage that waits (409). */
+    const val VARIANCE_NOT_PENDING = "payments.till_variance_not_pending"
+
+    /** The person who holds the till may not approve its excess or shortage (403). */
+    const val VARIANCE_SELF_DECISION = "payments.till_variance_self_decision"
+
+    /** Cash moved in a till since the opening balance it would lose was posted (409). */
+    const val OPENING_CASH_MOVED = "payments.till_opening_cash_moved"
+
     /** The till holds something else than was counted (409). */
     const val COUNT_OUTDATED = "payments.cash_count_outdated"
 
