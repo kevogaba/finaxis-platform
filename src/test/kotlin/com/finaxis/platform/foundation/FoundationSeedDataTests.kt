@@ -289,7 +289,7 @@ class FoundationSeedDataTests(
         const val BOOTSTRAP_ADMINISTRATOR_ID = "11111111-1111-1111-1111-111111111111"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
         const val CHECKER_USER_ID = "dddddddd-dddd-dddd-dddd-dddddddddd01"
-        const val EXPECTED_CATALOGUE_SIZE = 170
+        const val EXPECTED_CATALOGUE_SIZE = 176
 
         val PLATFORM_SUPPORT_PERMISSION_CODES =
             listOf(
@@ -436,6 +436,12 @@ class FoundationSeedDataTests(
                 "role_assignment.view",
                 "settings.update",
                 "settings.view",
+                "till.view",
+                "till.manage",
+                "till_session.operate",
+                "till_session.supervise",
+                "cash_transfer.request",
+                "cash_transfer.approve",
                 "file_profile.manage",
                 "settlement_account.approve",
                 "settlement_account.propose",

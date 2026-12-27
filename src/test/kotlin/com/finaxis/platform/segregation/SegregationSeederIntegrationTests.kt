@@ -226,6 +226,10 @@ class SegregationSeederIntegrationTests(
                     Locator("file_profile", "id", "organisation_id"),
                 ResourceKind.SETTLEMENT_ACCOUNT to
                     Locator("settlement_account", "id", "organisation_id"),
+                ResourceKind.TILL to Locator("till", "id", "organisation_id"),
+                ResourceKind.VAULT to Locator("till", "id", "organisation_id"),
+                ResourceKind.TILL_SESSION to Locator("till_session", "id", "organisation_id"),
+                ResourceKind.CASH_TRANSFER to Locator("cash_transfer", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT to Locator("share_product", "id", "organisation_id"),
                 ResourceKind.SHARE_PRODUCT_VERSION to
                     Locator("share_product_version", "id", "organisation_id"),

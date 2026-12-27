@@ -3725,7 +3725,7 @@ marked as control.
 
 | Role | Meaning | Classes | Control |
 | --- | --- | --- | --- |
-| `CASH` | Notes and coin held by a till or vault | ASSET | no |
+| `CASH` | Notes and coin held by a till or vault; the `TELLER_CASH` control account (#570) | ASSET | yes |
 | `SETTLEMENT` | Bank, mobile-money or switch balance a payment settles through | ASSET, LIABILITY | no |
 | `PRINCIPAL` | Principal owed by a borrower | ASSET | yes |
 | `INTEREST_RECEIVABLE` | Interest accrued and not yet received | ASSET | yes |

@@ -3,10 +3,15 @@ package com.finaxis.platform.segregation
 import com.finaxis.platform.accounting.domain.AccountMapping
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.jooq.tables.references.CASH_TRANSFER
 import com.finaxis.platform.jooq.tables.references.FILE_PROFILE
 import com.finaxis.platform.jooq.tables.references.SETTLEMENT_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.TILL
+import com.finaxis.platform.jooq.tables.references.TILL_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.TILL_SESSION
 import org.jooq.DSLContext
 import org.jooq.JSONB
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -27,7 +32,10 @@ internal fun approvedMappings(
         ),
     )
 
-/** Plants a tenant's file profiles and an APPROVED settlement account that uses one (#568). */
+/**
+ * Plants a tenant's file profiles and an APPROVED settlement account that uses one (#568), and its
+ * cash (#570).
+ */
 internal class PaymentResourceSeeder(
     private val dsl: DSLContext,
 ) {
@@ -45,7 +53,94 @@ internal class PaymentResourceSeeder(
             ResourceKind.PAYOUT_FILE_PROFILE to payout,
             ResourceKind.SETTLEMENT_ACCOUNT to
                 account(organisation, admin, marker, seeded, profile),
+        ) + cash(organisation, admin, marker, seeded)
+    }
+
+    /** A till in the administrator's hands, the vault, and cash asked for between them. */
+    private fun cash(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+        seeded: Map<ResourceKind, UUID>,
+    ): Map<ResourceKind, UUID> {
+        val branch = seeded.getValue(ResourceKind.BRANCH)
+        val till = till(organisation, branch, "TILL", marker)
+        val vault = till(organisation, branch, "VAULT", marker)
+        val now = OffsetDateTime.now()
+        val session =
+            dsl
+                .insertInto(TILL_SESSION)
+                .set(TILL_SESSION.ORGANISATION_ID, organisation)
+                .set(TILL_SESSION.TILL_ID, till)
+                .set(TILL_SESSION.TELLER_USER_ID, admin)
+                .set(TILL_SESSION.BUSINESS_DATE, now.toLocalDate())
+                .set(TILL_SESSION.STATUS, "OPEN")
+                .set(TILL_SESSION.OPENING_BALANCE, BigDecimal.ZERO)
+                .set(TILL_SESSION.CREATED_AT, now)
+                .set(TILL_SESSION.CREATED_BY, admin)
+                .set(TILL_SESSION.UPDATED_AT, now)
+                .returning(TILL_SESSION.ID)
+                .fetchSingle()
+                .id!!
+        dsl
+            .insertInto(TILL_MOVEMENT)
+            .set(TILL_MOVEMENT.ORGANISATION_ID, organisation)
+            .set(TILL_MOVEMENT.TILL_ID, till)
+            .set(TILL_MOVEMENT.TILL_SESSION_ID, session)
+            .set(TILL_MOVEMENT.MOVEMENT_TYPE, "TRANSFER_IN")
+            .set(TILL_MOVEMENT.AMOUNT, BigDecimal.TEN)
+            .set(TILL_MOVEMENT.BUSINESS_DATE, now.toLocalDate())
+            .set(TILL_MOVEMENT.SOURCE_REFERENCE, "Segregation $marker")
+            .set(TILL_MOVEMENT.JOURNAL_ENTRY_ID, seeded.getValue(ResourceKind.JOURNAL))
+            .set(TILL_MOVEMENT.CREATED_AT, now)
+            .execute()
+        val transfer =
+            dsl
+                .insertInto(CASH_TRANSFER)
+                .set(CASH_TRANSFER.ORGANISATION_ID, organisation)
+                .set(CASH_TRANSFER.FROM_TILL_ID, till)
+                .set(CASH_TRANSFER.TO_TILL_ID, vault)
+                .set(CASH_TRANSFER.AMOUNT, BigDecimal.TEN)
+                .set(CASH_TRANSFER.REQUEST_REASON, "Segregation $marker")
+                .set(CASH_TRANSFER.STATUS, "PENDING")
+                .set(CASH_TRANSFER.PROPOSED_BY, admin)
+                .set(CASH_TRANSFER.PROPOSED_AT, now)
+                .set(CASH_TRANSFER.CREATED_AT, now)
+                .set(CASH_TRANSFER.UPDATED_AT, now)
+                .returning(CASH_TRANSFER.ID)
+                .fetchSingle()
+                .id!!
+        return mapOf(
+            ResourceKind.TILL to till,
+            ResourceKind.VAULT to vault,
+            ResourceKind.TILL_SESSION to session,
+            ResourceKind.CASH_TRANSFER to transfer,
         )
+    }
+
+    private fun till(
+        organisation: UUID,
+        branch: UUID,
+        kind: String,
+        marker: String,
+    ): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(TILL)
+            .set(TILL.ORGANISATION_ID, organisation)
+            .set(TILL.BRANCH_ID, branch)
+            .set(TILL.CODE, "SEG_$kind")
+            .set(TILL.NAME, marker)
+            .set(TILL.KIND, kind)
+            .set(TILL.CURRENCY_CODE, "KES")
+            .set(TILL.CASH_LIMIT, BigDecimal(1000))
+            .set(TILL.CASH_BALANCE, BigDecimal.TEN)
+            .set(TILL.STATUS, "ACTIVE")
+            .set(TILL.CREATED_AT, now)
+            .set(TILL.UPDATED_AT, now)
+            .returning(TILL.ID)
+            .fetchSingle()
+            .id!!
     }
 
     private fun profile(

@@ -25,4 +25,46 @@ object PaymentAuditActions {
 
     /** A settlement account was closed. */
     const val SETTLEMENT_CLOSE = "settlement_account.close"
+
+    /** A till or vault was created. */
+    const val TILL_CREATE = "till.create"
+
+    /** A till's name or limit was edited. */
+    const val TILL_UPDATE = "till.update"
+
+    /** A till was closed for good. */
+    const val TILL_CLOSE = "till.close"
+
+    /** A person took a till for the day. */
+    const val SESSION_OPEN = "till_session.open"
+
+    /** A session's cash was counted. */
+    const val SESSION_COUNT = "till_session.count"
+
+    /** A counted session went on taking cash. */
+    const val SESSION_RESUME = "till_session.resume"
+
+    /** A session was closed. */
+    const val SESSION_CLOSE = "till_session.close"
+
+    /** A closed session was reopened, or that was refused. */
+    const val SESSION_REOPEN = "till_session.reopen"
+
+    /** A cash transfer was asked for. */
+    const val TRANSFER_REQUEST = "cash_transfer.request"
+
+    /** A cash transfer was approved, or an approval was refused. */
+    const val TRANSFER_APPROVE = "cash_transfer.approve"
+
+    /** A cash transfer was rejected, or a rejection was refused. */
+    const val TRANSFER_REJECT = "cash_transfer.reject"
+
+    /** A cash transfer was withdrawn, or a withdrawal was refused. */
+    const val TRANSFER_WITHDRAW = "cash_transfer.withdraw"
+
+    /** An approved cash transfer was called off. */
+    const val TRANSFER_CANCEL = "cash_transfer.cancel"
+
+    /** A cash transfer arrived and was posted. */
+    const val TRANSFER_RECEIVE = "cash_transfer.receive"
 }

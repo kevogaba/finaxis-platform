@@ -11,8 +11,11 @@ import com.finaxis.platform.member.adapter.inbound.web.MemberRelatedPartyControl
 import com.finaxis.platform.member.adapter.inbound.web.MemberSignatoryController
 import com.finaxis.platform.member.adapter.inbound.web.MemberStandingController
 import com.finaxis.platform.notifications.adapter.inbound.web.NotificationTemplateController
+import com.finaxis.platform.payments.adapter.inbound.web.CashTransferController
 import com.finaxis.platform.payments.adapter.inbound.web.FileProfileController
 import com.finaxis.platform.payments.adapter.inbound.web.SettlementAccountController
+import com.finaxis.platform.payments.adapter.inbound.web.TillController
+import com.finaxis.platform.payments.adapter.inbound.web.TillSessionController
 import com.finaxis.platform.shares.adapter.inbound.web.DividendDeclarationController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareAccountController
 import com.finaxis.platform.shares.adapter.inbound.web.ShareBuildupController
@@ -56,6 +59,9 @@ class TargetAwareReadGateRuleTests {
                 NotificationTemplateController::class.java to listOf("list"),
                 SettlementAccountController::class.java to listOf("list", "get"),
                 FileProfileController::class.java to listOf("list", "get"),
+                TillController::class.java to listOf("list", "get", "sessions"),
+                TillSessionController::class.java to listOf("get", "movements"),
+                CashTransferController::class.java to listOf("list", "get"),
                 ShareProductController::class.java to listOf("list", "get", "listVersions"),
                 ShareProductVersionController::class.java to listOf("get"),
                 ShareAccountController::class.java to listOf("list", "get", "movements"),

@@ -321,6 +321,7 @@ class SegregationSeeder(
         mapOf(
             "employer_row_version" to employerRowVersion.toString(),
             "settlement_account_row_version" to "0",
+            "till_row_version" to "0",
             "document_type" to MemberDocumentType.ID_SCAN.name,
         )
 

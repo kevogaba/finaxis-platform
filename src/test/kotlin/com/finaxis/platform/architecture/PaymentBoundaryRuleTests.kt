@@ -128,7 +128,15 @@ class PaymentBoundaryRuleTests {
                 .map { "$PLATFORM.$it" }
 
         /** The generated types of the tables payments owns. */
-        val PAYMENT_TABLES = setOf("FileProfile", "SettlementAccount")
+        val PAYMENT_TABLES =
+            setOf(
+                "CashTransfer",
+                "FileProfile",
+                "SettlementAccount",
+                "Till",
+                "TillMovement",
+                "TillSession",
+            )
 
         fun predicate(
             description: String,

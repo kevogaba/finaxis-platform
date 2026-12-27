@@ -342,6 +342,68 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V114 (#570): a till's branch, kind and currency, who held it on which day and what a
+            // transfer asked for are never rewritten; a movement never is at all.
+            "till" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "name",
+                            "cash_limit",
+                            "cash_balance",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "till_session" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "expected_closing",
+                            "counted_closing",
+                            "denomination_counts",
+                            "variance",
+                            "variance_status",
+                            "variance_decided_by",
+                            "variance_decided_at",
+                            "variance_self_approved",
+                            "variance_reason",
+                            "variance_journal_id",
+                            "reopened_by",
+                            "reopened_at",
+                            "reopen_reason",
+                            "closed_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "till_movement" to appendOnly,
+            "cash_transfer" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "external_reference",
+                            "sent_journal_id",
+                            "received_by",
+                            "received_at",
+                            "received_journal_id",
+                            "cancelled_by",
+                            "cancelled_at",
+                            "cancel_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V101 (#553): a share product never changes (its row lock needs the bookkeeping
             // columns), and of a version only the decision and the supersession do.
             "share_product" to

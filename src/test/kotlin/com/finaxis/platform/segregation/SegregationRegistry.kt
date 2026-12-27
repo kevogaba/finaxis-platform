@@ -36,6 +36,18 @@ enum class ResourceKind {
     /** A PENDING settlement account the tenant's administrator proposed (#568). */
     SETTLEMENT_ACCOUNT,
 
+    /** A till that holds cash (#570). */
+    TILL,
+
+    /** The vault of the branch that till is in (#570). */
+    VAULT,
+
+    /** The administrator's OPEN session at that till (#570). */
+    TILL_SESSION,
+
+    /** A PENDING transfer from that till to the branch's vault (#570). */
+    CASH_TRANSFER,
+
     /** A share product the tenant's administrator created (#553). */
     SHARE_PRODUCT,
 
@@ -264,6 +276,9 @@ object SegregationRegistry {
             "{language}" to notAnId(TEMPLATE_REASON, "template_language"),
             "{file_profile_id}" to resource(ResourceKind.FILE_PROFILE),
             "{settlement_account_id}" to resource(ResourceKind.SETTLEMENT_ACCOUNT),
+            "{till_id}" to resource(ResourceKind.TILL),
+            "{till_session_id}" to resource(ResourceKind.TILL_SESSION),
+            "{cash_transfer_id}" to resource(ResourceKind.CASH_TRANSFER),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -544,6 +559,7 @@ object SegregationRegistry {
             "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
             "ImportOpeningCsvRequest" to "opening_batch_row_version",
             "UpdateSettlementAccountRequest" to "settlement_account_row_version",
+            "UpdateTillRequest" to "till_row_version",
             "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
         )
 
@@ -666,6 +682,10 @@ object SegregationRegistry {
                 ),
             "PUT /api/{version}/tenant/settlement-accounts/{settlement_account_id}/settings" to
                 setOf(ResourceKind.FILE_PROFILE, ResourceKind.PAYOUT_FILE_PROFILE),
+            // A branch, or a till cash goes to, that is not the caller's is refused as an inactive
+            // branch or a till of another currency is (#570).
+            "POST /api/{version}/tills" to setOf(ResourceKind.BRANCH),
+            "POST /api/{version}/cash-transfers" to setOf(ResourceKind.VAULT),
         )
 
     /**
@@ -811,6 +831,12 @@ object SegregationRegistry {
                 ResourceKind.NOTIFICATION_TEMPLATE,
             "GET /api/{version}/tenant/payment-file-profiles" to ResourceKind.FILE_PROFILE,
             "GET /api/{version}/tenant/settlement-accounts" to ResourceKind.SETTLEMENT_ACCOUNT,
+            "GET /api/{version}/tills" to ResourceKind.TILL,
+            "GET /api/{version}/tills/{till_id}/sessions" to ResourceKind.TILL_SESSION,
+            // A movement names its journal: the seeded one is B's.
+            "GET /api/{version}/till-sessions/{till_session_id}/movements" to
+                ResourceKind.JOURNAL,
+            "GET /api/{version}/cash-transfers" to ResourceKind.CASH_TRANSFER,
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,

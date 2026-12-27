@@ -12,6 +12,9 @@
  * <p>#569 decides where a receipt's money goes. A product is reached only through {@code
  * ObligationProvider} in {@code common::payments}, which this module alone calls.
  *
+ * <p>#570 holds the tills, their sessions and the cash that moves between them, posted when it is
+ * received. A transfer's approver is held to the authority limit of {@code common::authority}.
+ *
  * <p>BIAN: Payment Order Initiation (adapted), Branch Currency Management (adapted), Account
  * Reconciliation (adapted), Cheque Processing (adapted) — settlement accounts and file profiles are
  * the ground each of them stands on. See docs/architecture/bian-service-landscape.md.
@@ -24,6 +27,7 @@
       "accounting::posting",
       "common::application",
       "common::audit",
+      "common::authority",
       "common::context",
       "common::data-keys",
       "common::id",

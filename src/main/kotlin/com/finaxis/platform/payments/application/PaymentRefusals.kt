@@ -1,7 +1,10 @@
 package com.finaxis.platform.payments.application
 
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.payments.PaymentBranchVisibility
 
 private const val MAX_REASON_LENGTH = 500
 private const val MAX_NAME_LENGTH = 200
@@ -12,6 +15,16 @@ data class PaymentPage<T>(
     val items: List<T>,
     val totalItems: Long,
 )
+
+/**
+ * The refusal of a record the caller cannot see: only a tenant-wide holder learns that it does not
+ * exist (404); anyone else gets one unnamed 403 for an unknown record and another branch's.
+ */
+internal fun unseen(visibility: PaymentBranchVisibility): RuntimeException =
+    when (visibility) {
+        is PaymentBranchVisibility.TenantWide -> ResourceNotFoundException()
+        is PaymentBranchVisibility.Branches -> ForbiddenOperationException()
+    }
 
 internal fun invalid(
     code: String,

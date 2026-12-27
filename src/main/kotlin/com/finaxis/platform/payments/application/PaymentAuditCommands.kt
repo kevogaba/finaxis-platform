@@ -5,6 +5,10 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.payments.application.profile.FileProfile
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
+import com.finaxis.platform.payments.application.till.CashTransfer
+import com.finaxis.platform.payments.application.till.Till
+import com.finaxis.platform.payments.application.till.TillSession
+import com.finaxis.platform.payments.domain.PaymentAuditActions
 import java.util.UUID
 
 /**
@@ -62,6 +66,87 @@ object PaymentAuditCommands {
                     put("glAccountId", account.ledger.glAccountId.toString())
                     put("status", account.status.name)
                     if (account.decision?.selfApproved == true) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
+        )
+
+    /** A successful act on [till]. */
+    fun till(
+        action: String,
+        actorId: UUID,
+        till: Till,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = till.organisationId.toString(),
+            action = action,
+            resourceType = "TILL",
+            resourceId = till.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            branchId = till.branchId.toString(),
+            metadata = mapOf("kind" to till.kind.name, "status" to till.status.name),
+        )
+
+    /** An act on [session] of [till]; it succeeded unless [refusalCode] says why not. */
+    fun session(
+        action: String,
+        actorId: UUID,
+        till: Till,
+        session: TillSession,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = till.organisationId.toString(),
+            action = action,
+            resourceType = "TILL_SESSION",
+            resourceId = session.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity =
+                if (action == PaymentAuditActions.SESSION_REOPEN) {
+                    AuditSeverity.HIGH
+                } else {
+                    AuditSeverity.INFO
+                },
+            branchId = till.branchId.toString(),
+            subjectUserId = session.tellerUserId.toString(),
+            metadata =
+                buildMap {
+                    put("tillId", till.id.toString())
+                    put("businessDate", session.businessDate.toString())
+                    put("status", session.status.name)
+                    session.count?.variance?.let { put("varianceStatus", it.status.name) }
+                    refusalCode?.let { put("refusalCode", it) }
+                },
+        )
+
+    /** An act on [transfer] out of [from]; it succeeded unless [refusalCode] says why not. */
+    fun transfer(
+        action: String,
+        actorId: UUID,
+        from: Till,
+        transfer: CashTransfer,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = transfer.organisationId.toString(),
+            action = action,
+            resourceType = "CASH_TRANSFER",
+            resourceId = transfer.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            branchId = from.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("fromTillId", transfer.fromTillId.toString())
+                    put("toTillId", transfer.toTillId.toString())
+                    put("status", transfer.status.name)
+                    transfer.receipt?.let { put("journalEntryId", it.journalEntryId.toString()) }
+                    if (transfer.decision?.selfApproved == true) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
         )

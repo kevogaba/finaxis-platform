@@ -1,5 +1,7 @@
 package com.finaxis.platform.payments
 
+import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** What payments needs to know of a tenant, implemented where the organisation lives. */
@@ -16,4 +18,16 @@ interface PaymentTenantLookup {
         organisationId: UUID,
         branchId: UUID,
     ): Boolean?
+
+    /**
+     * The current business date, null unless the day is `OPEN`. Its row is held `FOR SHARE` until
+     * the caller's transaction ends, so that a close waits for it. Requires a transaction.
+     */
+    fun lockOpenBusinessDate(organisationId: UUID): LocalDate?
+
+    /** The account mapping set of the tenant's tills and holdings (ADR 0067 M2), if stated. */
+    fun paymentsMappingSetId(organisationId: UUID): UUID?
+
+    /** The notes and coins the tenant counts, highest first; empty when it states none. */
+    fun cashDenominations(organisationId: UUID): List<BigDecimal>
 }

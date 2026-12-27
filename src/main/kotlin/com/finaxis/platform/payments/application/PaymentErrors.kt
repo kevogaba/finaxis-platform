@@ -17,6 +17,87 @@ object PaymentErrors {
     /** An amount is not positive or does not fit the currency (422). */
     const val AMOUNT_INVALID = "payments.amount_invalid"
 
+    /** A till's code, kind or limit is not admissible (422). */
+    const val TILL_INVALID = "payments.till_invalid"
+
+    /** The tenant already has a till of this code (409). */
+    const val TILL_CODE_TAKEN = "payments.till_code_taken"
+
+    /** The branch already has an active vault (409). */
+    const val VAULT_EXISTS = "payments.vault_exists"
+
+    /** The till is closed for good (409). */
+    const val TILL_CLOSED = "payments.till_closed"
+
+    /** The till changed since it was read (409). */
+    const val TILL_STALE = "payments.till_stale"
+
+    /** The till still holds cash (409). */
+    const val TILL_NOT_EMPTY = "payments.till_not_empty"
+
+    /** The till has a session that is not closed (409). */
+    const val TILL_IN_SESSION = "payments.till_in_session"
+
+    /** The till's branch is not active (422). */
+    const val TILL_BRANCH = "payments.till_branch_not_active"
+
+    /** The business day is not open, so no cash moves (409). */
+    const val DAY_NOT_OPEN = "payments.business_day_not_open"
+
+    /** The person already had a session on this business date (409). */
+    const val TELLER_SESSION_EXISTS = "payments.teller_session_exists"
+
+    /** The session, or the till's, is not open for this act (409). */
+    const val SESSION_NOT_OPEN = "payments.till_session_not_open"
+
+    /** Only the person who holds the till may do this (403). */
+    const val SESSION_NOT_TELLER = "payments.till_session_not_teller"
+
+    /** A person may not reopen their own session (403). */
+    const val SESSION_SELF_REOPEN = "payments.till_session_self_reopen"
+
+    /** A count is not in the tenant's notes and coins, or names one twice (422). */
+    const val COUNT_INVALID = "payments.cash_count_invalid"
+
+    /** The excess or shortage waits for its approval (409). */
+    const val VARIANCE_PENDING = "payments.till_variance_pending"
+
+    /** The till holds something else than was counted (409). */
+    const val COUNT_OUTDATED = "payments.cash_count_outdated"
+
+    /** A cash transfer needs two different tills in one currency (422). */
+    const val TRANSFER_INVALID = "payments.cash_transfer_invalid"
+
+    /** The transfer would put more in the till than its limit (409). */
+    const val TILL_LIMIT_EXCEEDED = "payments.till_limit_exceeded"
+
+    /** The till holds less than the transfer (409). */
+    const val CASH_INSUFFICIENT = "payments.till_cash_insufficient"
+
+    /** The transfer is not in the state this act needs (409). */
+    const val TRANSFER_NOT_PENDING = "payments.cash_transfer_not_pending"
+
+    /** The transfer is not approved, or was received already (409). */
+    const val TRANSFER_NOT_APPROVED = "payments.cash_transfer_not_approved"
+
+    /** The requester may not decide a transfer (403). */
+    const val TRANSFER_SELF_DECISION = "payments.cash_transfer_self_decision"
+
+    /** Only the requester may withdraw a transfer (403). */
+    const val TRANSFER_NOT_REQUESTER = "payments.cash_transfer_not_requester"
+
+    /** One person holds both tills (403). */
+    const val TRANSFER_SAME_HOLDER = "payments.cash_transfer_same_holder"
+
+    /** What was counted is not what was sent (409). */
+    const val TRANSFER_MISCOUNTED = "payments.cash_transfer_miscounted"
+
+    /** The amount is above the actor's authority limit (403). */
+    const val AUTHORITY_LIMIT = "payments.authority_limit_exceeded"
+
+    /** The tenant states no `payments_mapping_set_id` (409). */
+    const val MAPPING_SET_MISSING = "payments.mapping_set_missing"
+
     /** A stated split names an obligation twice (422). */
     const val SPLIT_DUPLICATE = "payments.split_duplicate"
 
