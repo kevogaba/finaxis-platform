@@ -676,6 +676,9 @@ part of the loan its own event, and what was pledged for that loan freed by as m
 (`DepositOpeningImportService`, `DepositOpeningCsv`, the columns from `FamilyPolicy.openingColumns`)
 checks a CSV and loads it into the draft opening batch, all or nothing. `DepositOpeningJudge` holds
 the rules of a line for both ways in; it has no approval of its own.
+#602 recorded the gate in `docs/architecture/deposits-readiness-report.md` (its decision, known
+limits and go-live conditions; **not a go-live approval**) and the daily-interest peak test,
+`./gradlew savingsInterestPeak` (`docs/development/savings-interest-peak-test.md`).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
