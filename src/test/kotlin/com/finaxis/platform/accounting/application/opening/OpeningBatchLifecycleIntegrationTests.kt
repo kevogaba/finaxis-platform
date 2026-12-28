@@ -12,8 +12,10 @@ import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
+import com.finaxis.platform.jooq.tables.references.OPENING_BALANCE_BATCH
 import com.finaxis.platform.jooq.tables.references.OPENING_BALANCE_LINE
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
@@ -256,7 +258,45 @@ class OpeningBatchLifecycleIntegrationTests(
         assertEquals(1, auditCount(tenant, "opening_balance.cancel_stranded"))
     }
 
+    @Test
+    fun `cancelling a stranded draft, which answers with it, also needs its view`() {
+        val tenant = provision("opening-stranded-view")
+        val batch = create(tenant, tenant.maker)
+        val administrator = fx.newAdministrator(tenant, "opening-no-view")
+        denyView(tenant, administrator)
+
+        assertFailsWith<MissingPermissionException> {
+            fx.inContext(tenant, administrator) {
+                preparation.cancelStranded(context(tenant, administrator), batch.id, "Maker left")
+            }
+        }
+
+        val status =
+            dsl
+                .selectFrom(OPENING_BALANCE_BATCH)
+                .where(OPENING_BALANCE_BATCH.ID.eq(batch.id))
+                .fetchSingle()
+                .status
+        assertEquals(OpeningBatchStatus.DRAFT.name, status)
+    }
+
     // ---- helpers ------------------------------------------------------------------------------
+
+    private fun denyView(
+        tenant: ManualJournalFixture.Tenant,
+        actor: UUID,
+    ) {
+        dsl.execute(
+            "INSERT INTO public.membership_permission (membership_id, permission_id, " +
+                "organisation_id, effect, granted_at, created_at, updated_at) " +
+                "SELECT m.id, p.id, m.organisation_id, 'DENY', NOW(), NOW(), NOW() " +
+                "FROM public.user_organisation_membership m, public.permission p " +
+                "WHERE m.organisation_id = ? AND m.user_id = ? " +
+                "AND p.permission_code = 'opening_balance.view'",
+            tenant.organisationId,
+            actor,
+        )
+    }
 
     private fun provision(label: String): ManualJournalFixture.Tenant {
         val tenant = fx.provisionTenant(label)

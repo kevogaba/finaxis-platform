@@ -6085,7 +6085,7 @@ the lines are offset pages. Dates are `dd-MM-yyyy`; amounts and rates are plain 
 | POST | `/opening-balances/{id}/approve` | Approve by a second person; posts the journals, 200 with `journals` | `opening_balance.approve` |
 | POST | `/opening-balances/{id}/reject` | Return a pending batch to `DRAFT`: `{"reason"}`, required | `opening_balance.approve` |
 | POST | `/opening-balances/{id}/cancel` | Withdraw a `DRAFT` by its maker: `{"reason"?}` | `opening_balance.prepare` |
-| POST | `/opening-balances/{id}/cancel-stranded` | Cancel a `DRAFT` whose maker can no longer act: `{"reason"}`, break-glass | `accounting_draft.cancel` |
+| POST | `/opening-balances/{id}/cancel-stranded` | Cancel a `DRAFT` whose maker can no longer act: `{"reason"}`, break-glass | `accounting_draft.cancel`, `opening_balance.view` |
 | POST | `/opening-balances/{id}/reverse` | Reverse a `POSTED` batch before trading: `{"reason"}`, break-glass; 200 with `journals` | `opening_balance.reverse` |
 
 **A line.** `{"branch_id"?, "account_id", "currency", "side": "DEBIT" | "CREDIT", "amount",
