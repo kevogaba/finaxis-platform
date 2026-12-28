@@ -104,6 +104,16 @@ data class ReserveMinimum(
     val packVersionId: UUID,
 )
 
+/**
+ * What an appropriation is measured against before it is posted, as things stand now. A null
+ * figure cannot be given yet.
+ */
+data class AppropriationLimits(
+    val minimumPercent: BigDecimal?,
+    val minimumReserve: BigDecimal?,
+    val retainedEarnings: BigDecimal?,
+)
+
 /** The statutory minimum transfer to the reserve (R4). */
 fun interface ReserveMinimumPolicy {
     /**

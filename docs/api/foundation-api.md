@@ -6078,11 +6078,12 @@ account. Every mutation is `@IdempotentMutation(SERIALIZABLE)`.
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
 | GET | `/surplus-appropriations` | Offset page, filter `status`, without lines | `appropriation.view` |
-| GET | `/surplus-appropriations/{id}` | One, with its `lines` (each with the account's code and name) and the `journal` its approval posted | `appropriation.view` |
+| GET | `/surplus-appropriations/{id}` | One, with its `lines` (each with the account's code and name), the `journal` its approval posted and, until it is posted, its `limits` | `appropriation.view` |
 | POST | `/surplus-appropriations` | Prepare a `DRAFT`, 201; `dividend` (`gl_account_id`, `amount`) sets money aside for the members' dividend (#559) | `appropriation.prepare` |
 | PUT | `/surplus-appropriations/{id}` | Replace a `DRAFT` by its maker (`row_version`) | `appropriation.prepare` |
 | POST | `/surplus-appropriations/{id}/submit` | Submit a `DRAFT` by its maker | `appropriation.prepare` |
 | POST | `/surplus-appropriations/{id}/cancel` | Withdraw a `DRAFT`, `{"reason"?}` | `appropriation.prepare` |
+| POST | `/surplus-appropriations/{id}/cancel-stranded` | Cancel a `DRAFT` whose maker can no longer act: `{"reason"}`, break-glass | `accounting_draft.cancel`, `appropriation.view` |
 | POST | `/surplus-appropriations/{id}/approve` | Approve and post, `{"reason"?}` | `appropriation.approve` |
 | POST | `/surplus-appropriations/{id}/reject` | Back to `DRAFT`, `{"reason"}` | `appropriation.approve` |
 | POST | `/surplus-appropriations/{id}/reverse` | Reverse, `{"reason", "posting_date"?}`; 409 `accounting.appropriation_has_dividend` while a dividend rests on it | `journal.reverse`, `appropriation.view` |
@@ -6093,7 +6094,11 @@ The body of a draft is `{"year_end_date", "agm_date", "posting_date", "surplus_s
 `surplus_source` is `LEDGER` (read from the year-end close) or `DECLARED` (only for a year on or
 before the opening balances' date; `declared_net_surplus` may be negative). The answer adds
 `net_surplus`, `status`, `lines`, `minimum_percent` and `pack_version_id` (both null until
-posted), and `journal` on approve and reverse.
+posted), and `journal` on approve and reverse. `limits`, on a detail read of a draft or a pending
+one, is `{"minimum_percent", "minimum_reserve", "retained_earnings"}` as things stand now: the
+least the statutory reserve must take of the surplus the ledger now holds, which may differ from the
+saved `net_surplus`, and the most all lines may take together. A figure nobody can give yet is
+`null` (the pack sets no minimum on the posting date, or no account is designated).
 
 **Errors.** Each refusal carries a stable `code` and a detail with no amount or reason text.
 

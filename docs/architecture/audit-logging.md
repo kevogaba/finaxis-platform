@@ -265,6 +265,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `appropriation.submit` (`HIGH`; #524) | `SURPLUS_APPROPRIATION` | `status`, `postingDate`, `lineCount` |
 | `appropriation.approve` (`CRITICAL`; #524: posts the journal) | `SURPLUS_APPROPRIATION` | `status`, `postingDate`, `lineCount`, `journalEntryId`, `reasonLength` |
 | `appropriation.reject`, `appropriation.cancel` (`HIGH`; #524) | `SURPLUS_APPROPRIATION` | `status`, `postingDate`, `lineCount`, `reasonLength` |
+| `appropriation.cancel_stranded` (`HIGH`; an administrator, break-glass) | `SURPLUS_APPROPRIATION` | `status`, `postingDate`, `lineCount`, `reasonLength` |
 | `appropriation.reverse` (`CRITICAL`; #524) | `SURPLUS_APPROPRIATION` | `status`, `postingDate`, `lineCount`, `reversalJournalEntryId`, `reasonLength` |
 | `opening_balance.create` (`HIGH`; #520) | `OPENING_BALANCE_BATCH` | `status`, `postingDate` |
 | `opening_balance.amend` (`HIGH`; #520: the maker's draft date or description) | `OPENING_BALANCE_BATCH` | `status`, `postingDate` |

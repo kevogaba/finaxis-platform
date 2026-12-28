@@ -140,18 +140,24 @@ class SurplusAppropriationGuardIntegrationTests(
     fun `a reversal, which answers with the appropriation, also needs its view`() {
         val s = fx.closedYear("sag-view")
         val posted = fx.approve(s, fx.submitted(s).id).appropriation
-        dsl.execute(
-            "INSERT INTO public.membership_permission (membership_id, permission_id, " +
-                "organisation_id, effect, granted_at, created_at, updated_at) " +
-                "SELECT m.id, p.id, m.organisation_id, 'DENY', NOW(), NOW(), NOW() " +
-                "FROM public.user_organisation_membership m, public.permission p " +
-                "WHERE m.organisation_id = ? AND m.user_id = ? " +
-                "AND p.permission_code = 'appropriation.view'",
-            s.organisationId,
-            s.third,
-        )
+        denyView(s, s.third)
 
         refused("forbidden") { fx.reverse(s, posted.id) }
+    }
+
+    @Test
+    fun `cancelling a stranded draft, which answers with it, also needs its view`() {
+        val s = fx.closedYear("sag-stranded-view")
+        val draft = fx.create(s)
+        denyView(s, s.third)
+
+        refused("forbidden") {
+            fx.reversalFixture.atTenantLevel(s.tenant, s.third) {
+                fx.preparation.cancelStranded(fx.context(s, s.third), draft.id, "The maker left")
+            }
+        }
+
+        assertEquals(AppropriationStatus.PENDING_APPROVAL, fx.submit(s, draft.id).status)
     }
 
     @Test
@@ -227,6 +233,23 @@ class SurplusAppropriationGuardIntegrationTests(
         fx.approve(s, fx.submitted(s, before(s, LocalDate.of(LEAP_YEAR, 2, 29))).id)
 
         fx.approve(s, fx.submitted(s, before(s, LocalDate.of(LEAP_YEAR + 1, 2, 28))).id)
+    }
+
+    /** Takes `appropriation.view` from [actor], who keeps every other permission. */
+    private fun denyView(
+        s: AppropriationFixture.Scenario,
+        actor: UUID,
+    ) {
+        dsl.execute(
+            "INSERT INTO public.membership_permission (membership_id, permission_id, " +
+                "organisation_id, effect, granted_at, created_at, updated_at) " +
+                "SELECT m.id, p.id, m.organisation_id, 'DENY', NOW(), NOW(), NOW() " +
+                "FROM public.user_organisation_membership m, public.permission p " +
+                "WHERE m.organisation_id = ? AND m.user_id = ? " +
+                "AND p.permission_code = 'appropriation.view'",
+            s.organisationId,
+            actor,
+        )
     }
 
     /** A year past go-live's opening, its business date already in the next year. */

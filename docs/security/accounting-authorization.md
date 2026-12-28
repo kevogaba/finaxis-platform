@@ -606,7 +606,8 @@ hold every code of their scope, break-glass included):
   longer act (`V45`, #390). A draft is its author's alone (#364), and this is the one act that
   overrides that rule, so only the administrators hold it. It requires `gl_account.view` and
   `journal.view`, and is checked by `GlAccountLifecycleService.cancelStranded` and
-  `ManualJournalService.cancelStranded` through
+  `ManualJournalService.cancelStranded`, and by the same method of the opening-balance and surplus
+  appropriation preparation services, through
   `AccountingControls.requireStrandedDraftCancellation` (the break-glass check, the person rule,
   a mandatory reason of at most 500 characters). A stranded `PENDING_APPROVAL` draft is first
   rejected back to `DRAFT` by an ordinary checker. A

@@ -133,6 +133,7 @@ class SurplusAppropriationController(
             journal = references.journals(context, view, record.postingRequestId).firstOrNull(),
             people = actors.people(context, view, record.personIds()),
             accounts = references.accounts(context, view, record.lines.map { it.accountId }),
+            limits = queries.limits(context.actorId, record),
         )
     }
 
@@ -338,6 +339,47 @@ class SurplusAppropriationController(
     ): SurplusAppropriationResponse {
         val context = contexts.requireTenantContext()
         return preparation.cancel(context, id, request?.reason).toResponse()
+    }
+
+    /** Cancels a draft whose maker can no longer act (break-glass). */
+    @PostMapping("/{id}/cancel-stranded")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @PreAuthorize("hasAuthority('accounting_draft.cancel')")
+    @Operation(
+        summary = "Cancel a stranded surplus appropriation draft",
+        description =
+            "An administrator's break-glass cancellation of a DRAFT whose maker has left, with a " +
+                "mandatory reason. Also requires `appropriation.view`.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "Draft cancelled",
+            content = [
+                Content(schema = Schema(implementation = SurplusAppropriationResponse::class)),
+            ],
+        ),
+        ApiResponse(responseCode = "404", description = "Appropriation not found in the tenant"),
+        ApiResponse(responseCode = "409", description = "Not a draft"),
+        ApiResponse(responseCode = "422", description = "The reason is missing or too long"),
+    )
+    fun cancelStranded(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) request: AppropriationReasonRequest?,
+    ): SurplusAppropriationResponse {
+        val context = contexts.requireTenantContext()
+        return preparation.cancelStranded(context, id, request?.reason.orEmpty()).toResponse()
     }
 
     /** Approves a pending appropriation and posts its journal. */

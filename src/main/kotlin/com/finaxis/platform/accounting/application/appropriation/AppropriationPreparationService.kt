@@ -169,6 +169,45 @@ class AppropriationPreparationService(
             prepared(context, AccountingAuditActions.APPROPRIATION_CANCEL, appropriationId)
         controls.boundReason(attempt, reason)
         val draft = lockOwnDraft(attempt, context, appropriationId, null)
+        return cancelled(context, draft, reason, AccountingAuditActions.APPROPRIATION_CANCEL)
+    }
+
+    /**
+     * Cancels a draft whose maker can no longer act: an administrator's act, through the
+     * break-glass `accounting_draft.cancel`, with a mandatory reason. Not the maker's check. It
+     * also needs `appropriation.view`, as a reversal does.
+     */
+    @Transactional
+    fun cancelStranded(
+        context: AccountingContext,
+        appropriationId: UUID,
+        reason: String,
+    ): SurplusAppropriation {
+        val action = AccountingAuditActions.APPROPRIATION_CANCEL_STRANDED
+        controls.reconcile(context.actorId, context.organisationId)
+        controls.requireStrandedDraftCancellation(
+            appropriationAttempt(context, action, appropriationId),
+            reason,
+        )
+        // The answer is the whole appropriation, which only its view may read.
+        permissions.requireTenantPermission(
+            context.actorId,
+            context.organisationId,
+            AccountingPermissions.APPROPRIATION_VIEW,
+        )
+        val draft =
+            appropriations.lock(context.organisationId, appropriationId)
+                ?: throw appropriationNotFound()
+        requireUnchangedDraft(draft, expectedRowVersion = null)
+        return cancelled(context, draft, reason, action)
+    }
+
+    private fun cancelled(
+        context: AccountingContext,
+        draft: SurplusAppropriation,
+        reason: String?,
+        action: String,
+    ): SurplusAppropriation {
         val cancelled =
             mover.move(context, draft, AppropriationTransition.CANCEL, reason) {
                 it.copy(
@@ -179,7 +218,7 @@ class AppropriationPreparationService(
         auditService.record(
             appropriationAuditCommand(
                 context,
-                AccountingAuditActions.APPROPRIATION_CANCEL,
+                action,
                 cancelled,
                 AuditSeverity.HIGH,
                 AccountingAuditCommands.reasonLength(reason),
