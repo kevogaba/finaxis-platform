@@ -648,6 +648,17 @@ the one place that works out who is behind, from what they agreed to, the by-law
 /api/v1/deposits/bosa-contribution-arrears` (`bosa_deposit.view`, target-aware), the reason
 `BOSA_CONTRIBUTION_OVERDUE` on a member's standing and the job `bosa-contribution-daily`, which
 writes to a member once a month.
+#599 built dormancy and unclaimed money (`V135`): the job `deposit-dormancy-daily` (`DormancyDaily`,
+`DormancySweep`, the system actor) turns savings the member has not used for the product's
+`dormancy_months` `DORMANT` and, where the tenant's pack states `unclaimed_after_months`, opens an
+`unclaimed_asset_case` with that version's rule copied onto it. `/api/v1/deposits/unclaimed-savings`
+(`UnclaimedCaseService`: notice, the general meeting's minute, propose, withdraw, reject, reclaim;
+`UnclaimedCaseApproval`, `SERIALIZABLE`: the whole balance goes to the authority or to the reserve
+and the account closes) needs `unclaimed_asset.manage` and `.approve`, with the switch
+`require_maker_checker_for_unclaimed_assets`. A member who comes back asks for `REACTIVATE`
+(`UnclaimedReturns`). **Every sign of the member moves `last_member_activity_on`; what the society
+does itself never does.** A balance that leaves for good goes through `DepositRemovals`, after
+`FinalInterest`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -665,7 +676,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 45 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 51 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -2374,6 +2385,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `member.standing_instruction.failed` and `member.deposits.behind` (#598). The application role
   holds `SELECT, INSERT` and a column-level `UPDATE` of an instruction's next date and status and of
   what the two runs came to.
+- `V135__unclaimed_savings.sql` — **one table, default templates, a version of the Tanzanian packs,
+  two permissions, no trigger** (#599, ADR 0068 N10, O7): `unclaimed_asset_case` (one open case an
+  account; the rule is copied from the pack version that opened it) and the messages of
+  `member.savings.dormant` and `member.savings.unclaimed`. The next version of the two Tanzanian
+  packs states the six keys of GN 496 reg 62, in `V100`'s way; the Kenyan packs are left alone. The
+  application role holds `SELECT, INSERT` and a column-level `UPDATE` of the progress and the end,
+  never the account or the rule. `unclaimed_asset.manage` (`MEDIUM`, `46000000-…-017`) and
+  `.approve` (`HIGH`, `…018`), requiring `savings.view`, `TENANT` scope, held by the administrators
+  only. The catalogue is now 214 codes, 213 `ACTIVE`. `UnclaimedAssetPermissionMigrationTests`
+  re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2519,6 +2540,7 @@ permissions).
 `V132` is the withdrawals of savings (one table, one column, one permission).
 `V133` is the fixed and call deposits (one table, five columns, default messages).
 `V134` is the standing instructions and month-end charges of savings (three tables, default messages).
+`V135` is the unclaimed savings (one table, a version of the Tanzanian packs, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

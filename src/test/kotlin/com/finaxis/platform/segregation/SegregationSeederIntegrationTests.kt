@@ -290,6 +290,8 @@ class SegregationSeederIntegrationTests(
                     Locator("rebate_declaration", "id", "organisation_id"),
                 ResourceKind.BOSA_ACCOUNT_REQUEST to
                     Locator("deposit_account_request", "id", "organisation_id"),
+                ResourceKind.UNCLAIMED_CASE to
+                    Locator("unclaimed_asset_case", "id", "organisation_id"),
                 ResourceKind.STANDING_INSTRUCTION to
                     Locator("standing_instruction", "id", "organisation_id"),
                 ResourceKind.STANDING_INSTRUCTION_RUN to

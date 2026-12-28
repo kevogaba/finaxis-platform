@@ -412,6 +412,7 @@ class ApplicationRolePrivilegesTests(
                 "share_transfer",
                 "standing_instruction",
                 "standing_instruction_run",
+                "unclaimed_asset_case",
             )
 
         /** Every table the application may only append to or delete from, never `UPDATE`. */

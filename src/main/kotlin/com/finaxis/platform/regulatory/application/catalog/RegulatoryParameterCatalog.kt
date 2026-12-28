@@ -193,6 +193,24 @@ object RegulatoryParameterCatalog {
     /** The tax withheld from the interest on deposits (ADR 0068 N5). */
     const val INTEREST_WITHHOLDING_TAX_PERCENT = "interest_withholding_tax_percent"
 
+    /** The months without the member's own activity after which savings are dormant (N10). */
+    const val SAVINGS_DORMANCY_MONTHS = "savings_dormancy_months"
+
+    /** The months after which savings nobody claims are presumed unclaimed (ADR 0068 N10). */
+    const val UNCLAIMED_AFTER_MONTHS = "unclaimed_after_months"
+
+    /** The same for a fixed deposit that renewed itself, from its first end (ADR 0068 N10). */
+    const val UNCLAIMED_AFTER_MONTHS_RENEWING_TERM = "unclaimed_after_months_renewing_term"
+
+    /** Where unclaimed savings go: the authority or the society's reserve (ADR 0068 N10). */
+    const val UNCLAIMED_DESTINATION = "unclaimed_destination"
+
+    /** The days of notice before unclaimed savings go there (ADR 0068 N10). */
+    const val UNCLAIMED_NOTICE_DAYS = "unclaimed_notice_days"
+
+    /** Whether the general meeting has to agree first (ADR 0068 N10). */
+    const val UNCLAIMED_NEEDS_GENERAL_MEETING = "unclaimed_needs_general_meeting"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

@@ -19,6 +19,7 @@ import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.application.term.DepositTerm
+import com.finaxis.platform.deposits.application.unclaimed.UnclaimedCase
 import com.finaxis.platform.deposits.domain.DepositAuditActions
 import com.finaxis.platform.deposits.domain.DepositFamily
 import java.util.UUID
@@ -344,6 +345,39 @@ object DepositAuditCommands {
                     put("kind", declaration.terms.kind.name)
                     put("status", declaration.status.name)
                     if (declaration.decision?.selfApproved == true) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
+        )
+
+    /**
+     * An act on the unclaimed asset [case], without its amount, its reference or why it was sent
+     * back. It succeeded unless [refusalCode] says why not.
+     */
+    fun unclaimed(
+        action: String,
+        actorId: UUID,
+        case: UnclaimedCase,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = actorType(actorId),
+            actorId = actorId.toString(),
+            tenantId = case.organisationId.toString(),
+            action = action,
+            resourceType = "UNCLAIMED_ASSET_CASE",
+            resourceId = case.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            branchId = case.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("depositAccountId", case.depositAccountId.toString())
+                    put("assetClass", case.assetClass.name)
+                    put("destination", case.rule.destination.name)
+                    put("status", case.status.name)
+                    put("presumedOn", case.presumedOn.toString())
+                    case.notice?.let { put("noticeEndsOn", it.endsOn.toString()) }
+                    if (case.settlement?.selfApproved == true) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
         )

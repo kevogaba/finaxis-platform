@@ -62,11 +62,8 @@ class RegulatoryPackSeedV2MigrationIntegrationTests(
 
             val v2 = versionRow(seed.packCode, RegulatoryPackSeedV2.VERSION_NUMBER)
             assertEquals("2027-01-01", v2["effective_from"], seed.packCode)
-            // V100 supersedes the Kenyan ones.
-            if (seed.marketCode != "KE") {
-                assertEquals("APPROVED", v2["status"], seed.packCode)
-                assertNull(v2["effective_to"], "${seed.packCode}: version 2 is open-ended")
-            }
+            // V100 supersedes the Kenyan ones and V135 the Tanzanian ones.
+            assertEquals("SUPERSEDED", v2["status"], seed.packCode)
             assertEquals(1, v2["parameter_revision"], seed.packCode)
             assertEquals(seed.expectedDigest, v2["content_digest"], seed.packCode)
             assertEquals(author, v2["proposed_by"], seed.packCode)

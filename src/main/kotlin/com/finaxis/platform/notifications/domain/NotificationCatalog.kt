@@ -95,6 +95,12 @@ enum class NotificationEvent(
     /** A member has paid less into their monthly deposits than was agreed. */
     DEPOSITS_BEHIND("member.deposits.behind", MEMBER),
 
+    /** A savings account turned dormant, because its member no longer uses it. */
+    SAVINGS_DORMANT("member.savings.dormant", MEMBER),
+
+    /** Savings are unclaimed, and leave the account unless the member comes for them. */
+    SAVINGS_UNCLAIMED("member.savings.unclaimed", MEMBER),
+
     /** A confirmation code is sent, by SMS only. */
     ACKNOWLEDGEMENT_REQUESTED(
         "member.acknowledgement.requested",

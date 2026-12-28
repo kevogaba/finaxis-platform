@@ -536,6 +536,18 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.deposits.memberToMemberTransferAllowed() },
                 RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT to
                     { s: PolicySnapshot -> s.deposits.interestWithholdingTaxPercent() },
+                RegulatoryParameterCatalog.SAVINGS_DORMANCY_MONTHS to
+                    { s: PolicySnapshot -> s.deposits.savingsDormancyMonths() },
+                RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS to
+                    { s: PolicySnapshot -> s.deposits.unclaimedAfterMonths() },
+                RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS_RENEWING_TERM to
+                    { s: PolicySnapshot -> s.deposits.unclaimedAfterMonthsRenewingTerm() },
+                RegulatoryParameterCatalog.UNCLAIMED_DESTINATION to
+                    { s: PolicySnapshot -> s.deposits.unclaimedDestination() },
+                RegulatoryParameterCatalog.UNCLAIMED_NOTICE_DAYS to
+                    { s: PolicySnapshot -> s.deposits.unclaimedNoticeDays() },
+                RegulatoryParameterCatalog.UNCLAIMED_NEEDS_GENERAL_MEETING to
+                    { s: PolicySnapshot -> s.deposits.unclaimedNeedsGeneralMeeting() },
             )
     }
 }

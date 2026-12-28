@@ -256,9 +256,12 @@ class PlatformRegulatoryPackApiIntegrationTests
             val version1 = versions.items().single { it.path("version_number").asInt() == 1 }
             assertEquals("SUPERSEDED", version1.text("status"))
             val version2 = versions.items().single { it.path("version_number").asInt() == 2 }
-            assertEquals("APPROVED", version2.text("status"))
+            assertEquals("SUPERSEDED", version2.text("status"))
+            // V135 succeeded it, to state the law on unclaimed savings.
+            val version3 = versions.items().single { it.path("version_number").asInt() == 3 }
+            assertEquals("APPROVED", version3.text("status"))
 
-            // Version 2 (V66) is the one in force from 2027-01-01; it keeps version 1's languages.
+            // Version 2 (V66) is in force from 2027-01-01; it keeps version 1's languages.
             val detail = fetch(token, "$PACKS/$packId/versions/${version2.text("id")}")
             val languages =
                 detail

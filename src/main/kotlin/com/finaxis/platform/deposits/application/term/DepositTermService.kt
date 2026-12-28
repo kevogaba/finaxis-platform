@@ -104,6 +104,7 @@ class DepositTermService(
                     actorId = actor.actorId,
                 ),
             )
+        accounts.seen(account, member.businessDate, actor.actorId)
         audit(DepositAuditActions.TERM_PLACE, actor, account, term)
         return term
     }
@@ -126,6 +127,7 @@ class DepositTermService(
         }
         rules.requireValid(account, member, maturity)
         val after = terms.instruct(term, maturity, actor.actorId)
+        accounts.seen(account, member.businessDate, actor.actorId)
         audit(DepositAuditActions.TERM_INSTRUCT, actor, account, after)
         return after
     }
@@ -148,6 +150,7 @@ class DepositTermService(
         }
         rules.requireValid(account, member, maturity)
         val after = terms.call(term, member.businessDate, maturity, actor.actorId)
+        accounts.seen(account, member.businessDate, actor.actorId)
         audit(DepositAuditActions.TERM_CALL, actor, account, after)
         return after
     }

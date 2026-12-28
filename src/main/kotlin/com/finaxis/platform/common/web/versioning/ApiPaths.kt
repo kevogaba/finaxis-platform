@@ -161,6 +161,9 @@ object ApiPaths {
         /** Withdrawals of savings and the notices of them (#595). */
         const val SAVINGS_WITHDRAWALS = "/deposits/savings-withdrawals"
 
+        /** Savings their members no longer claim (#599). */
+        const val UNCLAIMED_SAVINGS = "/deposits/unclaimed-savings"
+
         /** All that a member holds in deposits and savings (#594). */
         const val MEMBER_DEPOSIT_STATEMENTS = "/deposits/member-statements"
 
@@ -488,6 +491,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.BOSA_OPENINGS]. */
     const val BOSA_OPENINGS = "$API_V1${Routes.BOSA_OPENINGS}"
+
+    /** Absolute URL of [Routes.UNCLAIMED_SAVINGS]. */
+    const val UNCLAIMED_SAVINGS = "$API_V1${Routes.UNCLAIMED_SAVINGS}"
 
     /** Absolute URL of [Routes.SAVINGS_OPENINGS]. */
     const val SAVINGS_OPENINGS = "$API_V1${Routes.SAVINGS_OPENINGS}"

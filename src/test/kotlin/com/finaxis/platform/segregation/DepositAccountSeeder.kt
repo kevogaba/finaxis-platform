@@ -13,9 +13,11 @@ import com.finaxis.platform.jooq.tables.references.INTEREST_ACCRUAL_RUN
 import com.finaxis.platform.jooq.tables.references.REBATE_ALLOCATION
 import com.finaxis.platform.jooq.tables.references.REBATE_DECLARATION
 import com.finaxis.platform.jooq.tables.references.REBATE_PAYMENT_RETURN
+import com.finaxis.platform.jooq.tables.references.REGULATORY_PACK_VERSION
 import com.finaxis.platform.jooq.tables.references.SAVINGS_WITHDRAWAL
 import com.finaxis.platform.jooq.tables.references.STANDING_INSTRUCTION
 import com.finaxis.platform.jooq.tables.references.STANDING_INSTRUCTION_RUN
+import com.finaxis.platform.jooq.tables.references.UNCLAIMED_ASSET_CASE
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -60,6 +62,7 @@ internal class DepositAccountSeeder(
             ResourceKind.STANDING_INSTRUCTION to instruction,
             ResourceKind.STANDING_INSTRUCTION_RUN to instructionRun(holder, instruction),
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
+            ResourceKind.UNCLAIMED_CASE to unclaimed(holder, savings),
         )
     }
 
@@ -236,6 +239,36 @@ internal class DepositAccountSeeder(
             .id!!
 
     /** A year's interest that waits for a decision, of which [account] gets one share. */
+    private fun unclaimed(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(UNCLAIMED_ASSET_CASE)
+            .set(UNCLAIMED_ASSET_CASE.ORGANISATION_ID, holder.organisation)
+            .set(UNCLAIMED_ASSET_CASE.DEPOSIT_ACCOUNT_ID, account)
+            .set(UNCLAIMED_ASSET_CASE.DEPOSIT_FAMILY, "FOSA")
+            .set(UNCLAIMED_ASSET_CASE.ASSET_CLASS, "SAVINGS")
+            .set(UNCLAIMED_ASSET_CASE.PRESUMED_ON, holder.today)
+            .set(
+                UNCLAIMED_ASSET_CASE.PACK_VERSION_ID,
+                dsl
+                    .select(REGULATORY_PACK_VERSION.ID)
+                    .from(REGULATORY_PACK_VERSION)
+                    .orderBy(REGULATORY_PACK_VERSION.ID)
+                    .limit(1)
+                    .fetchSingle()
+                    .value1(),
+            ).set(UNCLAIMED_ASSET_CASE.DESTINATION, "AUTHORITY")
+            .set(UNCLAIMED_ASSET_CASE.NOTICE_DAYS, 1)
+            .set(UNCLAIMED_ASSET_CASE.NEEDS_GENERAL_MEETING, true)
+            .set(UNCLAIMED_ASSET_CASE.STATUS, "OPEN")
+            .set(UNCLAIMED_ASSET_CASE.CREATED_AT, now)
+            .set(UNCLAIMED_ASSET_CASE.UPDATED_AT, now)
+            .returning(UNCLAIMED_ASSET_CASE.ID)
+            .fetchSingle()
+            .id!!
+
     private fun declaration(
         holder: ShareAccountSeeder.Holder,
         products: Map<ResourceKind, UUID>,

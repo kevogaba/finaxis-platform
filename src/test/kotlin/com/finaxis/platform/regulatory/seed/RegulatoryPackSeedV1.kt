@@ -392,6 +392,36 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "Not published yet",
             ),
+            OmittedKey(
+                key = "savings_dormancy_months",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "unclaimed_after_months",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "unclaimed_after_months_renewing_term",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "unclaimed_destination",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "unclaimed_notice_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "unclaimed_needs_general_meeting",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

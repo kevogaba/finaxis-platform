@@ -3755,6 +3755,7 @@ marked as control.
 | `CLEARING` | Items in transit between two steps of one process; may be the account designated `RECEIPTS_CLEARING`, which a receipt requires (#573) | ASSET, LIABILITY | no |
 | `DIVIDEND_RESERVE` | Surplus an appropriation has set aside for dividends (ADR 0064) | EQUITY | no |
 | `DEPOSIT_INTEREST_RESERVE` | Surplus an appropriation has set aside for the interest of BOSA deposits (ADR 0068 N6) | EQUITY | no |
+| `UNCLAIMED_RESERVE` | Savings nobody claimed, kept by the society under its regulator's rule (ADR 0068 N10) | EQUITY | no |
 | `MEMBER_PAYABLE` | What the society owes a member until it is paid out (ADR 0064) | LIABILITY | yes |
 | `PAYOUTS_CLEARING` | Money a product released, until it is paid out; only the account designated `PAYOUTS_CLEARING` (ADR 0067) | ASSET, LIABILITY | no |
 | `CASH_OVER_SHORT` | What was counted over or short in a till; only the account designated `CASH_OVER_SHORT` (ADR 0067) | INCOME, EXPENSE | no |

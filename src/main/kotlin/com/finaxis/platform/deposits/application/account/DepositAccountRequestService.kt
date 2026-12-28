@@ -53,9 +53,11 @@ class DepositAccountRequestService(
                 actor.organisationId,
                 policy.accountMaintain,
             )
+        val scope = FamilyScope(actor.organisationId, policy.family)
+        acts.hold(scope, accountId, act.kind)
         val account =
             accounts
-                .lock(FamilyScope(actor.organisationId, policy.family), accountId)
+                .lock(scope, accountId)
                 ?.takeIf { visibility.covers(it.branchId) }
                 ?: throw unseen(visibility)
         acts.requirePossible(account, act)
@@ -86,6 +88,7 @@ class DepositAccountRequestService(
             denySelfDecision(DepositAuditActions.REQUEST_APPROVE, actor, pending)
         }
         val scope = FamilyScope(actor.organisationId, policy.family)
+        acts.hold(scope, pending.depositAccountId, pending.kind)
         val account = checkNotNull(accounts.lock(scope, pending.depositAccountId))
         val holdId = acts.perform(account, pending.act, actor.actorId)
         return decide(

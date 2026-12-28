@@ -84,9 +84,10 @@ internal class DepositProductFixture(
         receiptsOnly: Boolean = true,
         memberTransfers: Boolean? = null,
         interestTax: String? = null,
+        unclaimed: Map<String, String> = emptyMap(),
     ): Tenant {
         val pack = packs.freshPack(MARKET)
-        publish(pack, FROM, types, PackExtras(memberTransfers, interestTax))
+        publish(pack, FROM, types, PackExtras(memberTransfers, interestTax, unclaimed))
         val id = bindings.insertOrganisation(market = MARKET, status = "ACTIVE")
         bindings.insertBusinessDate(id, BUSINESS_DATE)
         bindings.insertBinding(id, pack.id, "ACTIVE", effectiveFrom = FROM)
@@ -240,6 +241,7 @@ internal class DepositProductFixture(
     private data class PackExtras(
         val memberTransfers: Boolean? = null,
         val interestTax: String? = null,
+        val unclaimed: Map<String, String> = emptyMap(),
     )
 
     private fun publish(
@@ -267,7 +269,10 @@ internal class DepositProductFixture(
                     extras.interestTax?.let {
                         ProposedParameter(TAX_KEY, null, "\"$it\"", LAW)
                     },
-                ),
+                ) +
+                extras.unclaimed.map { (key, value) ->
+                    ProposedParameter(key, null, value, LAW)
+                },
         )
     }
 
@@ -275,6 +280,7 @@ internal class DepositProductFixture(
         mapOf(
             AccountRole.CLEARING to
                 clearing(organisation, "1010", "ASSET", "RECEIPTS_CLEARING"),
+            AccountRole.SETTLEMENT to schema.insertAccount(organisation, "1015", "ASSET"),
             AccountRole.PRINCIPAL to schema.insertAccount(organisation, "1020", "ASSET"),
             AccountRole.INTEREST_RECEIVABLE to
                 schema.insertAccount(organisation, "1030", "ASSET"),
@@ -287,6 +293,8 @@ internal class DepositProductFixture(
                 clearing(organisation, "2090", "LIABILITY", "PAYOUTS_CLEARING"),
             AccountRole.DEPOSIT_INTEREST_RESERVE to
                 schema.insertAccount(organisation, "3010", "EQUITY"),
+            AccountRole.UNCLAIMED_RESERVE to
+                schema.insertAccount(organisation, "3020", "EQUITY"),
             AccountRole.FEES to schema.insertAccount(organisation, "4010", "INCOME"),
             AccountRole.INTEREST_EXPENSE to schema.insertAccount(organisation, "5010", "EXPENSE"),
             AccountRole.MEMBER_DEPOSITS to

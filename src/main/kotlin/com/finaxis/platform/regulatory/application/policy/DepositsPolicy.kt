@@ -22,4 +22,28 @@ class DepositsPolicy internal constructor(
     /** The percentage of interest on deposits withheld as tax. */
     fun interestWithholdingTaxPercent(): BigDecimal =
         values.required(RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT)
+
+    /** The most months without the member's activity before savings are dormant. */
+    fun savingsDormancyMonths(): Long =
+        values.required(RegulatoryParameterCatalog.SAVINGS_DORMANCY_MONTHS)
+
+    /** The months without the member's activity after which savings are unclaimed. */
+    fun unclaimedAfterMonths(): Long =
+        values.required(RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS)
+
+    /** The same for a fixed deposit that renewed itself. */
+    fun unclaimedAfterMonthsRenewingTerm(): Long =
+        values.required(RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS_RENEWING_TERM)
+
+    /** Where unclaimed savings go: `AUTHORITY` or `SOCIETY_RESERVE`. */
+    fun unclaimedDestination(): String =
+        values.required(RegulatoryParameterCatalog.UNCLAIMED_DESTINATION)
+
+    /** The days of notice before they go there. */
+    fun unclaimedNoticeDays(): Long =
+        values.required(RegulatoryParameterCatalog.UNCLAIMED_NOTICE_DAYS)
+
+    /** Whether the general meeting has to agree first. */
+    fun unclaimedNeedsGeneralMeeting(): Boolean =
+        values.required(RegulatoryParameterCatalog.UNCLAIMED_NEEDS_GENERAL_MEETING)
 }

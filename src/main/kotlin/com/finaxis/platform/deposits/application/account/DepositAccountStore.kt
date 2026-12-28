@@ -113,10 +113,18 @@ interface DepositAccountStore {
         actorId: UUID,
     )
 
-    /** Moves the locked [account] to [status], which is neither `DORMANT` nor `CLOSED`. */
+    /** Moves the locked [account] to [status]; [on] is since when, for `DORMANT` and `CLOSED`. */
     fun changeStatus(
         account: DepositAccount,
         status: DepositAccountStatus,
+        actorId: UUID,
+        on: LocalDate? = null,
+    )
+
+    /** Records that the member came for the locked [account] on [on], without moving money. */
+    fun seen(
+        account: DepositAccount,
+        on: LocalDate,
         actorId: UUID,
     )
 

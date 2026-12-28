@@ -88,9 +88,8 @@ class RegulatoryPackSeedMigrationIntegrationTests(
     @Test
     fun `each pack's version 1 is approved from 2026-01-01 and superseded by V66 on 31-12-2026`() {
         RegulatoryPackSeedV1.packs.forEach { seed ->
-            // V66's version 2 everywhere, and V100's version 3 of the Kenyan packs.
-            val expected = if (seed.marketCode == "KE") 3 else 2
-            assertEquals(expected, versionsOf(seed).size, seed.packCode)
+            // V66's version 2, and version 3 by V100 (Kenya) or V135 (Tanzania).
+            assertEquals(3, versionsOf(seed).size, seed.packCode)
             val version = versionOf(seed)
             assertEquals(1, version["version_number"], seed.packCode)
             assertEquals("SUPERSEDED", version["status"], seed.packCode)

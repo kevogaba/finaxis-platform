@@ -125,6 +125,9 @@ object DepositAccountErrors {
     /** The act cannot be done to the account as it is now, or not yet at all (409). */
     const val REQUEST_NOT_POSSIBLE = "deposits.request_not_possible"
 
+    /** The savings went to the authority as unclaimed, where the member claims them (409). */
+    const val UNCLAIMED_AT_AUTHORITY = "deposits.unclaimed_at_authority"
+
     /** An act on the account already awaits a decision (409). */
     const val REQUEST_PENDING_EXISTS = "deposits.request_pending_exists"
 

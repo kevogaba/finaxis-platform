@@ -5,6 +5,7 @@ import com.finaxis.platform.deposits.adapter.inbound.web.WithdrawalNoticeControl
 import com.finaxis.platform.deposits.application.account.DepositLedgerPosting
 import com.finaxis.platform.deposits.application.account.DepositMovementService
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
+import com.finaxis.platform.deposits.application.account.DepositRemovals
 import com.finaxis.platform.deposits.application.account.DepositWithdrawalService
 import com.finaxis.platform.deposits.application.account.DividendToSavings
 import com.finaxis.platform.deposits.application.account.EarlyTermEnding
@@ -32,9 +33,12 @@ import com.finaxis.platform.deposits.application.opening.DepositOpeningService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningStore
 import com.finaxis.platform.deposits.application.opening.SavingsInterestOpeningDetail
 import com.finaxis.platform.deposits.application.opening.SavingsOpeningDetail
+import com.finaxis.platform.deposits.application.term.FinalInterest
 import com.finaxis.platform.deposits.application.term.TermEndings
 import com.finaxis.platform.deposits.application.term.TermMaturities
 import com.finaxis.platform.deposits.application.term.TermSettlement
+import com.finaxis.platform.deposits.application.unclaimed.UnclaimedCaseApproval
+import com.finaxis.platform.deposits.application.unclaimed.UnclaimedReturns
 import com.finaxis.platform.deposits.domain.BosaPolicy
 import com.finaxis.platform.deposits.domain.SavingsPolicy
 import com.tngtech.archunit.core.domain.JavaClass
@@ -44,15 +48,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * A deposit balance has one writer (ADR 0068 D5): only [DepositMovementService] moves an account or
- * posts for one, so that no other act of the module can change a balance without its journal. An
- * opening batch moves balances under accounting's own journals (N14), and the interest of a whole
- * product and branch is added in one act (N5).
+ * A deposit balance has one writer (ADR 0068 D5): only [DepositMovementService], and
+ * [DepositRemovals] for what a second person decided, moves an account or posts for one, so that no
+ * other act of the module can change a balance without its journal. An opening batch moves balances
+ * under accounting's own journals (N14), and the interest of a whole product and branch is added in
+ * one act (N5).
  */
 class DepositLedgerRuleTests {
     @Test
     fun `only the movement service uses what moves a balance`() {
-        val movements = setOf(DepositMovementService::class.java.name)
+        val movements =
+            setOf(DepositMovementService::class.java.name, DepositRemovals::class.java.name)
 
         // A dividend's posting is run by the movement service, as it moves the account.
         assertEquals(
@@ -144,10 +150,23 @@ class DepositLedgerRuleTests {
             setOf(TermMaturities::class.java.name),
             usersOf(TermSettlement::class.java),
         )
-        assertEquals(emptySet(), usersOf(TermEndings::class.java))
+        assertEquals(setOf(FinalInterest::class.java.name), usersOf(TermEndings::class.java))
+        assertEquals(
+            setOf(UnclaimedCaseApproval::class.java.name),
+            usersOf(FinalInterest::class.java),
+        )
         assertEquals(
             setOf("$ACCOUNTS.DepositRequestActs"),
             usersOf(EarlyTermEnding::class.java),
+        )
+    }
+
+    /** What a second person decided on moves only from their approval. */
+    @Test
+    fun `only an unclaimed case and a member who came back move a decided balance`() {
+        assertEquals(
+            setOf(UnclaimedCaseApproval::class.java.name, UnclaimedReturns::class.java.name),
+            usersOf(DepositRemovals::class.java),
         )
     }
 

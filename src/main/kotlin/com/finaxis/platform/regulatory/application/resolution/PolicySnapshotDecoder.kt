@@ -124,6 +124,10 @@ internal class PolicySnapshotDecoder {
                 IdentityVerificationSource.valueOf(text)
             }
 
+            RegulatoryParameterCatalog.UNCLAIMED_DESTINATION -> {
+                text.takeIf { it in definition.allowedValues }
+            }
+
             else -> {
                 null
             }

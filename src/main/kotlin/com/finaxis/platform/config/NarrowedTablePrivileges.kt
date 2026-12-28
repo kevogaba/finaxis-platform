@@ -1007,6 +1007,31 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V135 (#599): whose savings, since when and under what rule is never rewritten.
+            "unclaimed_asset_case" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "member_told_on",
+                            "kin_told_on",
+                            "notice_ends_on",
+                            "meeting_document_id",
+                            "proposed_by",
+                            "proposed_at",
+                            "return_reason",
+                            "decided_by",
+                            "decided_at",
+                            "self_approved",
+                            "amount",
+                            "movement_id",
+                            "restored_movement_id",
+                            "external_reference",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V132 (#595): the account, the amount and the notice of a withdrawal stay as made.
             "savings_withdrawal" to
                 appendOnly.copy(

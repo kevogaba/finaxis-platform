@@ -136,4 +136,40 @@ object DepositAuditActions {
 
     /** A movement was undone. */
     const val MOVEMENT_REVERSE = "deposit_movement.reverse"
+
+    /** Money left an account, or came back, because the society decided so. */
+    const val MOVEMENT_DECIDED = "deposit_movement.decided"
+
+    /** An account its member no longer uses turned dormant. */
+    const val ACCOUNT_DORMANT = "deposit_account.dormant"
+
+    /** Savings were found unclaimed. */
+    const val UNCLAIMED_OPEN = "unclaimed_asset_case.open"
+
+    /** It was recorded that the member or their next of kin was told. */
+    const val UNCLAIMED_NOTIFY = "unclaimed_asset_case.notify"
+
+    /** The minute of the general meeting was attached to a case. */
+    const val UNCLAIMED_ATTACH_MINUTE = "unclaimed_asset_case.attach_minute"
+
+    /** The end of a case was proposed. */
+    const val UNCLAIMED_PROPOSE = "unclaimed_asset_case.propose"
+
+    /** A proposal was withdrawn, or a withdrawal was refused. */
+    const val UNCLAIMED_WITHDRAW = "unclaimed_asset_case.withdraw"
+
+    /** A proposal was sent back, or that was refused. */
+    const val UNCLAIMED_REJECT = "unclaimed_asset_case.reject"
+
+    /** Unclaimed savings left their account, or an approval was refused. */
+    const val UNCLAIMED_APPROVE = "unclaimed_asset_case.approve"
+
+    /** The member came back before the money left. */
+    const val UNCLAIMED_RETURN = "unclaimed_asset_case.return"
+
+    /** The member came back and got the money out of the reserve. */
+    const val UNCLAIMED_RESTORE = "unclaimed_asset_case.restore"
+
+    /** The member claimed the money from the authority. */
+    const val UNCLAIMED_RECLAIM = "unclaimed_asset_case.reclaim"
 }

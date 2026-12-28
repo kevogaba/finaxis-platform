@@ -55,7 +55,7 @@ class RegulatoryParameterCatalogConsistencyTests {
 
     @Test
     fun `the catalogue has the forty keys of the ERD's table`() {
-        assertEquals(45, erdRows().size)
+        assertEquals(51, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -187,6 +187,12 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.DEPOSIT_PRODUCT_TYPES_ALLOWED to "E5",
                 RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED to "E5",
                 RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT to "E5",
+                RegulatoryParameterCatalog.SAVINGS_DORMANCY_MONTHS to "E5",
+                RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS to "E5",
+                RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS_RENEWING_TERM to "E5",
+                RegulatoryParameterCatalog.UNCLAIMED_DESTINATION to "E5",
+                RegulatoryParameterCatalog.UNCLAIMED_NOTICE_DAYS to "E5",
+                RegulatoryParameterCatalog.UNCLAIMED_NEEDS_GENERAL_MEETING to "E5",
             ),
             later,
         )

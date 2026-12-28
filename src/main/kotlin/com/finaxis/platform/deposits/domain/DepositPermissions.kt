@@ -49,4 +49,10 @@ object DepositPermissions {
 
     /** Approve or reject that interest, have it paid, and take it back before anyone is paid. */
     const val BOSA_INTEREST_APPROVE = "bosa_interest.approve"
+
+    /** Tell the members of unclaimed savings, and propose what becomes of the money. */
+    const val UNCLAIMED_ASSET_MANAGE = "unclaimed_asset.manage"
+
+    /** Approve or reject that unclaimed savings leave their account. */
+    const val UNCLAIMED_ASSET_APPROVE = "unclaimed_asset.approve"
 }

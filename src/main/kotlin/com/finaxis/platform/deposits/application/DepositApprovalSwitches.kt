@@ -68,3 +68,17 @@ class DepositInterestSwitch :
                 "them, if they may approve; each such approval is audited as high severity, " +
                 "and SASRA expects a second person.",
     )
+
+/** The switch of unclaimed savings that leave their account. */
+@Component
+class UnclaimedAssetSwitch :
+    DepositApprovalSwitch(
+        act = DepositApprovalAct.UNCLAIMED,
+        key = "require_maker_checker_for_unclaimed_assets",
+        label = "Require maker-checker for unclaimed savings",
+        description =
+            "When on, the person who proposed that unclaimed savings go to the authority or to " +
+                "the reserve cannot approve it. Turning it off lets them, if they may approve; " +
+                "each such approval is audited as high severity, and SASRA expects a second " +
+                "person.",
+    )

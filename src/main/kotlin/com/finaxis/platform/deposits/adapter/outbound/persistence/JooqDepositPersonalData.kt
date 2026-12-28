@@ -9,11 +9,14 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT_REQUEST
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.UNCLAIMED_ASSET_CASE
 import com.finaxis.platform.member.MemberDataEraser
 import com.finaxis.platform.member.MemberHolding
 import com.finaxis.platform.member.MemberHoldingEntry
 import com.finaxis.platform.member.MemberHoldings
 import org.jooq.DSLContext
+import org.jooq.Record1
+import org.jooq.Select
 import org.jooq.impl.DSL
 import org.jooq.impl.SQLDataType
 import org.springframework.stereotype.Component
@@ -62,6 +65,17 @@ class JooqDepositPersonalData(
             .where(theirs)
             .execute()
         val ids = dsl.select(DEPOSIT_ACCOUNT.ID).from(DEPOSIT_ACCOUNT).where(theirs)
+        eraseRequests(organisationId, ids, actorId)
+        eraseHolds(organisationId, ids, actorId)
+        eraseCases(organisationId, ids, actorId)
+    }
+
+    /** What was typed into a request to change an account. */
+    private fun eraseRequests(
+        organisationId: UUID,
+        ids: Select<Record1<UUID?>>,
+        actorId: UUID,
+    ) {
         val request = DEPOSIT_ACCOUNT_REQUEST
         dsl
             .update(request)
@@ -82,6 +96,14 @@ class JooqDepositPersonalData(
             .where(request.ORGANISATION_ID.eq(organisationId))
             .and(request.DEPOSIT_ACCOUNT_ID.`in`(ids))
             .execute()
+    }
+
+    /** The reference of a legal hold. */
+    private fun eraseHolds(
+        organisationId: UUID,
+        ids: Select<Record1<UUID?>>,
+        actorId: UUID,
+    ) {
         dsl
             .update(DEPOSIT_HOLD)
             // Each keeps a text of its own: an account's active orders have different references.
@@ -94,6 +116,33 @@ class JooqDepositPersonalData(
             .where(DEPOSIT_HOLD.ORGANISATION_ID.eq(organisationId))
             .and(DEPOSIT_HOLD.HOLD_KIND.eq(DepositHoldKind.LEGAL.name))
             .and(DEPOSIT_HOLD.DEPOSIT_ACCOUNT_ID.`in`(ids))
+            .execute()
+    }
+
+    /** What was typed into a case of unclaimed money. */
+    private fun eraseCases(
+        organisationId: UUID,
+        ids: Select<Record1<UUID?>>,
+        actorId: UUID,
+    ) {
+        val case = UNCLAIMED_ASSET_CASE
+        dsl
+            .update(case)
+            .set(
+                case.RETURN_REASON,
+                DSL
+                    .`when`(case.RETURN_REASON.isNotNull, ERASED_REASON)
+                    .otherwise(case.RETURN_REASON),
+            ).set(
+                case.EXTERNAL_REFERENCE,
+                DSL
+                    .`when`(case.EXTERNAL_REFERENCE.isNotNull, ERASED_REASON)
+                    .otherwise(case.EXTERNAL_REFERENCE),
+            ).set(case.UPDATED_AT, DSL.currentOffsetDateTime())
+            .set(case.UPDATED_BY, actorId)
+            .set(case.ROW_VERSION, case.ROW_VERSION.plus(1))
+            .where(case.ORGANISATION_ID.eq(organisationId))
+            .and(case.DEPOSIT_ACCOUNT_ID.`in`(ids))
             .execute()
     }
 
@@ -135,8 +184,18 @@ class JooqDepositPersonalData(
                 .fetch { it.toAccountRequest() }
                 .flatMap {
                     listOfNotNull(it.requestReason, it.act.order?.reference, it.decisionReason)
-                }
+                } + unclaimedNotes(account)
     }
+
+    private fun unclaimedNotes(account: DepositAccount): List<String> =
+        dsl
+            .select(UNCLAIMED_ASSET_CASE.RETURN_REASON, UNCLAIMED_ASSET_CASE.EXTERNAL_REFERENCE)
+            .from(UNCLAIMED_ASSET_CASE)
+            .where(UNCLAIMED_ASSET_CASE.ORGANISATION_ID.eq(account.organisationId))
+            .and(UNCLAIMED_ASSET_CASE.DEPOSIT_ACCOUNT_ID.eq(account.id))
+            .orderBy(UNCLAIMED_ASSET_CASE.ID)
+            .fetch()
+            .flatMap { listOfNotNull(it.value1(), it.value2()) }
 
     private companion object {
         const val ERASED_REASON = "[erased]"

@@ -171,6 +171,9 @@ enum class ResourceKind {
     /** A due date of [STANDING_INSTRUCTION] on which nothing was due (#597). */
     STANDING_INSTRUCTION_RUN,
 
+    /** The case of [SAVINGS_ACCOUNT] as unclaimed money, with a minute (#599). */
+    UNCLAIMED_CASE,
+
     /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_ACCOUNT_REQUEST,
 
@@ -424,6 +427,7 @@ object SegregationRegistry {
             "{interest_declaration_id}" to resource(ResourceKind.BOSA_INTEREST_DECLARATION),
             "{savings_account_id}" to resource(ResourceKind.SAVINGS_ACCOUNT),
             "{savings_withdrawal_id}" to resource(ResourceKind.SAVINGS_WITHDRAWAL),
+            "{unclaimed_asset_case_id}" to resource(ResourceKind.UNCLAIMED_CASE),
             "{standing_instruction_id}" to resource(ResourceKind.STANDING_INSTRUCTION),
             "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -583,6 +587,9 @@ object SegregationRegistry {
                 "/capital-evidence" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
             "POST /api/{version}/deposits/bosa-interest-declarations/{interest_declaration_id}" +
+                "/meeting-minute" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
+            "POST /api/{version}/deposits/unclaimed-savings/{unclaimed_asset_case_id}" +
                 "/meeting-minute" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
             "POST /api/{version}/tenant/settlement-accounts/{settlement_account_id}" +
