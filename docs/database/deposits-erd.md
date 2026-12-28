@@ -67,6 +67,7 @@ erDiagram
     deposit_account ||--o{ unclaimed_asset_case : "may become"
     deposit_account ||--o{ deposit_offset : "set off from"
     opening_balance_batch ||--o{ deposit_opening_line : "detailed by"
+    deposit_product ||--o{ deposit_charge_run : "charges"
     deposit_product ||--o{ interest_accrual_run : "accrues"
     interest_accrual_run }o--o| journal_entry : "posted as"
     deposit_product ||--o{ rebate_declaration : "earns at"
@@ -503,8 +504,23 @@ be rewritten.
 
 ## Charges and standing orders (#597)
 
-A charge is a movement whose source reference names the account and the month, so it is taken once.
-It takes no more than is available; what is missing is not owed.
+A charge is a movement whose source reference names the account and the month, or the withdrawal, so
+it is taken once. It takes no more than is available; what is missing is not owed.
+
+### `deposit_charge_run`
+
+STD, TENANT. How far one kind of charge of one month is. An account is looked at once, so money that
+comes in later pays nothing a past month could not take.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_product_id`, `branch_id` | `UUID` | no | Unique with the kind and the month |
+| `kind`, `charge_month` | `TEXT`, `DATE` | no | `MONTHLY`, `BELOW_MINIMUM`; the month's first day |
+| `status` | `TEXT` | no | `RUNNING`, `DONE` |
+| `last_account_id` | `UUID` | yes | The last account looked at, by id |
+| `accounts` | `INTEGER` | no | How many paid |
+
+Privileges: `SELECT, INSERT`, `UPDATE (status, last_account_id, accounts)` and the stamps.
 
 ### `standing_instruction`
 
@@ -512,19 +528,21 @@ STD, TENANT.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `from_account_id` | `UUID` | no | FK(deposit_account), a savings one |
+| `from_account_id`, `deposit_family` | `UUID`, `TEXT` | no | FK(deposit_account); always `FOSA` |
 | `kind` | `TEXT` | no | `FIXED_AMOUNT`, `SWEEP_ABOVE` (what is above `amount`) |
 | `target_type` | `TEXT` | no | `DEPOSIT_ACCOUNT`, `OBLIGATION`, `PAYOUT` |
 | `target_account_id` | `UUID` | yes | Set exactly for `DEPOSIT_ACCOUNT` |
-| `target_obligation` | `TEXT` | yes | Set exactly for `OBLIGATION`: a type, else by the by-laws' order |
+| `target_obligation` | `TEXT` | yes | Only for `OBLIGATION`: `FEE`, `LOAN` or `SHARES`; null for the by-laws' order |
+| `signed_by` | `UUID[]` | yes | Only for `PAYOUT`: who signed for a joint, group or company member |
 | `amount` | Money | no | `> 0` |
 | `frequency` | `TEXT` | no | `WEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY` |
-| `starts_on`, `next_run_on`, `ends_on` | `DATE` | no, yes, yes | |
+| `given_on` | `DATE` | no | The business date it was given, before `starts_on` |
+| `starts_on`, `next_run_on`, `ends_on` | `DATE` | no, yes, yes | `next_run_on` is set exactly while `ACTIVE` |
 | `retries` | `SMALLINT` | no | 0-5, one a day |
 | `status` | `TEXT` | no | `ACTIVE`, `PAUSED`, `ENDED` |
 
-Privileges: `SELECT, INSERT`, `UPDATE (next_run_on, ends_on, status)` and the stamps. Another amount
-is another instruction.
+Privileges: `SELECT, INSERT`, `UPDATE (next_run_on, status)` and the stamps. Another amount, target
+or last day is another instruction.
 
 ### `standing_instruction_run`
 
@@ -534,11 +552,25 @@ STD, TENANT.
 | --- | --- | --- | --- |
 | `standing_instruction_id`, `due_on` | `UUID`, `DATE` | no | Unique together: once for each due date |
 | `status` | `TEXT` | no | `RETRYING`, `DONE`, `FAILED`, `NOTHING_DUE` |
-| `attempts` | `SMALLINT` | no | `> 0` |
+| `attempts`, `attempted_on` | `SMALLINT`, `DATE` | no | At most one attempt a day |
 | `failure_code` | `TEXT` | yes | A code; set for `RETRYING` and `FAILED` |
 | `movement_id` | `UUID` | yes | Set exactly for `DONE` |
 
 Privileges: `SELECT, INSERT`, `UPDATE` of the outcome and the stamps.
+
+**As built** (`V134`, #597). Beside what the tables above list:
+
+- The charges of a month are taken once the business date has left it: the monthly charge, then the
+  one for a balance below the product's minimum on the last day. An account opened after the month
+  began pays neither. A fixed or call deposit has no charges.
+- A sweep that pays the member out leaves room for what the withdrawal costs.
+- The charge of a withdrawal is posted with it, and comes back with the money when the payout fails.
+- The charge is credited to the role `FEES` (event `SAVINGS_CHARGE`). It is no sign of the member.
+- The due dates of an instruction are counted from `starts_on`, so one of the 31st returns to the
+  31st after a shorter month. Every due date the business date passed is carried out, in order.
+- An instruction to pay the member out is itself the notice the by-laws ask for, given on
+  `given_on`.
+- An instruction on a closed account ends at its next due date.
 
 ## Unclaimed money (#599)
 

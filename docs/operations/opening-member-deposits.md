@@ -16,8 +16,8 @@ post an ordinary journal or a manual one, until every step below is done.
 2. **The chart holds both control accounts**, one of class `MEMBER_DEPOSITS` and one of class
    `SAVINGS_DEPOSITS` ([`bosa-control-account.md`](bosa-control-account.md)).
 3. **The products exist** (`/api/v1/tenant/bosa-products`, `/api/v1/tenant/savings-products`).
-   The opening needs the product only, so its terms may start later than the opening date. Fixed and
-   call deposits cannot be brought in yet (#596).
+   The opening needs the product only, so its terms may start later than the opening date, but for
+   a fixed or call product, whose running term is held under them.
 4. **The members are admitted.** An applicant, or a member who is leaving, has no account to open.
 
 ## The batch

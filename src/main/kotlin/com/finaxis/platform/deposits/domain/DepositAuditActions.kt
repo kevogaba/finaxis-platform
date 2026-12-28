@@ -53,6 +53,24 @@ object DepositAuditActions {
     /** Savings were paid out to the member. */
     const val MOVEMENT_WITHDRAW = "deposit_movement.withdraw"
 
+    /** A charge of the product was taken. */
+    const val MOVEMENT_CHARGE = "deposit_movement.charge"
+
+    /** The charges of a month were taken from the accounts of a product and branch. */
+    const val CHARGE_MONTH = "deposit_charge.month"
+
+    /** A standing instruction was given. */
+    const val INSTRUCTION_CREATE = "standing_instruction.create"
+
+    /** A standing instruction was paused. */
+    const val INSTRUCTION_PAUSE = "standing_instruction.pause"
+
+    /** A paused standing instruction was resumed. */
+    const val INSTRUCTION_RESUME = "standing_instruction.resume"
+
+    /** A standing instruction was ended. */
+    const val INSTRUCTION_END = "standing_instruction.end"
+
     /** A member gave notice of a large withdrawal. */
     const val NOTICE_GIVE = "savings_withdrawal_notice.give"
 

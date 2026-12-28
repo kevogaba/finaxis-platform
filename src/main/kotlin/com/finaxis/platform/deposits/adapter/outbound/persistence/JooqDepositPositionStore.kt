@@ -1,5 +1,6 @@
 package com.finaxis.platform.deposits.adapter.outbound.persistence
 
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.deposits.application.account.DepositAccount
 import com.finaxis.platform.deposits.application.account.DepositMovement
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
@@ -97,6 +98,8 @@ class JooqDepositPositionStore(
                 .returning()
                 .fetchSingle()
         val applied = toDepositMovement(row, reversedBy = null)
+        // What the system does alone, such as a standing order, is no sign of the member (N10).
+        val byMember = movement.type.byMember && movement.actorId != SystemActor.ID
         val activity = DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON
         val updated =
             dsl
@@ -106,7 +109,7 @@ class JooqDepositPositionStore(
                     DEPOSIT_BALANCE.LEDGER_BALANCE.plus(movement.amount),
                 ).set(
                     activity,
-                    if (movement.type.byMember) DSL.`val`(movement.valueDate) else activity,
+                    if (byMember) DSL.`val`(movement.valueDate) else activity,
                 ).set(DEPOSIT_BALANCE.LAST_MOVEMENT_ID, applied.id)
                 .set(DEPOSIT_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
                 .set(DEPOSIT_BALANCE.UPDATED_BY, movement.actorId)

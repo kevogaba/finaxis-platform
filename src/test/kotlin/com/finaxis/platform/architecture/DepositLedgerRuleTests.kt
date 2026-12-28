@@ -9,6 +9,10 @@ import com.finaxis.platform.deposits.application.account.DepositWithdrawalServic
 import com.finaxis.platform.deposits.application.account.DividendToSavings
 import com.finaxis.platform.deposits.application.account.EarlyTermEnding
 import com.finaxis.platform.deposits.application.account.WithdrawalPayments
+import com.finaxis.platform.deposits.application.charge.ChargeLedgerPosting
+import com.finaxis.platform.deposits.application.charge.DepositChargeStore
+import com.finaxis.platform.deposits.application.charge.DepositChargeTask
+import com.finaxis.platform.deposits.application.charge.MonthCharges
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestBatches
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPayments
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPosting
@@ -16,6 +20,8 @@ import com.finaxis.platform.deposits.application.declaration.DeclaredInterestRet
 import com.finaxis.platform.deposits.application.declaration.InterestPaymentService
 import com.finaxis.platform.deposits.application.declaration.InterestPaymentStore
 import com.finaxis.platform.deposits.application.declaration.InterestReversalService
+import com.finaxis.platform.deposits.application.instruction.StandingInstructionExecution
+import com.finaxis.platform.deposits.application.instruction.StandingInstructionTask
 import com.finaxis.platform.deposits.application.interest.EarnedInterestStore
 import com.finaxis.platform.deposits.application.interest.InterestAccruals
 import com.finaxis.platform.deposits.application.interest.InterestLedgerPosting
@@ -122,7 +128,11 @@ class DepositLedgerRuleTests {
         }
         assertEquals(null, BosaPolicy.withdrawalEvent)
         assertEquals(
-            setOf(DepositWithdrawalService::class.java.name, TermSettlement::class.java.name),
+            setOf(
+                DepositWithdrawalService::class.java.name,
+                TermSettlement::class.java.name,
+                StandingInstructionExecution::class.java.name,
+            ),
             usersOf(WithdrawalPayments::class.java),
         )
     }
@@ -138,6 +148,23 @@ class DepositLedgerRuleTests {
         assertEquals(
             setOf("$ACCOUNTS.DepositRequestActs"),
             usersOf(EarlyTermEnding::class.java),
+        )
+    }
+
+    /** Neither checks a permission: a month that is over, or a due date, asks for them. */
+    @Test
+    fun `only the end of a day takes the monthly charges and carries out instructions`() {
+        val charges = setOf(MonthCharges::class.java.name)
+
+        assertEquals(charges, usersOf(DepositChargeStore::class.java))
+        assertEquals(charges, usersOf(ChargeLedgerPosting::class.java))
+        assertEquals(
+            setOf(DepositChargeTask::class.java.name),
+            usersOf(MonthCharges::class.java),
+        )
+        assertEquals(
+            setOf(StandingInstructionTask::class.java.name),
+            usersOf(StandingInstructionExecution::class.java),
         )
     }
 

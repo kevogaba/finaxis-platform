@@ -109,6 +109,17 @@ object DepositBodySamples {
                   }
                 }
                 """.trimIndent(),
+            "CreateStandingInstructionRequest" to
+                """
+                {
+                  "kind": "FIXED_AMOUNT",
+                  "amount": "1.00",
+                  "target": {"type": "DEPOSIT_ACCOUNT", "account_id": "{{BOSA_ACCOUNT}}"},
+                  "frequency": "MONTHLY",
+                  "starts_on": "01-01-2099"
+                }
+                """.trimIndent(),
+            "PayObligationRequest" to """{"obligation": "LOAN", "amount": "1.00"}""",
             "TermMaturityRequest" to
                 """
                 {

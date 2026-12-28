@@ -27,7 +27,15 @@ class DepositPayouts(
                     "The payout is of no withdrawal and of no declared interest."
                 }
             withdrawals.markReturned(payout.organisationId, withdrawal, payout.actorId)
-            movements.undo(payout.organisationId, payout.actorId, payout.sourceJournalId)
+            val undone =
+                movements.undo(payout.organisationId, payout.actorId, payout.sourceJournalId)
+            // The member got no money, so the withdrawal costs them nothing.
+            movements.returnCharge(
+                payout.organisationId,
+                payout.actorId,
+                undone.depositAccountId,
+                DepositReferences.withdrawalCharge(withdrawal),
+            )
         } else {
             declared.returned(payout, share)
         }

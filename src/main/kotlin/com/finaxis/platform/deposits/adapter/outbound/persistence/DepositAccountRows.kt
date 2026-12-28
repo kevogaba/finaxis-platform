@@ -192,3 +192,29 @@ internal fun FamilyScope.ofFamily(): Condition = DEPOSIT_ACCOUNT.DEPOSIT_FAMILY.
 /** Restricts accounts to [branchIds]; null leaves every branch. */
 internal fun visibleDepositAccounts(branchIds: Set<UUID>?): Condition =
     branchIds?.let { DEPOSIT_ACCOUNT.BRANCH_ID.`in`(it) } ?: DSL.noCondition()
+
+/** Adds the movements of one journal, at most one of an account, to the balances they moved. */
+internal fun DSLContext.addMovementsOf(
+    organisationId: UUID,
+    journalEntryId: UUID,
+    actorId: UUID,
+) {
+    val interest = DSL.coalesce(DEPOSIT_MOVEMENT.ACCRUED_INTEREST_CHANGE, BigDecimal.ZERO)
+    update(DEPOSIT_BALANCE)
+        .set(
+            DEPOSIT_BALANCE.LEDGER_BALANCE,
+            DEPOSIT_BALANCE.LEDGER_BALANCE.plus(DEPOSIT_MOVEMENT.AMOUNT),
+        ).set(
+            DEPOSIT_BALANCE.ACCRUED_INTEREST,
+            DEPOSIT_BALANCE.ACCRUED_INTEREST.plus(interest),
+        ).set(DEPOSIT_BALANCE.LAST_MOVEMENT_ID, DEPOSIT_MOVEMENT.ID)
+        .set(DEPOSIT_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
+        .set(DEPOSIT_BALANCE.UPDATED_BY, actorId)
+        .set(DEPOSIT_BALANCE.ROW_VERSION, DEPOSIT_BALANCE.ROW_VERSION.plus(1))
+        .from(DEPOSIT_MOVEMENT)
+        .where(DEPOSIT_MOVEMENT.ORGANISATION_ID.eq(organisationId))
+        .and(DEPOSIT_MOVEMENT.JOURNAL_ENTRY_ID.eq(journalEntryId))
+        .and(DEPOSIT_BALANCE.ORGANISATION_ID.eq(DEPOSIT_MOVEMENT.ORGANISATION_ID))
+        .and(DEPOSIT_BALANCE.DEPOSIT_ACCOUNT_ID.eq(DEPOSIT_MOVEMENT.DEPOSIT_ACCOUNT_ID))
+        .execute()
+}

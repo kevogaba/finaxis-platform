@@ -206,24 +206,7 @@ class JooqEarnedInterestStore(
                         DSL.`val`(paid.actorId),
                     ).from(given),
             ).execute()
-        dsl
-            .update(DEPOSIT_BALANCE)
-            .set(
-                DEPOSIT_BALANCE.LEDGER_BALANCE,
-                DEPOSIT_BALANCE.LEDGER_BALANCE.plus(DEPOSIT_MOVEMENT.AMOUNT),
-            ).set(
-                DEPOSIT_BALANCE.ACCRUED_INTEREST,
-                DEPOSIT_BALANCE.ACCRUED_INTEREST.plus(DEPOSIT_MOVEMENT.ACCRUED_INTEREST_CHANGE),
-            ).set(DEPOSIT_BALANCE.LAST_MOVEMENT_ID, DEPOSIT_MOVEMENT.ID)
-            .set(DEPOSIT_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
-            .set(DEPOSIT_BALANCE.UPDATED_BY, paid.actorId)
-            .set(DEPOSIT_BALANCE.ROW_VERSION, DEPOSIT_BALANCE.ROW_VERSION.plus(1))
-            .from(DEPOSIT_MOVEMENT)
-            .where(DEPOSIT_MOVEMENT.ORGANISATION_ID.eq(run.scope.organisationId))
-            .and(DEPOSIT_MOVEMENT.JOURNAL_ENTRY_ID.eq(journalEntryId))
-            .and(DEPOSIT_BALANCE.ORGANISATION_ID.eq(DEPOSIT_MOVEMENT.ORGANISATION_ID))
-            .and(DEPOSIT_BALANCE.DEPOSIT_ACCOUNT_ID.eq(DEPOSIT_MOVEMENT.DEPOSIT_ACCOUNT_ID))
-            .execute()
+        dsl.addMovementsOf(run.scope.organisationId, journalEntryId, paid.actorId)
     }
 
     override fun forfeit(

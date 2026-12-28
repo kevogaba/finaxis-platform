@@ -439,7 +439,7 @@ extended by each) says which value to publish, from which text, and who confirms
 
 ## Sub-issues and migrations
 
-The epic planned eight migrations and twelve tables. The points above add six tables and three
+The epic planned eight migrations and twelve tables. The points above add eight tables and three
 migrations, and no sub-issue.
 
 | Sub-issue | Migration creates |
@@ -452,7 +452,7 @@ migrations, and no sub-issue.
 | #593 | `rebate_declaration`, `rebate_allocation`, `rebate_payment_return`, the appropriation line `DEPOSIT_INTEREST` |
 | #595 | `savings_withdrawal` |
 | #596 | `deposit_term` |
-| #597 | `standing_instruction`, `standing_instruction_run` |
+| #597 | `standing_instruction`, `standing_instruction_run`, `deposit_charge_run` |
 | #599 | `unclaimed_asset_case`, the Tanzanian unclaimed values |
 | #600 | `deposit_offset`, the nominee on `payout_instruction` |
 

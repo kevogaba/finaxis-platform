@@ -951,6 +951,44 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V134 (#597): what an instruction says is never rewritten, only where it stands.
+            "standing_instruction" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "next_run_on",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "standing_instruction_run" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "attempts",
+                            "attempted_on",
+                            "failure_code",
+                            "movement_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "deposit_charge_run" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "last_account_id",
+                            "accounts",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V133 (#596): nobody rewrites a term's principal, rate or other rules.
             "deposit_term" to
                 appendOnly.copy(

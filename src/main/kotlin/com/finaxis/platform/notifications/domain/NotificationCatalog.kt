@@ -89,6 +89,12 @@ enum class NotificationEvent(
     /** A fixed or called deposit reached its end. */
     DEPOSIT_MATURED("member.deposit.matured", MEMBER),
 
+    /** A standing order on savings could not be carried out, and is not tried again. */
+    STANDING_INSTRUCTION_FAILED("member.standing_instruction.failed", MEMBER),
+
+    /** A member has paid less into their monthly deposits than was agreed. */
+    DEPOSITS_BEHIND("member.deposits.behind", MEMBER),
+
     /** A confirmation code is sent, by SMS only. */
     ACKNOWLEDGEMENT_REQUESTED(
         "member.acknowledgement.requested",

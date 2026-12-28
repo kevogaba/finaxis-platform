@@ -3,6 +3,7 @@ package com.finaxis.platform.segregation
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT_REQUEST
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_CHARGE_RUN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
@@ -13,6 +14,8 @@ import com.finaxis.platform.jooq.tables.references.REBATE_ALLOCATION
 import com.finaxis.platform.jooq.tables.references.REBATE_DECLARATION
 import com.finaxis.platform.jooq.tables.references.REBATE_PAYMENT_RETURN
 import com.finaxis.platform.jooq.tables.references.SAVINGS_WITHDRAWAL
+import com.finaxis.platform.jooq.tables.references.STANDING_INSTRUCTION
+import com.finaxis.platform.jooq.tables.references.STANDING_INSTRUCTION_RUN
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -35,8 +38,10 @@ internal class DepositAccountSeeder(
     ): Map<ResourceKind, UUID> {
         val bosa = account(holder, products.getValue(ResourceKind.BOSA_PRODUCT), "BOSA")
         val savings = account(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA")
+        val instruction = instruction(holder, savings)
         opens(holder, products.getValue(ResourceKind.BOSA_PRODUCT), "BOSA", null)
         opens(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA", "OLD-1")
+        chargeRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT))
         return mapOf(
             ResourceKind.BOSA_ACCOUNT to bosa,
             ResourceKind.BOSA_MOVEMENT to movement(holder, bosa, "BOSA"),
@@ -52,6 +57,8 @@ internal class DepositAccountSeeder(
             ResourceKind.SAVINGS_TERM to
                 term(holder, savings, products.getValue(ResourceKind.SAVINGS_PRODUCT_VERSION)),
             ResourceKind.SAVINGS_WITHDRAWAL to notice(holder, savings),
+            ResourceKind.STANDING_INSTRUCTION to instruction,
+            ResourceKind.STANDING_INSTRUCTION_RUN to instructionRun(holder, instruction),
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
         )
     }
@@ -184,6 +191,50 @@ internal class DepositAccountSeeder(
             .fetchSingle()
             .id!!
 
+    /** What the member of [account] asked to have paid to them each month. */
+    private fun instruction(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(STANDING_INSTRUCTION)
+            .set(STANDING_INSTRUCTION.ORGANISATION_ID, holder.organisation)
+            .set(STANDING_INSTRUCTION.FROM_ACCOUNT_ID, account)
+            .set(STANDING_INSTRUCTION.DEPOSIT_FAMILY, "FOSA")
+            .set(STANDING_INSTRUCTION.KIND, "FIXED_AMOUNT")
+            .set(STANDING_INSTRUCTION.AMOUNT, BigDecimal.ONE)
+            .set(STANDING_INSTRUCTION.TARGET_TYPE, "PAYOUT")
+            .set(STANDING_INSTRUCTION.FREQUENCY, "MONTHLY")
+            .set(STANDING_INSTRUCTION.GIVEN_ON, holder.today.minusMonths(1))
+            .set(STANDING_INSTRUCTION.STARTS_ON, holder.today)
+            .set(STANDING_INSTRUCTION.NEXT_RUN_ON, holder.today.plusMonths(1))
+            .set(STANDING_INSTRUCTION.RETRIES, 0)
+            .set(STANDING_INSTRUCTION.STATUS, "ACTIVE")
+            .set(STANDING_INSTRUCTION.CREATED_AT, now)
+            .set(STANDING_INSTRUCTION.CREATED_BY, holder.admin)
+            .set(STANDING_INSTRUCTION.UPDATED_AT, now)
+            .returning(STANDING_INSTRUCTION.ID)
+            .fetchSingle()
+            .id!!
+
+    private fun instructionRun(
+        holder: ShareAccountSeeder.Holder,
+        instruction: UUID,
+    ): UUID =
+        dsl
+            .insertInto(STANDING_INSTRUCTION_RUN)
+            .set(STANDING_INSTRUCTION_RUN.ORGANISATION_ID, holder.organisation)
+            .set(STANDING_INSTRUCTION_RUN.STANDING_INSTRUCTION_ID, instruction)
+            .set(STANDING_INSTRUCTION_RUN.DUE_ON, holder.today)
+            .set(STANDING_INSTRUCTION_RUN.STATUS, "NOTHING_DUE")
+            .set(STANDING_INSTRUCTION_RUN.ATTEMPTS, 1)
+            .set(STANDING_INSTRUCTION_RUN.ATTEMPTED_ON, holder.today)
+            .set(STANDING_INSTRUCTION_RUN.CREATED_AT, now)
+            .set(STANDING_INSTRUCTION_RUN.UPDATED_AT, now)
+            .returning(STANDING_INSTRUCTION_RUN.ID)
+            .fetchSingle()
+            .id!!
+
     /** A year's interest that waits for a decision, of which [account] gets one share. */
     private fun declaration(
         holder: ShareAccountSeeder.Holder,
@@ -248,6 +299,23 @@ internal class DepositAccountSeeder(
             .set(REBATE_PAYMENT_RETURN.RETURNED_ON, holder.today)
             .set(REBATE_PAYMENT_RETURN.CREATED_AT, now)
             .set(REBATE_PAYMENT_RETURN.UPDATED_AT, now)
+            .execute()
+    }
+
+    private fun chargeRun(
+        holder: ShareAccountSeeder.Holder,
+        product: UUID,
+    ) {
+        dsl
+            .insertInto(DEPOSIT_CHARGE_RUN)
+            .set(DEPOSIT_CHARGE_RUN.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_CHARGE_RUN.DEPOSIT_PRODUCT_ID, product)
+            .set(DEPOSIT_CHARGE_RUN.BRANCH_ID, holder.branch)
+            .set(DEPOSIT_CHARGE_RUN.KIND, "MONTHLY")
+            .set(DEPOSIT_CHARGE_RUN.CHARGE_MONTH, holder.today.withDayOfMonth(1))
+            .set(DEPOSIT_CHARGE_RUN.STATUS, "DONE")
+            .set(DEPOSIT_CHARGE_RUN.CREATED_AT, now)
+            .set(DEPOSIT_CHARGE_RUN.UPDATED_AT, now)
             .execute()
     }
 

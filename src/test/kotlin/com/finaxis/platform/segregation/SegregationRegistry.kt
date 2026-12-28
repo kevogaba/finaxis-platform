@@ -165,6 +165,12 @@ enum class ResourceKind {
     /** A term of [SAVINGS_ACCOUNT] that is over (#596). */
     SAVINGS_TERM,
 
+    /** What the member asked to have done with [SAVINGS_ACCOUNT] each month (#597). */
+    STANDING_INSTRUCTION,
+
+    /** A due date of [STANDING_INSTRUCTION] on which nothing was due (#597). */
+    STANDING_INSTRUCTION_RUN,
+
     /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_ACCOUNT_REQUEST,
 
@@ -418,6 +424,7 @@ object SegregationRegistry {
             "{interest_declaration_id}" to resource(ResourceKind.BOSA_INTEREST_DECLARATION),
             "{savings_account_id}" to resource(ResourceKind.SAVINGS_ACCOUNT),
             "{savings_withdrawal_id}" to resource(ResourceKind.SAVINGS_WITHDRAWAL),
+            "{standing_instruction_id}" to resource(ResourceKind.STANDING_INSTRUCTION),
             "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
@@ -624,6 +631,7 @@ object SegregationRegistry {
             "PayWithdrawalNoticeRequest|signed_by[]" to SIGNED_BY,
             "PlaceTermRequest|maturity.signed_by[]" to SIGNED_BY,
             "TermMaturityRequest|signed_by[]" to SIGNED_BY,
+            "CreateStandingInstructionRequest|target.signed_by[]" to SIGNED_BY,
         )
 
     /**
@@ -702,6 +710,10 @@ object SegregationRegistry {
                 "the year and the appropriation are read once the product's terms are in force, " +
                 "which the suite does not set up; BosaInterestApiIntegrationTests refuses " +
                 "another tenant's year, DeclaredInterestIntegrationTests its appropriation",
+            "POST /api/{version}/deposits/savings-accounts/{savings_account_id}" +
+                "/standing-instructions" to
+                "an account money can't go to is refused as an unknown one is; " +
+                "StandingInstructionApiIntegrationTests refuses another tenant's account",
             "POST /api/{version}/deposits/savings-accounts/{savings_account_id}" +
                 "/bosa-contributions" to DEPOSIT_DESTINATION,
             "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/transfers" to

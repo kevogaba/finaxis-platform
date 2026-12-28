@@ -28,6 +28,7 @@ import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
 import com.finaxis.platform.member.application.query.MemberActor
+import com.finaxis.platform.payments.LedgerObligationProvider
 import com.finaxis.platform.regulatory.application.catalog.ProposedParameter
 import com.finaxis.platform.regulatory.application.packs.PackVersionDecisionService
 import com.finaxis.platform.regulatory.application.packs.PackVersionProposalService
@@ -113,6 +114,35 @@ internal class DepositProductFixture(
         types: List<String>?,
         interestTax: String? = null,
     ) = publish(tenant.pack, from, types, PackExtras(interestTax = interestTax))
+
+    /**
+     * Lets the test's own products (`LedgerObligationProvider`) take what a member of [tenant]
+     * pays them out of the clearing account, in any branch.
+     */
+    fun approveObligationRules(tenant: Tenant) {
+        val ledger = ledgerTenant(tenant.id, tenant.maker, tenant.checker, tenant.accounts)
+        val clearing = AccountRole.CLEARING
+        approveRule(
+            ledger,
+            LedgerObligationProvider.EVENT,
+            clearing to LedgerObligationProvider.PAID,
+            AccountRole.FEES to LedgerObligationProvider.PAID,
+        )
+        approveRule(
+            ledger,
+            "CLEARING_MOVED",
+            clearing to "CLEARING_OUT",
+            clearing to "CLEARING_IN",
+        )
+        bean<OrganisationSettingsStore>().upsertSetting(
+            tenant.id,
+            "payments_mapping_set_id",
+            "${tenant.mappingSetId}",
+            "STRING",
+            false,
+            tenant.maker,
+        )
+    }
 
     /** Another approved mapping set of [tenant], with [changes] to the accounts of its own. */
     fun mappingSetWith(
@@ -309,29 +339,44 @@ internal class DepositProductFixture(
         tenant: PostingRuleFixture.Tenant,
         event: DepositPostingEvent,
     ) {
+        // What may arrive in another branch is stated once for each side; the rest is one amount.
+        val (debit, credit) =
+            if (event in BETWEEN_ACCOUNTS) "${FACT}_OUT" to "${FACT}_IN" else FACT to FACT
+        approveRule(
+            tenant,
+            event.name,
+            event.debits.single() to debit,
+            event.credits.single() to credit,
+        )
+    }
+
+    /** Approves the rule of [event], which moves the fact of each side on its role's account. */
+    private fun approveRule(
+        tenant: PostingRuleFixture.Tenant,
+        event: String,
+        debit: Pair<AccountRole, String>,
+        credit: Pair<AccountRole, String>,
+    ) {
         val rule =
             withRequestContext {
                 ruleService.createRule(
                     CreatePostingRuleCommand(
                         organisationId = tenant.organisationId,
                         actorId = tenant.maker,
-                        code = event.name.replace('_', '-'),
-                        name = "Rule ${event.name}",
-                        selector = PostingRuleSelector(event.name, null, null),
+                        code = event.replace('_', '-'),
+                        name = "Rule $event",
+                        selector = PostingRuleSelector(event, null, null),
                     ),
                 )
             }
-        // What may arrive in another branch is stated once for each side; the rest is one amount.
-        val (debit, credit) =
-            if (event in BETWEEN_ACCOUNTS) "${FACT}_OUT" to "${FACT}_IN" else FACT to FACT
         val legs =
             listOf(
-                roleLeg(1, PostingSide.DEBIT, event.debits.single()).copy(amountSource = debit),
-                roleLeg(2, PostingSide.CREDIT, event.credits.single()).copy(amountSource = credit),
+                roleLeg(1, PostingSide.DEBIT, debit.first).copy(amountSource = debit.second),
+                roleLeg(2, PostingSide.CREDIT, credit.first).copy(amountSource = credit.second),
             )
         val version = rules.draftVersion(tenant, BUSINESS_DATE, rule = rule.id, versionLegs = legs)
-        val samples =
-            setOf(debit, credit).map { FinancialFact(it, MonetaryAmount(BigDecimal("100"), "KES")) }
+        val sample = MonetaryAmount(BigDecimal("100"), "KES")
+        val samples = setOf(debit.second, credit.second).map { FinancialFact(it, sample) }
         rules.submit(tenant, version, samples)
         withRequestContext {
             ruleService.approve(rules.transition(tenant, version.id, tenant.checker))

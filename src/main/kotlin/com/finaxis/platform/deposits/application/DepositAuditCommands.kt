@@ -11,7 +11,9 @@ import com.finaxis.platform.deposits.application.account.DepositAccountRequest
 import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositMovement
 import com.finaxis.platform.deposits.application.account.SavingsWithdrawal
+import com.finaxis.platform.deposits.application.charge.MonthCharge
 import com.finaxis.platform.deposits.application.declaration.InterestDeclaration
+import com.finaxis.platform.deposits.application.instruction.StandingInstruction
 import com.finaxis.platform.deposits.application.interest.InterestRun
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
@@ -272,6 +274,49 @@ object DepositAuditCommands {
                     "valueDate" to run.accruedOn.toString(),
                     "accounts" to accounts,
                 ),
+        )
+
+    /** A month's [charge] taken from [accounts] accounts; never how much. */
+    fun monthCharged(
+        charge: MonthCharge,
+        accounts: Int,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_SYSTEM,
+            actorId = SystemActor.ID.toString(),
+            tenantId = charge.scope.organisationId.toString(),
+            action = DepositAuditActions.CHARGE_MONTH,
+            resourceType = "DEPOSIT_PRODUCT",
+            resourceId = charge.scope.productId.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            branchId = charge.scope.branchId.toString(),
+            metadata =
+                mapOf(
+                    "family" to charge.scope.family.name,
+                    "kind" to charge.kind.name,
+                    "month" to charge.month.toString(),
+                    "accounts" to accounts,
+                ),
+        )
+
+    /** An act on the standing [instruction] of [account]; never its amount. */
+    fun instruction(
+        action: String,
+        actorId: UUID,
+        account: DepositAccount,
+        instruction: StandingInstruction,
+    ): AuditCommand =
+        aboutAccount(
+            action,
+            actorId,
+            account,
+            buildMap {
+                put("standingInstructionId", instruction.id.toString())
+                put("kind", instruction.terms.kind.name)
+                put("targetType", instruction.terms.target.type.name)
+                put("status", instruction.status.name)
+                instruction.nextRunOn?.let { put("nextRunOn", it.toString()) }
+            },
         )
 
     /**
