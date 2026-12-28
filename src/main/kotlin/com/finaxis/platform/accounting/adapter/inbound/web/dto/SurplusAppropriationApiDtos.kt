@@ -96,6 +96,8 @@ data class AmendSurplusAppropriationRequest(
 /** Request payload of an act that may carry a reason; the service says which require one. */
 data class AppropriationReasonRequest(
     val reason: String? = null,
+    @field:Schema(description = READ_VERSION_NOTE)
+    val rowVersion: Long? = null,
 )
 
 /** Request payload that reverses a posted appropriation. */

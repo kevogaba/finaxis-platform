@@ -242,6 +242,7 @@ class PostingRuleVersionController(
                 versionId = id,
                 previewFacts = request?.previewFacts.toFacts(),
                 mappingSetId = request?.mappingSetId,
+                expectedRowVersion = request?.rowVersion,
             ),
         )
         return versionResponse(queries, context.organisationId, id, context.actorId)
@@ -294,7 +295,8 @@ class PostingRuleVersionController(
     fun approve(
         @PathVariable id: UUID,
         @RequestBody(required = false) @Valid request: PostingRuleTransitionRequest?,
-    ): PostingRuleVersionResponse = transition(id, request?.reason) { rules.approve(it) }
+    ): PostingRuleVersionResponse =
+        transition(id, request?.reason, request?.rowVersion) { rules.approve(it) }
 
     /** Rejects a submitted version back to DRAFT. */
     @PostMapping("/{id}/reject")
@@ -337,7 +339,8 @@ class PostingRuleVersionController(
     fun reject(
         @PathVariable id: UUID,
         @RequestBody(required = false) @Valid request: PostingRuleTransitionRequest?,
-    ): PostingRuleVersionResponse = transition(id, request?.reason) { rules.reject(it) }
+    ): PostingRuleVersionResponse =
+        transition(id, request?.reason, request?.rowVersion) { rules.reject(it) }
 
     /** Withdraws a draft version. */
     @PostMapping("/{id}/cancel")
@@ -383,7 +386,8 @@ class PostingRuleVersionController(
     fun cancel(
         @PathVariable id: UUID,
         @RequestBody(required = false) @Valid request: PostingRuleTransitionRequest?,
-    ): PostingRuleVersionResponse = transition(id, request?.reason) { rules.cancel(it) }
+    ): PostingRuleVersionResponse =
+        transition(id, request?.reason, request?.rowVersion) { rules.cancel(it) }
 
     /** Retires the rule's active version on a date. */
     @PostMapping("/{id}/retire")
@@ -430,7 +434,7 @@ class PostingRuleVersionController(
         @PathVariable id: UUID,
         @RequestBody(required = false) @Valid request: RetirePostingRuleVersionRequest?,
     ): PostingRuleVersionResponse =
-        transition(id, request?.reason, request?.effectiveTo) {
+        transition(id, request?.reason, request?.rowVersion, request?.effectiveTo) {
             rules.retire(it)
         }
 
@@ -496,6 +500,7 @@ class PostingRuleVersionController(
     private fun transition(
         id: UUID,
         reason: String?,
+        rowVersion: Long?,
         effectiveTo: LocalDate? = null,
         act: (PostingRuleVersionTransitionCommand) -> Unit,
     ): PostingRuleVersionResponse {
@@ -507,6 +512,7 @@ class PostingRuleVersionController(
                 versionId = id,
                 reason = reason,
                 effectiveTo = effectiveTo,
+                expectedRowVersion = rowVersion,
             ),
         )
         return versionResponse(queries, context.organisationId, id, context.actorId)

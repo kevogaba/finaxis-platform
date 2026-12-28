@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.AccountMappingRes
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.AccountMappingSetResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.AmendAccountMappingSetRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.CreateAccountMappingSetRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.RecordVersionRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.accounts
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.blankToNull
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
@@ -339,11 +340,17 @@ class AccountMappingSetController(
     )
     fun submit(
         @PathVariable id: UUID,
+        @RequestBody(required = false) request: RecordVersionRequest?,
     ): AccountMappingSetResponse {
         val context = contexts.requireTenantContext()
         return sets
             .submit(
-                AccountMappingSetDecisionCommand(context.organisationId, context.actorId, id),
+                AccountMappingSetDecisionCommand(
+                    context.organisationId,
+                    context.actorId,
+                    id,
+                    expectedRowVersion = request?.rowVersion,
+                ),
             ).toResponse()
     }
 
@@ -386,11 +393,17 @@ class AccountMappingSetController(
     )
     fun approve(
         @PathVariable id: UUID,
+        @RequestBody(required = false) request: RecordVersionRequest?,
     ): AccountMappingSetResponse {
         val context = contexts.requireTenantContext()
         return sets
             .approve(
-                AccountMappingSetDecisionCommand(context.organisationId, context.actorId, id),
+                AccountMappingSetDecisionCommand(
+                    context.organisationId,
+                    context.actorId,
+                    id,
+                    expectedRowVersion = request?.rowVersion,
+                ),
             ).toResponse()
     }
 
@@ -435,6 +448,7 @@ class AccountMappingSetController(
                     context.actorId,
                     id,
                     request?.reason,
+                    request?.rowVersion,
                 ),
             ).toResponse()
     }
@@ -482,6 +496,7 @@ class AccountMappingSetController(
                     context.actorId,
                     id,
                     request?.reason,
+                    request?.rowVersion,
                 ),
             ).toResponse()
     }
@@ -530,6 +545,7 @@ class AccountMappingSetController(
                     context.actorId,
                     id,
                     request?.reason,
+                    request?.rowVersion,
                 ),
             ).toResponse()
     }

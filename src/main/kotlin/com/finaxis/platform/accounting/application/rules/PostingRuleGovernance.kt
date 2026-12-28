@@ -114,7 +114,8 @@ class PostingRuleGovernance(
     }
 
     /**
-     * The amendment was prepared against the draft as it stands, not against an earlier view.
+     * The amendment or the decision was prepared against the version as it stands, not against an
+     * earlier view.
      *
      * The expected version comes from the *caller*: read under the lock it would always equal
      * itself, and comparing a value to itself protects nobody - the defect issue #127 removed.
@@ -420,7 +421,7 @@ class PostingRuleGovernance(
         fun staleEdit(): ConflictException =
             ConflictException(
                 code = PostingErrorCodes.POSTING_RULE_VERSION_STALE,
-                safeDetail = "The version changed while it was being amended; reload and retry.",
+                safeDetail = "The version changed since it was read; reload and retry.",
             )
     }
 }

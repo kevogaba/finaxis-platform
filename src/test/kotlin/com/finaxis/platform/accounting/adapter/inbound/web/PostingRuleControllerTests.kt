@@ -676,7 +676,7 @@ class PostingRuleControllerTests
             ).forEach { (act, authority) ->
                 post(
                     "${ApiPaths.ACCOUNTING_POSTING_RULE_VERSIONS}/${version.id}/$act",
-                    """{"reason":"because"}""",
+                    """{"reason":"because","row_version":4}""",
                     authority,
                 ).andExpect {
                     status { isOk() }
@@ -695,13 +695,23 @@ class PostingRuleControllerTests
             verify(rules, org.mockito.kotlin.times(2)).cancel(commands.capture())
             verify(rules).retire(commands.capture())
             val plain =
-                PostingRuleVersionTransitionCommand(organisationId, actorId, version.id, "because")
+                PostingRuleVersionTransitionCommand(
+                    organisationId,
+                    actorId,
+                    version.id,
+                    "because",
+                    expectedRowVersion = 4,
+                )
             assertEquals(plain, commands.allValues[0])
             assertEquals(plain, commands.allValues[1])
             assertEquals(plain, commands.allValues[2])
             assertEquals(plain, commands.allValues[3])
             assertEquals(
-                plain.copy(reason = "Withdrawn", effectiveTo = LocalDate.of(2027, 12, 31)),
+                plain.copy(
+                    reason = "Withdrawn",
+                    effectiveTo = LocalDate.of(2027, 12, 31),
+                    expectedRowVersion = null,
+                ),
                 commands.allValues[4],
             )
         }

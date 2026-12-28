@@ -269,6 +269,7 @@ class PostingRuleService(
                 command.organisationId,
                 command.actorId,
                 command.versionId,
+                expectedRowVersion = command.expectedRowVersion,
             )
         return move(
             transition,
@@ -873,6 +874,7 @@ class PostingRuleService(
         }
         val current = lockedVersion(command.organisationId, command.versionId)
         val definition = requireLegal(current, transition)
+        command.expectedRowVersion?.let { governance.requireCurrentVersion(current, it) }
         underLock(current)
 
         if (!rules.updateStatus(
@@ -1225,6 +1227,8 @@ data class PostingRuleVersionTransitionCommand(
     val versionId: UUID,
     val reason: String? = null,
     val effectiveTo: LocalDate? = null,
+    /** The row version the actor read; null when the caller did not say. */
+    val expectedRowVersion: Long? = null,
 )
 
 /**
@@ -1243,6 +1247,8 @@ data class SubmitPostingRuleVersionCommand(
     val previewFacts: List<FinancialFact>,
     /** The mapping set the version is previewed through (R4); null previews arithmetic only. */
     val mappingSetId: UUID? = null,
+    /** The row version the actor read; null when the caller did not say. */
+    val expectedRowVersion: Long? = null,
 )
 
 /**

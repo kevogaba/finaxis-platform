@@ -182,6 +182,7 @@ class AccountMappingSetService(
         if (set.createdBy != command.actorId) {
             controls.refuse(attempt, notTheMaker())
         }
+        requireAsRead(set, command)
         val mappings = sets.findMappings(command.organisationId, set.id)
         mappings.forEach { requireMappableNow(command.organisationId, it) }
         compatibility.requireSetFitsRules(command.organisationId, roleMap(mappings))
@@ -214,6 +215,7 @@ class AccountMappingSetService(
         controls.requireNotMaker(attempt, listOf(set.createdBy, set.submittedBy)) {
             selfApproval()
         }
+        requireAsRead(set, command)
         val mappings = sets.findMappings(command.organisationId, set.id)
         lockMappedAccounts(command.organisationId, mappings)
         compatibility.requireSetFitsRules(command.organisationId, roleMap(mappings))
@@ -324,6 +326,7 @@ class AccountMappingSetService(
         approvedBy: UUID? = null,
     ): AccountMappingSet {
         val definition = requireLegal(set, transition)
+        requireAsRead(set, command)
         val moved =
             sets.move(
                 set,
@@ -365,6 +368,16 @@ class AccountMappingSetService(
                 "A ${set.status} mapping set cannot undergo ${transition.name}.",
             cause = ex,
         )
+    }
+
+    /** The decision was taken on [set] as it stands, when the caller said which version it read. */
+    private fun requireAsRead(
+        set: AccountMappingSet,
+        command: AccountMappingSetDecisionCommand,
+    ) {
+        if (command.expectedRowVersion != null && set.rowVersion != command.expectedRowVersion) {
+            throw stale()
+        }
     }
 
     private fun lockedSet(
@@ -581,4 +594,5 @@ data class AccountMappingSetDecisionCommand(
     val actorId: UUID,
     val setId: UUID,
     val reason: String? = null,
+    val expectedRowVersion: Long? = null,
 )

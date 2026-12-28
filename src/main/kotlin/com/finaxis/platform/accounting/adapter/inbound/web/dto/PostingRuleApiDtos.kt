@@ -210,6 +210,8 @@ data class AmendPostingRuleVersionRequest(
  */
 data class PostingRuleTransitionRequest(
     val reason: String? = null,
+    @field:Schema(description = READ_VERSION_NOTE)
+    val rowVersion: Long? = null,
 )
 
 /** Request payload of a retirement: the reason and the last date the version governs. */
@@ -220,6 +222,8 @@ data class RetirePostingRuleVersionRequest(
         description = "dd-MM-yyyy. Required; a retirement without it is refused by the service.",
     )
     val effectiveTo: LocalDate? = null,
+    @field:Schema(description = READ_VERSION_NOTE)
+    val rowVersion: Long? = null,
 )
 
 /**
@@ -274,6 +278,8 @@ data class SubmitPostingRuleVersionRequest(
     val previewFacts: List<@Valid FinancialFactRequest>? = null,
     @field:Schema(nullable = true, description = "An approved account mapping set.")
     val mappingSetId: UUID? = null,
+    @field:Schema(description = READ_VERSION_NOTE)
+    val rowVersion: Long? = null,
 )
 
 /** Request payload of a version preview: sample facts, and how a defect is reported. */

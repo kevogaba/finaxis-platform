@@ -83,6 +83,14 @@ class OpeningBalanceApiIntegrationTests(
             status { isOk() }
             jsonPath("$.status") { value("PENDING_APPROVAL") }
         }
+        val pending = get(t, t.checker, "$BATCHES/$id").long("row_version")
+        listOf("approve", "reject").forEach { act ->
+            val stale = """{"reason":"Read earlier","row_version":${pending - 1}}"""
+            post(t, t.checker, "$BATCHES/$id/$act", stale).andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value(PostingErrorCodes.OPENING_BATCH_STALE) }
+            }
+        }
         post(t, t.checker, "$BATCHES/$id/reject", null).andExpect {
             status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.OPENING_REJECT_REASON_REQUIRED) }
@@ -92,7 +100,11 @@ class OpeningBalanceApiIntegrationTests(
                 status { isOk() }
                 jsonPath("$.status") { value("DRAFT") }
             }
-        post(t, t.maker, "$BATCHES/$id/submit", null).andExpect { status { isOk() } }
+        val returned = get(t, t.maker, "$BATCHES/$id").long("row_version")
+        post(t, t.maker, "$BATCHES/$id/submit", """{"row_version":${returned - 1}}""")
+            .andExpect { status { isConflict() } }
+        post(t, t.maker, "$BATCHES/$id/submit", """{"row_version":$returned}""")
+            .andExpect { status { isOk() } }
 
         val detail = get(t, t.maker, "$BATCHES/$id")
         assertEquals(2, detail.get("line_count").asInt())

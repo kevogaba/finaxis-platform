@@ -127,10 +127,11 @@ class AppropriationPreparationService(
     fun submit(
         context: AccountingContext,
         appropriationId: UUID,
+        expectedRowVersion: Long? = null,
     ): SurplusAppropriation {
         val attempt =
             prepared(context, AccountingAuditActions.APPROPRIATION_SUBMIT, appropriationId)
-        val draft = lockOwnDraft(attempt, context, appropriationId, null)
+        val draft = lockOwnDraft(attempt, context, appropriationId, expectedRowVersion)
         val input = draft.toInput()
         val judged = validator.judge(context.organisationId, input)
         validator.requireRules(context.organisationId, input, judged)
@@ -237,12 +238,7 @@ class AppropriationPreparationService(
                 safeDetail = "Only a draft appropriation can change.",
             )
         }
-        if (expectedRowVersion != null && draft.rowVersion != expectedRowVersion) {
-            throw ConflictException(
-                code = PostingErrorCodes.APPROPRIATION_STALE,
-                safeDetail = "The appropriation changed since it was read.",
-            )
-        }
+        draft.requireAsRead(expectedRowVersion)
     }
 
     private fun reread(

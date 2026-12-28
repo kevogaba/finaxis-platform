@@ -7,6 +7,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningBalanceRea
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningBatchResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningLineResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.PostedJournalResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.RecordVersionRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ReplaceOpeningLinesRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.accounts
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.journals
@@ -409,9 +410,10 @@ class OpeningBalanceController(
     )
     fun submit(
         @PathVariable id: UUID,
+        @RequestBody(required = false) request: RecordVersionRequest?,
     ): OpeningBatchResponse {
         val context = contexts.requireTenantContext()
-        return preparation.submit(context, id).toResponse()
+        return preparation.submit(context, id, request?.rowVersion).toResponse()
     }
 
     /** Approves a pending batch and posts its opening journals. */
@@ -452,7 +454,7 @@ class OpeningBalanceController(
         @RequestBody(required = false) request: OpeningBalanceReasonRequest?,
     ): OpeningBatchResponse {
         val context = contexts.requireTenantContext()
-        val result = posting.approve(context, id, request?.reason)
+        val result = posting.approve(context, id, request?.reason, request?.rowVersion)
         return result.batch.toResponse(journals = result.receipt.journals.map(::journalOf))
     }
 
@@ -492,7 +494,9 @@ class OpeningBalanceController(
         @RequestBody(required = false) request: OpeningBalanceReasonRequest?,
     ): OpeningBatchResponse {
         val context = contexts.requireTenantContext()
-        return posting.reject(context, id, request?.reason.orEmpty()).toResponse()
+        return posting
+            .reject(context, id, request?.reason.orEmpty(), request?.rowVersion)
+            .toResponse()
     }
 
     /** Withdraws a draft. Only its maker may. */

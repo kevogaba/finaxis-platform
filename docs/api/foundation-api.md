@@ -5261,6 +5261,12 @@ thresholds, exchange rates and tolerances, reconciliation runs, daily-balance re
 manual-journal revisions. The other accounting records name people as `{"id", "display_name"}`
 in the field itself.
 
+**What was read.** Submitting, approving, rejecting or returning an opening batch, a surplus
+appropriation, a mapping set or a posting-rule version takes an optional `row_version`, and so do
+the cancellation and retirement of the last two. When it is given and the record has changed since,
+the act is refused with that record's `_stale` code (409) and nothing moves; without it the act is
+not checked, as before. Send it, so nobody approves lines they have not seen.
+
 **Keyset page.** The list is `{"items": [...], "next_cursor": "1020", "page_size": 25}`, in
 account-code order. `next_cursor` is the last code returned (a code is public and stateless, so
 it is not sealed) and is `null` on the last page; send it back as `cursor`. `size` defaults to
@@ -5858,7 +5864,7 @@ actor or an organisation is 400 `invalid_json`.
 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
-| POST | `/exchange-rates` | Propose 1 to 100 rates, all or none, 201 | `exchange_rate.propose` |
+| POST | `/exchange-rates` | Propose 1 to 100 rates, all or none, 201; a refusal about one names it as `rates[n]` in `violations` | `exchange_rate.propose` |
 | POST | `/exchange-rates/{id}/approve` | Approve; supersedes the rate in force | `exchange_rate.approve` |
 | POST | `/exchange-rates/{id}/reject` | Reject with a reason | `exchange_rate.approve` |
 | POST | `/exchange-rates/{id}/withdraw` | Withdraw (proposer only) | `exchange_rate.propose` |

@@ -97,6 +97,8 @@ data class AmendAccountMappingSetRequest(
  */
 data class AccountMappingReasonRequest(
     val reason: String? = null,
+    @field:Schema(description = READ_VERSION_NOTE)
+    val rowVersion: Long? = null,
 )
 
 /** Public representation of one account-mapping set, without its mappings. */
