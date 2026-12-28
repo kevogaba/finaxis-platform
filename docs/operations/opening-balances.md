@@ -74,7 +74,9 @@ No amount limit applies to an opening: `opening_balance.approve` alone authorise
    approval (`Row n`) names the stored line, not the CSV row.
 4. Check the totals on `GET .../{id}`: `total_debit` must equal `total_credit`, in the functional
    currency. Re-read the batch if the `row_version` has moved.
-5. `POST .../{id}/submit` by the maker. The batch is judged now, and a refusal leaves it a `DRAFT`.
+5. `GET .../{id}/readiness` lists everything a submission would refuse, so the maker corrects it all
+   at once. It changes nothing.
+6. `POST .../{id}/submit` by the maker. The batch is judged now, and a refusal leaves it a `DRAFT`.
 
 ## Approving
 
@@ -85,6 +87,7 @@ No amount limit applies to an opening: `opening_balance.approve` alone authorise
    nothing and consumes no journal number.
 3. If the checker rejects instead, `POST .../{id}/reject` requires a reason and returns the batch to
    `DRAFT`. The maker amends and resubmits.
+4. While it waits, the maker may take it back with `POST .../{id}/withdraw`. It is a `DRAFT` again.
 
 ## Checks after approval
 
@@ -125,10 +128,10 @@ the draft is gone (`accounting.opening_batch_exists`, 409). An administrator cal
 ## Audit
 
 Every act writes one audit row: `opening_balance.create`, `.amend`, `.replace_lines`, `.submit`,
-`.approve`, `.reject`, `.cancel`, `.cancel_stranded` and `.reverse`. Each row holds the status and
-the posting date, plus the line count (`replace_lines`), the journal id (`approve`) or the reason's
-length (`reject`, `cancel`, `cancel_stranded`, `reverse`). None holds an amount or the reason's
-text. The configuration change log is not written: approval is not a configuration change
+`.withdraw`, `.approve`, `.reject`, `.cancel`, `.cancel_stranded` and `.reverse`. Each row holds the
+status and the posting date, plus the line count (`replace_lines`), the journal id (`approve`) or
+the reason's length (`reject`, `cancel`, `cancel_stranded`, `reverse`). None holds an amount or the
+reason's text. The configuration change log is not written: approval is not a configuration change
 (ADR 0061 ruling 8).
 
 ## What this runbook does not cover

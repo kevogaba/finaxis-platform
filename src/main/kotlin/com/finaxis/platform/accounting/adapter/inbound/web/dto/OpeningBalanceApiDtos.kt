@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
 import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.opening.OpeningBatchProblem
 import com.finaxis.platform.accounting.application.opening.OpeningLineInput
 import com.finaxis.platform.accounting.domain.OpeningBatch
 import com.finaxis.platform.accounting.domain.OpeningBatchStatus
@@ -138,6 +139,20 @@ data class OpeningBatchResponse(
     val people: List<ActorRefResponse>? = null,
 )
 
+/** Whether a batch can be submitted or approved now, and what stands in the way. */
+data class OpeningBatchReadinessResponse(
+    val ready: Boolean,
+    val problems: List<OpeningBatchProblemResponse>,
+)
+
+/** One refusal the act would answer with; `line_number` when it is about one line. */
+data class OpeningBatchProblemResponse(
+    @field:Schema(example = "accounting.opening_batch_unbalanced")
+    val code: String,
+    val detail: String,
+    val lineNumber: Int?,
+)
+
 /** One line of a batch, with its derived rate and functional amount. */
 data class OpeningLineResponse(
     val lineNumber: Int,
@@ -219,4 +234,11 @@ fun OpeningLineRequest.toInput(lineNumber: Int): OpeningLineInput =
         currencyCode = requireNotNull(currency),
         exchangeRate = exchangeRate?.let(::BigDecimal),
         subledgerItemCount = subledgerItemCount,
+    )
+
+/** Projects what a check found onto its public representation. */
+fun List<OpeningBatchProblem>.toReadiness() =
+    OpeningBatchReadinessResponse(
+        ready = isEmpty(),
+        problems = map { OpeningBatchProblemResponse(it.code, it.detail, it.lineNumber) },
     )

@@ -6078,6 +6078,7 @@ the lines are offset pages. Dates are `dd-MM-yyyy`; amounts and rates are plain 
 | --- | --- | --- | --- |
 | GET | `/opening-balances` | Offset page, filter `status` | `opening_balance.view` |
 | GET | `/opening-balances/{id}` | One batch with `total_debit`, `total_credit`, `line_count` and the `journals` its approval posted | `opening_balance.view` |
+| GET | `/opening-balances/{id}/readiness` | What submitting a `DRAFT`, or approving a waiting batch, would refuse now: `{"ready", "problems": [{"code", "detail", "line_number"}]}`; 409 for any other batch | `opening_balance.view` |
 | GET | `/opening-balances/{id}/lines` | The batch's lines, each with the account's code and name, offset page | `opening_balance.view` |
 | POST | `/opening-balances` | Create a `DRAFT` `{"opening_date"?, "description"?}`, 201 | `opening_balance.prepare` |
 | PATCH | `/opening-balances/{id}` | Amend a `DRAFT` by its maker: `{"row_version", "opening_date"?, "description"?}` | `opening_balance.prepare` |
@@ -6086,6 +6087,7 @@ the lines are offset pages. Dates are `dd-MM-yyyy`; amounts and rates are plain 
 | POST | `/opening-balances/{id}/submit` | Submit a `DRAFT` by its maker; the batch is judged now | `opening_balance.prepare` |
 | POST | `/opening-balances/{id}/approve` | Approve by a second person; posts the journals, 200 with `journals` | `opening_balance.approve` |
 | POST | `/opening-balances/{id}/reject` | Return a pending batch to `DRAFT`: `{"reason"}`, required | `opening_balance.approve` |
+| POST | `/opening-balances/{id}/withdraw` | Take a waiting batch back to `DRAFT` by its maker: `{"row_version"?}` | `opening_balance.prepare` |
 | POST | `/opening-balances/{id}/cancel` | Withdraw a `DRAFT` by its maker: `{"reason"?}` | `opening_balance.prepare` |
 | POST | `/opening-balances/{id}/cancel-stranded` | Cancel a `DRAFT` whose maker can no longer act: `{"reason"}`, break-glass | `accounting_draft.cancel`, `opening_balance.view` |
 | POST | `/opening-balances/{id}/reverse` | Reverse a `POSTED` batch before trading: `{"reason"}`, break-glass; 200 with `journals` | `opening_balance.reverse` |

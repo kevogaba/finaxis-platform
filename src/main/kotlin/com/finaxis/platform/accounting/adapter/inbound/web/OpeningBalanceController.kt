@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.AmendOpeningBatch
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.CreateOpeningBatchRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ImportOpeningCsvRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningBalanceReasonRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningBatchReadinessResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningBatchResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.OpeningLineResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.PostedJournalResponse
@@ -14,6 +15,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.journals
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toInput
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.toReadiness
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.RecordReferenceQueryService
@@ -145,6 +147,33 @@ class OpeningBalanceController(
             journals = references.journals(context, view, detail.batch.postingRequestId),
             people = actors.people(context, view, detail.batch.personIds()),
         )
+    }
+
+    /** Says what submitting or approving the batch would refuse now. */
+    @GetMapping("/{id}/readiness")
+    @PreAuthorize("hasAuthority('opening_balance.view')")
+    @Operation(
+        summary = "Check an opening-balance batch",
+        description =
+            "Everything that submitting a DRAFT, or approving a batch that waits, would refuse " +
+                "now, by the same rules. It changes nothing, and the act checks again.",
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "What is wrong, or nothing",
+            content = [
+                Content(schema = Schema(implementation = OpeningBatchReadinessResponse::class)),
+            ],
+        ),
+        ApiResponse(responseCode = "404", description = "Batch not found in the tenant"),
+        ApiResponse(responseCode = "409", description = "Neither a draft nor waiting"),
+    )
+    fun readiness(
+        @PathVariable id: UUID,
+    ): OpeningBatchReadinessResponse {
+        val context = contexts.requireTenantContext()
+        return queries.problems(context.organisationId, context.actorId, id).toReadiness()
     }
 
     /** Lists one page of a batch's lines in line-number order. */
@@ -497,6 +526,45 @@ class OpeningBalanceController(
         return posting
             .reject(context, id, request?.reason.orEmpty(), request?.rowVersion)
             .toResponse()
+    }
+
+    /** Takes a batch that waits for a checker back to draft, by its maker. */
+    @PostMapping("/{id}/withdraw")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @PreAuthorize("hasAuthority('opening_balance.prepare')")
+    @Operation(
+        summary = "Withdraw a submitted opening-balance batch",
+        description =
+            "Takes a batch that waits for approval back to DRAFT, by its maker, who can then " +
+                "correct it and submit it again.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "Batch is a draft again",
+            content = [Content(schema = Schema(implementation = OpeningBatchResponse::class))],
+        ),
+        ApiResponse(responseCode = "403", description = "Only the maker may withdraw the batch"),
+        ApiResponse(responseCode = "404", description = "Batch not found in the tenant"),
+        ApiResponse(responseCode = "409", description = "Not waiting for approval, or changed"),
+    )
+    fun withdraw(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) request: RecordVersionRequest?,
+    ): OpeningBatchResponse {
+        val context = contexts.requireTenantContext()
+        return preparation.withdraw(context, id, request?.rowVersion).toResponse()
     }
 
     /** Withdraws a draft. Only its maker may. */

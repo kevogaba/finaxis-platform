@@ -273,6 +273,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `opening_balance.submit` (`HIGH`; #520) | `OPENING_BALANCE_BATCH` | `status`, `postingDate` |
 | `opening_balance.approve` (`CRITICAL`; #520: the checker's approval posts the journals) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `journalEntryId` (the primary journal), `journalsPosted`, `lineCount`, `reasonLength` |
 | `opening_balance.reject` (`HIGH`; #520) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reasonLength` |
+| `opening_balance.withdraw` (`HIGH`: the maker takes a waiting batch back) | `OPENING_BALANCE_BATCH` | `status`, `postingDate` |
 | `opening_balance.cancel` (`HIGH`; #520: the maker's withdrawal) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reasonLength` |
 | `opening_balance.cancel_stranded` (`HIGH`; #520: an administrator, break-glass) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reasonLength` |
 | `opening_balance.reverse` (`CRITICAL`; #520: break-glass, before trading) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reversalJournalEntryId` (the primary reversal), `journalsPosted`, `reasonLength` |

@@ -37,6 +37,9 @@ enum class OpeningBatchTransition {
     /** Awaiting a checker back to draft, with a reason. */
     REJECT,
 
+    /** Awaiting a checker back to draft, taken back by its maker. */
+    WITHDRAW,
+
     /** Draft to cancelled. Terminal. */
     CANCEL,
 
@@ -87,6 +90,11 @@ object OpeningBatchLifecycle {
                 ),
                 definition(
                     OpeningBatchTransition.REJECT,
+                    OpeningBatchStatus.PENDING_APPROVAL,
+                    OpeningBatchStatus.DRAFT,
+                ),
+                definition(
+                    OpeningBatchTransition.WITHDRAW,
                     OpeningBatchStatus.PENDING_APPROVAL,
                     OpeningBatchStatus.DRAFT,
                 ),
