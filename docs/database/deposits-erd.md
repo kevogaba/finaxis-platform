@@ -190,11 +190,12 @@ APP, TENANT.
 | --- | --- | --- | --- |
 | `deposit_account_id`, `deposit_family` | `UUID`, Family | no | Together a key to the account |
 | `movement_type` | `TEXT` | no | `CREDIT`, `WITHDRAWAL`, `TRANSFER_IN`, `TRANSFER_OUT`, `INTEREST`, `CHARGE`, `OFFSET`, `REFUND`, `UNCLAIMED`, `OPENING`, `REVERSAL` |
-| `amount` | Money | no | Signed and not zero: positive for `CREDIT`, `TRANSFER_IN`, `INTEREST`, `OPENING`; negative for the others; either for `REVERSAL` |
+| `amount` | Money | no | Signed and not zero, but that tax may take all of an `INTEREST` (#592): positive for `CREDIT`, `TRANSFER_IN`, `INTEREST`, `OPENING`; negative for the others; either for `REVERSAL` |
 | `value_date` | `DATE` | no | The journal's posting date |
 | `source_reference` | `TEXT` | no | 1-200; `uq_deposit_movement_source (organisation_id, source_reference, deposit_account_id)` |
 | `journal_entry_id` | `UUID` | no | FK(journal_entry) |
 | `reverses_movement_id` | `UUID` | yes | FK(deposit_movement); set exactly for `REVERSAL`; unique |
+| `accrued_interest_change` | Money | yes | #592: by how much the movement moved the account's earned interest |
 
 `chk_deposit_movement_family`: a `BOSA` movement is never `WITHDRAWAL`, `TRANSFER_OUT`, `CHARGE` or
 `UNCLAIMED`. Index `(organisation_id, deposit_account_id, value_date, id)` for statements and for
@@ -303,10 +304,9 @@ Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps. Without `last_acti
 date counts as activity, so nobody turns dormant for want of history.
 
 **As built** (`V129`, #591). A line is read only while its batch is a draft or waits for approval;
-the account's `OPENING` movement is the lasting record. Two columns wait for what they feed:
-`accrued_interest` comes with #592's migration, and a fixed deposit's `term_placed_on`,
-`term_matures_on`, `term_rate` and `term_instruction` with #596's; until then fixed and call deposits
-are refused. A `CHILDREN` account opens without its child, who is named afterwards.
+the account's `OPENING` movement is the lasting record. `accrued_interest` is #592's (below). A
+fixed deposit's `term_placed_on`, `term_matures_on`, `term_rate` and `term_instruction` come with
+#596's migration; until then fixed and call deposits are refused. A `CHILDREN` account opens without its child, who is named afterwards.
 
 ## Savings interest (#592)
 
@@ -316,18 +316,34 @@ STD, TENANT. One day of one product in one branch.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `accrued_on` | `DATE` | no | `uq_interest_accrual_run (organisation_id, accrued_on, deposit_product_id, branch_id)` |
+| `accrued_on` | `DATE` | no | `uq_interest_accrual_run (organisation_id, deposit_product_id, branch_id, accrued_on)` |
 | `deposit_product_id`, `branch_id` | `UUID` | no | |
-| `status` | `TEXT` | no | `RUNNING`, `POSTED`, `PAID`; the last on a payment day |
+| `status` | `TEXT` | no | `RUNNING`, `POSTED`, `PAYMENT_DUE`, `PAID`; one `RUNNING` a product and branch |
 | `last_account_id` | `UUID` | yes | How far the batches are |
 | `accounts` | `INTEGER` | no | `>= 0` |
-| `total_accrued` | Money | no | `>= 0`; the day's sum, six decimals |
-| `carried_in`, `carried_out` | Money | no | `>= 0` and below one unit; what whole units left over |
-| `journal_entry_id` | `UUID` | yes | Null when no whole unit was reached |
+| `total_accrued` | Money | no | The day's sum, six decimals, less what undone credits had earned; may be negative |
+| `carried_in` | Money | no | Below one; what the day before could not post |
+| `carried_out` | Money | yes | Below one; null exactly while `RUNNING` |
+| `not_taken_back` | Money | no | `>= 0`; what undone credits had earned and the members had been paid |
+| `journal_entry_id` | `UUID` | yes | Set exactly when a whole unit was reached |
 
 Privileges: `SELECT, INSERT`, `UPDATE` of what a run changes and the stamps. The posted amount is
-`carried_in + total_accrued - carried_out`. The migration adds the entry type `ACCRUAL` to
-`chk_journal_entry_type`, `NOT VALID` and then validated, as `V58` did.
+`carried_in + total_accrued - carried_out`, never negative. The migration adds the entry type
+`ACCRUAL` to `chk_journal_entry_type`, `NOT VALID` and then validated, as `V74` did.
+
+**As built** (`V130`, #592). `PAYMENT_DUE` is the last day of a month, quarter or year the product
+pays on, until its accounts are credited. A payment that stopped is finished before the next day is
+worked out, because what is paid earns from that day on, and a period closes only once it is. Two columns say what moves an account's earned interest
+besides the days:
+
+- `deposit_movement.accrued_interest_change`: what an `INTEREST` movement paid with its tax
+  (negative; the movement's own amount is zero when the tax takes all of it), what an `OPENING`
+  brought in, and what its `REVERSAL` took back. Null for all others.
+- `deposit_opening_line.accrued_interest`: what the old books owed a savings account up to and with
+  the opening date, proved against the batch's line on the control account for interest payable.
+
+`GET /tenant/savings-products/{savings_product_id}/interest-runs` lists the days under
+`savings_product.view`.
 
 ## BOSA interest (#593)
 
@@ -548,7 +564,7 @@ planted violation. Each runs once for each family, and neither reads the other's
 | --- | --- | --- |
 | Positions | Each `ledger_balance` equals the sum of its movements | #591 |
 | Control | For each branch, a family's balances equal its control account | #591 |
-| Accrued interest | For each product and branch, the accounts' accrued interest less the last `carried_out` equals what was posted to interest payable and not paid | #592 |
+| Accrued interest | For each product and branch, the accounts' accrued interest equals the days' sums and what movements moved (the sweep counts those that differ); for each branch, what the days posted less what was paid equals the control account | #592 |
 | Days | No calendar day between the first and the last run is missing | #592 |
 | Declared interest | The allocations of a posted declaration equal its journals, and those of an appropriation are within its line | #593 |
 | Holds | No active hold but a legal one is above its account's balance | #591 |

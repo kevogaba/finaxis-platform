@@ -51,11 +51,15 @@ class FamilyPolicyTests {
         val plain = ordinary().copy(interestPayment = InterestPayment.NONE)
         val events = SavingsPolicy.events(DepositProductType.ORDINARY, plain)
         listOf(
-            DepositPostingEvent.SAVINGS_INTEREST_ACCRUED,
-            DepositPostingEvent.SAVINGS_INTEREST_PAID,
             DepositPostingEvent.SAVINGS_INTEREST_FORFEITED,
             DepositPostingEvent.SAVINGS_CHARGE,
         ).forEach { assertEquals(false, it in events, it.name) }
+        // Interest earned before the terms stopped paying any is still to be paid.
+        listOf(
+            DepositPostingEvent.SAVINGS_INTEREST_ACCRUED,
+            DepositPostingEvent.SAVINGS_INTEREST_PAID,
+            DepositPostingEvent.SAVINGS_INTEREST_TAX,
+        ).forEach { assertContains(events, it) }
         val term = SavingsPolicy.events(DepositProductType.FIXED, fixed())
         assertEquals(false, DepositPostingEvent.SAVINGS_TO_BOSA in term)
     }

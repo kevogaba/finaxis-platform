@@ -82,9 +82,10 @@ internal class DepositProductFixture(
         types: List<String>? = ALL_TYPES,
         receiptsOnly: Boolean = true,
         memberTransfers: Boolean? = null,
+        interestTax: String? = null,
     ): Tenant {
         val pack = packs.freshPack(MARKET)
-        publish(pack, FROM, types, memberTransfers)
+        publish(pack, FROM, types, PackExtras(memberTransfers, interestTax))
         val id = bindings.insertOrganisation(market = MARKET, status = "ACTIVE")
         bindings.insertBusinessDate(id, BUSINESS_DATE)
         bindings.insertBinding(id, pack.id, "ACTIVE", effectiveFrom = FROM)
@@ -110,7 +111,8 @@ internal class DepositProductFixture(
         tenant: Tenant,
         from: LocalDate,
         types: List<String>?,
-    ) = publish(tenant.pack, from, types)
+        interestTax: String? = null,
+    ) = publish(tenant.pack, from, types, PackExtras(interestTax = interestTax))
 
     /** Another approved mapping set of [tenant], with [changes] to the accounts of its own. */
     fun mappingSetWith(
@@ -203,11 +205,17 @@ internal class DepositProductFixture(
             .upsertSetting(organisation, key, value, "BOOLEAN", false, actor)
     }
 
+    /** What a pack may say about deposits beside the product types. */
+    private data class PackExtras(
+        val memberTransfers: Boolean? = null,
+        val interestTax: String? = null,
+    )
+
     private fun publish(
         pack: QueryPack,
         from: LocalDate,
         types: List<String>?,
-        memberTransfers: Boolean? = null,
+        extras: PackExtras,
     ) {
         packs.approved(
             tenants.createPlatformOperator("deposit-pack-maker"),
@@ -215,15 +223,18 @@ internal class DepositProductFixture(
             pack,
             from,
             packs.parametersOf(pack).filterNot {
-                it.parameterKey == TYPES_KEY || it.parameterKey == TRANSFERS_KEY
+                it.parameterKey in DEPOSIT_KEYS
             } +
                 listOfNotNull(
                     types?.let { allowed ->
                         val list = allowed.joinToString(",", "[", "]") { "\"$it\"" }
                         ProposedParameter(TYPES_KEY, null, list, CITATION)
                     },
-                    memberTransfers?.let {
+                    extras.memberTransfers?.let {
                         ProposedParameter(TRANSFERS_KEY, null, "$it", CITATION)
+                    },
+                    extras.interestTax?.let {
+                        ProposedParameter(TAX_KEY, null, "\"$it\"", LAW)
                     },
                 ),
         )
@@ -239,7 +250,8 @@ internal class DepositProductFixture(
             AccountRole.FEES_RECEIVABLE to schema.insertAccount(organisation, "1040", "ASSET"),
             AccountRole.MEMBER_PAYABLE to schema.insertAccount(organisation, "2010", "LIABILITY"),
             AccountRole.INTEREST_PAYABLE to
-                schema.insertAccount(organisation, "2020", "LIABILITY"),
+                control(organisation, "2020", ControlSubledgerKind.ACCRUED_INTEREST_PAYABLE),
+            AccountRole.TAX_PAYABLE to schema.insertAccount(organisation, "2030", "LIABILITY"),
             AccountRole.PAYOUTS_CLEARING to
                 clearing(organisation, "2090", "LIABILITY", "PAYOUTS_CLEARING"),
             AccountRole.FEES to schema.insertAccount(organisation, "4010", "INCOME"),
@@ -336,8 +348,13 @@ internal class DepositProductFixture(
         val BUSINESS_DATE: LocalDate = LocalDate.of(2093, 6, 1)
 
         private const val CITATION = "owner decision 23-12-2026"
+
+        /** What only a law may say is cited to one. */
+        private const val LAW = "Act 1 of 2093, s 1"
         private const val TYPES_KEY = "deposit_product_types_allowed"
         private const val TRANSFERS_KEY = "member_to_member_transfer_allowed"
+        private const val TAX_KEY = "interest_withholding_tax_percent"
+        private val DEPOSIT_KEYS = setOf(TYPES_KEY, TRANSFERS_KEY, TAX_KEY)
         private const val SWITCH = "require_maker_checker_for_deposit_products"
         private val BETWEEN_ACCOUNTS =
             setOf(

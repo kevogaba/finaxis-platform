@@ -534,6 +534,8 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.deposits.depositProductTypesAllowed() },
                 RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED to
                     { s: PolicySnapshot -> s.deposits.memberToMemberTransferAllowed() },
+                RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT to
+                    { s: PolicySnapshot -> s.deposits.interestWithholdingTaxPercent() },
             )
     }
 }

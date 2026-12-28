@@ -12,6 +12,7 @@ import com.finaxis.platform.accounting.domain.AccountRole.MEMBER_PAYABLE
 import com.finaxis.platform.accounting.domain.AccountRole.PAYOUTS_CLEARING
 import com.finaxis.platform.accounting.domain.AccountRole.PRINCIPAL
 import com.finaxis.platform.accounting.domain.AccountRole.SAVINGS_DEPOSITS
+import com.finaxis.platform.accounting.domain.AccountRole.TAX_PAYABLE
 
 /**
  * The accounting events of deposits and the roles their posting rules debit and credit (ADR 0068
@@ -57,6 +58,9 @@ enum class DepositPostingEvent(
 
     /** The interest of savings is added to them. */
     SAVINGS_INTEREST_PAID(setOf(INTEREST_PAYABLE), setOf(SAVINGS_DEPOSITS)),
+
+    /** The tax on the interest of savings is withheld from it. */
+    SAVINGS_INTEREST_TAX(setOf(INTEREST_PAYABLE), setOf(TAX_PAYABLE)),
 
     /** A term that ended early lost part of its interest. */
     SAVINGS_INTEREST_FORFEITED(setOf(INTEREST_PAYABLE), setOf(INTEREST_EXPENSE)),

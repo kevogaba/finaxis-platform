@@ -32,7 +32,7 @@ object DeclaredRatePolicy {
      */
     fun checksDeclaredRates(entryType: JournalEntryType): Boolean =
         when (entryType) {
-            JournalEntryType.STANDARD, JournalEntryType.MANUAL -> true
+            JournalEntryType.STANDARD, JournalEntryType.MANUAL, JournalEntryType.ACCRUAL -> true
 
             JournalEntryType.REVERSAL,
             JournalEntryType.REVALUATION,

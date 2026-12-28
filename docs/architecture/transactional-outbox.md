@@ -29,6 +29,7 @@ Only an event that something consumes is published. Every other fact is in the t
 | `ApplicationInviteRequested` | `lifecycle.send-application-invite` | The organisation-invite email |
 | `MembershipActivated` | `lifecycle.welcome-member` | The welcome email |
 | `BusinessDateLeft` | `lifecycle.build-daily-balances` | Accounting's balances for the day left behind |
+| | the same | One job for each module's `DayLeftTask`, such as the daily interest of savings (#592) |
 | `TenantDataKeyRotated` | `data-keys.rekey-tenant` | Moving the tenant's ciphertext to its new key |
 | `DividendComputationRequested` | `shares.compute-dividend` | What each share account earns (#559) |
 | `DividendApproved` | `shares.post-dividend` | The journals of an approved dividend (#562) |

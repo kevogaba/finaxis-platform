@@ -288,6 +288,10 @@ object CatalogueSamples {
             ),
             flag(RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED, OWNER_DECISION),
             percent(
+                RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT,
+                sample = "15",
+            ),
+            percent(
                 RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
                 citation = INSTRUMENT_NWDT,
                 sample = "50",

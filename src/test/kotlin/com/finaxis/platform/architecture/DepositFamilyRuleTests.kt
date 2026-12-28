@@ -4,6 +4,7 @@ import com.finaxis.platform.deposits.adapter.outbound.persistence.BosaDepositPro
 import com.finaxis.platform.deposits.adapter.outbound.persistence.SavingsDepositProof
 import com.finaxis.platform.deposits.application.account.MemberPositions
 import com.finaxis.platform.deposits.application.opening.BosaOpeningDetail
+import com.finaxis.platform.deposits.application.opening.SavingsInterestOpeningDetail
 import com.finaxis.platform.deposits.application.opening.SavingsOpeningDetail
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
@@ -78,6 +79,7 @@ class DepositFamilyRuleTests {
                 SavingsOpeningDetail::class.java.name,
                 BosaDepositProof::class.java.name,
                 SavingsDepositProof::class.java.name,
+                SavingsInterestOpeningDetail::class.java.name,
             )
 
         /** A lending module reads a member's positions of each family side by side. */

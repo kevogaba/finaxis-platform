@@ -77,7 +77,8 @@ class SavingsOpeningController(
         summary = "Total the members' savings of an opening batch",
         description =
             "Returns what the accounts open with in each branch, to compare with the batch's " +
-                "`SAVINGS_DEPOSITS` lines. Requires `opening_balance.view`.",
+                "`SAVINGS_DEPOSITS` lines, and the interest they are owed, to compare with its " +
+                "`ACCRUED_INTEREST_PAYABLE` lines. Requires `opening_balance.view`.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "The totals; empty without a line"),
@@ -102,8 +103,9 @@ class SavingsOpeningController(
                 "batch and by its maker only. An account stated before is replaced, an amount " +
                 "of zero takes it out, and every other stays. One bad line refuses them all. " +
                 "The batch's approval opens the accounts, and the batch is submitted only when " +
-                "these totals equal its `SAVINGS_DEPOSITS` lines. Fixed and call deposits " +
-                "cannot be brought in yet. Requires `opening_balance.prepare`.",
+                "these totals equal its `SAVINGS_DEPOSITS` and `ACCRUED_INTEREST_PAYABLE` " +
+                "lines. Fixed and call deposits cannot be brought in yet. Requires " +
+                "`opening_balance.prepare`.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",

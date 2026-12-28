@@ -712,6 +712,7 @@ engine decides from the type which checks a posting waives and which it still ru
 | `CLOSING` | The year-end close (ADR 0059), only from `YearEndCloseService` | Yes | Yes | No | Refused: `accounting.closing_journal_not_reversible` |
 | `OPENING` | Approval of an opening batch (`OpeningBatchPostingService`, ADR 0061 D5) | Yes | No | No | Refused on its own: `accounting.opening_journal_not_reversible`; undone with its batch, by `REVERSAL` |
 | `APPROPRIATION` | Approval of a surplus appropriation (`AppropriationPostingService`, #524) | No | No | No | Refused on its own: `accounting.appropriation_journal_not_reversible`; undone through its appropriation, by `REVERSAL` |
+| `ACCRUAL` | What a day that is over earned or cost, from the module that worked it out (`PostingService.accrue`, ADR 0068 N5) | Yes | Yes | Yes | `REVERSAL`, through the module that posted it |
 
 **Posts on its own authority** means the entry type's own permission is the authority: no backdate
 break-glass and no session-branch match. `OPENING` keeps the branch-postability check, because a

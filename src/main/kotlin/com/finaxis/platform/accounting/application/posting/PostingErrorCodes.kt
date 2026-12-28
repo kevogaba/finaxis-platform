@@ -738,6 +738,9 @@ object PostingErrorCodes {
     /** Manual journals dated into the period are still waiting for approval (#363). */
     const val PERIOD_PENDING_MANUAL_JOURNALS = "accounting.fiscal_period_pending_manual_journals"
 
+    /** A product module has work left that posts into the period, such as interest (#592). */
+    const val PERIOD_WORK_OUTSTANDING = "accounting.fiscal_period_work_outstanding"
+
     /**
      * A control account's latest reconciliation run is a `BREAK`, and the deployment requires none
      * to close (`finaxis.accounting.close-requires-no-reconciliation-break`, #363).

@@ -59,6 +59,9 @@ object DepositAuditActions {
     /** A pledge was ended. */
     const val HOLD_RELEASE = "deposit_hold.release"
 
+    /** The interest accounts had earned was added to them. */
+    const val INTEREST_PAY = "deposit_interest.pay"
+
     /** What accounts held was stated for a draft opening batch. */
     const val OPENING_STATE = "deposit_opening.state"
 

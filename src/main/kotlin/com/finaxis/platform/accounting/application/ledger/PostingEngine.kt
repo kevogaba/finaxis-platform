@@ -1093,8 +1093,9 @@ class PostingEngine(
     }
 
     /**
-     * What the validating stage establishes before the claim, handed on as one value. [counterparts]
-     * are the branches other than the origin that the request names, checked before the claim (R3).
+     * What the validating stage establishes before the claim, handed on as one value.
+     * [counterparts] are the branches other than the origin that the request names, checked before
+     * the claim (R3).
      */
     private data class ValidatedPosting(
         val context: AccountingContext,
@@ -1154,7 +1155,7 @@ private fun settleLegs(
             )
         }
 
-        JournalEntryType.STANDARD -> {
+        JournalEntryType.STANDARD, JournalEntryType.ACCRUAL -> {
             PostingLegsPolicy.settle(
                 legs,
                 functionalCurrency,
@@ -1186,6 +1187,7 @@ private fun kindOf(type: JournalEntryType): PostingEntryKind =
         JournalEntryType.CLOSING -> PostingEntryKind.CLOSING
         JournalEntryType.OPENING -> PostingEntryKind.OPENING
         JournalEntryType.APPROPRIATION -> PostingEntryKind.APPROPRIATION
+        JournalEntryType.ACCRUAL -> PostingEntryKind.ACCRUAL
     }
 
 /**
@@ -1194,20 +1196,25 @@ private fun kindOf(type: JournalEntryType): PostingEntryKind =
  * the session-branch match and branch postability): a revaluation run (`fx_revaluation.run`, ADR
  * 0055), the final period's close (`fiscal_period.close`, ADR 0059 decision 4) and an approved
  * opening batch (`opening_balance.approve`, ADR 0061 D5). Each posts a journal per branch scope on
- * a tenant-wide authority, except that an opening keeps the branch-postability check.
+ * a tenant-wide authority, except that an opening keeps the branch-postability check. An accrual
+ * (ADR 0068 N5) follows from terms a second person approved, for a day that is over.
  */
 private fun JournalEntryType.postsOnItsOwnAuthority(): Boolean =
     this == JournalEntryType.REVALUATION ||
         this == JournalEntryType.CLOSING ||
-        this == JournalEntryType.OPENING
+        this == JournalEntryType.OPENING ||
+        this == JournalEntryType.ACCRUAL
 
 /**
  * Whether the journal waives the branch's postability for its origin (ADR 0049 and ADR 0055): a
- * revaluation restates a position the branch holds and a close clears one. An opening is refused at
- * a suspended branch, as an ordinary posting is, so it does not.
+ * revaluation restates a position the branch holds and a close clears one. What a branch's accounts
+ * earn does not stop while it is suspended either. An opening is refused at a suspended branch, as
+ * an ordinary posting is, so it does not.
  */
 private fun JournalEntryType.waivesBranchPostability(): Boolean =
-    this == JournalEntryType.REVALUATION || this == JournalEntryType.CLOSING
+    this == JournalEntryType.REVALUATION ||
+        this == JournalEntryType.CLOSING ||
+        this == JournalEntryType.ACCRUAL
 
 /** The types only accounting posts: a close (`V58`), an opening and an appropriation (`V74`). */
 private fun JournalEntryType.isAccountingOnly(): Boolean =

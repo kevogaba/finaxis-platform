@@ -400,6 +400,14 @@ internal object RegulatoryParameterEntries {
             description = "Whether a member's savings may move to another member's account.",
         ).copy(owningEpic = "E5")
 
+    private val interestWithholdingTaxPercent =
+        percent(
+            key = RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT,
+            description = "The tax withheld from the interest on a member's deposits.",
+            requiredFor = emptySet(),
+            owningEpic = "E5",
+        )
+
     private val shareBuildupInitialPercent =
         percent(
             key = RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
@@ -498,6 +506,7 @@ internal object RegulatoryParameterEntries {
             reconciliationEscalateDays,
             depositProductTypesAllowed,
             memberToMemberTransferAllowed,
+            interestWithholdingTaxPercent,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */

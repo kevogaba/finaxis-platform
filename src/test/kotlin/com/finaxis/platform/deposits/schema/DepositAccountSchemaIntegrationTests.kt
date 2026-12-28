@@ -108,7 +108,11 @@ class DepositAccountSchemaIntegrationTests(
         val savings = books.account(FOSA)
         listOf("CREDIT", "TRANSFER_IN", "INTEREST", "OPENING").forEach { type ->
             assertRefused("chk_deposit_movement_amount", CHECK_VIOLATION) {
-                books.movement(savings, FOSA) { move(type, "-1") }
+                books.movement(savings, FOSA) {
+                    move(type, "-1")
+                    // Interest says what it takes off the accrued interest, which is right here.
+                    if (type == "INTEREST") accruedInterestChange = BigDecimal("-1")
+                }
             }
         }
         val leaving =

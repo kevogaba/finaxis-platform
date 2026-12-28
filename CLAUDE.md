@@ -586,8 +586,16 @@ account is `DepositAccount.available`, never its balance**; a change of a hold m
 its stored positions (`docs/operations/sql/deposit-positions.sql`), and `DepositOpeningDetail` opens
 or takes back the accounts with an opening batch. `/api/v1/deposits/bosa-openings` and
 `/savings-openings` (`DepositOpeningService`, the batch's maker) state a draft's accounts, 500 at a
-time (`docs/operations/opening-member-deposits.md`). No fixed or call deposit and no accrued
-interest is opened yet.
+time (`docs/operations/opening-member-deposits.md`). No fixed or call deposit is opened yet.
+#592 built the daily interest of savings (`V130`): `DepositInterestTask`, a `DayLeftTask`
+(`common::day-end`; `lifecycle` queues one job for each task once the business date has moved),
+works out every calendar day that is over, posts one `ACCRUAL` journal for each day, product and
+branch in whole minor units (`PostingService.accrue`), and pays at the end of the product's month,
+quarter or year, less the pack's `interest_withholding_tax_percent` (in no pack version yet; without
+it nothing is paid and `savings_interest_paid` warns at the day's end). A credit undone later gives
+back what it had earned. **A module that posts into days that are over implements accounting's
+`PeriodCloseCheck`**, or a period could close before its last day is posted. `InterestProof` proves
+`ACCRUED_INTEREST_PAYABLE`; an opening line may state `accrued_interest`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -605,7 +613,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 44 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 45 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -2280,6 +2288,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `deposit_opening_line`, what each deposit account held as one opening batch states it, both
   families in one table, the family copied under a key. The application role holds
   `SELECT, INSERT, DELETE` and a column-level `UPDATE` of the stamps.
+- `V130__savings_interest.sql` — **one table, two columns, the `ACCRUAL` entry type, no permission,
+  no trigger** (#592, ADR 0068 N5): `interest_accrual_run` (one day of one product in one branch;
+  one `RUNNING` at a time), `deposit_movement.accrued_interest_change` and
+  `deposit_opening_line.accrued_interest`. The application role holds `SELECT, INSERT` on the run
+  and a column-level `UPDATE` of what it changes. `chk_journal_entry_type` is rebuilt `NOT VALID`,
+  then validated.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2420,6 +2434,7 @@ permissions).
 `V127` is the deposit accounts, their movements and requests (five tables, seven permissions).
 `V128` is the holds on deposit accounts (one table, three columns).
 `V129` is the opening detail of the members' deposits and savings (one table).
+`V130` is the daily interest of savings (one table, two columns, the `ACCRUAL` entry type).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

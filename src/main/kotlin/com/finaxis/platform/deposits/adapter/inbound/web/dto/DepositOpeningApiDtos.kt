@@ -97,6 +97,14 @@ data class SavingsOpeningLineRequest(
                 "counts without it. Dormancy counts from it.",
     )
     val lastActivityOn: LocalDate? = null,
+    @field:Pattern(regexp = AMOUNT_PATTERN)
+    @field:Schema(
+        example = "12.40",
+        description =
+            "The interest the old books owed the account, up to and with the opening date, and " +
+                "had not added to it. Left out when there is none.",
+    )
+    val accruedInterest: String? = null,
 ) {
     override fun toString(): String = "SavingsOpeningLineRequest"
 
@@ -113,6 +121,7 @@ internal fun SavingsOpeningLineRequest.toOpening() =
         amount = BigDecimal(checkNotNull(amount)),
         lineReference = checkNotNull(oldAccountNumber),
         lastActivityOn = lastActivityOn,
+        accruedInterest = accruedInterest?.let(::BigDecimal),
     )
 
 /** What the family's whole detail of a batch totals. */
@@ -134,6 +143,13 @@ data class DepositOpeningTotalResponse(
     val amount: String,
     @field:Schema(description = "How many accounts the amount is spread over.")
     val accounts: Long,
+    @field:Schema(
+        example = "310.25",
+        description =
+            "The interest savings accounts are owed, which the batch's line on the " +
+                "`ACCRUED_INTEREST_PAYABLE` account must credit. Zero for member deposits.",
+    )
+    val accruedInterest: String,
 )
 
 /** The totals of the batch [batchId]. */
@@ -146,6 +162,7 @@ internal fun List<DepositOpeningTotal>.toResponse(batchId: UUID) =
                 currencyCode = it.currencyCode,
                 amount = it.amount.inCurrency(it.currencyCode),
                 accounts = it.accounts,
+                accruedInterest = it.accruedInterest.inCurrency(it.currencyCode),
             )
         },
     )
@@ -194,6 +211,8 @@ data class SavingsOpeningLineResponse(
     val currencyCode: String,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     val lastActivityOn: LocalDate?,
+    @field:Schema(example = "12.40")
+    val accruedInterest: String?,
     @field:Schema(description = "The account, once the batch was approved.")
     val savingsAccountId: UUID?,
     val accountNumber: String?,
@@ -213,6 +232,7 @@ internal fun StatedDepositOpening.toSavingsResponse() =
         amount = amount.inCurrency(currencyCode),
         currencyCode = currencyCode,
         lastActivityOn = lastActivityOn,
+        accruedInterest = accruedInterest?.inCurrency(currencyCode),
         savingsAccountId = depositAccountId,
         accountNumber = accountNumber,
     )

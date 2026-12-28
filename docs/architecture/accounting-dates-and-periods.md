@@ -349,6 +349,7 @@ period's exclusive lock is held and against the snapshot read under it**:
 | the period before it, by date and across years, is `CLOSED` or `LOCKED` | `accounting.fiscal_period_previous_not_closed` |
 | no manual journal awaiting approval would post into the period (an undated one posts on the business date) | `accounting.fiscal_period_pending_manual_journals` |
 | no control account's latest reconciliation run is a `BREAK`, **only when** `finaxis.accounting.close-requires-no-reconciliation-break` is `true` (default `false`) | `accounting.fiscal_period_reconciliation_break` |
+| no module has work left to post into the period, such as the interest of its last day (`PeriodCloseCheck`, #592) | `accounting.fiscal_period_work_outstanding` |
 | the period's debits equal its credits (`INV-4`: a failure is evidence of a fault, and closing would freeze it) | `accounting.fiscal_period_trial_balance_unbalanced` |
 
 A tenant with no business date cannot close, override or not

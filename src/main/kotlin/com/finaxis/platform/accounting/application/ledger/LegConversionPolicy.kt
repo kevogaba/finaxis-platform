@@ -147,6 +147,7 @@ object LegConversionPolicy {
             JournalEntryType.MANUAL,
             JournalEntryType.OPENING,
             JournalEntryType.APPROPRIATION,
+            JournalEntryType.ACCRUAL,
             -> true
 
             JournalEntryType.REVERSAL,

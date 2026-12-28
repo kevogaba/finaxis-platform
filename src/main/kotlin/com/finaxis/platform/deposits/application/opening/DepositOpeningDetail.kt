@@ -1,5 +1,6 @@
 package com.finaxis.platform.deposits.application.opening
 
+import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.accounting.OpeningDetailTotal
 import com.finaxis.platform.accounting.OpeningSubledgerDetail
@@ -132,3 +133,36 @@ class SavingsOpeningDetail(
     members: DepositMembers,
     auditService: AuditService,
 ) : DepositOpeningDetail(SavingsPolicy, openings, members, auditService)
+
+/**
+ * The interest the old books owed savings accounts, against the line of the control account for
+ * interest payable (#592). The savings lines state it, and [SavingsOpeningDetail] moves it with
+ * them.
+ */
+@Service
+class SavingsInterestOpeningDetail(
+    private val openings: DepositOpeningStore,
+) : OpeningSubledgerDetail {
+    override val kind = ControlSubledgerKind.ACCRUED_INTEREST_PAYABLE
+
+    override fun totals(
+        organisationId: UUID,
+        batchId: UUID,
+    ): List<OpeningDetailTotal> =
+        openings
+            .totals(FamilyScope(organisationId, SavingsPolicy.family), batchId)
+            .filter { it.owedInterest > 0 }
+            .map {
+                OpeningDetailTotal(
+                    branchId = it.branchId,
+                    currencyCode = it.currencyCode,
+                    signedAmount = it.accruedInterest.negate(),
+                    signedFunctionalAmount = it.accruedInterest.negate(),
+                    itemCount = it.owedInterest,
+                )
+            }
+
+    override fun posted(posting: OpeningDetailPosting) = Unit
+
+    override fun reversed(posting: OpeningDetailPosting) = Unit
+}

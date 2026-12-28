@@ -59,6 +59,7 @@ sentence.
 | `V73` | `chart_template`, `chart_template_account`, `chart_template_adoption` and its transition log, and two permissions | #523 |
 | `V74` | the `STATUTORY_RESERVE` designation, the `APPROPRIATION` entry type, `surplus_appropriation`, its lines and transition log, and three permissions | #524 |
 | `V75` | data only: the reporting lines and the provisional chart templates of the four packs | #525 |
+| `V130` | the `ACCRUAL` entry type (its tables are the `deposits` module's) | #592 |
 | `V113` | the designations `RECEIPTS_CLEARING`, `PAYOUTS_CLEARING` and `CASH_OVER_SHORT` (its tables are the `payments` module's) | #568 |
 | `V125` | `exchange_rate`: the status `REVOKED`, its columns and `superseded_by_rate_id`; `exchange_rate_tolerance.retirement_reason` | ADR 0054 |
 
@@ -3774,6 +3775,10 @@ Two entry types are new in E1: `OPENING` (#520) and `APPROPRIATION` (#524). `CLO
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `OPENING` | #520 | `accounting` only | yes | required | yes | no | yes | any, declared rate | refused |
 | `APPROPRIATION` | #524 | `accounting` only | no | not applicable (head office) | yes | no | no | functional only | refused |
+
+`ACCRUAL` (`V130`, #592) came later and is a product module's: what a day that is over earned or
+cost. It posts on its own authority at any branch, checks declared rates, and is reversed through
+the module that posted it.
 
 - `postsOnItsOwnAuthority` today also waives branch postability. It is split: a separate predicate
   waives branch postability, and it is true for `REVALUATION` and `CLOSING` only.

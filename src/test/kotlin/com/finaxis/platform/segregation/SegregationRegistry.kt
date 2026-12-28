@@ -147,6 +147,9 @@ enum class ResourceKind {
     /** The savings account of [CHANGED_MEMBER], which holds something (#588). */
     SAVINGS_ACCOUNT,
 
+    /** A day's interest of [SAVINGS_PRODUCT] in the head office (#592). */
+    SAVINGS_INTEREST_RUN,
+
     /** What moved [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_MOVEMENT,
 
