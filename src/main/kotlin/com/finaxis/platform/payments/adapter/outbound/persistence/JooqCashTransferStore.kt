@@ -4,6 +4,7 @@ import com.finaxis.platform.jooq.tables.references.CASH_TRANSFER
 import com.finaxis.platform.jooq.tables.references.TILL
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.till.CashTransfer
+import com.finaxis.platform.payments.application.till.CashTransferFilter
 import com.finaxis.platform.payments.application.till.CashTransferStore
 import com.finaxis.platform.payments.application.till.NewCashTransfer
 import com.finaxis.platform.payments.domain.CashTransferStatus
@@ -64,13 +65,19 @@ class JooqCashTransferStore(
 
     override fun list(
         organisationId: UUID,
-        status: CashTransferStatus?,
+        filter: CashTransferFilter,
         visibleBranchIds: Set<UUID>?,
         page: Int,
         size: Int,
     ): PaymentPage<CashTransfer> {
         var condition = DSL.noCondition()
-        status?.let { condition = condition.and(CASH_TRANSFER.STATUS.eq(it.name)) }
+        filter.status?.let { condition = condition.and(CASH_TRANSFER.STATUS.eq(it.name)) }
+        filter.tillId?.let {
+            condition =
+                condition.and(
+                    CASH_TRANSFER.FROM_TILL_ID.eq(it).or(CASH_TRANSFER.TO_TILL_ID.eq(it)),
+                )
+        }
         visibleBranchIds?.let { condition = condition.and(hasEndIn(organisationId, it)) }
         val matching = select(organisationId, condition)
         return PaymentPage(

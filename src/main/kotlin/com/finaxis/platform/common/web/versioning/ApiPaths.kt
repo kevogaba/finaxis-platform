@@ -198,6 +198,9 @@ object ApiPaths {
         const val TILLS = "/tills"
         const val TILL_SESSIONS = "/till-sessions"
         const val TELLER_APPROVALS = "/teller-approvals"
+
+        /** Everything in payments that waits for a decision. */
+        const val PAYMENT_APPROVALS = "/payment-approvals"
         const val CASH_TRANSFERS = "/cash-transfers"
 
         /** Money between the vaults, banks and floats (#576). */
@@ -536,6 +539,9 @@ object ApiPaths {
 
     /** Cash above a teller's own limit, waiting for another person (#578). */
     const val TELLER_APPROVALS = "$API_V1${Routes.TELLER_APPROVALS}"
+
+    /** Everything in payments that waits for a decision. */
+    const val PAYMENT_APPROVALS = "$API_V1${Routes.PAYMENT_APPROVALS}"
 
     /** Cash moving between tills (#570). */
     const val CASH_TRANSFERS = "$API_V1${Routes.CASH_TRANSFERS}"

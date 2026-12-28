@@ -37,6 +37,8 @@ internal object RoutePathKinds {
             // Money is held for an admitted member (#573).
             "GET /api/{version}/members/{member_id}/held-money|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
+            "GET /api/{version}/members/{member_id}/obligations|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
             "POST /api/{version}/members/{member_id}/held-money/applications|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
             "POST /api/{version}/members/{member_id}/held-money/payouts|{member_id}" to

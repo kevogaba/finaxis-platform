@@ -1,6 +1,7 @@
 package com.finaxis.platform.payments.domain
 
 import java.math.BigDecimal
+import java.util.UUID
 
 /** What holds cash (ADR 0067 M10). */
 enum class TillKind {
@@ -68,6 +69,37 @@ enum class TillMovementType(
 
     /** Undoes an earlier movement. */
     REVERSAL(null),
+}
+
+/** What a movement of a till was made for, where a person can open it. */
+enum class TillMovementOriginType(
+    private val reference: String,
+) {
+    /** A receipt, or its undoing. */
+    RECEIPT("receipt"),
+
+    /** A payout to a member. */
+    PAYOUT("payout"),
+
+    /** Cash between two tills. */
+    CASH_TRANSFER("cash-transfer"),
+
+    /** Cash to or from a bank or float. */
+    TREASURY_TRANSFER("treasury-transfer"),
+    ;
+
+    /** Finds the record behind a movement. */
+    companion object {
+        /**
+         * What [sourceReference] names, `<what>:<id>` with a suffix when it undoes one; null for an
+         * opening or a difference.
+         */
+        fun of(sourceReference: String): Pair<TillMovementOriginType, UUID>? {
+            val parts = sourceReference.split(':')
+            val type = entries.firstOrNull { it.reference == parts.first() } ?: return null
+            return type to UUID.fromString(parts[1])
+        }
+    }
 }
 
 /** The life of a cash transfer (ADR 0067 M10). */

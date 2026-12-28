@@ -46,6 +46,8 @@ data class Obligation(
     val dueSince: LocalDate?,
     /** The most it can take now, such as under an ownership cap; null for no limit. */
     val accepts: BigDecimal?,
+    /** What the society calls it, such as a share product's name; null when it has no name. */
+    val name: String? = null,
 ) {
     override fun toString(): String = "Obligation(reference=$reference)"
 }

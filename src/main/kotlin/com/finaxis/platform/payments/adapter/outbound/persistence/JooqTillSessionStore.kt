@@ -66,6 +66,24 @@ class JooqTillSessionStore(
         return (if (forUpdate) query.forUpdate().fetchOne() else query.fetchOne())?.toSession()
     }
 
+    override fun current(
+        organisationId: UUID,
+        tellerUserId: UUID,
+        businessDate: LocalDate?,
+    ): TillSession? {
+        val live = TILL_SESSION.STATUS.ne(TillSessionStatus.CLOSED.name)
+        val today =
+            businessDate?.let { TILL_SESSION.BUSINESS_DATE.eq(it) } ?: DSL.falseCondition()
+        return dsl
+            .selectFrom(TILL_SESSION)
+            .where(TILL_SESSION.ORGANISATION_ID.eq(organisationId))
+            .and(TILL_SESSION.TELLER_USER_ID.eq(tellerUserId))
+            .and(live.or(today))
+            .orderBy(DSL.field(live).desc(), TILL_SESSION.BUSINESS_DATE.asc())
+            .limit(1)
+            .fetchOne { it.toSession() }
+    }
+
     override fun lockLive(
         organisationId: UUID,
         tillIds: Set<UUID>,

@@ -3,6 +3,7 @@ package com.finaxis.platform.payments.application.till
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.domain.CashCount
 import com.finaxis.platform.payments.domain.TillKind
+import com.finaxis.platform.payments.domain.TillMovementOriginType
 import com.finaxis.platform.payments.domain.TillMovementType
 import com.finaxis.platform.payments.domain.TillSessionStatus
 import com.finaxis.platform.payments.domain.TillStatus
@@ -96,6 +97,24 @@ data class TillSession(
     val rowVersion: Long,
 )
 
+/** What a movement was made for: the record to open, and whose it is. */
+data class TillMovementOrigin(
+    val type: TillMovementOriginType,
+    val id: UUID,
+    /** The number of a receipt or payout; the others have none. */
+    val number: String?,
+    /** The member of a receipt or payout; null too while nobody knows whose the money is. */
+    val memberId: UUID?,
+)
+
+/** How often a session's cash changed for one reason, and by how much in all. */
+data class TillMovementTotal(
+    val type: TillMovementType,
+    val count: Int,
+    /** Signed as the movements are. */
+    val amount: BigDecimal,
+)
+
 /** One change of a till's cash and the journal it was posted with. */
 data class TillMovement(
     val id: UUID,
@@ -105,6 +124,7 @@ data class TillMovement(
     val amount: BigDecimal,
     val businessDate: LocalDate,
     val sourceReference: String,
+    val origin: TillMovementOrigin?,
     val journalEntryId: UUID,
     val createdBy: UUID?,
     val createdAt: Instant,
@@ -178,14 +198,24 @@ interface TillStore {
         movement: NewTillMovement,
         actorId: UUID,
     ): Till
+}
 
-    /** The movements of [sessionId], in the order they were made. */
+/** The movements of a session, as its readers see them. */
+interface TillMovementReader {
+    /** The movements of [sessionId], in the order they were made, or [newestFirst]. */
     fun movements(
         organisationId: UUID,
         sessionId: UUID,
+        newestFirst: Boolean,
         page: Int,
         size: Int,
     ): PaymentPage<TillMovement>
+
+    /** What the movements of [sessionId] add up to, for each type it has. */
+    fun totals(
+        organisationId: UUID,
+        sessionId: UUID,
+    ): List<TillMovementTotal>
 }
 
 /** The sessions of the tenant's tills. */
@@ -203,6 +233,16 @@ interface TillSessionStore {
         organisationId: UUID,
         id: UUID,
         forUpdate: Boolean = false,
+    ): TillSession?
+
+    /**
+     * The session [tellerUserId] still has to close, or else theirs of [businessDate]; null when
+     * they have neither.
+     */
+    fun current(
+        organisationId: UUID,
+        tellerUserId: UUID,
+        businessDate: LocalDate?,
     ): TillSession?
 
     /** The sessions of [tillIds] that are not closed, locked for update in ascending id. */

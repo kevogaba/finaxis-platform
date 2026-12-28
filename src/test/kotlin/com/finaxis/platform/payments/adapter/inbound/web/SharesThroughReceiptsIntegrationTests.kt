@@ -81,6 +81,15 @@ class SharesThroughReceiptsIntegrationTests
             val bank = routes.bank(at.receiver)
             val member = member(at)
             with(requests) {
+                val open =
+                    get(at.receiver.payer.maker(), "${ApiPaths.MEMBERS}/$member/obligations")
+                        .expect(200)
+                        .required("obligations")
+                        .single()
+                assertEquals(at.society.product.toString(), open.text("reference"))
+                assertEquals("500.00", open.text("due"))
+                assertTrue(open.text("name").isNotBlank())
+
                 val receipt = routes.record(at.receiver, bank, member, "600").expect(201)
                 // Half of the minimum of 1000 is due from admission; nothing asks for the rest.
                 assertEquals(listOf("SHARES 500.00", "HELD 100.00"), receipt.parts())

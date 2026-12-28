@@ -62,9 +62,10 @@ class ReceiptController(
     @Operation(
         summary = "List receipts",
         description =
-            "Lists receipts, latest first, by status, channel, member, settlement account, " +
-                "branch and business date (`from` and `to`, inclusive) when given. Requires " +
-                "`receipt.view`; a branch-scoped caller sees those of their branches.",
+            "Lists receipts, latest first, by status, channel, member, employer, settlement " +
+                "account, branch, business date (`from` and `to`, inclusive) and whole receipt " +
+                "number when given. Requires `receipt.view`; a branch-scoped caller sees those " +
+                "of their branches.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Receipt page"),
@@ -78,6 +79,7 @@ class ReceiptController(
         @RequestParam(required = false) status: ReceiptStatus?,
         @RequestParam(required = false) channel: ReceiptChannel?,
         @RequestParam("member_id", required = false) memberId: UUID?,
+        @RequestParam("employer_id", required = false) employerId: UUID?,
         @RequestParam("settlement_account_id", required = false) settlementAccountId: UUID?,
         @RequestParam("branch_id", required = false) branchId: UUID?,
         @Parameter(description = "The first business date, `dd-MM-yyyy`.")
@@ -86,6 +88,9 @@ class ReceiptController(
         @Parameter(description = "The last business date, `dd-MM-yyyy`.")
         @RequestParam(required = false)
         to: String?,
+        @Parameter(description = "A whole receipt number, such as `R00000042`; any case.")
+        @RequestParam("receipt_number", required = false)
+        number: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<ReceiptResponse> {
@@ -94,10 +99,12 @@ class ReceiptController(
                 status = status,
                 channel = channel,
                 memberId = memberId,
+                employerId = employerId,
                 settlementAccountId = settlementAccountId,
                 branchId = branchId,
                 from = from?.let { paymentQueryDate("from", it) },
                 to = to?.let { paymentQueryDate("to", it) },
+                number = number?.let { paymentQueryNumber(it) },
             )
         val result = reads.receipts(PaymentCaller.tenant(), filter, page, size)
         return apiPageOf(

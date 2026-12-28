@@ -16,7 +16,10 @@ import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceLine
 import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceStore
 import com.finaxis.platform.payments.application.checkoff.NewCheckoffRemittance
 import com.finaxis.platform.payments.application.checkoff.RemittanceAct
+import com.finaxis.platform.payments.application.checkoff.RemittanceLineFilter
 import com.finaxis.platform.payments.application.checkoff.RemittancePayment
+import com.finaxis.platform.payments.application.checkoff.RemittanceSummary
+import com.finaxis.platform.payments.application.checkoff.RemittanceVarianceTotal
 import com.finaxis.platform.payments.application.checkoff.RemittedTotal
 import com.finaxis.platform.payments.application.receipt.Receipt
 import com.finaxis.platform.payments.domain.CheckoffMatch
@@ -272,21 +275,12 @@ class JooqCheckoffRemittanceStore(
             .set(CHECKOFF_REMITTANCE.CREDITED_AT, DSL.currentOffsetDateTime())
             .write(remittance)
 
-    override fun payable(
-        remittance: CheckoffRemittance,
-        ids: Collection<UUID>,
-    ): Map<UUID, CheckoffRemittanceLine> =
-        ids
-            .distinct()
-            .chunked(BATCH)
-            .flatMap { chunk ->
-                dsl
-                    .selectFrom(CHECKOFF_REMITTANCE_LINE)
-                    .where(linesOf(remittance))
-                    .and(CHECKOFF_REMITTANCE_LINE.ID.`in`(chunk))
-                    .and(CHECKOFF_REMITTANCE_LINE.AMOUNT.gt(BigDecimal.ZERO))
-                    .fetch { it.toLine() }
-            }.associateBy { it.id }
+    override fun payable(remittance: CheckoffRemittance): List<CheckoffRemittanceLine> =
+        dsl
+            .selectFrom(CHECKOFF_REMITTANCE_LINE)
+            .where(linesOf(remittance))
+            .and(CHECKOFF_REMITTANCE_LINE.AMOUNT.gt(BigDecimal.ZERO))
+            .fetch { it.toLine() }
 
     override fun uncredited(remittance: CheckoffRemittance): List<UUID> =
         dsl
@@ -329,14 +323,11 @@ class JooqCheckoffRemittanceStore(
 
     override fun lines(
         remittance: CheckoffRemittance,
-        variance: CheckoffVariance?,
+        filter: RemittanceLineFilter,
         page: Int,
         size: Int,
     ): PaymentPage<CheckoffRemittanceLine> {
-        var condition = linesOf(remittance)
-        variance?.let {
-            condition = condition.and(CHECKOFF_REMITTANCE_LINE.VARIANCE_KIND.eq(it.name))
-        }
+        val condition = linesOf(remittance).and(matches(filter))
         return PaymentPage(
             items =
                 dsl
@@ -351,6 +342,50 @@ class JooqCheckoffRemittanceStore(
             totalItems = dsl.fetchCount(CHECKOFF_REMITTANCE_LINE, condition).toLong(),
         )
     }
+
+    override fun summary(remittance: CheckoffRemittance): RemittanceSummary {
+        val line = CHECKOFF_REMITTANCE_LINE
+        val people = DSL.count()
+        val expected = DSL.sum(line.EXPECTED_AMOUNT)
+        val amount = DSL.sum(line.AMOUNT)
+        val unpaid = DSL.sum(line.UNPAID_AMOUNT)
+        val toCredit = DSL.count().filterWhere(line.AMOUNT.gt(line.UNPAID_AMOUNT))
+        val credited = DSL.count(line.RECEIPT_ID)
+        val rows =
+            dsl
+                .select(line.VARIANCE_KIND, people, expected, amount, unpaid, toCredit, credited)
+                .from(line)
+                .where(linesOf(remittance))
+                .groupBy(line.VARIANCE_KIND)
+                .fetch()
+        return RemittanceSummary(
+            totals =
+                rows
+                    .map { row ->
+                        RemittanceVarianceTotal(
+                            CheckoffVariance.valueOf(checkNotNull(row[line.VARIANCE_KIND])),
+                            row[people],
+                            row[expected],
+                            row[amount],
+                            row[unpaid],
+                        )
+                    }.sortedBy { it.variance },
+            toCredit = rows.sumOf { it[toCredit] },
+            credited = rows.sumOf { it[credited] },
+        )
+    }
+
+    private fun matches(filter: RemittanceLineFilter): Condition =
+        DSL.and(
+            listOfNotNull(
+                filter.variance?.let { CHECKOFF_REMITTANCE_LINE.VARIANCE_KIND.eq(it.name) },
+                filter.memberId?.let { CHECKOFF_REMITTANCE_LINE.MEMBER_ID.eq(it) },
+                filter.unpaid?.let {
+                    val isUnpaid = CHECKOFF_REMITTANCE_LINE.UNPAID_AMOUNT.gt(BigDecimal.ZERO)
+                    if (it) isUnpaid else isUnpaid.not()
+                },
+            ),
+        )
 
     private fun insertLines(
         remittance: CheckoffRemittance,

@@ -81,6 +81,35 @@ data class CheckoffRemittanceLine(
     override fun toString(): String = "CheckoffRemittanceLine(id=$id, variance=$variance)"
 }
 
+/** Which lines of a remittance to list; a null criterion matches every line. */
+data class RemittanceLineFilter(
+    val variance: CheckoffVariance? = null,
+    val memberId: UUID? = null,
+    /** Those the payment does not cover, in full or in part, or those it does. */
+    val unpaid: Boolean? = null,
+)
+
+/** What the people of one difference from the schedule come to. [toString] shows no amount. */
+data class RemittanceVarianceTotal(
+    val variance: CheckoffVariance,
+    val people: Int,
+    val expected: BigDecimal,
+    val amount: BigDecimal,
+    val unpaid: BigDecimal,
+) {
+    override fun toString(): String = "RemittanceVarianceTotal(variance=$variance, people=$people)"
+}
+
+/** A remittance by difference, and how far its crediting is. */
+data class RemittanceSummary(
+    /** One for each difference somebody has, in the order of [CheckoffVariance]. */
+    val totals: List<RemittanceVarianceTotal>,
+    /** The people the payment covers, in full or in part. */
+    val toCredit: Int,
+    /** Those of them who have their receipt. */
+    val credited: Int,
+)
+
 /** Stores what employers say they deducted. */
 @Suppress("TooManyFunctions") // One method per query of the port.
 interface CheckoffRemittanceStore {
@@ -166,11 +195,8 @@ interface CheckoffRemittanceStore {
     /** Records that everybody the locked [remittance] pays for was credited. */
     fun markCredited(remittance: CheckoffRemittance): CheckoffRemittance
 
-    /** The lines [ids] of [remittance] that say something was deducted, by id. */
-    fun payable(
-        remittance: CheckoffRemittance,
-        ids: Collection<UUID>,
-    ): Map<UUID, CheckoffRemittanceLine>
+    /** Every line of [remittance] that says something was deducted. */
+    fun payable(remittance: CheckoffRemittance): List<CheckoffRemittanceLine>
 
     /** The lines of [remittance] whose money no receipt has yet. */
     fun uncredited(remittance: CheckoffRemittance): List<UUID>
@@ -189,11 +215,14 @@ interface CheckoffRemittanceStore {
         receiptId: UUID,
     )
 
-    /** A page of the lines of [remittance] in the order of the file, of one [variance] if given. */
+    /** A page of the lines of [remittance] that match [filter], in the order of the file. */
     fun lines(
         remittance: CheckoffRemittance,
-        variance: CheckoffVariance?,
+        filter: RemittanceLineFilter,
         page: Int,
         size: Int,
     ): PaymentPage<CheckoffRemittanceLine>
+
+    /** What [remittance] comes to for each difference from the schedule, and what is credited. */
+    fun summary(remittance: CheckoffRemittance): RemittanceSummary
 }

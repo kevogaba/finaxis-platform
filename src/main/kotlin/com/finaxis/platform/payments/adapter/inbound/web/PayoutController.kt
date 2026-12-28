@@ -65,9 +65,9 @@ class PayoutController(
     @Operation(
         summary = "List payouts",
         description =
-            "Lists payouts, latest first, by status, channel, member, batch and branch when " +
-                "given. Requires `payout.view`; a branch-scoped caller sees those of their " +
-                "branches.",
+            "Lists payouts, latest first, by status, channel, member, batch, branch and whole " +
+                "payout number when given. Requires `payout.view`; a branch-scoped caller sees " +
+                "those of their branches.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Payout page"),
@@ -80,13 +80,23 @@ class PayoutController(
         @RequestParam("member_id", required = false) memberId: UUID?,
         @RequestParam("payout_batch_id", required = false) batchId: UUID?,
         @RequestParam("branch_id", required = false) branchId: UUID?,
+        @Parameter(description = "A whole payout number, such as `P00000042`; any case.")
+        @RequestParam("payout_number", required = false)
+        number: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<PayoutResponse> {
         val result =
             reads.payouts(
                 PaymentCaller.tenant(),
-                PayoutFilter(status, channel, memberId, batchId, branchId),
+                PayoutFilter(
+                    status,
+                    channel,
+                    memberId,
+                    batchId,
+                    branchId,
+                    number?.let { paymentQueryNumber(it) },
+                ),
                 page,
                 size,
             )

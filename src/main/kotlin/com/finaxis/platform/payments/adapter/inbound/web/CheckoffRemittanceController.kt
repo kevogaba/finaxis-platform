@@ -7,6 +7,7 @@ import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.payments.adapter.inbound.web.dto.CheckoffRemittanceLineResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.CheckoffRemittanceResponse
+import com.finaxis.platform.payments.adapter.inbound.web.dto.CheckoffRemittanceSummaryResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.RemittanceReasonRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.SubmitRemittanceRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toCommand
@@ -14,6 +15,7 @@ import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.withoutTypedText
 import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceQueryService
 import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceService
+import com.finaxis.platform.payments.application.checkoff.RemittanceLineFilter
 import com.finaxis.platform.payments.application.checkoff.UploadRemittanceCommand
 import com.finaxis.platform.payments.domain.CheckoffVariance
 import com.finaxis.platform.payments.domain.PaymentPermissions
@@ -144,7 +146,9 @@ class CheckoffRemittanceController(
                 "says, less who stays unpaid, must be exactly that payment. When it " +
                 "covers the whole file everybody is credited at once, without a second " +
                 "person; otherwise the remittance is PENDING until another person " +
-                "approves who stays unpaid. Requires `checkoff.prepare` tenant-wide.",
+                "approves who stays unpaid. A person is named by `line_id` or by the " +
+                "`payroll_number` of the employer's own list, and `unpaid_variances` names " +
+                "everybody of a difference. Requires `checkoff.prepare` tenant-wide.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -424,14 +428,37 @@ class CheckoffRemittanceController(
         @PathVariable("checkoff_remittance_id") remittanceId: UUID,
     ): CheckoffRemittanceResponse = reads.get(PaymentCaller.tenant(), remittanceId).toResponse()
 
+    /** Adds up a remittance. */
+    @GetMapping("/{checkoff_remittance_id}/summary")
+    @Operation(
+        summary = "Add up a remittance",
+        description =
+            "For each difference from the schedule: how many people have it, what was asked of " +
+                "them, what the file says and what stays unpaid. Also how many people the " +
+                "payment credits, and how many of them have their receipt. Requires " +
+                "`checkoff.view` tenant-wide.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What the remittance comes to"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No remittance has this id in the tenant",
+        ),
+    )
+    fun summary(
+        @PathVariable("checkoff_remittance_id") remittanceId: UUID,
+    ): CheckoffRemittanceSummaryResponse =
+        reads.summary(PaymentCaller.tenant(), remittanceId).toResponse()
+
     /** Lists the people of a remittance. */
     @GetMapping("/{checkoff_remittance_id}/lines")
     @Operation(
         summary = "List the lines of a remittance",
         description =
             "Lists what was deducted from each person in the order of the file, then whoever the " +
-                "file leaves out, of one `variance` when given. Requires `checkoff.view` " +
-                "tenant-wide.",
+                "file leaves out: of one `variance`, of one `member_id`, and only who stays " +
+                "`unpaid`, in full or in part, or only who does not, when given. Requires " +
+                "`checkoff.view` tenant-wide.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Remittance line page"),
@@ -441,13 +468,17 @@ class CheckoffRemittanceController(
             description = "No remittance has this id in the tenant",
         ),
     )
+    @Suppress("LongParameterList") // Spring binds each query parameter to an argument.
     fun lines(
         @PathVariable("checkoff_remittance_id") remittanceId: UUID,
         @RequestParam(required = false) variance: CheckoffVariance?,
+        @RequestParam("member_id", required = false) memberId: UUID?,
+        @RequestParam(required = false) unpaid: Boolean?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<CheckoffRemittanceLineResponse> {
-        val lines = reads.lines(PaymentCaller.tenant(), remittanceId, variance, page, size)
+        val filter = RemittanceLineFilter(variance, memberId, unpaid)
+        val lines = reads.lines(PaymentCaller.tenant(), remittanceId, filter, page, size)
         return apiPageOf(
             items = lines.page.items.map { it.toResponse(lines.currencyCode) },
             number = page,

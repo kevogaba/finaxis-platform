@@ -87,6 +87,8 @@ internal object OwnDataReads {
                 ResourceKind.RECONCILIATION_EXCEPTION,
             "GET /api/{version}/day-end-carry-forwards" to ResourceKind.DAY_END_CARRY_FORWARD,
             "GET /api/{version}/teller-approvals" to ResourceKind.TELLER_APPROVAL,
+            // The administrator asked for it, so it is listed with `own` (CONTROL_QUERIES).
+            "GET /api/{version}/payment-approvals" to ResourceKind.TELLER_APPROVAL,
             "GET /api/{version}/checkoff-cycles" to ResourceKind.CHECKOFF_CYCLE,
             // A line shows no id of its own, but the member it is about.
             "GET /api/{version}/checkoff-cycles/{checkoff_cycle_id}/lines" to

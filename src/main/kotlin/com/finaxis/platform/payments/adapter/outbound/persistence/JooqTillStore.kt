@@ -1,6 +1,5 @@
 package com.finaxis.platform.payments.adapter.outbound.persistence
 
-import com.finaxis.platform.jooq.tables.records.TillMovementRecord
 import com.finaxis.platform.jooq.tables.records.TillRecord
 import com.finaxis.platform.jooq.tables.references.TILL
 import com.finaxis.platform.jooq.tables.references.TILL_MOVEMENT
@@ -9,11 +8,9 @@ import com.finaxis.platform.payments.application.till.NewTill
 import com.finaxis.platform.payments.application.till.NewTillMovement
 import com.finaxis.platform.payments.application.till.Till
 import com.finaxis.platform.payments.application.till.TillFilter
-import com.finaxis.platform.payments.application.till.TillMovement
 import com.finaxis.platform.payments.application.till.TillSession
 import com.finaxis.platform.payments.application.till.TillStore
 import com.finaxis.platform.payments.domain.TillKind
-import com.finaxis.platform.payments.domain.TillMovementType
 import com.finaxis.platform.payments.domain.TillStatus
 import org.jooq.DSLContext
 import org.jooq.Field
@@ -137,29 +134,6 @@ class JooqTillStore(
         )
     }
 
-    override fun movements(
-        organisationId: UUID,
-        sessionId: UUID,
-        page: Int,
-        size: Int,
-    ): PaymentPage<TillMovement> {
-        val condition =
-            TILL_MOVEMENT.ORGANISATION_ID
-                .eq(organisationId)
-                .and(TILL_MOVEMENT.TILL_SESSION_ID.eq(sessionId))
-        return PaymentPage(
-            items =
-                dsl
-                    .selectFrom(TILL_MOVEMENT)
-                    .where(condition)
-                    .orderBy(TILL_MOVEMENT.ID)
-                    .limit(size)
-                    .offset(page.toLong() * size)
-                    .fetch { it.toMovement() },
-            totalItems = dsl.fetchCount(TILL_MOVEMENT, condition).toLong(),
-        )
-    }
-
     private fun write(
         till: Till,
         actorId: UUID,
@@ -194,18 +168,3 @@ class JooqTillStore(
             rowVersion = checkNotNull(rowVersion),
         )
 }
-
-/** The movement a row holds. */
-internal fun TillMovementRecord.toMovement() =
-    TillMovement(
-        id = checkNotNull(id),
-        tillId = checkNotNull(tillId),
-        sessionId = checkNotNull(tillSessionId),
-        type = TillMovementType.valueOf(checkNotNull(movementType)),
-        amount = checkNotNull(amount),
-        businessDate = checkNotNull(businessDate),
-        sourceReference = checkNotNull(sourceReference),
-        journalEntryId = checkNotNull(journalEntryId),
-        createdBy = createdBy,
-        createdAt = checkNotNull(createdAt).toInstant(),
-    )

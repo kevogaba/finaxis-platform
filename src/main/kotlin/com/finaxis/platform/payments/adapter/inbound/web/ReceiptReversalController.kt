@@ -12,6 +12,7 @@ import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.withoutTypedText
 import com.finaxis.platform.payments.application.receipt.ReceiptQueryService
 import com.finaxis.platform.payments.application.receipt.ReceiptReversalService
+import com.finaxis.platform.payments.application.receipt.ReversalFilter
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import com.finaxis.platform.payments.domain.ReceiptReversalStatus
 import io.swagger.v3.oas.annotations.Operation
@@ -51,8 +52,8 @@ class ReceiptReversalController(
     @Operation(
         summary = "List requests to undo a receipt",
         description =
-            "Lists requests, latest first, by status when given. Requires `receipt.view`; a " +
-                "branch-scoped caller sees those of their branches.",
+            "Lists requests, latest first, by status or receipt when given. Requires " +
+                "`receipt.view`; a branch-scoped caller sees those of their branches.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Request page"),
@@ -60,10 +61,12 @@ class ReceiptReversalController(
     )
     fun list(
         @RequestParam(required = false) status: ReceiptReversalStatus?,
+        @RequestParam("receipt_id", required = false) receiptId: UUID?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<ReceiptReversalResponse> {
-        val result = reads.reversals(PaymentCaller.tenant(), status, page, size)
+        val filter = ReversalFilter(status, receiptId)
+        val result = reads.reversals(PaymentCaller.tenant(), filter, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,

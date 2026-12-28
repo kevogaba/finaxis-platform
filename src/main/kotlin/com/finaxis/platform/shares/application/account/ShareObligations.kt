@@ -47,15 +47,17 @@ class ShareDues(
                 .associateBy { it.shareProductId }
         val asked = buildup.compulsoryMinimum(organisation, query.on)?.shareProductId
         return products
-            .map { it.product.id }
-            .filter { accounts[it]?.status != ShareAccountStatus.CLOSED }
+            .map { it.product }
+            .filter { accounts[it.id]?.status != ShareAccountStatus.CLOSED }
             .map { product ->
-                val branch = accounts[product]?.branchId ?: member.homeBranchId
-                if (product == asked) {
-                    compulsory(query, member, product, branch)
-                } else {
-                    open(product, branch)
-                }
+                val branch = accounts[product.id]?.branchId ?: member.homeBranchId
+                val obligation =
+                    if (product.id == asked) {
+                        compulsory(query, member, product.id, branch)
+                    } else {
+                        open(product.id, branch)
+                    }
+                obligation.copy(name = product.name)
             }
     }
 

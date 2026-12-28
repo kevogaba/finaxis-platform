@@ -29,7 +29,8 @@ internal fun unseen(visibility: PaymentBranchVisibility): RuntimeException =
 internal fun invalid(
     code: String,
     detail: String,
-): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
+    field: String? = null,
+): Nothing = throw InvalidOperationException(code = code, safeDetail = detail, field = field)
 
 internal fun conflict(
     code: String,

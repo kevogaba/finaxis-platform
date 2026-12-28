@@ -115,10 +115,13 @@ data class ReceiptFilter(
     val status: ReceiptStatus? = null,
     val channel: ReceiptChannel? = null,
     val memberId: UUID? = null,
+    val employerId: UUID? = null,
     val settlementAccountId: UUID? = null,
     val branchId: UUID? = null,
     val from: LocalDate? = null,
     val to: LocalDate? = null,
+    /** A whole receipt number, so at most one receipt. */
+    val number: String? = null,
 )
 
 /** What the society holds for a member in one branch. */
@@ -269,6 +272,12 @@ data class ReceiptReversal(
     override fun toString(): String = "ReceiptReversal(id=$id, status=$status)"
 }
 
+/** Which requests to undo a receipt to list; null is any. */
+data class ReversalFilter(
+    val status: ReceiptReversalStatus?,
+    val receiptId: UUID?,
+)
+
 /** Stores the requests to undo receipts. */
 interface ReceiptReversalStore {
     /**
@@ -292,7 +301,7 @@ interface ReceiptReversalStore {
     /** A page of requests on receipts of [visibleBranchIds] (null: all), latest first. */
     fun list(
         organisationId: UUID,
-        status: ReceiptReversalStatus?,
+        filter: ReversalFilter,
         visibleBranchIds: Set<UUID>?,
         page: Int,
         size: Int,

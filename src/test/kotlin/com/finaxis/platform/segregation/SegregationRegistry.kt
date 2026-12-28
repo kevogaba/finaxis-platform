@@ -499,6 +499,8 @@ object SegregationRegistry {
             "employer_id" to ResourceKind.EMPLOYER,
             "checkoff_cycle_id" to ResourceKind.CHECKOFF_CYCLE,
             "file_profile_id" to ResourceKind.CHECKOFF_FILE_PROFILE,
+            "till_id" to ResourceKind.TILL,
+            "receipt_id" to ResourceKind.RECEIPT,
         )
 
     /**
@@ -525,6 +527,9 @@ object SegregationRegistry {
             // And the seeded cheque (#580).
             "GET /api/{version}/cheques|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/data-subject-requests|member_id" to ResourceKind.MEMBER,
+            // And the seeded line of an employer's file (#581).
+            "GET /api/{version}/checkoff-remittances/{checkoff_remittance_id}/lines|member_id" to
+                ResourceKind.CHANGED_MEMBER,
             // And the seeded deposit and savings accounts (#588).
             "GET /api/{version}/deposits/bosa-accounts|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/deposits/savings-accounts|member_id" to
@@ -912,6 +917,8 @@ object SegregationRegistry {
             // can fall off page one. The control names that limit, as the search names B's marker.
             "GET /api/{version}/tenant/configuration-changes" to
                 mapOf("entity_id" to "{{OWNER_ID:AUTHORITY_LIMIT}}"),
+            // The administrator reads it and asked for what is seeded, which only `own` lists.
+            "GET /api/{version}/payment-approvals" to mapOf("own" to "true"),
         )
 
     /**

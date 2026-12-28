@@ -23,15 +23,14 @@ import java.util.UUID
 @Component
 class CheckoffStaffLookup(
     private val payroll: CheckOffPayroll,
+    private val tenants: PaymentTenantLookup,
 ) {
     /**
-     * Whoever works for the employer of [cycle] on [on], or ever did, by payroll number. A number
-     * that was given to somebody else since is of who has it on [on].
+     * Whoever works for the employer of [cycle] at the end of its month, or ever did, by payroll
+     * number. A number that was given to somebody else since is of who has it then.
      */
-    fun of(
-        cycle: CheckoffCycle,
-        on: LocalDate,
-    ): Map<String, CheckoffStaff> {
+    fun of(cycle: CheckoffCycle): Map<String, CheckoffStaff> {
+        val on = staffDateOf(cycle)
         val query =
             CheckOffPayrollQuery(cycle.organisationId, cycle.employerId, on, leftSince = EVER)
         val staff = HashMap<String, CheckOffEmployee>()
@@ -51,6 +50,13 @@ class CheckoffStaffLookup(
         }
     }
 
+    /** The last day of the month, or today while it is not over: who left in it is told apart. */
+    private fun staffDateOf(cycle: CheckoffCycle): LocalDate {
+        val lastDay = CheckoffPeriods.lastDayOf(cycle.period)
+        return tenants.currentBusinessDate(cycle.organisationId)?.let { minOf(it, lastDay) }
+            ?: lastDay
+    }
+
     private companion object {
         const val PAGE = 500
 
@@ -62,6 +68,32 @@ class CheckoffStaffLookup(
                 CheckOffStanding.LEFT_EMPLOYER,
             )
         val EVER: LocalDate = LocalDate.of(1900, 1, 1)
+    }
+}
+
+/** Reads the stored file of a remittance, which is kept until the remittance is dropped. */
+@Component
+class CheckoffRemittanceFileReader(
+    private val profiles: FileProfileStore,
+    private val documents: DocumentStore,
+) {
+    /** What the file says, the same each time: neither it nor its layout ever changes. */
+    fun read(
+        remittance: CheckoffRemittance,
+        currencyCode: String,
+    ): CheckoffRemittanceReading {
+        val organisation = remittance.organisationId
+        val profile = checkNotNull(profiles.find(organisation, remittance.fileProfileId))
+        val content = documents.read(organisation, remittance.storedObjectId).content
+        return try {
+            CheckoffRemittanceReader.read(
+                content,
+                checkNotNull(profile.layout) { "A remittance profile has a layout." },
+                currencyCode,
+            )
+        } finally {
+            content.fill(0)
+        }
     }
 }
 
@@ -77,9 +109,8 @@ class CheckoffRemittanceReading(
     private val cycles: CheckoffStore,
     private val remittances: CheckoffRemittanceStore,
     private val staff: CheckoffStaffLookup,
-    private val profiles: FileProfileStore,
+    private val files: CheckoffRemittanceFileReader,
     private val documents: DocumentStore,
-    private val tenants: PaymentTenantLookup,
 ) {
     /** Reads the remittance if it still waits for it, so running it twice changes nothing. */
     @Transactional
@@ -92,12 +123,12 @@ class CheckoffRemittanceReading(
         val remittance =
             checkNotNull(remittances.find(organisationId, remittanceId, forUpdate = true))
         if (remittance.status != CheckoffRemittanceStatus.UPLOADED) return
-        val reading = read(remittance, cycle.currencyCode)
+        val reading = files.read(remittance, cycle.currencyCode)
         if (reading.findings.isEmpty()) {
             val matches =
                 CheckoffMatching.match(
                     reading.lines,
-                    staff.of(cycle, staffDateOf(cycle)),
+                    staff.of(cycle),
                     remittances.expectedIn(cycle),
                 )
             remittances.markRead(remittance, matches)
@@ -108,31 +139,6 @@ class CheckoffRemittanceReading(
                 checkNotNull(remittance.uploadedBy),
             )
             remittances.markRefused(remittance, reading.findings)
-        }
-    }
-
-    /** The last day of the month, or today while it is not over: who left in it is told apart. */
-    private fun staffDateOf(cycle: CheckoffCycle): LocalDate {
-        val lastDay = CheckoffPeriods.lastDayOf(cycle.period)
-        return tenants.currentBusinessDate(cycle.organisationId)?.let { minOf(it, lastDay) }
-            ?: lastDay
-    }
-
-    private fun read(
-        remittance: CheckoffRemittance,
-        currencyCode: String,
-    ): CheckoffRemittanceReading {
-        val organisation = remittance.organisationId
-        val profile = checkNotNull(profiles.find(organisation, remittance.fileProfileId))
-        val content = documents.read(organisation, remittance.storedObjectId).content
-        return try {
-            CheckoffRemittanceReader.read(
-                content,
-                checkNotNull(profile.layout) { "A remittance profile has a layout." },
-                currencyCode,
-            )
-        } finally {
-            content.fill(0)
         }
     }
 }

@@ -13,7 +13,6 @@ import com.finaxis.platform.payments.application.till.TillSessionStore
 import com.finaxis.platform.payments.application.till.TillStore
 import com.finaxis.platform.payments.application.unseen
 import com.finaxis.platform.payments.domain.PaymentPermissions
-import com.finaxis.platform.payments.domain.ReceiptReversalStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -147,13 +146,13 @@ class ReceiptQueryService(
     @GatedRead
     fun reversals(
         actor: PaymentActor,
-        status: ReceiptReversalStatus?,
+        filter: ReversalFilter,
         page: Int,
         size: Int,
     ): PaymentPage<ReceiptReversal> {
         val visibility = visibility(actor)
         requireValidPage(page, size)
-        return reversals.list(actor.organisationId, status, visibility.restriction, page, size)
+        return reversals.list(actor.organisationId, filter, visibility.restriction, page, size)
     }
 
     private fun find(

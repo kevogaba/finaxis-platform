@@ -94,6 +94,15 @@ internal class CheckoffRequests(
         member: UUID,
     ) = staff.leave(member, at.today)
 
+    /** Gives each member of [numbers] another payroll number at the employer. */
+    fun renumber(
+        at: Month,
+        numbers: Map<UUID, String>,
+    ) {
+        numbers.keys.forEach(staff::endWork)
+        numbers.forEach { (member, payroll) -> employee(at, payroll, member = member) }
+    }
+
     /** Asks the employer for what its staff owe. */
     fun schedule(at: Month) {
         val path = "${ApiPaths.CHECKOFF_CYCLES}/${at.cycle}/schedule"
