@@ -1,22 +1,18 @@
 package com.finaxis.platform.deposits.application.account
 
+import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.payments.ObligationOutcome
 import com.finaxis.platform.deposits.application.DepositAuditCommands
 import com.finaxis.platform.deposits.application.conflict
-import com.finaxis.platform.deposits.application.invalid
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductStore
-import com.finaxis.platform.deposits.application.product.DepositProductVersionStore
 import com.finaxis.platform.deposits.application.product.FamilyScope
-import com.finaxis.platform.deposits.domain.DepositAccountStatus
-import com.finaxis.platform.deposits.domain.DepositAmounts
 import com.finaxis.platform.deposits.domain.DepositAuditActions
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositPostingEvent
 import com.finaxis.platform.deposits.domain.DepositReferences
-import com.finaxis.platform.deposits.domain.DepositTerms
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
@@ -72,6 +68,17 @@ data class TransferDepositCommand(
     override fun toString(): String = "TransferDepositCommand(transferId=$transferId)"
 }
 
+/** Money of the member's own that arrives from elsewhere in the module, named for good. */
+data class ReceiveDepositCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val accountId: UUID,
+    val amount: BigDecimal,
+    val sourceReference: String,
+) {
+    override fun toString(): String = "ReceiveDepositCommand(accountId=$accountId)"
+}
+
 /** What a transfer made of each account. */
 data class DepositTransfer(
     val transferId: UUID,
@@ -91,7 +98,7 @@ data class DepositTransfer(
 class DepositMovementService(
     private val members: DepositMembers,
     private val products: DepositProductStore,
-    private val versions: DepositProductVersionStore,
+    private val checks: DepositAccountChecks,
     private val opening: DepositAccountOpening,
     private val positions: DepositPositionStore,
     private val ledger: DepositLedgerPosting,
@@ -146,7 +153,7 @@ class DepositMovementService(
         members.lockAdmitted(organisationId, memberId)
         val account =
             checkNotNull(positions.lockAccount(organisationId, movement.depositAccountId))
-        requireNotClosed(account)
+        checks.requireNotClosed(account)
         if (positions.movementBySource(account, reversalReference(movement)) != null) {
             conflict(DepositAccountErrors.ALREADY_REVERSED, "The movement is already reversed.")
         }
@@ -183,9 +190,10 @@ class DepositMovementService(
      */
     fun transfer(command: TransferDepositCommand): DepositTransfer {
         val (from, to) = lockBoth(command)
-        val terms = requirePaysOut(command, from)
-        requireNotClosed(to)
-        termsOn(FamilyScope(to.organisationId, to.family), to.depositProductId, command.today)
+        val terms = checks.requirePaysOut(command, from)
+        checks.requireNotClosed(to)
+        val scope = FamilyScope(to.organisationId, to.family)
+        checks.termsOn(scope, to.depositProductId, command.today)
         val reference = DepositReferences.transfer(command.transferId)
         val receipt =
             ledger.transfer(
@@ -213,8 +221,7 @@ class DepositMovementService(
                 amount = amount,
                 valueDate = receipt.businessDate,
                 sourceReference = reference,
-                journalEntryId =
-                    receipt.journals.single { it.branchId == account.branchId }.journalEntryId,
+                journalEntryId = receipt.journalIn(account),
                 actorId = command.actorId,
             ),
             command.signedBy,
@@ -226,39 +233,41 @@ class DepositMovementService(
         )
     }
 
+    /**
+     * Adds money that [post] moves to the account, such as declared interest (N6). The caller
+     * holds the member and has authorised and judged the act; [post] answers one journal for each
+     * branch, the account's own among them.
+     */
+    fun receive(
+        command: ReceiveDepositCommand,
+        post: (DepositAccount) -> PostingReceipt,
+    ): DepositMovement {
+        val account =
+            checkNotNull(positions.lockAccount(command.organisationId, command.accountId))
+        checks.requireNotClosed(account)
+        checks.requireAmount(command.amount, account.currencyCode)
+        val receipt = post(account)
+        check(!receipt.replayed) { "The ledger holds a transfer that has no movement." }
+        return record(
+            DepositAuditActions.MOVEMENT_TRANSFER,
+            account,
+            NewDepositMovement(
+                type = DepositMovementType.TRANSFER_IN,
+                amount = command.amount,
+                valueDate = receipt.businessDate,
+                sourceReference = command.sourceReference,
+                journalEntryId = receipt.journalIn(account),
+                actorId = command.actorId,
+            ),
+        )
+    }
+
     private fun lockBoth(command: TransferDepositCommand): Pair<DepositAccount, DepositAccount> {
         val locked =
             listOf(command.fromAccountId, command.toAccountId).sorted().associateWith {
                 checkNotNull(positions.lockAccount(command.organisationId, it))
             }
         return locked.getValue(command.fromAccountId) to locked.getValue(command.toAccountId)
-    }
-
-    /** Requires that [account] can pay the amount of [command] now, and answers its terms. */
-    private fun requirePaysOut(
-        command: TransferDepositCommand,
-        account: DepositAccount,
-    ): DepositTerms {
-        requireAmount(command.amount, account.currencyCode)
-        if (account.status != DepositAccountStatus.OPEN) {
-            conflict(DepositAccountErrors.ACCOUNT_NOT_OPEN, "Nothing leaves the account now.")
-        }
-        val scope = FamilyScope(account.organisationId, account.family)
-        val terms = termsOn(scope, account.depositProductId, command.today)
-        val policy = FamilyPolicy.of(account.family)
-        if (!policy.paysOut(account.productType, terms, command.today)) {
-            conflict(
-                DepositAccountErrors.NOT_WITHDRAWABLE_NOW,
-                "The product does not let money leave the account on this date.",
-            )
-        }
-        if (account.available - terms.minimumBalance < command.amount) {
-            conflict(
-                DepositAccountErrors.BALANCE_INSUFFICIENT,
-                "The account does not have that much available above its minimum balance.",
-            )
-        }
-        return terms
     }
 
     /** Every refusal of a credit is raised here, before the first write. */
@@ -275,16 +284,17 @@ class DepositMovementService(
         }
         val today = member.businessDate
         if (existing != null) {
-            requireNotClosed(existing)
-            requireAmount(command.amount, existing.currencyCode)
+            checks.requireNotClosed(existing)
+            checks.requireAmount(command.amount, existing.currencyCode)
             val scope = FamilyScope(command.organisationId, existing.family)
-            return ReadyCredit(null, termsOn(scope, existing.depositProductId, today).mappingSetId)
+            val terms = checks.termsOn(scope, existing.depositProductId, today)
+            return ReadyCredit(null, terms.mappingSetId)
         }
         val target = command.target as CreditTarget.Product
         val scope = FamilyScope(command.organisationId, target.policy.family)
         val product = checkNotNull(products.find(scope, target.productId))
-        requireAmount(command.amount, product.currencyCode)
-        return ReadyCredit(product, termsOn(scope, product.id, today).mappingSetId)
+        checks.requireAmount(command.amount, product.currencyCode)
+        return ReadyCredit(product, checks.termsOn(scope, product.id, today).mappingSetId)
     }
 
     private fun ReadyCredit.open(
@@ -358,24 +368,6 @@ class DepositMovementService(
         }
     }
 
-    private fun requireNotClosed(account: DepositAccount) {
-        if (account.status == DepositAccountStatus.CLOSED) {
-            conflict(DepositAccountErrors.ACCOUNT_CLOSED, "The account is closed.")
-        }
-    }
-
-    private fun requireAmount(
-        amount: BigDecimal,
-        currencyCode: String,
-    ) {
-        if (amount.signum() <= 0 || !DepositAmounts.fits(amount, currencyCode)) {
-            invalid(
-                DepositAccountErrors.AMOUNT_INVALID,
-                "The amount must be positive and fit the currency.",
-            )
-        }
-    }
-
     private fun requireReference(reference: String) {
         require(
             reference.isNotBlank() &&
@@ -383,17 +375,6 @@ class DepositMovementService(
                 !DepositReferences.isReserved(reference),
         ) { "The source reference is reserved, blank or too long." }
     }
-
-    private fun termsOn(
-        scope: FamilyScope,
-        productId: UUID,
-        today: LocalDate,
-    ): DepositTerms =
-        versions.inForce(scope, productId, today)?.terms
-            ?: conflict(
-                DepositAccountErrors.PRODUCT_NOT_IN_FORCE,
-                "No approved terms of the product are in force.",
-            )
 
     private fun record(
         action: String,
@@ -407,6 +388,9 @@ class DepositMovementService(
         )
         return applied
     }
+
+    private fun PostingReceipt.journalIn(account: DepositAccount): UUID =
+        journals.single { it.branchId == account.branchId }.journalEntryId
 
     private fun reversalReference(movement: DepositMovement) =
         DepositReferences.reversalOf(movement.id)

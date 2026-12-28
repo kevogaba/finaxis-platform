@@ -286,6 +286,8 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.BOSA_CONTRIBUTION_PLAN to
                     Locator("deposit_contribution_plan", "id", "organisation_id"),
                 ResourceKind.BOSA_HOLD to Locator("deposit_hold", "id", "organisation_id"),
+                ResourceKind.BOSA_INTEREST_DECLARATION to
+                    Locator("rebate_declaration", "id", "organisation_id"),
                 ResourceKind.BOSA_ACCOUNT_REQUEST to
                     Locator("deposit_account_request", "id", "organisation_id"),
                 ResourceKind.SAVINGS_ACCOUNT to

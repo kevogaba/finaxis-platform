@@ -144,6 +144,9 @@ enum class ResourceKind {
     /** A PENDING request to freeze [BOSA_ACCOUNT] (#588). */
     BOSA_ACCOUNT_REQUEST,
 
+    /** The yearly interest declared on [BOSA_PRODUCT], with a minute and one share (#593). */
+    BOSA_INTEREST_DECLARATION,
+
     /** The savings account of [CHANGED_MEMBER], which holds something (#588). */
     SAVINGS_ACCOUNT,
 
@@ -406,6 +409,7 @@ object SegregationRegistry {
             "{savings_product_version_id}" to resource(ResourceKind.SAVINGS_PRODUCT_VERSION),
             "{bosa_account_id}" to resource(ResourceKind.BOSA_ACCOUNT),
             "{bosa_account_request_id}" to resource(ResourceKind.BOSA_ACCOUNT_REQUEST),
+            "{interest_declaration_id}" to resource(ResourceKind.BOSA_INTEREST_DECLARATION),
             "{savings_account_id}" to resource(ResourceKind.SAVINGS_ACCOUNT),
             "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -561,6 +565,9 @@ object SegregationRegistry {
             "POST /api/{version}/dividend-declarations/{dividend_declaration_id}" +
                 "/capital-evidence" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
+            "POST /api/{version}/deposits/bosa-interest-declarations/{interest_declaration_id}" +
+                "/meeting-minute" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
             "POST /api/{version}/tenant/settlement-accounts/{settlement_account_id}" +
                 "/statement-imports" to
                 RawBodySample("application/octet-stream", "probe"),
@@ -668,6 +675,10 @@ object SegregationRegistry {
                 DEPOSIT_TERMS_WAIT,
             "POST /api/{version}/tenant/savings-products/{savings_product_id}/versions" to
                 DEPOSIT_TERMS_WAIT,
+            "POST /api/{version}/deposits/bosa-interest-declarations" to
+                "the year and the appropriation are read once the product's terms are in force, " +
+                "which the suite does not set up; BosaInterestApiIntegrationTests refuses " +
+                "another tenant's year, DeclaredInterestIntegrationTests its appropriation",
             "POST /api/{version}/deposits/savings-accounts/{savings_account_id}" +
                 "/bosa-contributions" to DEPOSIT_DESTINATION,
             "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/transfers" to

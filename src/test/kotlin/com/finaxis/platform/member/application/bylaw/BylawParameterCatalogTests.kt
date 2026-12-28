@@ -25,6 +25,9 @@ class BylawParameterCatalogTests {
             "excess_money_route" to "SAVINGS",
             "cheque_bounce_fee" to fee("25.00"),
             "minimum_monthly_deposit" to fee("500.00"),
+            "deposit_interest_source" to "EXPENSE",
+            "deposit_interest_basis" to "WEIGHTED_AVERAGE",
+            "deposit_interest_default_route" to "PAYABLE",
         )
 
     @Test

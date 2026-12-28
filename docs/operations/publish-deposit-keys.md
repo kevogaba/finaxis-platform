@@ -1,4 +1,4 @@
-# Publishing the deposit settings of a market (#587, #589, #592)
+# Publishing the deposit settings of a market (#587, #589, #592, #593)
 
 The terms of a deposit or savings product are proposed and approved only where the tenant's bound
 pack states the keys of [ADR 0068](../adr/0068-member-deposits-and-savings.md). **No seeded pack
@@ -29,4 +29,12 @@ version holds them**; until one that does is in force on the day the terms start
 A society also needs, before it can propose terms: receipts switched on
 ([`payments-setup.md`](payments-setup.md)), both control accounts
 ([`bosa-control-account.md`](bosa-control-account.md)), an approved posting rule for each event of
-the product, and an approved mapping set that covers them.
+the product, and an approved mapping set that covers them. The posting rules name amounts by fact:
+"What a posting rule reads" in [the data model](../database/deposits-erd.md) lists them.
+
+**Yearly interest on non-withdrawable deposits** needs the by-law `deposit_interest_basis` as well
+(`YEAR_END_BALANCE` or `WEIGHTED_AVERAGE`), and `interest_withholding_tax_percent` before its first
+payment. A society that pays it out of the surplus also states `deposit_interest_source`
+`SURPLUS`, and its surplus appropriation has a `DEPOSIT_INTEREST` line on the account the mapping
+set gives the role `DEPOSIT_INTEREST_RESERVE`. A society that books it as a cost of the year
+declares and approves it **before** it closes the year's last period.

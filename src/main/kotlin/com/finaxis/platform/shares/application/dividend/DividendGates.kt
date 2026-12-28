@@ -1,6 +1,6 @@
 package com.finaxis.platform.shares.application.dividend
 
-import com.finaxis.platform.accounting.AppropriatedDividend
+import com.finaxis.platform.accounting.AppropriatedFund
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import com.finaxis.platform.shares.ShareTenantLookup
@@ -29,7 +29,7 @@ class DividendGates(
      */
     fun require(
         declaration: DividendDeclaration,
-        source: AppropriatedDividend,
+        source: AppropriatedFund,
         approvalReference: String?,
     ): DividendApprovalTerms {
         val organisationId = declaration.organisationId
@@ -67,7 +67,7 @@ class DividendGates(
     /** The figures are done, follow the by-laws of today and fit what was appropriated. */
     private fun requireFigures(
         declaration: DividendDeclaration,
-        source: AppropriatedDividend,
+        source: AppropriatedFund,
     ) {
         val total = declaration.totalDeclared ?: BigDecimal.ZERO
         if (declaration.computationRun < declaration.requestedRun || total.signum() == 0) {

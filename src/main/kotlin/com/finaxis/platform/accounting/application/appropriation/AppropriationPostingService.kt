@@ -228,7 +228,9 @@ class AppropriationPostingService(
         if (dependants.any { it.restOn(context.organisationId, posted.id) }) {
             throw ConflictException(
                 code = PostingErrorCodes.APPROPRIATION_HAS_DIVIDEND,
-                safeDetail = "A dividend rests on this appropriation; cancel or reverse it first.",
+                safeDetail =
+                    "A dividend or a declaration of deposit interest rests on this " +
+                        "appropriation; withdraw or reverse it first.",
             )
         }
         val receipt = postReversal(context, attempt, posted, reason, postingDate)

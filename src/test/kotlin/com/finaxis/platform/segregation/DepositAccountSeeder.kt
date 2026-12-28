@@ -8,6 +8,9 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_OPENING_LINE
 import com.finaxis.platform.jooq.tables.references.INTEREST_ACCRUAL_RUN
+import com.finaxis.platform.jooq.tables.references.REBATE_ALLOCATION
+import com.finaxis.platform.jooq.tables.references.REBATE_DECLARATION
+import com.finaxis.platform.jooq.tables.references.REBATE_PAYMENT_RETURN
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -23,7 +26,7 @@ internal class DepositAccountSeeder(
 ) {
     private val now: OffsetDateTime = OffsetDateTime.now()
 
-    /** The accounts of [holder] in the two products of [products]. */
+    /** The accounts of [holder] in the two products of [products], which name the year too. */
     fun seed(
         holder: ShareAccountSeeder.Holder,
         products: Map<ResourceKind, UUID>,
@@ -38,6 +41,7 @@ internal class DepositAccountSeeder(
             ResourceKind.BOSA_CONTRIBUTION_PLAN to plan(holder, bosa),
             ResourceKind.BOSA_HOLD to hold(holder, bosa),
             ResourceKind.BOSA_ACCOUNT_REQUEST to request(holder, bosa),
+            ResourceKind.BOSA_INTEREST_DECLARATION to declaration(holder, products, bosa),
             ResourceKind.SAVINGS_ACCOUNT to savings,
             ResourceKind.SAVINGS_INTEREST_RUN to
                 interestRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT)),
@@ -124,6 +128,73 @@ internal class DepositAccountSeeder(
             .set(DEPOSIT_BALANCE.UPDATED_AT, now)
             .execute()
         return movement
+    }
+
+    /** A year's interest that waits for a decision, of which [account] gets one share. */
+    private fun declaration(
+        holder: ShareAccountSeeder.Holder,
+        products: Map<ResourceKind, UUID>,
+        account: UUID,
+    ): UUID {
+        val declaration =
+            dsl
+                .insertInto(REBATE_DECLARATION)
+                .set(REBATE_DECLARATION.ORGANISATION_ID, holder.organisation)
+                .set(REBATE_DECLARATION.KIND, "YEAR")
+                .set(
+                    REBATE_DECLARATION.DEPOSIT_PRODUCT_ID,
+                    products.getValue(ResourceKind.BOSA_PRODUCT),
+                ).set(REBATE_DECLARATION.DEPOSIT_FAMILY, "BOSA")
+                .set(
+                    REBATE_DECLARATION.FISCAL_YEAR_ID,
+                    products.getValue(ResourceKind.FISCAL_YEAR),
+                ).set(REBATE_DECLARATION.YEAR_START_DATE, holder.today.withDayOfYear(1))
+                .set(REBATE_DECLARATION.YEAR_END_DATE, holder.today)
+                .set(REBATE_DECLARATION.RATE_PERCENT, BigDecimal.TEN)
+                .set(REBATE_DECLARATION.BASIS, "YEAR_END_BALANCE")
+                .set(REBATE_DECLARATION.INTEREST_SOURCE, "EXPENSE")
+                .set(REBATE_DECLARATION.STATUS, "PENDING")
+                .set(REBATE_DECLARATION.TOTAL_GROSS, BigDecimal.ONE)
+                .set(REBATE_DECLARATION.DECLARED_BY, holder.admin)
+                .set(REBATE_DECLARATION.DECLARED_AT, now)
+                .set(REBATE_DECLARATION.CREATED_AT, now)
+                .set(REBATE_DECLARATION.UPDATED_AT, now)
+                .returning(REBATE_DECLARATION.ID)
+                .fetchSingle()
+                .id!!
+        val share =
+            dsl
+                .insertInto(REBATE_ALLOCATION)
+                .set(REBATE_ALLOCATION.ORGANISATION_ID, holder.organisation)
+                .set(REBATE_ALLOCATION.REBATE_DECLARATION_ID, declaration)
+                .set(REBATE_ALLOCATION.DEPOSIT_ACCOUNT_ID, account)
+                .set(REBATE_ALLOCATION.BASIS_AMOUNT, BigDecimal.TEN)
+                .set(REBATE_ALLOCATION.GROSS, BigDecimal.ONE)
+                .set(REBATE_ALLOCATION.CREATED_AT, now)
+                .set(REBATE_ALLOCATION.UPDATED_AT, now)
+                .returning(REBATE_ALLOCATION.ID)
+                .fetchSingle()
+                .id!!
+        paymentCameBack(holder, share)
+        return declaration
+    }
+
+    /** A payment of [share] that did not reach the member. */
+    private fun paymentCameBack(
+        holder: ShareAccountSeeder.Holder,
+        share: UUID,
+    ) {
+        dsl
+            .insertInto(REBATE_PAYMENT_RETURN)
+            .set(REBATE_PAYMENT_RETURN.ORGANISATION_ID, holder.organisation)
+            .set(REBATE_PAYMENT_RETURN.REBATE_ALLOCATION_ID, share)
+            .set(REBATE_PAYMENT_RETURN.PAYMENT_JOURNAL_ID, holder.journal)
+            .set(REBATE_PAYMENT_RETURN.PAID_ON, holder.today)
+            .set(REBATE_PAYMENT_RETURN.REVERSAL_JOURNAL_ID, holder.journal)
+            .set(REBATE_PAYMENT_RETURN.RETURNED_ON, holder.today)
+            .set(REBATE_PAYMENT_RETURN.CREATED_AT, now)
+            .set(REBATE_PAYMENT_RETURN.UPDATED_AT, now)
+            .execute()
     }
 
     /** A day on which nothing was earned, so that nothing had to be posted. */

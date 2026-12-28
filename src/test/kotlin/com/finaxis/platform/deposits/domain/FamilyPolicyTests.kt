@@ -38,7 +38,7 @@ class FamilyPolicyTests {
                 ordinary().copy(charges = DepositCharges(monthly = BigDecimal.ONE)),
             ) + SavingsPolicy.events(DepositProductType.FIXED, fixed())
 
-        assertEquals(DepositPostingEvent.entries.toSet(), bosa + savings)
+        assertEquals(DepositPostingEvent.entries - DECIDED_LATER, (bosa + savings).sorted())
         assertEquals(setOf(DepositPostingEvent.REFUND_RETURNED), bosa intersect savings)
         bosa.forEach { assertEquals(false, AccountRole.SAVINGS_DEPOSITS in it.roles(), it.name) }
         savings.filter { AccountRole.MEMBER_DEPOSITS in it.roles() }.forEach {
@@ -207,6 +207,17 @@ class FamilyPolicyTests {
         )
 
     private companion object {
+        /** What is posted by a decision of its own, which checks these when it is made. */
+        val DECIDED_LATER =
+            setOf(
+                DepositPostingEvent.BOSA_INTEREST_ACCRUED,
+                DepositPostingEvent.BOSA_INTEREST_APPROPRIATED,
+                DepositPostingEvent.BOSA_INTEREST_PAID,
+                DepositPostingEvent.BOSA_INTEREST_TO_SAVINGS,
+                DepositPostingEvent.BOSA_INTEREST_PAYOUT,
+                DepositPostingEvent.BOSA_INTEREST_TAX,
+            )
+
         fun tier(
             from: String,
             rate: String,

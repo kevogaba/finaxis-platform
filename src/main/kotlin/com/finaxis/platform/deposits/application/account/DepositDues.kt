@@ -77,20 +77,28 @@ class DepositDues(
     }
 
     /** The member's oldest ordinary savings account that is open, or null (N3). */
-    fun excessTarget(query: ObligationQuery): Obligation? {
+    fun excessTarget(query: ObligationQuery): Obligation? =
+        savingsOf(query.organisationId, query.memberId, query.on)?.let { open(it.id, it.branchId) }
+
+    /** The account of [memberId] that money for their savings goes to on [on], or null. */
+    fun savingsOf(
+        organisationId: UUID,
+        memberId: UUID,
+        on: LocalDate,
+    ): DepositAccount? {
         val sold =
             versions
-                .allInForce(query.organisationId, query.on)
+                .allInForce(organisationId, on)
                 .map { it.version.depositProductId }
                 .toSet()
         return deposits
-            .of(query.organisationId, query.memberId)
+            .of(organisationId, memberId)
             .map { it.account }
             .firstOrNull {
                 it.productType == DepositProductType.ORDINARY &&
                     it.status == DepositAccountStatus.OPEN &&
                     it.depositProductId in sold
-            }?.let { open(it.id, it.branchId) }
+            }
     }
 
     private fun monthly(

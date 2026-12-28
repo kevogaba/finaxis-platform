@@ -67,6 +67,19 @@ enum class BylawParameterKey(
      * money. Not stated is none.
      */
     MINIMUM_MONTHLY_DEPOSIT("minimum_monthly_deposit", required = false),
+
+    /**
+     * Whether the yearly interest on member deposits is a cost of its year or a share of what the
+     * year left over (ADR 0068 N6). Not stated is `EXPENSE`. Societies that chose differently have
+     * income statements that cannot be compared.
+     */
+    DEPOSIT_INTEREST_SOURCE("deposit_interest_source", required = false),
+
+    /** The balance that yearly interest is worked out on (ADR 0068 N6). */
+    DEPOSIT_INTEREST_BASIS("deposit_interest_basis", required = false),
+
+    /** Where that interest goes unless the member chose (ADR 0068 N6). Not stated: `DEPOSITS`. */
+    DEPOSIT_INTEREST_DEFAULT_ROUTE("deposit_interest_default_route", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -103,6 +116,11 @@ object BylawParameterCatalog {
             BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE to
                 listOf("SAVINGS", "CASH", "REINVEST", "PAYABLE"),
             BylawParameterKey.EXCESS_MONEY_ROUTE to listOf("SAVINGS", "PAYABLE"),
+            BylawParameterKey.DEPOSIT_INTEREST_SOURCE to listOf("EXPENSE", "SURPLUS"),
+            BylawParameterKey.DEPOSIT_INTEREST_BASIS to
+                listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE"),
+            BylawParameterKey.DEPOSIT_INTEREST_DEFAULT_ROUTE to
+                listOf("DEPOSITS", "SAVINGS", "CASH", "PAYABLE"),
         )
     private val AMOUNT_TEXT = Regex("""\d+(\.\d+)?""")
 
@@ -155,6 +173,9 @@ object BylawParameterCatalog {
             BylawParameterKey.DIVIDEND_ELIGIBILITY,
             BylawParameterKey.DIVIDEND_DEFAULT_PAYOUT_ROUTE,
             BylawParameterKey.EXCESS_MONEY_ROUTE,
+            BylawParameterKey.DEPOSIT_INTEREST_SOURCE,
+            BylawParameterKey.DEPOSIT_INTEREST_BASIS,
+            BylawParameterKey.DEPOSIT_INTEREST_DEFAULT_ROUTE,
             -> oneOf(key, value, CHOICES.getValue(key))
 
             BylawParameterKey.DIVIDEND_DEDUCTS_SHARE_ARREARS -> flag(key, value)

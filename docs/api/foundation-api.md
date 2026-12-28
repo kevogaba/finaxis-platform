@@ -2533,6 +2533,14 @@ when their cheque bounces; without it, or at zero, they owe nothing. A fourth,
 `minimum_monthly_deposit` (money; #589, ADR 0068 N4), is the least a member pays into their
 non-withdrawable deposits each month.
 
+Three more say how those deposits earn their yearly interest (#593, ADR 0068 N6).
+`deposit_interest_basis` is `YEAR_END_BALANCE` or `WEIGHTED_AVERAGE` (the mean of the month ends);
+without it no yearly interest can be declared. `deposit_interest_source` is `EXPENSE`, a cost of
+the year it was earned in, or `SURPLUS`, a share of what the year left over; without it, `EXPENSE`.
+`deposit_interest_default_route` is `DEPOSITS`, `SAVINGS`, `CASH` or `PAYABLE`, for an account that
+names no route; without it, `DEPOSITS`. The by-laws in force on the year's last day decide the first
+two.
+
 A value may be stricter than the tenant's market allows, never looser: `exit_notice_days` may not
 pass the pack's `max_exit_notice_days`, nor `dormancy_months` fall below its `min_dormancy_months`,
 on the version's start date. The reads list each value the law has since overtaken in
@@ -3372,6 +3380,52 @@ A `422` names the line, such as `lines[1]`. Approving a batch whose accounts cha
 stated is `409` `deposits.opening_line_stale`, and reversing one whose money has moved on or is
 pledged is `409` `deposits.reversal_exceeds_balance`. The order of a go-live is in
 [`opening-member-deposits.md`](../operations/opening-member-deposits.md).
+
+### Yearly interest of BOSA deposits (#593)
+
+The interest a BOSA product earned in a year (ADR 0068 N6), under
+`/api/v1/deposits/bosa-interest-declarations`. Every route is tenant-wide. A read needs
+`bosa_deposit.view`.
+
+| Endpoint | Permission | Answer |
+| --- | --- | --- |
+| `POST` `{bosa_product_id, fiscal_year_id, rate_percent, appropriation_id?}` | `bosa_interest.prepare` | `201`, `DRAFT` until the background has worked it out, then `PENDING` |
+| `POST /interim` `{bosa_product_id, rate_percent, effective_from}` | `.prepare` | `201`, `PENDING` |
+| `GET ?bosa_product_id&status&page&size` | view | `200` page, newest first |
+| `GET /{id}` | view | `200` |
+| `GET /{id}/totals` | view | `200` accounts, gross, tax withheld, paid and owed: what an approver reads first |
+| `GET /{id}/allocations?owed&page&size` | view | `200` page by account number; `owed=true` lists what is posted and not paid |
+| `POST /{id}/withdraw` | `.prepare`, the declarer | `200`, `WITHDRAWN` |
+| `POST /{id}/reject` `{reason}` | `.approve`, not the declarer | `200`, `REJECTED` |
+| `POST /{id}/approve` | `.approve` | `200`, `APPROVED`, then `POSTED` once all of it is in the ledger |
+| `POST /{id}/meeting-minute` (the file itself, JPEG, PNG or PDF, at most 5 MiB) | `.prepare` | `200` |
+| `GET /{id}/meeting-minute` | view | `200` the file, as an attachment |
+| `POST /{id}/pay` | `.approve` | `200`; the members are paid in the background |
+| `POST /{id}/reverse` `{reason}` | `.approve` and `journal.reverse` | `200`, `REVERSED` |
+
+An answer to an act holds `{id, status}` only. `appropriation_id` is stated exactly when the by-laws
+in force on the year's last day say `SURPLUS`. The declarer approves their own only while
+`require_maker_checker_for_deposit_interest` is off. A payment withholds the pack's
+`interest_withholding_tax_percent` and goes by the account's `interest_route`, else the by-laws';
+what cannot go its way (`CASH` before the counter serves it, a closed account) stays owed and is
+tried again when `pay` is asked again. An `INTERIM` declaration pays nobody: it is the rate of
+members who leave before their year's rate is declared.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `deposits.interest_self_decision` | The declarer approves while a second person is required, or rejects; the declarer or the approver reverses; audited `DENIED` |
+| `403` | `deposits.interest_not_declarer` | Another person withdraws; audited `DENIED` |
+| `409` | `deposits.interest_already_declared` | The product has live interest for the year, or an interim rate that waits |
+| `409` | `deposits.interest_year_not_ended`, `deposits.interest_year_closed` | The year still runs; or the year is to bear the interest and its last period is closed |
+| `409` | `deposits.interest_year_incomplete` | The accounts came in with an opening balance during the year |
+| `409` | `member.bylaw_parameter_missing` | The by-laws state no `deposit_interest_basis` |
+| `409` | `deposits.interest_appropriation_exceeded`, `deposits.interest_account_mismatch` | It comes to more than was set aside, or the mapping set draws on another account |
+| `409` | `deposits.interest_not_pending`, `deposits.interest_not_posted`, `deposits.interest_not_reversible` | The act does not suit the status; interest is not reversed once its payment was asked for |
+| `409` | `deposits.interest_minute_required`, `deposits.interest_minute_fixed`, `deposits.interest_nothing_to_pay` | No minute is attached, a payment has begun, or nobody is owed anything |
+| `409` | `regulatory.parameter_missing` | The pack states no `interest_withholding_tax_percent` |
+| `422` | `deposits.interest_rate_invalid`, `deposits.interest_year_invalid` | The rate or the year cannot be used |
+| `422` | `deposits.interest_appropriation_required`, `deposits.interest_appropriation_not_used`, `deposits.interest_appropriation_invalid` | The appropriation is missing, not used by these by-laws, or set nothing aside |
+| `422` | `deposits.reason_required`, `deposits.reason_too_long` | A reason is 1 to 500 characters |
 
 ### Share products (#553)
 

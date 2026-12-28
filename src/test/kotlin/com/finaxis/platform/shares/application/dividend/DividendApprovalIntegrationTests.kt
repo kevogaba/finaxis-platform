@@ -2,7 +2,6 @@ package com.finaxis.platform.shares.application.dividend
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
-import com.finaxis.platform.accounting.AppropriationDependants
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.support.AtomicityProbe
@@ -21,6 +20,7 @@ import com.finaxis.platform.shares.DividendFixture
 import com.finaxis.platform.shares.DividendFixture.Companion.YEAR_END
 import com.finaxis.platform.shares.ShareAccountFixture.Society
 import com.finaxis.platform.shares.ShareProductFixture.PackFlags
+import com.finaxis.platform.shares.adapter.outbound.persistence.JooqDividendDeclarationStore
 import com.finaxis.platform.shares.application.query.DividendQueryService
 import com.finaxis.platform.shares.application.query.ShareActor
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
@@ -56,7 +56,7 @@ class DividendApprovalIntegrationTests(
     private val approvals: DividendApprovalService,
     private val reversals: DividendReversalService,
     private val reads: DividendQueryService,
-    private val dependants: AppropriationDependants,
+    private val dependants: JooqDividendDeclarationStore,
     private val boundary: PostingTransactionBoundary,
     private val transactionManager: PlatformTransactionManager,
     private val database: IsolatedPostgresDatabase,

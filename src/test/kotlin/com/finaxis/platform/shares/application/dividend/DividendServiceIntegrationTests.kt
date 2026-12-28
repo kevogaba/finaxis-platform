@@ -2,7 +2,6 @@ package com.finaxis.platform.shares.application.dividend
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
-import com.finaxis.platform.accounting.AppropriationDependants
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
@@ -11,6 +10,7 @@ import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION
 import com.finaxis.platform.shares.DividendFixture
 import com.finaxis.platform.shares.DividendFixture.Companion.YEAR_END
 import com.finaxis.platform.shares.ShareAccountFixture.Society
+import com.finaxis.platform.shares.adapter.outbound.persistence.JooqDividendDeclarationStore
 import com.finaxis.platform.shares.application.query.DividendDeclarationView
 import com.finaxis.platform.shares.application.query.DividendQueryService
 import com.finaxis.platform.shares.application.query.ShareActor
@@ -44,7 +44,7 @@ class DividendServiceIntegrationTests(
     private val dsl: DSLContext,
     private val dividends: DividendDeclarationService,
     private val reads: DividendQueryService,
-    private val dependants: AppropriationDependants,
+    private val dependants: JooqDividendDeclarationStore,
     database: IsolatedPostgresDatabase,
     context: ApplicationContext,
 ) {

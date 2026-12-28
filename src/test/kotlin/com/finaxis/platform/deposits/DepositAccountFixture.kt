@@ -32,12 +32,14 @@ import com.finaxis.platform.deposits.domain.InterestPayment
 import com.finaxis.platform.deposits.domain.RateTier
 import com.finaxis.platform.deposits.domain.SavingsPolicy
 import com.finaxis.platform.deposits.domain.TierMethod
+import com.finaxis.platform.iam.application.authorization.PermissionCacheInvalidator
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
+import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
@@ -195,6 +197,22 @@ internal class DepositAccountFixture(
             }
         }
         return person
+    }
+
+    /** Gives [person], who is an officer already, [codes] tenant-wide too. */
+    fun grant(
+        organisation: UUID,
+        person: UUID,
+        vararg codes: String,
+    ) {
+        withRequestContext {
+            tenants.grantTenantPermissionsWithViews(organisation, person, *codes)
+        }
+        dsl
+            .selectFrom(USER_ORGANISATION_MEMBERSHIP)
+            .where(USER_ORGANISATION_MEMBERSHIP.ORGANISATION_ID.eq(organisation))
+            .and(USER_ORGANISATION_MEMBERSHIP.USER_ID.eq(person))
+            .forEach { bean<PermissionCacheInvalidator>().evictMembership(checkNotNull(it.id)) }
     }
 
     /** Adds [amount] to the member's one BOSA account, which the first payment opens. */

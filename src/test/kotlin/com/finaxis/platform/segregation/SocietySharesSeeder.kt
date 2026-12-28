@@ -1,16 +1,20 @@
 package com.finaxis.platform.segregation
 
 import com.finaxis.platform.common.datakeys.TenantDataScope
+import com.finaxis.platform.deposits.application.declaration.InterestPaymentService
+import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.shares.application.dividend.DividendApprovalService
 import com.finaxis.platform.shares.application.query.ShareActor
 import org.jooq.DSLContext
+import java.time.LocalDate
 import java.util.UUID
 
 /** Seeds what one tenant holds in the shares (#551) and deposits (#585) modules. */
 internal class SocietySharesSeeder(
     private val dsl: DSLContext,
     private val dividends: DividendApprovalService,
+    private val interest: InterestPaymentService,
     private val businessDates: MemberBusinessDateLookup,
 ) {
     /** A share product of the tenant, and an account of it with a movement and a reversal. */
@@ -37,18 +41,7 @@ internal class SocietySharesSeeder(
                 seeded.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
                 today.plusMonths(1),
             )
-        val holder =
-            ShareAccountSeeder.Holder(
-                organisation = organisation,
-                admin = admin,
-                marker = marker,
-                member = seeded.getValue(ResourceKind.CHANGED_MEMBER),
-                receiver = seeded.getValue(ResourceKind.MEMBER),
-                branch = seeded.getValue(ResourceKind.BRANCH),
-                journal = seeded.getValue(ResourceKind.JOURNAL),
-                openingBatch = seeded.getValue(ResourceKind.OPENING_BATCH),
-                today = today,
-            )
+        val holder = holder(organisation, admin, marker, seeded, today)
         val product = products.getValue(ResourceKind.SHARE_PRODUCT)
         val accounts = ShareAccountSeeder(dsl)
         val shares = accounts.seed(holder, product)
@@ -67,8 +60,17 @@ internal class SocietySharesSeeder(
                 product,
                 shares.getValue(ResourceKind.SHARE_ACCOUNT),
             )
-        attachEvidence(organisation, admin, dividend)
-        val depositAccounts = DepositAccountSeeder(dsl).seed(holder, deposits)
+        val depositAccounts =
+            DepositAccountSeeder(dsl).seed(
+                holder,
+                deposits + seeded.filterKeys { it == ResourceKind.FISCAL_YEAR },
+            )
+        attachEvidence(
+            organisation,
+            admin,
+            dividend,
+            depositAccounts.getValue(ResourceKind.BOSA_INTEREST_DECLARATION),
+        )
         return products + deposits + depositAccounts + shares +
             mapOf(
                 ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
@@ -76,16 +78,45 @@ internal class SocietySharesSeeder(
             )
     }
 
-    /** The evidence of [dividend] is a real file, so that a tenant reads its own. */
+    /** Whose shares and deposits are seeded, and what they hang on. */
+    private fun holder(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+        seeded: Map<ResourceKind, UUID>,
+        today: LocalDate,
+    ) = ShareAccountSeeder.Holder(
+        organisation = organisation,
+        admin = admin,
+        marker = marker,
+        member = seeded.getValue(ResourceKind.CHANGED_MEMBER),
+        receiver = seeded.getValue(ResourceKind.MEMBER),
+        branch = seeded.getValue(ResourceKind.BRANCH),
+        journal = seeded.getValue(ResourceKind.JOURNAL),
+        openingBatch = seeded.getValue(ResourceKind.OPENING_BATCH),
+        today = today,
+    )
+
+    /**
+     * The evidence of [dividend] and the minute of [declaration] are real files, so that a tenant
+     * reads its own.
+     */
     private fun attachEvidence(
         organisation: UUID,
         admin: UUID,
         dividend: UUID,
+        declaration: UUID,
     ) {
         TenantDataScope.within(organisation) {
             dividends.attachEvidence(
                 ShareActor(admin, organisation),
                 dividend,
+                "%PDF-1.7 segregation".toByteArray(),
+                "application/pdf",
+            )
+            interest.attachMinute(
+                DepositActor(admin, organisation),
+                declaration,
                 "%PDF-1.7 segregation".toByteArray(),
                 "application/pdf",
             )

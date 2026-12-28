@@ -83,6 +83,9 @@ data class SocietyPolicyValues(
     val paymentAllocationPriority: List<ObligationType>? = null,
     val excessMoneyRoute: String? = null,
     val chequeBounceFee: SocietyMoney? = null,
+    val depositInterestSource: String? = null,
+    val depositInterestBasis: String? = null,
+    val depositInterestDefaultRoute: String? = null,
 )
 
 /**
@@ -155,6 +158,24 @@ class SocietyPolicySnapshot(
     /** What a member owes when their cheque bounces; null, or zero, for nothing. */
     val chequeBounceFee: SocietyMoney?
         get() = values.chequeBounceFee
+
+    /**
+     * What the yearly interest on member deposits is charged to: `SURPLUS`, or `EXPENSE`, which is
+     * also what it is when not stated.
+     */
+    val depositInterestSource: String
+        get() = values.depositInterestSource ?: "EXPENSE"
+
+    /** The balance that interest is worked out on: `YEAR_END_BALANCE` or `WEIGHTED_AVERAGE`. */
+    val depositInterestBasis: String
+        get() = values.depositInterestBasis ?: missing("deposit_interest_basis")
+
+    /**
+     * Where that interest goes unless the member chose: `SAVINGS`, `CASH`, `PAYABLE`, or
+     * `DEPOSITS`, which is also what it is when not stated.
+     */
+    val depositInterestDefaultRoute: String
+        get() = values.depositInterestDefaultRoute ?: "DEPOSITS"
 
     private fun missing(key: String): Nothing =
         throw ConflictException(

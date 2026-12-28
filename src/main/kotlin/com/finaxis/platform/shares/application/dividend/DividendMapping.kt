@@ -1,6 +1,6 @@
 package com.finaxis.platform.shares.application.dividend
 
-import com.finaxis.platform.accounting.AppropriatedDividend
+import com.finaxis.platform.accounting.AppropriatedFund
 import com.finaxis.platform.accounting.application.posting.AccountMappingSets
 import com.finaxis.platform.accounting.application.posting.ProductPosting
 import com.finaxis.platform.accounting.domain.AccountRole
@@ -33,7 +33,7 @@ class DividendMapping(
 ) {
     /** The set of [productId] for a dividend out of [source], [taxed] or not. */
     fun setFor(
-        source: AppropriatedDividend,
+        source: AppropriatedFund,
         organisationId: UUID,
         productId: UUID,
         taxed: Boolean,

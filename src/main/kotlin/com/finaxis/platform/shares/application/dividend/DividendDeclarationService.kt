@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares.application.dividend
 
-import com.finaxis.platform.accounting.AppropriatedDividends
+import com.finaxis.platform.accounting.AppropriatedFunds
+import com.finaxis.platform.accounting.AppropriationPurpose.DIVIDEND
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
@@ -30,7 +31,7 @@ import java.util.UUID
 @Transactional
 class DividendDeclarationService(
     private val guard: SharePermissionGuard,
-    private val appropriated: AppropriatedDividends,
+    private val appropriated: AppropriatedFunds,
     private val declarations: DividendDeclarationStore,
     private val rules: DividendRules,
     private val events: TransitionEventPublisher,
@@ -45,7 +46,8 @@ class DividendDeclarationService(
         requirePrepare(actor)
         rules.requireRates(actor.organisationId, rates)
         val source =
-            appropriated.claim(actor.organisationId, appropriationId) ?: notAppropriated()
+            appropriated.claim(actor.organisationId, appropriationId, DIVIDEND)
+                ?: notAppropriated()
         val terms = rules.termsFor(actor.organisationId, source.yearEndDate)
         val draft =
             try {
@@ -103,7 +105,8 @@ class DividendDeclarationService(
     ): Pair<DividendDeclaration, DividendTerms> {
         val seen = draft(actor, declarationId, forUpdate = false)
         val source =
-            appropriated.lock(actor.organisationId, seen.appropriationId) ?: notAppropriated()
+            appropriated.lock(actor.organisationId, seen.appropriationId, DIVIDEND)
+                ?: notAppropriated()
         val terms = rules.termsFor(actor.organisationId, source.yearEndDate)
         return draft(actor, declarationId, forUpdate = true) to terms
     }

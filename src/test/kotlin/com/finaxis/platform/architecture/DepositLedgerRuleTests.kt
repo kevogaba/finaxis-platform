@@ -3,6 +3,13 @@ package com.finaxis.platform.architecture
 import com.finaxis.platform.deposits.application.account.DepositLedgerPosting
 import com.finaxis.platform.deposits.application.account.DepositMovementService
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
+import com.finaxis.platform.deposits.application.declaration.DeclaredInterestBatches
+import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPayments
+import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPosting
+import com.finaxis.platform.deposits.application.declaration.DeclaredInterestReturns
+import com.finaxis.platform.deposits.application.declaration.InterestPaymentService
+import com.finaxis.platform.deposits.application.declaration.InterestPaymentStore
+import com.finaxis.platform.deposits.application.declaration.InterestReversalService
 import com.finaxis.platform.deposits.application.interest.EarnedInterestStore
 import com.finaxis.platform.deposits.application.interest.InterestAccruals
 import com.finaxis.platform.deposits.application.interest.InterestLedgerPosting
@@ -53,6 +60,27 @@ class DepositLedgerRuleTests {
 
         assertEquals(interest, usersOf(EarnedInterestStore::class.java))
         assertEquals(interest, usersOf(InterestLedgerPosting::class.java))
+    }
+
+    @Test
+    fun `only the declaration's own steps post, pay and take back declared interest`() {
+        assertEquals(
+            setOf(
+                DeclaredInterestBatches::class.java.name,
+                DeclaredInterestPayments::class.java.name,
+                DeclaredInterestReturns::class.java.name,
+                InterestReversalService::class.java.name,
+            ),
+            usersOf(DeclaredInterestPosting::class.java),
+        )
+        assertEquals(
+            setOf(
+                InterestPaymentService::class.java.name,
+                DeclaredInterestPayments::class.java.name,
+                DeclaredInterestReturns::class.java.name,
+            ),
+            usersOf(InterestPaymentStore::class.java),
+        )
     }
 
     /** The classes that depend on [guarded], but for itself and what is declared beside it. */

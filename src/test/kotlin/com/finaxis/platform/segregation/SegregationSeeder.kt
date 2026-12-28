@@ -17,6 +17,7 @@ import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.deposits.application.declaration.InterestPaymentService
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
 import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
@@ -150,6 +151,7 @@ data class SeedingServices(
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
     val dividends: DividendApprovalService,
+    val interestPayments: InterestPaymentService,
     val payoutAccounts: MemberPayoutAccountService,
     val files: DocumentStore,
 ) {
@@ -196,6 +198,7 @@ data class SeedingServices(
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
                 dividends = context.getBean(DividendApprovalService::class.java),
+                interestPayments = context.getBean(InterestPaymentService::class.java),
                 payoutAccounts = context.getBean(MemberPayoutAccountService::class.java),
                 files = context.getBean(DocumentStore::class.java),
             )
@@ -247,7 +250,12 @@ class SegregationSeeder(
     private val documents = services.documents
     private val templates = services.templates
     private val sharesSeeder =
-        SocietySharesSeeder(dsl, services.dividends, services.businessDates)
+        SocietySharesSeeder(
+            dsl,
+            services.dividends,
+            services.interestPayments,
+            services.businessDates,
+        )
 
     /** The seeded pair of this context: seeded on the first call, the same pair after it. */
     fun tenants(): SegregationTenants =

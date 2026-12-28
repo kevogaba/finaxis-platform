@@ -330,7 +330,7 @@ each part of the loan above zero is its own event (`SHARE_OFFSET_PRINCIPAL`, `_I
 `share_offset_notice_days`, in no pack version yet.
 #559 built draft dividends (`V106`; `/api/v1/dividend-declarations`, `DividendDeclarationService`,
 tenant-wide `dividend.view` and `dividend.prepare`): an appropriation's one `DIVIDEND` line funds
-one, `shares` reads it through accounting's port `AppropriatedDividends` and answers
+one, `shares` reads it through accounting's port `AppropriatedFunds` and answers
 `AppropriationDependants`; the job `ComputeDividendJob` works out each account's gross
 (`DividendComputationService`, no permission check, one caller). By-law keys `dividend_basis` and
 `dividend_eligibility` are optional; `dividend_allowed_bases` is in no pack version.
@@ -596,6 +596,17 @@ it nothing is paid and `savings_interest_paid` warns at the day's end). A credit
 back what it had earned. **A module that posts into days that are over implements accounting's
 `PeriodCloseCheck`**, or a period could close before its last day is posted. `InterestProof` proves
 `ACCRUED_INTEREST_PAYABLE`; an opening line may state `accrued_interest`.
+#593 built the yearly interest of BOSA deposits (`V131`; `/api/v1/deposits/bosa-interest-declarations`;
+`InterestDeclarationService`, `InterestDeclarationDecisions`, `InterestPaymentService`,
+`InterestReversalService`, tenant-wide): the optional by-laws `deposit_interest_basis`,
+`deposit_interest_source` (a cost of the year, also when nothing is stated, or out of the surplus
+through the appropriation line `DEPOSIT_INTEREST`) and `deposit_interest_default_route` decide how.
+Three jobs, each with one caller and no permission check, work it out (`InterestComputation`), post
+it once approved (`DeclaredInterestRunner`) and pay it once the general meeting's minute is attached
+(`InterestPaymentRunner`), an account at a time, less the pack's tax. What cannot go its way stays
+owed. Interest the year bears is an `ACCRUAL` dated its last day, whose period waits for it
+(`DeclaredInterestCloseCheck`). An `INTERIM` declaration is only the rate of members who leave
+(#600). `require_maker_checker_for_deposit_interest` is its switch.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2294,6 +2305,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `deposit_opening_line.accrued_interest`. The application role holds `SELECT, INSERT` on the run
   and a column-level `UPDATE` of what it changes. `chk_journal_entry_type` is rebuilt `NOT VALID`,
   then validated.
+- `V131__bosa_interest_declarations.sql` — **three tables, one widened CHECK, two permissions, no
+  trigger** (#593, ADR 0068 N6): `rebate_declaration` (`YEAR` or `INTERIM`; one live per product and
+  year, one `INTERIM` waiting per product; the stage, decision and reversal rules are CHECKs),
+  `rebate_allocation` (one row per account), `rebate_payment_return` (append-only, a payout that
+  came back) and the `DEPOSIT_INTEREST` appropriation line. The application role holds `SELECT,
+  INSERT` on all three and a column-level `UPDATE` on the first two.
+  `bosa_interest.prepare` (`MEDIUM`, `46000000-…-014`) and `.approve` (`HIGH`, `…015`), requiring
+  `bosa_deposit.view`, `TENANT` scope, held by the administrators only. The catalogue is now 211
+  codes, 210 `ACTIVE`. `BosaInterestPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2435,6 +2455,7 @@ permissions).
 `V128` is the holds on deposit accounts (one table, three columns).
 `V129` is the opening detail of the members' deposits and savings (one table).
 `V130` is the daily interest of savings (one table, two columns, the `ACCRUAL` entry type).
+`V131` is the yearly BOSA interest (three tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

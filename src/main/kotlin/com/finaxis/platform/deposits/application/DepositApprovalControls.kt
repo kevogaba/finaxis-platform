@@ -13,6 +13,9 @@ enum class DepositApprovalAct {
 
     /** Placing or releasing a legal hold. */
     LEGAL_HOLD,
+
+    /** The interest declared on BOSA deposits. */
+    INTEREST,
     ;
 
     /** The acts of the account requests. */

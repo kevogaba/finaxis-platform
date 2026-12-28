@@ -10,10 +10,11 @@ object DepositReferences {
     private const val TRANSFER = "transfer:"
     private const val OPENING = "opening:"
     private const val INTEREST = "interest:"
+    private const val DECLARED = "bosa-interest:"
 
     /** Whether [reference] looks like one of these. */
     fun isReserved(reference: String): Boolean =
-        listOf(REVERSAL, TRANSFER, OPENING, INTEREST).any(reference::startsWith)
+        listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED).any(reference::startsWith)
 
     /** The undoing of the movement [movementId]. */
     fun reversalOf(movementId: UUID): String = "$REVERSAL$movementId"
@@ -26,4 +27,21 @@ object DepositReferences {
 
     /** Every account that was paid its interest after the run [runId]. */
     fun interest(runId: UUID): String = "$INTEREST$runId"
+
+    /** Every account that was paid its share of the declaration [declarationId]. */
+    fun declared(declarationId: UUID): String = "$DECLARED$declarationId"
+
+    /** The [attempt] to pay the share [allocationId] of a declaration somewhere else. */
+    fun declaredShare(
+        allocationId: UUID,
+        attempt: Int,
+    ): String = "$DECLARED$allocationId:$attempt"
+
+    /** The share that [reference], made by [declaredShare], pays, or null for another one. */
+    fun shareOf(reference: String): UUID? =
+        reference
+            .takeIf { it.startsWith(DECLARED) }
+            ?.removePrefix(DECLARED)
+            ?.substringBeforeLast(':')
+            ?.let(UUID::fromString)
 }

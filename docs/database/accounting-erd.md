@@ -60,6 +60,7 @@ sentence.
 | `V74` | the `STATUTORY_RESERVE` designation, the `APPROPRIATION` entry type, `surplus_appropriation`, its lines and transition log, and three permissions | #524 |
 | `V75` | data only: the reporting lines and the provisional chart templates of the four packs | #525 |
 | `V130` | the `ACCRUAL` entry type (its tables are the `deposits` module's) | #592 |
+| `V131` | the appropriation line `DEPOSIT_INTEREST` (its tables are the `deposits` module's) | #593 |
 | `V113` | the designations `RECEIPTS_CLEARING`, `PAYOUTS_CLEARING` and `CASH_OVER_SHORT` (its tables are the `payments` module's) | #568 |
 | `V125` | `exchange_rate`: the status `REVOKED`, its columns and `superseded_by_rate_id`; `exchange_rate_tolerance.retirement_reason` | ADR 0054 |
 
@@ -3753,6 +3754,7 @@ marked as control.
 | `RECOVERY_INCOME` | Recoveries on balances already written off | INCOME | no |
 | `CLEARING` | Items in transit between two steps of one process; may be the account designated `RECEIPTS_CLEARING`, which a receipt requires (#573) | ASSET, LIABILITY | no |
 | `DIVIDEND_RESERVE` | Surplus an appropriation has set aside for dividends (ADR 0064) | EQUITY | no |
+| `DEPOSIT_INTEREST_RESERVE` | Surplus an appropriation has set aside for the interest of BOSA deposits (ADR 0068 N6) | EQUITY | no |
 | `MEMBER_PAYABLE` | What the society owes a member until it is paid out (ADR 0064) | LIABILITY | yes |
 | `PAYOUTS_CLEARING` | Money a product released, until it is paid out; only the account designated `PAYOUTS_CLEARING` (ADR 0067) | ASSET, LIABILITY | no |
 | `CASH_OVER_SHORT` | What was counted over or short in a till; only the account designated `CASH_OVER_SHORT` (ADR 0067) | INCOME, EXPENSE | no |
@@ -4218,7 +4220,7 @@ Built in `V74`.
 | `id`, `guid`, `organisation_id` | | no | as the conventions |
 | `appropriation_id` | `UUID` | no | foreign key to `surplus_appropriation` |
 | `line_number` | `INTEGER` | no | |
-| `kind` | `TEXT` | no | `STATUTORY_RESERVE`, `RESERVE_TRANSFER` or `DIVIDEND` (`V106`, #559, at most one line); E5 widens it |
+| `kind` | `TEXT` | no | `STATUTORY_RESERVE`, `RESERVE_TRANSFER`, `DIVIDEND` (`V106`, #559) or `DEPOSIT_INTEREST` (`V131`, #593); at most one line of each of the last two |
 | `gl_account_id` | `UUID` | no | tenant-composite foreign key to `gl_account` |
 | `amount` | `NUMERIC(23, 6)` | no | greater than 0 |
 

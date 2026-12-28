@@ -131,6 +131,9 @@ enum class AppropriationLineKind {
 
     /** What the members' dividend may draw on (#559). At most one. */
     DIVIDEND,
+
+    /** What the interest on members' deposits may draw on (#593). At most one. */
+    DEPOSIT_INTEREST,
 }
 
 /** One credit line: [amount] of the functional currency out of retained earnings. */

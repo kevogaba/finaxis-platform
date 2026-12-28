@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares.application.dividend
 
-import com.finaxis.platform.accounting.AppropriatedDividends
+import com.finaxis.platform.accounting.AppropriatedFunds
+import com.finaxis.platform.accounting.AppropriationPurpose
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.member.AdmittedMembers
 import com.finaxis.platform.shares.ShareTenantLookup
@@ -30,7 +31,7 @@ class DividendBatchPosting(
     private val declarations: DividendDeclarationStore,
     private val approvals: DividendApprovalStore,
     private val store: DividendPostingStore,
-    private val appropriated: AppropriatedDividends,
+    private val appropriated: AppropriatedFunds,
     private val mapping: DividendMapping,
     private val ledger: ShareLedgerPosting,
     private val members: AdmittedMembers,
@@ -66,7 +67,13 @@ class DividendBatchPosting(
         val terms = checkNotNull(declaration.decision.terms)
         val approver = checkNotNull(declaration.decision.approvedBy)
         val source =
-            checkNotNull(appropriated.lock(organisationId, declaration.appropriationId))
+            checkNotNull(
+                appropriated.lock(
+                    organisationId,
+                    declaration.appropriationId,
+                    AppropriationPurpose.DIVIDEND,
+                ),
+            )
         val splits = split(declaration, batch, terms)
         val tax = splits.values.sumOf { it.withholdingTax }
         val set =

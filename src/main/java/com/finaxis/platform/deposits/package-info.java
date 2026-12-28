@@ -5,7 +5,8 @@
  *
  * <p>What differs between the two families is in {@code FamilyPolicy} and nowhere else. #587 holds
  * the products and their versioned terms, #588 the accounts and the one writer of a balance, #591
- * the opening balances and the proof of both control accounts, #592 the daily interest on savings.
+ * the opening balances and the proof of both control accounts, #592 the daily interest on savings
+ * and #593 the yearly interest on member deposits, which is declared, approved, posted and paid.
  * The base package is what other modules may use: {@code iam} implements {@code
  * DepositPermissionGuard} and {@code lifecycle} implements {@code DepositTenantLookup} there, and
  * this module depends on neither.
@@ -24,10 +25,13 @@
       "common::context",
       "common::data-keys",
       "common::day-end",
+      "common::documents",
       "common::id",
+      "common::jobs",
       "common::maker-checker",
       "common::payments",
       "common::persistence",
+      "common::transitions",
       "common::web-api",
       "common::web-idempotency",
       "common::web-versioning",

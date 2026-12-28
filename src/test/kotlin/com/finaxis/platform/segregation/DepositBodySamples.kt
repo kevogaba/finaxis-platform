@@ -44,6 +44,24 @@ object DepositBodySamples {
                   "savings_product_id": "{{SAVINGS_PRODUCT}}"
                 }
                 """.trimIndent(),
+            "DeclareYearInterestRequest" to
+                """
+                {
+                  "bosa_product_id": "{{BOSA_PRODUCT}}",
+                  "fiscal_year_id": "{{FISCAL_YEAR}}",
+                  "rate_percent": "7.5",
+                  "appropriation_id": "{{SURPLUS_APPROPRIATION}}"
+                }
+                """.trimIndent(),
+            "DeclareInterimInterestRequest" to
+                """
+                {
+                  "bosa_product_id": "{{BOSA_PRODUCT}}",
+                  "rate_percent": "4",
+                  "effective_from": "{{TODAY}}"
+                }
+                """.trimIndent(),
+            "InterestReasonRequest" to """{"reason": "Segregation"}""",
             "StateBosaOpeningLinesRequest" to
                 """
                 {

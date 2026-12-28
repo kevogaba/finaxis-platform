@@ -91,11 +91,15 @@ internal object AppropriationPolicy {
         fractionDigits: Int,
     ) {
         val transfers = lines.count { it.kind == AppropriationLineKind.RESERVE_TRANSFER }
-        val dividends = lines.count { it.kind == AppropriationLineKind.DIVIDEND }
-        if (lines.isEmpty() || transfers > MAX_TRANSFERS || dividends > 1) {
+        val single =
+            listOf(AppropriationLineKind.DIVIDEND, AppropriationLineKind.DEPOSIT_INTEREST)
+        if (lines.isEmpty() ||
+            transfers > MAX_TRANSFERS ||
+            single.any { kind -> lines.count { it.kind == kind } > 1 }
+        ) {
             throw invalidLines(
                 "An appropriation has at least one line, at most $MAX_TRANSFERS transfers and " +
-                    "one dividend line.",
+                    "one line each for the dividend and the deposit interest.",
             )
         }
         for (line in lines) {
@@ -123,7 +127,10 @@ internal object AppropriationPolicy {
                 account.designation == GlAccountDesignation.STATUTORY_RESERVE && account.isPostable
             }
 
-            AppropriationLineKind.RESERVE_TRANSFER, AppropriationLineKind.DIVIDEND -> {
+            AppropriationLineKind.RESERVE_TRANSFER,
+            AppropriationLineKind.DIVIDEND,
+            AppropriationLineKind.DEPOSIT_INTEREST,
+            -> {
                 canTakeTransfer(account, functionalCurrency)
             }
         }

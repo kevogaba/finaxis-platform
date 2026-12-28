@@ -2,6 +2,7 @@ package com.finaxis.platform.deposits.domain
 
 import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.AccountRole.CLEARING
+import com.finaxis.platform.accounting.domain.AccountRole.DEPOSIT_INTEREST_RESERVE
 import com.finaxis.platform.accounting.domain.AccountRole.FEES
 import com.finaxis.platform.accounting.domain.AccountRole.FEES_RECEIVABLE
 import com.finaxis.platform.accounting.domain.AccountRole.INTEREST_EXPENSE
@@ -28,6 +29,24 @@ enum class DepositPostingEvent(
 
     /** A leaving member's BOSA deposits are on their way to them. */
     BOSA_REFUND(setOf(MEMBER_DEPOSITS), setOf(PAYOUTS_CLEARING)),
+
+    /** The year bears the interest declared on BOSA deposits. */
+    BOSA_INTEREST_ACCRUED(setOf(INTEREST_EXPENSE), setOf(INTEREST_PAYABLE)),
+
+    /** The interest declared on BOSA deposits is taken from what the surplus set aside. */
+    BOSA_INTEREST_APPROPRIATED(setOf(DEPOSIT_INTEREST_RESERVE), setOf(INTEREST_PAYABLE)),
+
+    /** The interest of BOSA deposits is added to them. */
+    BOSA_INTEREST_PAID(setOf(INTEREST_PAYABLE), setOf(MEMBER_DEPOSITS)),
+
+    /** The interest of BOSA deposits is added to the member's savings. */
+    BOSA_INTEREST_TO_SAVINGS(setOf(INTEREST_PAYABLE), setOf(SAVINGS_DEPOSITS)),
+
+    /** The interest of BOSA deposits is on its way to the member. */
+    BOSA_INTEREST_PAYOUT(setOf(INTEREST_PAYABLE), setOf(PAYOUTS_CLEARING)),
+
+    /** The tax on the interest of BOSA deposits is withheld from it. */
+    BOSA_INTEREST_TAX(setOf(INTEREST_PAYABLE), setOf(TAX_PAYABLE)),
 
     /** BOSA deposits are set off against the principal of the member's loan. */
     BOSA_OFFSET_PRINCIPAL(setOf(MEMBER_DEPOSITS), setOf(PRINCIPAL)),

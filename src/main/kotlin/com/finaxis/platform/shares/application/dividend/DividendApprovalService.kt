@@ -1,7 +1,8 @@
 package com.finaxis.platform.shares.application.dividend
 
-import com.finaxis.platform.accounting.AppropriatedDividend
-import com.finaxis.platform.accounting.AppropriatedDividends
+import com.finaxis.platform.accounting.AppropriatedFund
+import com.finaxis.platform.accounting.AppropriatedFunds
+import com.finaxis.platform.accounting.AppropriationPurpose
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
@@ -35,7 +36,7 @@ import java.util.UUID
 @Suppress("LongParameterList") // The collaborators of five acts; each is used directly.
 class DividendApprovalService(
     private val guard: SharePermissionGuard,
-    private val appropriated: AppropriatedDividends,
+    private val appropriated: AppropriatedFunds,
     private val declarations: DividendDeclarationStore,
     private val approvals: DividendApprovalStore,
     private val gates: DividendGates,
@@ -144,10 +145,17 @@ class DividendApprovalService(
         actor: ShareActor,
         declarationId: UUID,
         requireState: (DividendDeclaration) -> DividendDeclaration,
-    ): Pair<DividendDeclaration, AppropriatedDividend> {
+    ): Pair<DividendDeclaration, AppropriatedFund> {
         val seen = requireState(found(actor, declarationId, forUpdate = false))
         // A declaration that is not ended keeps its appropriation from being reversed.
-        val source = checkNotNull(appropriated.lock(actor.organisationId, seen.appropriationId))
+        val source =
+            checkNotNull(
+                appropriated.lock(
+                    actor.organisationId,
+                    seen.appropriationId,
+                    AppropriationPurpose.DIVIDEND,
+                ),
+            )
         return requireState(found(actor, declarationId, forUpdate = true)) to source
     }
 

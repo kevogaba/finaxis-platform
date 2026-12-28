@@ -401,6 +401,8 @@ class ApplicationRolePrivilegesTests(
                 "deposit_product",
                 "deposit_product_version",
                 "interest_accrual_run",
+                "rebate_allocation",
+                "rebate_declaration",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

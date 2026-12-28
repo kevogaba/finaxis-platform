@@ -2,7 +2,8 @@ package com.finaxis.platform.accounting.application.appropriation
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
-import com.finaxis.platform.accounting.AppropriatedDividends
+import com.finaxis.platform.accounting.AppropriatedFunds
+import com.finaxis.platform.accounting.AppropriationPurpose.DIVIDEND
 import com.finaxis.platform.accounting.application.appropriation.AppropriationFixture.Draft
 import com.finaxis.platform.accounting.application.appropriation.AppropriationFixture.Scenario
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -34,7 +35,7 @@ import kotlin.test.assertFailsWith
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class AppropriationDividendIntegrationTests(
     private val dsl: DSLContext,
-    private val dividends: AppropriatedDividends,
+    private val dividends: AppropriatedFunds,
     database: IsolatedPostgresDatabase,
     jdbcTemplate: JdbcTemplate,
     transactionManager: PlatformTransactionManager,
@@ -49,16 +50,16 @@ class AppropriationDividendIntegrationTests(
         val submitted = fx.submitted(s, withDividend(s))
         val ids = setOf(submitted.id)
         assertEquals(AppropriationLineKind.DIVIDEND, submitted.lines.last().kind)
-        assertEquals(emptyMap(), dividends.find(s.organisationId, ids), "not posted yet")
+        assertEquals(emptyMap(), dividends.find(s.organisationId, ids, DIVIDEND), "not posted yet")
 
         fx.approve(s, submitted.id)
 
-        val found = dividends.find(s.organisationId, ids).values.single()
+        val found = dividends.find(s.organisationId, ids, DIVIDEND).values.single()
         assertEquals(s.yearEnd, found.yearEndDate)
         assertEquals(s.general, found.glAccountId)
         assertEquals("KES", found.currencyCode)
         assertEquals(0, BigDecimal("500").compareTo(found.amount))
-        assertEquals(emptyMap(), dividends.find(uuidV7(), ids), "another tenant")
+        assertEquals(emptyMap(), dividends.find(uuidV7(), ids, DIVIDEND), "another tenant")
     }
 
     @Test
@@ -116,7 +117,7 @@ class AppropriationDividendIntegrationTests(
         s: Scenario,
         appropriation: UUID,
     ) = transactions.execute {
-        checkNotNull(dividends.claim(s.organisationId, appropriation))
+        checkNotNull(dividends.claim(s.organisationId, appropriation, DIVIDEND))
         declare(s, appropriation)
     }
 
