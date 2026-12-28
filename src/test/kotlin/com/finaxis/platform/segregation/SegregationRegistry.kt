@@ -666,6 +666,9 @@ object SegregationRegistry {
             "ProposeMemberChangeRequest|kept_related_party_ids[]" to KEPT_ENTRY,
             "ProposeMemberChangeRequest|amended_related_parties[].related_party_id" to KEPT_ENTRY,
             "ProposeMemberChangeRequest|kept_employment_ids[]" to KEPT_ENTRY,
+            "ProposeMemberChangeRequest|amended_employments[].employment_id" to KEPT_ENTRY,
+            "ProposeMemberChangeRequest|amended_employments[].employment.employer_id" to
+                "looked up as employments[].employer_id is, which the sample probes",
         )
 
     /**

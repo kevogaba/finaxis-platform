@@ -2217,7 +2217,9 @@ kept nor stated is removed, naming one states the section, and a refusal counts 
 after the stated ones (`422` `member.kept_entry_unknown`, `member.too_many_entries`).
 `amended_related_parties` (`related_party_id`, `party`) changes current related parties in place: a
 contact, a guardian's contact or an identification number left out stays as held, and stays masked
-to the proposer. The member
+to the proposer. `amended_employments` (`employment_id`, `employment`, `remove_payroll_number`) does
+the same for current employments: a payroll number left out stays as held while the employer is the
+same, and `remove_payroll_number: true` takes it off. The member
 must be `ACTIVE`, `DORMANT`, `SUSPENDED` or `EXITING`, and nothing on them moves until a second
 person approves (#545c). Every later act takes the change's `row_version`. The detail holds `values`
 (per section `old`, `new`, `changed_fields`; null once the member is erased), `documents` and
