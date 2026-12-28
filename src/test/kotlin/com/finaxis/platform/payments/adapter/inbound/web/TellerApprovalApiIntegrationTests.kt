@@ -4,6 +4,7 @@ import com.finaxis.platform.DocumentStorageTestConfiguration
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.authority.AuthorityOperationClass
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.domain.AuthoritySubjectType
@@ -137,6 +138,43 @@ class TellerApprovalApiIntegrationTests
             }
 
         @Test
+        fun `savings in cash need no approval of the payout, only a teller within a limit`(): Unit =
+            with(requests) {
+                val at = counter()
+                fixture.payouts.tills.stock(at.society.till, "500")
+                val small = savings(at, "100", "withdrawal-1")
+                payouts(at, small, "approve").refused(409, "payments.payout_wrong_status")
+                teller.pay(at.receiver, at.session, small).expect(200)
+                val paid = get(at.maker, "${ApiPaths.PAYOUTS}/$small").expect(200)
+                assertEquals("true", paid.text("teller_decides"))
+                assertEquals("CONFIRMED", paid.text("status"))
+
+                val large = savings(at, "101", "withdrawal-2")
+                teller
+                    .pay(at.receiver, at.session, large)
+                    .refused(403, "payments.authority_limit_exceeded")
+                val asked = askToPay(at, large).expect(201).id()
+                teller.decide(at.maker, asked, "approve").expect(200)
+                teller.pay(at.receiver, at.session, large, asked).expect(200)
+                assertEquals("299", held(at))
+            }
+
+        @Test
+        fun `a teller without a limit pays no savings alone`(): Unit =
+            with(requests) {
+                val at = counter(limited = false)
+                fixture.payouts.tills.stock(at.society.till, "500")
+                val payout = savings(at, "1", "withdrawal-1")
+                teller
+                    .pay(at.receiver, at.session, payout)
+                    .refused(403, "payments.authority_limit_exceeded")
+                val asked = askToPay(at, payout).expect(201).id()
+                teller.decide(at.maker, asked, "approve").expect(200)
+                teller.pay(at.receiver, at.session, payout, asked).expect(200)
+                assertEquals("499", held(at))
+            }
+
+        @Test
         fun `the person who allows it needs a limit that covers it`(): Unit =
             with(requests) {
                 val at = counter()
@@ -244,7 +282,29 @@ class TellerApprovalApiIntegrationTests
                 teller.decide(at.maker, uuidV7(), "approve").expect(404)
             }
 
-        private fun counter(): Counter {
+        /** Savings of [amount] owed to the member in cash, as a withdrawal leaves them. */
+        private fun savings(
+            at: Counter,
+            amount: String,
+            reference: String,
+        ): UUID =
+            fixture.payouts
+                .owe(
+                    at.receiver.payer,
+                    at.member,
+                    reference,
+                    amount,
+                    PayoutChannel.CASH,
+                    tellerDecides = true,
+                ).payoutId
+
+        private fun payouts(
+            at: Counter,
+            payout: UUID,
+            verb: String,
+        ) = requests.send(at.maker, "${ApiPaths.PAYOUTS}/$payout/$verb")
+
+        private fun counter(limited: Boolean = true): Counter {
             val receiver = fixture.receiver()
             val at =
                 Counter(
@@ -252,6 +312,7 @@ class TellerApprovalApiIntegrationTests
                     session = teller.open(receiver),
                     member = fixture.payouts.member(receiver.payer, "M-0001"),
                 )
+            if (!limited) return at
             listOf(
                 AuthorityOperationClass.TELLER_RECEIPT,
                 AuthorityOperationClass.TELLER_PAYOUT,

@@ -390,6 +390,10 @@ Privileges: `SELECT, INSERT`, `UPDATE` on the decision columns, `channel`,
   file is made when none is left `APPROVED`.
 - `statement_line` gained `fk_statement_line_payout_instruction`.
 
+**`teller_decides` (`V132`, #595).** `BOOLEAN NOT NULL`, false by default and never changed. True for
+cash of a savings withdrawal: the teller pays it while it is `PENDING`, within their own limit, and
+the payout's own approval is refused. It is approved and issued in that one act.
+
 ## Receipts (#573)
 
 ### `receipt`

@@ -31,6 +31,15 @@ data class LockedDepositor(
         (status == MemberStandingStatus.ACTIVE || status == MemberStandingStatus.DORMANT) &&
             restrictions.none { it in NOTHING_LEAVES }
 
+    /** Whether [signed] are enough of the member's signatories, and nobody else. */
+    fun isSignedBy(signed: Set<UUID>): Boolean =
+        if (mandate == null) {
+            signed.isEmpty()
+        } else {
+            mandate.signatoryMemberIds.containsAll(signed) &&
+                signed.size >= mandate.requiredSignatories
+        }
+
     /** Whether money may still be added for them: not while they leave, nor after. */
     val mayPayIn: Boolean =
         status == MemberStandingStatus.ACTIVE ||

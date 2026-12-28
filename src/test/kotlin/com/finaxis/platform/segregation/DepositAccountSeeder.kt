@@ -11,6 +11,7 @@ import com.finaxis.platform.jooq.tables.references.INTEREST_ACCRUAL_RUN
 import com.finaxis.platform.jooq.tables.references.REBATE_ALLOCATION
 import com.finaxis.platform.jooq.tables.references.REBATE_DECLARATION
 import com.finaxis.platform.jooq.tables.references.REBATE_PAYMENT_RETURN
+import com.finaxis.platform.jooq.tables.references.SAVINGS_WITHDRAWAL
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -47,6 +48,7 @@ internal class DepositAccountSeeder(
                 interestRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT)),
             ResourceKind.SAVINGS_MOVEMENT to movement(holder, savings, "FOSA"),
             ResourceKind.SAVINGS_HOLD to hold(holder, savings),
+            ResourceKind.SAVINGS_WITHDRAWAL to notice(holder, savings),
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
         )
     }
@@ -129,6 +131,27 @@ internal class DepositAccountSeeder(
             .execute()
         return movement
     }
+
+    /** Money of [account] that its member announced they will take out. */
+    private fun notice(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(SAVINGS_WITHDRAWAL)
+            .set(SAVINGS_WITHDRAWAL.ORGANISATION_ID, holder.organisation)
+            .set(SAVINGS_WITHDRAWAL.DEPOSIT_ACCOUNT_ID, account)
+            .set(SAVINGS_WITHDRAWAL.DEPOSIT_FAMILY, "FOSA")
+            .set(SAVINGS_WITHDRAWAL.AMOUNT, BigDecimal.ONE)
+            .set(SAVINGS_WITHDRAWAL.STATUS, "NOTICE")
+            .set(SAVINGS_WITHDRAWAL.NOTICE_GIVEN_ON, holder.today)
+            .set(SAVINGS_WITHDRAWAL.AVAILABLE_ON, holder.today)
+            .set(SAVINGS_WITHDRAWAL.CREATED_AT, now)
+            .set(SAVINGS_WITHDRAWAL.CREATED_BY, holder.admin)
+            .set(SAVINGS_WITHDRAWAL.UPDATED_AT, now)
+            .returning(SAVINGS_WITHDRAWAL.ID)
+            .fetchSingle()
+            .id!!
 
     /** A year's interest that waits for a decision, of which [account] gets one share. */
     private fun declaration(

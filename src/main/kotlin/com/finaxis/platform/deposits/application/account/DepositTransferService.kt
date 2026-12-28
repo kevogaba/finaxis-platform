@@ -158,15 +158,7 @@ class DepositTransferService(
                 "The regulatory pack does not allow a transfer to another member.",
             )
         }
-        val mandate = payer.mandate
-        val signed =
-            if (mandate == null) {
-                command.signedBy.isEmpty()
-            } else {
-                mandate.signatoryMemberIds.containsAll(command.signedBy) &&
-                    command.signedBy.size >= mandate.requiredSignatories
-            }
-        if (!signed) {
+        if (!payer.isSignedBy(command.signedBy)) {
             invalid(
                 DepositAccountErrors.SIGNATORIES_INSUFFICIENT,
                 "The signatories named do not satisfy the member's mandate.",

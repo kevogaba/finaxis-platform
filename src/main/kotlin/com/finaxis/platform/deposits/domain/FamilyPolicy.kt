@@ -53,6 +53,9 @@ sealed interface FamilyPolicy {
     /** What posts money received for an account. */
     val creditEvent: DepositPostingEvent
 
+    /** What posts money paid out to a member who stays, or null when none is. */
+    val withdrawalEvent: DepositPostingEvent?
+
     /** Whether members are asked to pay into an account each month (ADR 0068 N4). */
     val askedMonthly: Boolean
 
@@ -136,6 +139,7 @@ data object BosaPolicy : FamilyPolicy {
     override val numberPrefix = "D-"
     override val oneAccountEach = true
     override val creditEvent = DepositPostingEvent.BOSA_CONTRIBUTION
+    override val withdrawalEvent: DepositPostingEvent? = null
     override val askedMonthly = true
     override val accruingTypes = emptySet<DepositProductType>()
     override val declaresInterest = true
@@ -214,6 +218,7 @@ data object SavingsPolicy : FamilyPolicy {
     override val numberPrefix = "S-"
     override val oneAccountEach = false
     override val creditEvent = DepositPostingEvent.SAVINGS_DEPOSIT
+    override val withdrawalEvent = DepositPostingEvent.SAVINGS_WITHDRAWAL
     override val askedMonthly = false
     override val accruingTypes = productTypes - TERM_TYPES
     override val declaresInterest = false

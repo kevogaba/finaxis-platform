@@ -44,6 +44,9 @@ object DepositBodySamples {
                   "savings_product_id": "{{SAVINGS_PRODUCT}}"
                 }
                 """.trimIndent(),
+            "WithdrawSavingsRequest" to """{"amount": "1.00", "channel": "CASH"}""",
+            "GiveWithdrawalNoticeRequest" to """{"amount": "1.00"}""",
+            "PayWithdrawalNoticeRequest" to """{"channel": "CASH"}""",
             "DeclareYearInterestRequest" to
                 """
                 {

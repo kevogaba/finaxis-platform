@@ -10,6 +10,7 @@ import com.finaxis.platform.deposits.application.account.DepositAccount
 import com.finaxis.platform.deposits.application.account.DepositAccountRequest
 import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositMovement
+import com.finaxis.platform.deposits.application.account.SavingsWithdrawal
 import com.finaxis.platform.deposits.application.declaration.InterestDeclaration
 import com.finaxis.platform.deposits.application.interest.InterestRun
 import com.finaxis.platform.deposits.application.product.DepositProduct
@@ -131,6 +132,23 @@ object DepositAuditCommands {
                         put("signedBy", signedBy.sorted().joinToString(","))
                     }
                 },
+        )
+
+    /** An act on the notice [withdrawal] of [account]; never how much. */
+    fun notice(
+        action: String,
+        actorId: UUID,
+        account: DepositAccount,
+        withdrawal: SavingsWithdrawal,
+    ): AuditCommand =
+        aboutAccount(
+            action,
+            actorId,
+            account,
+            mapOf(
+                "savingsWithdrawalId" to withdrawal.id.toString(),
+                "availableOn" to withdrawal.notice?.availableOn.toString(),
+            ),
         )
 
     /** An act of a lender on the pledge [hold] of [account]; never how much. */

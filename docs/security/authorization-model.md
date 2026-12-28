@@ -298,6 +298,13 @@ leaves. Each mutation requires its own family's view. Opening an account needs n
 person; freezing and releasing one do, while `require_maker_checker_for_deposit_accounts` is on. The
 catalogue is now 209 codes, 208 `ACTIVE`.
 
+`V131__bosa_interest_declarations.sql` (#593) adds `bosa_interest.prepare` (`…014`, `MUTATION`,
+`MEDIUM`) and `.approve` (`…015`, `MUTATION`, `HIGH`), requiring `bosa_deposit.view`, and
+`V132__savings_withdrawals.sql` (#595) adds `savings.withdraw` (`…016`, `MUTATION`, `HIGH`),
+requiring `savings.view` and checked at the account's branch, all held by the administrators only.
+Paying the cash is the teller's own act (`till_session.operate`), within their `TELLER_PAYOUT`
+limit; with none, a second person approves each one. The catalogue is now 212 codes, 211 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

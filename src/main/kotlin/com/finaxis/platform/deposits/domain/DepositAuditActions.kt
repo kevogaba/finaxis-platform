@@ -50,6 +50,15 @@ object DepositAuditActions {
     /** Money moved from one account to another; each account has its own row. */
     const val MOVEMENT_TRANSFER = "deposit_movement.transfer"
 
+    /** Savings were paid out to the member. */
+    const val MOVEMENT_WITHDRAW = "deposit_movement.withdraw"
+
+    /** A member gave notice of a large withdrawal. */
+    const val NOTICE_GIVE = "savings_withdrawal_notice.give"
+
+    /** A notice was taken back unused. */
+    const val NOTICE_CANCEL = "savings_withdrawal_notice.cancel"
+
     /** Money of an account was pledged; a legal order's record is its request. */
     const val HOLD_PLACE = "deposit_hold.place"
 

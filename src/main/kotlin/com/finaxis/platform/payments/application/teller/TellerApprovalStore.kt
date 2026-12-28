@@ -16,6 +16,8 @@ data class TellerAct(
     val payoutId: UUID?,
     val amount: BigDecimal,
     val currencyCode: String,
+    /** Whether a teller with no limit of their own may not do it alone; not stored. */
+    val limitRequired: Boolean = false,
 ) {
     override fun toString(): String = "TellerAct(operation=$operation, memberId=$memberId)"
 }

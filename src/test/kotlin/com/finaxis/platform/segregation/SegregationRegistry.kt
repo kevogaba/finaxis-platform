@@ -159,6 +159,9 @@ enum class ResourceKind {
     /** A legal hold on [SAVINGS_ACCOUNT] (#590). */
     SAVINGS_HOLD,
 
+    /** A notice of a withdrawal from [SAVINGS_ACCOUNT] (#595). */
+    SAVINGS_WITHDRAWAL,
+
     /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_ACCOUNT_REQUEST,
 
@@ -411,6 +414,7 @@ object SegregationRegistry {
             "{bosa_account_request_id}" to resource(ResourceKind.BOSA_ACCOUNT_REQUEST),
             "{interest_declaration_id}" to resource(ResourceKind.BOSA_INTEREST_DECLARATION),
             "{savings_account_id}" to resource(ResourceKind.SAVINGS_ACCOUNT),
+            "{savings_withdrawal_id}" to resource(ResourceKind.SAVINGS_WITHDRAWAL),
             "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
@@ -459,6 +463,7 @@ object SegregationRegistry {
             "share_product_id" to ResourceKind.SHARE_PRODUCT,
             "bosa_product_id" to ResourceKind.BOSA_PRODUCT,
             "savings_product_id" to ResourceKind.SAVINGS_PRODUCT,
+            "savings_account_id" to ResourceKind.SAVINGS_ACCOUNT,
             "settlement_account_id" to ResourceKind.SETTLEMENT_ACCOUNT,
             "payout_batch_id" to ResourceKind.PAYOUT_BATCH,
             "employer_id" to ResourceKind.EMPLOYER,
@@ -612,6 +617,8 @@ object SegregationRegistry {
             "ProposeMemberChangeRequest|amended_employments[].employment.employer_id" to
                 "looked up as employments[].employer_id is, which the sample probes",
             "TransferSavingsRequest|signed_by[]" to SIGNED_BY,
+            "WithdrawSavingsRequest|signed_by[]" to SIGNED_BY,
+            "PayWithdrawalNoticeRequest|signed_by[]" to SIGNED_BY,
         )
 
     /**

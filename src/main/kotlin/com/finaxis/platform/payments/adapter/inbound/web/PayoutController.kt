@@ -172,8 +172,9 @@ class PayoutController(
             "Approves a PENDING payout in cash, which a teller may then pay, or by " +
                 "cheque, which is then drawn; a payout to a bank or a phone is approved with its " +
                 "batch. Another person than the one who released the money approves, unless the " +
-                "tenant switched `require_maker_checker_for_payout_batches` off. Requires " +
-                "`payout.approve` at its branch.",
+                "tenant switched `require_maker_checker_for_payout_batches` off. Savings in cash " +
+                "(`teller_decides`) are not approved here: a teller pays them within their own " +
+                "limit. Requires `payout.approve` at its branch.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -197,7 +198,8 @@ class PayoutController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "The payout is not a PENDING one in cash",
+            description =
+                "The payout is not a PENDING one in cash or by cheque, or the teller decides",
         ),
     )
     fun approve(

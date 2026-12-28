@@ -22,7 +22,7 @@ import java.util.UUID
  * Approves a payout that is paid in cash or by cheque, which no batch does (#578, #580, ADR 0067
  * M11). A teller may then pay it, or a cheque be drawn for it. Another person than the one who
  * released the money approves, unless the tenant switched the second person of payouts off (ADR
- * 0066).
+ * 0066). Savings in cash are not approved here: the teller's own limit decides (ADR 0068 O8).
  */
 @Service
 @Transactional
@@ -53,6 +53,12 @@ class PayoutApprovalService(
             conflict(
                 PaymentErrors.PAYOUT_STATE,
                 "Only a PENDING payout in cash or by cheque is approved alone.",
+            )
+        }
+        if (payout.tellerDecides && payout.channel == PayoutChannel.CASH) {
+            conflict(
+                PaymentErrors.PAYOUT_STATE,
+                "A teller pays this payout as it is, within their own limit.",
             )
         }
         val self = payout.requestedBy == actor.actorId

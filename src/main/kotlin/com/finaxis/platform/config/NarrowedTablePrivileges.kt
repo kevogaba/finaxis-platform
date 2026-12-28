@@ -951,6 +951,21 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V132 (#595): the account, the amount and the notice of a withdrawal stay as made.
+            "savings_withdrawal" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "channel",
+                            "signed_by",
+                            "movement_id",
+                            "payout_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V131 (#593): nobody rewrites a declared rate, its product or its year, or what an
             // account earns by it.
             "rebate_declaration" to

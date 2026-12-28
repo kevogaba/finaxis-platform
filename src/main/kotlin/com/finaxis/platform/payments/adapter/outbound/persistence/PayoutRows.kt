@@ -58,6 +58,7 @@ internal fun PayoutInstructionRecord.toPayout() =
         amount = checkNotNull(amount),
         currencyCode = checkNotNull(currencyCode),
         channel = PayoutChannel.valueOf(checkNotNull(channel)),
+        tellerDecides = checkNotNull(tellerDecides),
         memberPayoutAccountId = memberPayoutAccountId,
         batchId = payoutBatchId,
         issue = issueJournalId?.let { PayoutIssue(it, settlementAccountId, tillSessionId) },

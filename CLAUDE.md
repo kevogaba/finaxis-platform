@@ -615,6 +615,14 @@ each family whose view the caller holds). `DividendToSavings` serves the `SAVING
 dividend, so `deposits` depends on `shares` (its base package only): it answers null, having written
 nothing, unless the savings product's rule takes the money from the very account the dividend was
 credited to (`AccountMappingSets.postsOnly` with an account).
+#595 built the withdrawals of savings (`V132`; `DepositWithdrawalService`, `savings.withdraw` at the
+account's branch; `POST .../savings-accounts/{id}/withdrawals` and `.../withdrawal-notices`,
+`/api/v1/deposits/savings-withdrawals`): the movement and its payout are posted in one transaction,
+the optional by-laws `withdrawal_notice_above` and `withdrawal_notice_days` (stated together) ask for
+notice of a large one, and a payout that fails puts the money back (`RETURNED`). **Cash of a
+withdrawal is the teller's to pay** (`PayoutRequest.tellerDecides`): it needs no approval of the
+payout, only a second person above the teller's limit, and for every one of a teller with no limit
+(owner decision O8). BOSA deposits have no withdrawal (`FamilyPolicy.withdrawalEvent`).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2322,6 +2330,13 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `bosa_interest.prepare` (`MEDIUM`, `46000000-…-014`) and `.approve` (`HIGH`, `…015`), requiring
   `bosa_deposit.view`, `TENANT` scope, held by the administrators only. The catalogue is now 211
   codes, 210 `ACTIVE`. `BosaInterestPermissionMigrationTests` re-runs the permission section.
+- `V132__savings_withdrawals.sql` — **one table, one column, one permission, no trigger** (#595,
+  ADR 0068 N8): `savings_withdrawal` (`NOTICE`, `POSTED`, `RETURNED`, `CANCELLED`; savings accounts
+  only) and `payout_instruction.teller_decides` (false for every earlier payout; written once). The
+  application role holds `SELECT, INSERT` and a column-level `UPDATE` of the outcome.
+  `savings.withdraw` (`HIGH`, `46000000-…-016`, requires `savings.view`), `TENANT` scope, held by
+  the administrators only. The catalogue is now 212 codes, 211 `ACTIVE`.
+  `SavingsWithdrawPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2464,6 +2479,7 @@ permissions).
 `V129` is the opening detail of the members' deposits and savings (one table).
 `V130` is the daily interest of savings (one table, two columns, the `ACCRUAL` entry type).
 `V131` is the yearly BOSA interest (three tables, two permissions).
+`V132` is the withdrawals of savings (one table, one column, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

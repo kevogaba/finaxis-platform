@@ -131,9 +131,10 @@ internal class PayoutFixture(
         amount: String = "1500.50",
         channel: PayoutChannel? = PayoutChannel.BANK,
         branch: UUID = payer.tenant.branch,
+        tellerDecides: Boolean = false,
     ): PayoutTicket {
         lateinit var ticket: PayoutTicket
-        val money = Money(member, reference, amount, channel, branch)
+        val money = Money(member, reference, amount, channel, branch, tellerDecides)
         actingFor(payer.tenant.id, payer.officer, branch) {
             context.getBean(PostingTransactions::class.java).execute("Releasing money") {
                 val receipt = release(payer, money)
@@ -175,6 +176,7 @@ internal class PayoutFixture(
         val amount: String,
         val channel: PayoutChannel?,
         val branch: UUID,
+        val tellerDecides: Boolean,
     )
 
     private fun release(
@@ -222,6 +224,7 @@ internal class PayoutFixture(
         currencyCode = "KES",
         channel = money.channel,
         sourceJournalId = journal,
+        tellerDecides = money.tellerDecides,
     )
 
     /** A liability account [code] of [organisation] with a clearing [designation]. */

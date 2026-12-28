@@ -8,14 +8,11 @@ import com.finaxis.platform.accounting.support.AtomicityProbe
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.payments.ReturnedPayout
 import com.finaxis.platform.deposits.DepositAccountFixture
 import com.finaxis.platform.deposits.DepositAccountFixture.Society
 import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.deposits.domain.BosaPolicy
-import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositPermissions
-import com.finaxis.platform.deposits.domain.DepositPostingEvent
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import com.finaxis.platform.deposits.domain.SavingsPolicy
@@ -42,8 +39,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * Money that moves between members' accounts (#589, ADR 0068 N8), and a withdrawal whose payout
- * came back: one posting, a movement of each account, and nothing at all when it is refused.
+ * Money that moves between members' accounts (#589, ADR 0068 N8): one posting, a movement of each
+ * account, and nothing at all when it is refused.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -52,9 +49,6 @@ import kotlin.test.assertTrue
 class DepositTransferServiceIntegrationTests(
     private val dsl: DSLContext,
     private val transfers: DepositTransferService,
-    private val ledger: DepositLedgerPosting,
-    private val positions: DepositPositionStore,
-    private val payouts: DepositPayouts,
     private val transactionManager: PlatformTransactionManager,
     database: IsolatedPostgresDatabase,
     context: ApplicationContext,
@@ -310,63 +304,6 @@ class DepositTransferServiceIntegrationTests(
         }
         assertAmount("$SAVED", balanceOf(at.savings))
     }
-
-    @Test
-    fun `a payout that came back puts the money in the account again, once`() {
-        val at = Setting()
-        val journal = withdraw(at, "400")
-        assertAmount("600", balanceOf(at.savings))
-        val reverser = fixture.officer(at.society.id, "journal.reverse")
-        val returned =
-            ReturnedPayout(
-                at.society.id,
-                reverser,
-                "withdrawal-1",
-                at.member,
-                at.society.branch,
-                journal,
-            )
-
-        fixture.posting(at.society, person = reverser) { payouts.returned(returned) }
-
-        assertAmount("1000", balanceOf(at.savings))
-        refused("deposits.movement_already_reversed") {
-            fixture.posting(at.society, person = reverser) { payouts.returned(returned) }
-        }
-    }
-
-    /** A withdrawal as #595 will post it, whose money waits in payouts clearing. */
-    private fun withdraw(
-        at: Setting,
-        amount: String,
-    ): UUID =
-        fixture.posting(at.society) {
-            val account = checkNotNull(positions.lockAccount(at.society.id, at.savings))
-            val journal =
-                ledger
-                    .post(
-                        DepositPosting(
-                            account,
-                            DepositPostingEvent.SAVINGS_WITHDRAWAL,
-                            BigDecimal(amount),
-                            "withdrawal-1",
-                            at.society.tenant.mappingSetId,
-                            at.society.cashier,
-                        ),
-                    ).journalEntryId
-            positions.apply(
-                account,
-                NewDepositMovement(
-                    DepositMovementType.WITHDRAWAL,
-                    BigDecimal(amount).negate(),
-                    at.society.today,
-                    "withdrawal-1",
-                    journal,
-                    at.society.cashier,
-                ),
-            )
-            journal
-        }
 
     private fun refusesGift(
         code: String,

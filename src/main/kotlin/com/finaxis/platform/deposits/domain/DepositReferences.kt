@@ -13,8 +13,10 @@ object DepositReferences {
     private const val INTEREST = "interest:"
     private const val DECLARED = "bosa-interest:"
     private const val DIVIDEND = "dividend:"
+    private const val WITHDRAWAL = "withdrawal:"
 
-    private val RESERVED = listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED, DIVIDEND)
+    private val RESERVED =
+        listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED, DIVIDEND, WITHDRAWAL)
 
     /** Whether [reference] looks like one of these. */
     fun isReserved(reference: String): Boolean = RESERVED.any(reference::startsWith)
@@ -45,6 +47,16 @@ object DepositReferences {
         allocationId: UUID,
         attempt: Long,
     ): String = "$DIVIDEND$allocationId:$attempt"
+
+    /** The withdrawal [withdrawalId] and its payout. */
+    fun withdrawal(withdrawalId: UUID): String = "$WITHDRAWAL$withdrawalId"
+
+    /** The withdrawal that [reference], made by [withdrawal], names, or null for another one. */
+    fun withdrawalOf(reference: String): UUID? =
+        reference
+            .takeIf { it.startsWith(WITHDRAWAL) }
+            ?.removePrefix(WITHDRAWAL)
+            ?.let(UUID::fromString)
 
     /** The share that [reference], made by [declaredShare], pays, or null for another one. */
     fun shareOf(reference: String): UUID? =

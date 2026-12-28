@@ -18,25 +18,26 @@ import java.util.UUID
 class DepositAccountChecks(
     private val versions: DepositProductVersionStore,
 ) {
-    /** Requires that [account] can pay the amount of [command] now, and answers its terms. */
+    /** Requires that [account] can pay [amount] on [today], and answers its terms. */
     fun requirePaysOut(
-        command: TransferDepositCommand,
         account: DepositAccount,
+        amount: BigDecimal,
+        today: LocalDate,
     ): DepositTerms {
-        requireAmount(command.amount, account.currencyCode)
+        requireAmount(amount, account.currencyCode)
         if (account.status != DepositAccountStatus.OPEN) {
             conflict(DepositAccountErrors.ACCOUNT_NOT_OPEN, "Nothing leaves the account now.")
         }
         val scope = FamilyScope(account.organisationId, account.family)
-        val terms = termsOn(scope, account.depositProductId, command.today)
+        val terms = termsOn(scope, account.depositProductId, today)
         val policy = FamilyPolicy.of(account.family)
-        if (!policy.paysOut(account.productType, terms, command.today)) {
+        if (!policy.paysOut(account.productType, terms, today)) {
             conflict(
                 DepositAccountErrors.NOT_WITHDRAWABLE_NOW,
                 "The product does not let money leave the account on this date.",
             )
         }
-        if (account.available - terms.minimumBalance < command.amount) {
+        if (account.available - terms.minimumBalance < amount) {
             conflict(
                 DepositAccountErrors.BALANCE_INSUFFICIENT,
                 "The account does not have that much available above its minimum balance.",

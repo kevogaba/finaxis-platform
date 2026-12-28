@@ -53,6 +53,12 @@ data class SocietyMoney(
     val currencyCode: String,
 )
 
+/** A withdrawal of savings of more than [above] is announced [days] days before it. */
+data class WithdrawalNoticeRule(
+    val above: SocietyMoney,
+    val days: Int,
+)
+
 /** What the by-laws state from [from] on, until the next entry; null [money] when nothing. */
 data class DatedSocietyMoney(
     val from: LocalDate,
@@ -86,6 +92,8 @@ data class SocietyPolicyValues(
     val depositInterestSource: String? = null,
     val depositInterestBasis: String? = null,
     val depositInterestDefaultRoute: String? = null,
+    val withdrawalNoticeAbove: SocietyMoney? = null,
+    val withdrawalNoticeDays: Int? = null,
 )
 
 /**
@@ -176,6 +184,13 @@ class SocietyPolicySnapshot(
      */
     val depositInterestDefaultRoute: String
         get() = values.depositInterestDefaultRoute ?: "DEPOSITS"
+
+    /** The notice a large withdrawal of savings needs, or null when none ever does. */
+    val withdrawalNotice: WithdrawalNoticeRule?
+        get() {
+            val above = values.withdrawalNoticeAbove ?: return null
+            return values.withdrawalNoticeDays?.let { WithdrawalNoticeRule(above, it) }
+        }
 
     private fun missing(key: String): Nothing =
         throw ConflictException(

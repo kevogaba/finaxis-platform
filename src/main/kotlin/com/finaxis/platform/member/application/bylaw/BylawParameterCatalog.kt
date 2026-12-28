@@ -80,6 +80,15 @@ enum class BylawParameterKey(
 
     /** Where that interest goes unless the member chose (ADR 0068 N6). Not stated: `DEPOSITS`. */
     DEPOSIT_INTEREST_DEFAULT_ROUTE("deposit_interest_default_route", required = false),
+
+    /**
+     * The savings a member may withdraw at once without having given notice (ADR 0068 N8): money.
+     * Stated together with the days of notice; not stated is no notice, however much.
+     */
+    WITHDRAWAL_NOTICE_ABOVE("withdrawal_notice_above", required = false),
+
+    /** How many days before it a larger withdrawal is announced (ADR 0068 N8). */
+    WITHDRAWAL_NOTICE_DAYS("withdrawal_notice_days", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -105,6 +114,7 @@ object BylawParameterCatalog {
             BylawParameterKey.EXIT_NOTICE_DAYS to 0L..365L,
             BylawParameterKey.DORMANCY_MONTHS to 1L..120L,
             BylawParameterKey.SHARE_BUILDUP_MONTHS to 0L..120L,
+            BylawParameterKey.WITHDRAWAL_NOTICE_DAYS to 1L..90L,
         )
 
     /** The names a key takes. */
@@ -121,6 +131,15 @@ object BylawParameterCatalog {
                 listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE"),
             BylawParameterKey.DEPOSIT_INTEREST_DEFAULT_ROUTE to
                 listOf("DEPOSITS", "SAVINGS", "CASH", "PAYABLE"),
+        )
+
+    /** Keys that mean nothing without each other. */
+    private val TOGETHER =
+        listOf(
+            setOf(
+                BylawParameterKey.WITHDRAWAL_NOTICE_ABOVE,
+                BylawParameterKey.WITHDRAWAL_NOTICE_DAYS,
+            ),
         )
     private val AMOUNT_TEXT = Regex("""\d+(\.\d+)?""")
 
@@ -145,6 +164,12 @@ object BylawParameterCatalog {
         BylawParameterKey.entries.firstOrNull { it.required && it !in stated }?.let {
             refuse(BylawErrors.PARAMETER_REQUIRED, "${it.key} is required.")
         }
+        TOGETHER.firstOrNull { pair -> pair.count(stated::containsKey) == 1 }?.let { pair ->
+            refuse(
+                BylawErrors.PARAMETER_REQUIRED,
+                "${pair.joinToString(" and ") { it.key }} are stated together.",
+            )
+        }
         return BylawParameterKey.entries
             .filter { it in stated }
             .associateWith { canonical(it, stated[it], currencyCode) }
@@ -159,6 +184,7 @@ object BylawParameterCatalog {
             BylawParameterKey.EXIT_NOTICE_DAYS,
             BylawParameterKey.DORMANCY_MONTHS,
             BylawParameterKey.SHARE_BUILDUP_MONTHS,
+            BylawParameterKey.WITHDRAWAL_NOTICE_DAYS,
             -> whole(key, value, RANGES.getValue(key))
 
             BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
@@ -167,6 +193,7 @@ object BylawParameterCatalog {
             BylawParameterKey.MINIMUM_SHARE_CAPITAL,
             BylawParameterKey.CHEQUE_BOUNCE_FEE,
             BylawParameterKey.MINIMUM_MONTHLY_DEPOSIT,
+            BylawParameterKey.WITHDRAWAL_NOTICE_ABOVE,
             -> money(key, value, currencyCode)
 
             BylawParameterKey.DIVIDEND_BASIS,

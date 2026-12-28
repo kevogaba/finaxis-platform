@@ -1,9 +1,13 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.deposits.adapter.inbound.web.SavingsWithdrawalController
+import com.finaxis.platform.deposits.adapter.inbound.web.WithdrawalNoticeController
 import com.finaxis.platform.deposits.application.account.DepositLedgerPosting
 import com.finaxis.platform.deposits.application.account.DepositMovementService
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
+import com.finaxis.platform.deposits.application.account.DepositWithdrawalService
 import com.finaxis.platform.deposits.application.account.DividendToSavings
+import com.finaxis.platform.deposits.application.account.WithdrawalPayments
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestBatches
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPayments
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPosting
@@ -21,9 +25,13 @@ import com.finaxis.platform.deposits.application.opening.DepositOpeningService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningStore
 import com.finaxis.platform.deposits.application.opening.SavingsInterestOpeningDetail
 import com.finaxis.platform.deposits.application.opening.SavingsOpeningDetail
+import com.finaxis.platform.deposits.domain.BosaPolicy
+import com.finaxis.platform.deposits.domain.SavingsPolicy
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * A deposit balance has one writer (ADR 0068 D5): only [DepositMovementService] moves an account or
@@ -85,6 +93,33 @@ class DepositLedgerRuleTests {
                 DeclaredInterestReturns::class.java.name,
             ),
             usersOf(InterestPaymentStore::class.java),
+        )
+    }
+
+    @Test
+    fun `no route withdraws non-withdrawable deposits`() {
+        val controllers =
+            setOf(
+                SavingsWithdrawalController::class.java,
+                WithdrawalNoticeController::class.java,
+            )
+
+        assertEquals(
+            controllers.map { it.name }.toSet(),
+            usersOf(DepositWithdrawalService::class.java),
+        )
+        controllers.forEach { controller ->
+            val uses =
+                ProductionClasses.all.get(controller).directDependenciesFromSelf.map {
+                    it.targetClass.name
+                }
+            assertTrue(SavingsPolicy::class.java.name in uses)
+            assertFalse(BosaPolicy::class.java.name in uses, "${controller.simpleName} pays BOSA")
+        }
+        assertEquals(null, BosaPolicy.withdrawalEvent)
+        assertEquals(
+            setOf(DepositWithdrawalService::class.java.name),
+            usersOf(WithdrawalPayments::class.java),
         )
     }
 
