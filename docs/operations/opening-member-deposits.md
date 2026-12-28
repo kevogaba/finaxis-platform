@@ -1,0 +1,78 @@
+# Opening members' deposits and savings (runbook)
+
+How a society that already holds members' deposits (BOSA) and savings (FOSA) brings them into
+Finaxis (#591, ADR 0068 N14). It adds the members' accounts to the opening of the books in
+[`opening-balances.md`](opening-balances.md); read that first, and
+[`opening-member-shares.md`](opening-member-shares.md), which does the same for shares.
+
+**The order matters.** A tenant has one posted opening batch, and it must be posted before any
+other journal. Money left out of it cannot be opened later, so do not approve the batch, and do not
+post an ordinary journal or a manual one, until every step below is done.
+
+## Before the batch
+
+1. **The market's deposit settings are published** for the tenant's regulatory pack
+   ([`publish-deposit-keys.md`](publish-deposit-keys.md)).
+2. **The chart holds both control accounts**, one of class `MEMBER_DEPOSITS` and one of class
+   `SAVINGS_DEPOSITS` ([`bosa-control-account.md`](bosa-control-account.md)).
+3. **The products exist** (`/api/v1/tenant/bosa-products`, `/api/v1/tenant/savings-products`).
+   The opening needs the product only, so its terms may start later than the opening date. Fixed and
+   call deposits cannot be brought in yet (#596).
+4. **The members are admitted.** An applicant, or a member who is leaving, has no account to open.
+
+## The batch
+
+1. Create the `DRAFT` batch and state its general-ledger lines as usual. In each branch the
+   `MEMBER_DEPOSITS` line is one credit, the total of the BOSA deposits, and the
+   `SAVINGS_DEPOSITS` line another, the total of the savings.
+2. As the same person, state what each account held, up to 500 accounts a call and one family at a
+   time:
+
+   ```http
+   PUT /api/v1/deposits/bosa-openings/{opening_balance_batch_id}/lines
+
+   {"lines": [{"member_id": "...", "bosa_product_id": "...", "amount": "48000.00",
+               "monthly_amount": "2000.00"}]}
+   ```
+
+   ```http
+   PUT /api/v1/deposits/savings-openings/{opening_balance_batch_id}/lines
+
+   {"lines": [{"member_id": "...", "savings_product_id": "...", "amount": "1500.00",
+               "old_account_number": "SAV-000417", "last_activity_on": "14-02-2026"}]}
+   ```
+
+   - The answer totals the family's whole detail by branch; `GET .../totals` reads it again later.
+     An account counts in its member's home branch.
+   - A member has one BOSA account of a product. They may have several savings accounts of one,
+     told apart by the old account number, which names the line.
+   - To correct an account, state it again. An amount of `0` takes it out.
+   - One bad line refuses the whole call and names itself (`lines[1]`). Nothing of it is kept.
+   - `monthly_amount` is what the member agreed to pay each month. It applies from the month of the
+     day after the opening date. Books opened at a month's end start asking the next month.
+   - `last_activity_on` is when the member last used the savings account, if known. Without it the
+     opening date counts, so nobody turns dormant for want of history.
+3. Read each family back with `GET .../lines`.
+4. Submit. A branch whose detail and control line differ is refused.
+5. A second person approves. The journals post, and every account opens with its balance, in one
+   transaction. It is refused (`deposits.member_not_eligible`) once a member of the batch has asked
+   to leave: return the batch and take their line out.
+
+## After approval
+
+- Each account shows its `OPENING` movement
+  (`GET /api/v1/deposits/{bosa|savings}-accounts/{id}/movements`).
+- **A children's savings account opens without its child.** Name the child with
+  `PUT /api/v1/deposits/savings-accounts/{id}/details`; a target account's goal is stated the same
+  way.
+- An opening balance is not a contribution: it settles nothing a member owes for a month.
+- The `accounting-proof-sweep` proves each family against its control account every day
+  ([`accounting-proof-sweep.md`](accounting-proof-sweep.md)).
+- A wrong batch is reversed whole, before any other journal, and prepared again. The reversal is
+  refused once an account no longer has the money the batch gave it, or has it pledged. A
+  `monthly_amount` it stated no longer holds; the one agreed before it does.
+
+## What cannot be brought in yet
+
+Interest earned but not paid out (#592) and fixed and call deposits (#596). A society that has
+either waits for those releases before it approves its batch.

@@ -3333,6 +3333,45 @@ is, so `available_balance` can be shown as zero while `balance` is not.
 | `422` | `deposits.account_details_invalid`, `deposits.amount_invalid`, `deposits.plan_start_invalid` | A value the product or the currency does not admit |
 | `422` | `deposits.reason_required`, `deposits.reason_too_long` | A reason is 1 to 500 characters |
 
+### Deposit and savings openings (#591)
+
+**What members' accounts held when the society moved to Finaxis** (ADR 0068 N14), stated behind a
+`DRAFT` opening-balance batch (#520), each family apart. Nothing moves until the batch is approved,
+and the batch is submitted only when these totals equal its `MEMBER_DEPOSITS` line (BOSA) and its
+`SAVINGS_DEPOSITS` line (savings) in each branch.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/lines?page&size` | `opening_balance.view` | `200` page, by account number |
+| `GET /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/totals` | `opening_balance.view` | `200` `{opening_balance_batch_id, totals}`, as the `PUT` answers |
+| `PUT /api/v1/deposits/bosa-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, bosa_product_id, amount, monthly_amount}]}` | `opening_balance.prepare`; the batch's maker only | `200` `{opening_balance_batch_id, totals: [{branch_id, currency_code, amount, accounts}]}` |
+| `PUT /api/v1/deposits/savings-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, savings_product_id, old_account_number, amount, last_activity_on}]}` | `opening_balance.prepare`; the batch's maker only | `200`, the same |
+
+A `PUT` states 1 to 500 accounts. An account stated before is replaced, `amount` `"0"` takes it out,
+and every other stays. One bad line refuses them all. `monthly_amount` and `last_activity_on`
+(`dd-MM-yyyy`) are optional. It is an idempotent tenant mutation in a `SERIALIZABLE` transaction,
+and writes one `deposit_opening.state` audit row with a count. The accounts open with the batch's
+approval, so `bosa_account_id`, `savings_account_id` and `account_number` are null until then for an
+account the member did not have.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `accounting.opening_batch_not_the_maker` | Another person made the batch; audited `DENIED` |
+| `404` | `accounting.opening_batch_not_found` | No batch has this id in the tenant |
+| `409` | `accounting.opening_batch_not_editable` | The batch is not a `DRAFT` |
+| `422` | `deposits.member_not_eligible` | A line names nobody the society admitted, or one leaving |
+| `422` | `deposits.product_unknown` | A line names no product of this family |
+| `422` | `deposits.opening_product_not_supported` | A line names a fixed or call deposit product |
+| `422` | `deposits.account_closed` | The member's account of this BOSA product is closed |
+| `422` | `deposits.opening_line_repeated` | An account is stated twice |
+| `422` | `deposits.amount_invalid` | An amount is negative or does not fit the currency |
+| `422` | `deposits.opening_last_use_invalid` | The last use is after the opening date. Judged again when the batch is submitted and approved, because its date can change |
+
+A `422` names the line, such as `lines[1]`. Approving a batch whose accounts changed since they were
+stated is `409` `deposits.opening_line_stale`, and reversing one whose money has moved on or is
+pledged is `409` `deposits.reversal_exceeds_balance`. The order of a go-live is in
+[`opening-member-deposits.md`](../operations/opening-member-deposits.md).
+
 ### Share products (#553)
 
 **The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what

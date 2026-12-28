@@ -26,6 +26,6 @@ it. Until it is done, proposing a BOSA product's terms answers
 ## Money already in the old account
 
 There should be none. No manual journal reaches a control account, and an opening balance on one is
-refused (`accounting.opening_subledger_detail_unavailable`) until the module that keeps the members'
-accounts can say whose it is. If the trial balance shows a balance on it all the same, stop and tell
+refused unless it equals the members' accounts stated behind it
+([`opening-member-deposits.md`](opening-member-deposits.md)). If the trial balance shows a balance on it all the same, stop and tell
 the platform operator: moving it is an accounting decision.

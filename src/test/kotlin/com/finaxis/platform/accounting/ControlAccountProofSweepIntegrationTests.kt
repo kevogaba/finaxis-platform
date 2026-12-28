@@ -513,8 +513,9 @@ class ControlAccountProofSweepIntegrationTests(
 
         override val providerName = "savings-sweep-fake"
 
+        // A class no product module proves yet: ownership of a class is exclusive.
         override fun supports(kind: ControlSubledgerKind) =
-            kind == ControlSubledgerKind.SAVINGS_DEPOSITS
+            kind == ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE
 
         override fun aggregate(query: SubledgerProofQuery): SubledgerAggregate {
             lastQuery = query
@@ -594,7 +595,7 @@ class ControlAccountProofSweepIntegrationTests(
         SweepCandidate(
             tenant.organisationId,
             tenant.controlAccountId,
-            ControlSubledgerKind.SAVINGS_DEPOSITS,
+            ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
         )
 
     private fun runRows(tenant: Tenant): List<StoredRun> =
@@ -683,7 +684,7 @@ class ControlAccountProofSweepIntegrationTests(
                     organisationId,
                     "2100",
                     "LIABILITY",
-                    ControlSubledgerKind.SAVINGS_DEPOSITS,
+                    ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
                 ),
             checker = checker,
         )

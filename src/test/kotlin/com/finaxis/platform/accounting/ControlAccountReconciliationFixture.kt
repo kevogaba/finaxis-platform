@@ -100,8 +100,10 @@ class FakeSavingsLedger(
 
     override val providerName = "savings-fake"
 
+    // A class no product module proves yet: ownership of a class is exclusive.
+
     override fun supports(kind: ControlSubledgerKind) =
-        kind == ControlSubledgerKind.SAVINGS_DEPOSITS
+        kind == ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE
 
     override fun aggregate(query: SubledgerProofQuery): SubledgerAggregate {
         lastQuery = query
@@ -204,7 +206,7 @@ internal class ControlAccountReconciliationFixture(
                     organisationId,
                     "2100",
                     "LIABILITY",
-                    ControlSubledgerKind.SAVINGS_DEPOSITS,
+                    ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
                 ),
             checker = checker,
         )

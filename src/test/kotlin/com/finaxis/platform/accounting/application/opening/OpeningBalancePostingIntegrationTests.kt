@@ -661,7 +661,7 @@ class OpeningBalancePostingIntegrationTests(
                 tenant.organisationId,
                 "2100",
                 "LIABILITY",
-                ControlSubledgerKind.SAVINGS_DEPOSITS,
+                ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
             )
         val refusal =
             assertFailsWith<InvalidOperationException> {

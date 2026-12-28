@@ -5,6 +5,7 @@ import com.finaxis.platform.deposits.DepositTenantLookup
 import com.finaxis.platform.deposits.application.conflict
 import com.finaxis.platform.deposits.application.product.DepositProductErrors
 import com.finaxis.platform.deposits.application.unseen
+import com.finaxis.platform.member.AdmittedMembers
 import com.finaxis.platform.member.MemberMandate
 import com.finaxis.platform.member.MemberRegisterLookup
 import com.finaxis.platform.member.MemberStandingStatus
@@ -47,6 +48,7 @@ data class LockedDepositor(
 class DepositMembers(
     private val standings: MemberStandings,
     private val register: MemberRegisterLookup,
+    private val admitted: AdmittedMembers,
     private val tenants: DepositTenantLookup,
 ) {
     /**
@@ -102,4 +104,16 @@ class DepositMembers(
         }
         return member
     }
+
+    /**
+     * Locks those of [memberIds] who were admitted and are not leaving, in a statement or two
+     * however many they are. The caller has authorised the act for the whole tenant.
+     */
+    fun lockStaying(
+        organisationId: UUID,
+        memberIds: Set<UUID>,
+    ): Map<UUID, RegisteredMember> =
+        admitted.lock(organisationId, memberIds).associate {
+            it.memberId to RegisteredMember(it.memberNumber, it.homeBranchId)
+        }
 }

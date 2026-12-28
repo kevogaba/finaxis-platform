@@ -44,6 +44,31 @@ object DepositBodySamples {
                   "savings_product_id": "{{SAVINGS_PRODUCT}}"
                 }
                 """.trimIndent(),
+            "StateBosaOpeningLinesRequest" to
+                """
+                {
+                  "lines": [
+                    {
+                      "member_id": "{{CHANGED_MEMBER}}",
+                      "bosa_product_id": "{{BOSA_PRODUCT}}",
+                      "amount": "100.00"
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            "StateSavingsOpeningLinesRequest" to
+                """
+                {
+                  "lines": [
+                    {
+                      "member_id": "{{CHANGED_MEMBER}}",
+                      "savings_product_id": "{{SAVINGS_PRODUCT}}",
+                      "old_account_number": "OLD-1",
+                      "amount": "100.00"
+                    }
+                  ]
+                }
+                """.trimIndent(),
             "BosaInterestRouteRequest" to """{"interest_route": "PAYABLE"}""",
             "AgreeContributionRequest" to
                 """{"monthly_amount": "500.00", "effective_from": "01-01-2027"}""",

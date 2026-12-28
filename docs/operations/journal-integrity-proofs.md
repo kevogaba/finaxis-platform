@@ -18,6 +18,7 @@ auditor asks about **production data**, which a proof that lives only in a test 
 | [`sql/journal-numbering-gaps.sql`](sql/journal-numbering-gaps.sql) | Where, in this range of entry numbers, does the sequence stop being consecutive? |
 | [`sql/share-capital-positions.sql`](sql/share-capital-positions.sql) | Do the members' share balances agree with their movements, with the total kept beside them and with the `SHARE_CAPITAL` control account? (#557) |
 | [`sql/teller-cash.sql`](sql/teller-cash.sql) | Does each till and vault hold what its movements say, and each branch's tills the balance of the `TELLER_CASH` control account? (#574) |
+| [`sql/deposit-positions.sql`](sql/deposit-positions.sql) | Do the members' deposit and savings balances agree with their movements, and each family with its control account? (#591) |
 | [`sql/posting-rule-version-window.sql`](sql/posting-rule-version-window.sql) | Does every posting in this date range lie inside the window of the rule version it cites, and is that version approved? (#365) |
 
 Each returns **zero rows for a sound ledger** and one row per violation. An empty answer is the

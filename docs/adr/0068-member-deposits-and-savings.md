@@ -394,7 +394,8 @@ description says so.
 
 - `deposit_opening_line` states what each account held on the opening date: member, product, amount,
   accrued interest, and for a fixed deposit its term. The batch is approved only when each family's
-  lines equal its control line in each branch, and the accrued interest its payable line.
+  lines equal its control line in each branch, and the accrued interest its payable line. The
+  accrued interest is added by #592 and the term by #596, each with what uses it.
 - The import (#601) checks a CSV and loads it into a **draft** batch, all or nothing. It has no
   approval of its own: the batch's second person covers it, as ADR 0064 O29 decided for shares. This
   amends the epic's "then a checker's approval".
@@ -445,7 +446,7 @@ migrations, and no sub-issue.
 | #587 | `deposit_product`, `deposit_product_version`, the control class, the chart templates' second version |
 | #588 | `deposit_account`, `deposit_balance`, `deposit_movement`, `deposit_contribution_plan`, `deposit_account_request` |
 | #590 | `deposit_hold` |
-| #591 | `deposit_opening_line` |
+| #591 | `deposit_opening_line` (its accrued interest with #592, its term with #596) |
 | #592 | `interest_accrual_run`, the entry type `ACCRUAL` |
 | #593 | `rebate_declaration`, `rebate_allocation`, the appropriation line `DEPOSIT_INTEREST` |
 | #595 | `savings_withdrawal` |

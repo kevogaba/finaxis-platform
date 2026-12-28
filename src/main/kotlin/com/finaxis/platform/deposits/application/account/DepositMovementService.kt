@@ -15,6 +15,7 @@ import com.finaxis.platform.deposits.domain.DepositAmounts
 import com.finaxis.platform.deposits.domain.DepositAuditActions
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositPostingEvent
+import com.finaxis.platform.deposits.domain.DepositReferences
 import com.finaxis.platform.deposits.domain.DepositTerms
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import org.springframework.stereotype.Service
@@ -185,7 +186,7 @@ class DepositMovementService(
         val terms = requirePaysOut(command, from)
         requireNotClosed(to)
         termsOn(FamilyScope(to.organisationId, to.family), to.depositProductId, command.today)
-        val reference = "$TRANSFER_REFERENCE${command.transferId}"
+        val reference = DepositReferences.transfer(command.transferId)
         val receipt =
             ledger.transfer(
                 TransferPosting(
@@ -379,8 +380,7 @@ class DepositMovementService(
         require(
             reference.isNotBlank() &&
                 reference.length <= MAX_SOURCE_REFERENCE &&
-                !reference.startsWith(REVERSAL_REFERENCE) &&
-                !reference.startsWith(TRANSFER_REFERENCE),
+                !DepositReferences.isReserved(reference),
         ) { "The source reference is reserved, blank or too long." }
     }
 
@@ -408,7 +408,8 @@ class DepositMovementService(
         return applied
     }
 
-    private fun reversalReference(movement: DepositMovement) = "$REVERSAL_REFERENCE${movement.id}"
+    private fun reversalReference(movement: DepositMovement) =
+        DepositReferences.reversalOf(movement.id)
 
     /** A credit nothing refuses: the product to open an account of, or null for an open one. */
     private data class ReadyCredit(
@@ -417,9 +418,6 @@ class DepositMovementService(
     )
 
     private companion object {
-        const val REVERSAL_REFERENCE = "reversal:"
-        const val TRANSFER_REFERENCE = "transfer:"
-
         /** Leaves room for the event and the account in the ledger's own 200-character key. */
         const val MAX_SOURCE_REFERENCE = 120
     }

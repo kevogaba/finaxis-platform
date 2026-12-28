@@ -155,6 +155,12 @@ object ApiPaths {
         /** Requests for acts on savings accounts (#588). */
         const val SAVINGS_ACCOUNT_REQUESTS = "/deposits/savings-account-requests"
 
+        /** What members' non-withdrawable deposits held, behind an opening batch (#591). */
+        const val BOSA_OPENINGS = "/deposits/bosa-openings"
+
+        /** What members' savings accounts held, behind an opening batch (#591). */
+        const val SAVINGS_OPENINGS = "/deposits/savings-openings"
+
         /** The accounts money moves through (#568, ADR 0067 M2). */
         const val SETTLEMENT_ACCOUNTS = "$TENANT/settlement-accounts"
 
@@ -455,6 +461,12 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.SAVINGS_ACCOUNT_REQUESTS]. */
     const val SAVINGS_ACCOUNT_REQUESTS = "$API_V1${Routes.SAVINGS_ACCOUNT_REQUESTS}"
+
+    /** Absolute URL of [Routes.BOSA_OPENINGS]. */
+    const val BOSA_OPENINGS = "$API_V1${Routes.BOSA_OPENINGS}"
+
+    /** Absolute URL of [Routes.SAVINGS_OPENINGS]. */
+    const val SAVINGS_OPENINGS = "$API_V1${Routes.SAVINGS_OPENINGS}"
 
     /** The accounts money moves through (#568, ADR 0067 M2). */
     const val SETTLEMENT_ACCOUNTS = "$API_V1${Routes.SETTLEMENT_ACCOUNTS}"

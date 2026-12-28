@@ -68,6 +68,21 @@ object DepositAccountErrors {
     /** The account no longer holds what the movement added (409). */
     const val REVERSAL_EXCEEDS_BALANCE = "deposits.reversal_exceeds_balance"
 
+    /** A line of an opening does not state what its family needs, or states more (422). */
+    const val OPENING_LINE_INVALID = "deposits.opening_line_invalid"
+
+    /** An account is stated twice in one call (422). */
+    const val OPENING_LINE_REPEATED = "deposits.opening_line_repeated"
+
+    /** An opening cannot bring in accounts of this type yet (422). */
+    const val OPENING_PRODUCT_NOT_SUPPORTED = "deposits.opening_product_not_supported"
+
+    /** An account was last used after the opening date (422). */
+    const val OPENING_LAST_USE_INVALID = "deposits.opening_last_use_invalid"
+
+    /** An account of the batch changed since it was stated (409). */
+    const val OPENING_LINE_STALE = "deposits.opening_line_stale"
+
     /** The tenant has no such account to pledge money of (409). */
     const val HOLD_ACCOUNT_UNKNOWN = "deposits.hold_account_unknown"
 

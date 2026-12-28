@@ -711,6 +711,10 @@ object SegregationRegistry {
             // A member who is not the caller's is refused as one who is leaving is (#557).
             "PUT /api/{version}/share-openings/{opening_balance_batch_id}/lines" to
                 setOf(ResourceKind.CHANGED_MEMBER),
+            "PUT /api/{version}/deposits/bosa-openings/{opening_balance_batch_id}/lines" to
+                setOf(ResourceKind.CHANGED_MEMBER),
+            "PUT /api/{version}/deposits/savings-openings/{opening_balance_batch_id}/lines" to
+                setOf(ResourceKind.CHANGED_MEMBER),
             // A branch or a file profile that is not the caller's is refused as an inactive one of
             // the caller's is (#568).
             "POST /api/{version}/tenant/settlement-accounts" to

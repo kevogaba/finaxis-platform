@@ -59,6 +59,15 @@ object DepositAuditActions {
     /** A pledge was ended. */
     const val HOLD_RELEASE = "deposit_hold.release"
 
+    /** What accounts held was stated for a draft opening batch. */
+    const val OPENING_STATE = "deposit_opening.state"
+
+    /** An approved opening batch opened its accounts. */
+    const val OPENING_POST = "deposit_opening.post"
+
+    /** A reversed opening batch took back what its accounts opened with. */
+    const val OPENING_REVERSE = "deposit_opening.reverse"
+
     /** A movement was undone. */
     const val MOVEMENT_REVERSE = "deposit_movement.reverse"
 }

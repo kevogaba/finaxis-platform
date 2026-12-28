@@ -582,6 +582,12 @@ and `DepositPositions` (what a member has, each family apart). A legal hold is t
 account request, with the switch `require_maker_checker_for_deposit_holds`. **What may leave an
 account is `DepositAccount.available`, never its balance**; a change of a hold moves the account's
 `row_version`, so a new write of holds goes through `DepositHoldStore`.
+#591 made both families answer accounting (`V129`): `DepositProof` proves each control account and
+its stored positions (`docs/operations/sql/deposit-positions.sql`), and `DepositOpeningDetail` opens
+or takes back the accounts with an opening batch. `/api/v1/deposits/bosa-openings` and
+`/savings-openings` (`DepositOpeningService`, the batch's maker) state a draft's accounts, 500 at a
+time (`docs/operations/opening-member-deposits.md`). No fixed or call deposit and no accrued
+interest is opened yet.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2270,6 +2276,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `PLACE_HOLD` and `RELEASE_HOLD` of `deposit_account_request`, with the order's amount, its
   reference and the hold. The application role holds `SELECT, INSERT` and a column-level `UPDATE`
   of what an act changes and of the order's reference, which erasure overwrites.
+- `V129__deposit_opening_lines.sql` — **one table, no permission, no trigger** (#591, ADR 0068 N14):
+  `deposit_opening_line`, what each deposit account held as one opening batch states it, both
+  families in one table, the family copied under a key. The application role holds
+  `SELECT, INSERT, DELETE` and a column-level `UPDATE` of the stamps.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2409,6 +2419,7 @@ permissions).
 `V126` is the deposit products and the BOSA control class (two tables, six permissions).
 `V127` is the deposit accounts, their movements and requests (five tables, seven permissions).
 `V128` is the holds on deposit accounts (one table, three columns).
+`V129` is the opening detail of the members' deposits and savings (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

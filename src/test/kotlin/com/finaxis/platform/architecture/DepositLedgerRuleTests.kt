@@ -3,13 +3,19 @@ package com.finaxis.platform.architecture
 import com.finaxis.platform.deposits.application.account.DepositLedgerPosting
 import com.finaxis.platform.deposits.application.account.DepositMovementService
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
+import com.finaxis.platform.deposits.application.opening.BosaOpeningDetail
+import com.finaxis.platform.deposits.application.opening.DepositOpeningDetail
+import com.finaxis.platform.deposits.application.opening.DepositOpeningService
+import com.finaxis.platform.deposits.application.opening.DepositOpeningStore
+import com.finaxis.platform.deposits.application.opening.SavingsOpeningDetail
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
 /**
  * A deposit balance has one writer (ADR 0068 D5): only [DepositMovementService] moves an account or
- * posts for one, so that no other act of the module can change a balance without its journal.
+ * posts for one, so that no other act of the module can change a balance without its journal. An
+ * opening batch moves balances under accounting's own journals (N14).
  */
 class DepositLedgerRuleTests {
     @Test
@@ -18,6 +24,19 @@ class DepositLedgerRuleTests {
 
         assertEquals(movements, usersOf(DepositLedgerPosting::class.java))
         assertEquals(movements, usersOf(DepositPositionStore::class.java))
+    }
+
+    @Test
+    fun `only the opening services use what opens the accounts of a batch`() {
+        val opening =
+            setOf(
+                DepositOpeningService::class.java.name,
+                DepositOpeningDetail::class.java.name,
+                BosaOpeningDetail::class.java.name,
+                SavingsOpeningDetail::class.java.name,
+            )
+
+        assertEquals(opening, usersOf(DepositOpeningStore::class.java))
     }
 
     /** The classes that depend on [guarded], but for itself and what is declared beside it. */

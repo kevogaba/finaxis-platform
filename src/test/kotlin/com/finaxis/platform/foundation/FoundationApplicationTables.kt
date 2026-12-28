@@ -65,6 +65,7 @@ val APPLICATION_TABLES =
         "deposit_contribution_plan",
         "deposit_hold",
         "deposit_movement",
+        "deposit_opening_line",
         "deposit_product",
         "deposit_product_version",
         "dividend_allocation",
