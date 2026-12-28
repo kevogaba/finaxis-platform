@@ -77,7 +77,7 @@ class LedgerOwnCurrencyIntegrationTests(
 
         assertEquals(3, pages.size, "five lines, two to a page")
         assertEquals("KES", pages.first().functionalCurrencyCode)
-        assertEquals("USD", pages.first().accountCurrencyCode)
+        assertEquals("USD", pages.first().account.currencyCode)
         assertAmount(BigDecimal("125"), pages.first().accountCurrencyOpeningSigned)
         assertAmount(BigDecimal("16225"), pages.first().openingSigned)
         pages.zipWithNext().forEach { (previous, next) ->
@@ -136,7 +136,7 @@ class LedgerOwnCurrencyIntegrationTests(
         val page = ledger(tenant, actor, tenant.debitAccountId, null, size = 10)
 
         assertEquals("KES", page.functionalCurrencyCode)
-        assertEquals("KES", page.accountCurrencyCode, "a functional account says so, too")
+        assertEquals("KES", page.account.currencyCode, "a functional account says so, too")
         assertAmount(page.openingSigned, page.accountCurrencyOpeningSigned)
         assertAmount(page.closingSigned, page.accountCurrencyClosingSigned)
         page.movements.forEach {

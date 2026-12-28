@@ -2,7 +2,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
 import com.finaxis.platform.accounting.application.reporting.AccountBalanceView
 import com.finaxis.platform.accounting.application.reporting.AccountLedgerPage
-import com.finaxis.platform.accounting.application.reporting.AccountRollupNode
+import com.finaxis.platform.accounting.application.reporting.AccountRollup
 import com.finaxis.platform.accounting.application.reporting.FinancialStatementLine
 import com.finaxis.platform.accounting.application.reporting.FinancialStatementSectionView
 import com.finaxis.platform.accounting.application.reporting.IncomeStatement
@@ -18,6 +18,11 @@ private const val AMOUNT_EXAMPLE = "1000.000000"
 
 private const val SIGNED_NOTE = "Signed: debit positive, credit negative."
 private const val FUNCTIONAL_NOTE = "In the functional currency."
+
+internal const val BOOKS_OPENED_NOTE =
+    "The date of the posted opening balances; null when there are none."
+private const val COVERS_FROM_NOTE =
+    "The first day of the window the books cover; null when they opened at or after its end."
 private const val PRESENTED_NOTE =
     "As the statement presents it: a liability, equity or income account reads positive when " +
         "its balance is a credit."
@@ -157,6 +162,9 @@ data class LedgerMovementResponse(
  */
 data class AccountLedgerPageResponse(
     val accountId: UUID,
+    val accountCode: String,
+    val accountName: String,
+    val accountClass: AccountClass,
     val branchId: UUID?,
     val fromDate: LocalDate,
     val toDate: LocalDate,
@@ -220,6 +228,12 @@ data class AccountRollupNodeResponse(
  * paginated route.
  */
 data class AccountRollupResponse(
+    @field:Schema(description = "The tenant's functional currency.", example = "KES")
+    val functionalCurrencyCode: String,
+    val branchId: UUID?,
+    val fiscalPeriodId: UUID?,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
     val items: List<AccountRollupNodeResponse>,
 )
 
@@ -251,6 +265,8 @@ data class FinancialStatementSectionResponse(
 
 /** An income statement over one window. */
 data class IncomeStatementResponse(
+    @field:Schema(description = "The tenant's functional currency.", example = "KES")
+    val functionalCurrencyCode: String,
     val branchId: UUID?,
     val fiscalPeriodId: UUID?,
     val fromDate: LocalDate,
@@ -259,6 +275,10 @@ data class IncomeStatementResponse(
     val expenses: FinancialStatementSectionResponse,
     @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
     val netIncome: String,
+    @field:Schema(description = BOOKS_OPENED_NOTE)
+    val booksOpenedOn: LocalDate?,
+    @field:Schema(description = COVERS_FROM_NOTE)
+    val coversFrom: LocalDate?,
     @field:Schema(description = "The same statement a year earlier; null unless asked for.")
     val comparative: IncomeStatementComparativeResponse?,
 )
@@ -272,6 +292,8 @@ data class IncomeStatementComparativeResponse(
     val expenses: FinancialStatementSectionResponse,
     @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
     val netIncome: String,
+    @field:Schema(description = COVERS_FROM_NOTE)
+    val coversFrom: LocalDate?,
 )
 
 /** The trial balance as the API shows it, field by field. */
@@ -310,12 +332,15 @@ private fun TrialBalanceLine.toResponse() =
 /** The ledger page as the API shows it, field by field. */
 fun AccountLedgerPage.toResponse() =
     AccountLedgerPageResponse(
-        accountId = accountId,
+        accountId = account.accountId,
+        accountCode = account.accountCode,
+        accountName = account.accountName,
+        accountClass = account.accountClass,
         branchId = branchId,
         fromDate = fromDate,
         toDate = toDate,
         functionalCurrencyCode = functionalCurrencyCode,
-        accountCurrencyCode = accountCurrencyCode,
+        accountCurrencyCode = account.currencyCode,
         openingSigned = openingSigned.toPlainString(),
         accountCurrencyOpeningSigned = accountCurrencyOpeningSigned.toPlainString(),
         movements = movements.map { it.toResponse() },
@@ -345,20 +370,26 @@ private fun LedgerMovement.toResponse() =
     )
 
 /** The roll-up as the API shows it, field by field. */
-fun List<AccountRollupNode>.toRollupResponse() =
+fun AccountRollup.toResponse() =
     AccountRollupResponse(
-        map {
-            AccountRollupNodeResponse(
-                accountId = it.accountId,
-                accountCode = it.accountCode,
-                accountName = it.accountName,
-                accountClass = it.accountClass,
-                parentAccountId = it.parentAccountId,
-                depth = it.depth,
-                ownSigned = it.ownSigned.toPlainString(),
-                subtreeSigned = it.subtreeSigned.toPlainString(),
-            )
-        },
+        functionalCurrencyCode = functionalCurrencyCode,
+        branchId = branchId,
+        fiscalPeriodId = fiscalPeriodId,
+        fromDate = fromDate,
+        toDate = toDate,
+        items =
+            nodes.map {
+                AccountRollupNodeResponse(
+                    accountId = it.accountId,
+                    accountCode = it.accountCode,
+                    accountName = it.accountName,
+                    accountClass = it.accountClass,
+                    parentAccountId = it.parentAccountId,
+                    depth = it.depth,
+                    ownSigned = it.ownSigned.toPlainString(),
+                    subtreeSigned = it.subtreeSigned.toPlainString(),
+                )
+            },
     )
 
 private fun FinancialStatementSectionView.toResponse() =
@@ -383,6 +414,7 @@ private fun FinancialStatementLine.toResponse() =
 /** The income statement as the API shows it, field by field. */
 fun IncomeStatement.toResponse() =
     IncomeStatementResponse(
+        functionalCurrencyCode = functionalCurrencyCode,
         branchId = branchId,
         fiscalPeriodId = fiscalPeriodId,
         fromDate = fromDate,
@@ -390,6 +422,8 @@ fun IncomeStatement.toResponse() =
         income = income.toResponse(),
         expenses = expenses.toResponse(),
         netIncome = netIncome.toPlainString(),
+        booksOpenedOn = booksOpenedOn,
+        coversFrom = coversFrom,
         comparative =
             comparative?.let {
                 IncomeStatementComparativeResponse(
@@ -399,6 +433,7 @@ fun IncomeStatement.toResponse() =
                     income = it.income.toResponse(),
                     expenses = it.expenses.toResponse(),
                     netIncome = it.netIncome.toPlainString(),
+                    coversFrom = it.coversFrom,
                 )
             },
     )

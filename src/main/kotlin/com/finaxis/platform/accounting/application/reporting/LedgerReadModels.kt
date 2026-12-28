@@ -131,9 +131,9 @@ data class LedgerMovement(
 )
 
 /**
- * One page of an account's ledger: the balance it starts from, the movements, and the balance it
- * ends at, in the tenant's functional currency ([functionalCurrencyCode]) and in the account's own
- * ([accountCurrencyCode], ADR 0053).
+ * One page of an account's ledger: the account, the balance it starts from, the movements, and the
+ * balance it ends at, in the tenant's functional currency ([functionalCurrencyCode]) and in the
+ * account's own (ADR 0053).
  *
  * [nextCursor] is null on the last page, so a caller looping until null terminates rather than
  * asking forever. It is **opaque and sealed**: it carries [closingSigned] and
@@ -146,12 +146,11 @@ data class LedgerMovement(
  */
 @Suppress("LongParameterList")
 data class AccountLedgerPage(
-    val accountId: UUID,
+    val account: ReportingAccount,
     val branchId: UUID?,
     val fromDate: LocalDate,
     val toDate: LocalDate,
     val functionalCurrencyCode: String,
-    val accountCurrencyCode: String,
     val openingSigned: BigDecimal,
     val accountCurrencyOpeningSigned: BigDecimal,
     val movements: List<LedgerMovement>,
@@ -204,6 +203,16 @@ data class AccountRollupNode(
     val depth: Int,
     val ownSigned: BigDecimal,
     val subtreeSigned: BigDecimal,
+)
+
+/** The chart roll-up of one scope and window, in the tenant's functional currency. */
+data class AccountRollup(
+    val functionalCurrencyCode: String,
+    val branchId: UUID?,
+    val fiscalPeriodId: UUID?,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
+    val nodes: List<AccountRollupNode>,
 )
 
 /**

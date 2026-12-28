@@ -87,6 +87,7 @@ class TrialBalanceExportControllerTests
                         param("from", "01-01-2027")
                         param("to", "31-01-2027")
                         param("branch_id", branch.toString())
+                        param("exclude_closing_journals", "true")
                         with(authentication(token()))
                     }.andExpect {
                         status { isOk() }
@@ -116,6 +117,7 @@ class TrialBalanceExportControllerTests
                     null,
                     LocalDate.of(2027, 1, 1),
                     LocalDate.of(2027, 1, 31),
+                    excludeClosingJournals = true,
                 ),
                 query.firstValue,
             )

@@ -73,7 +73,7 @@ class ClassifiedStatementServiceTests {
             requirements,
             lines,
             classifications,
-            openings,
+            BooksOpening(openings),
             ReportWindowResolver(mock()),
             tenants,
             permissions,

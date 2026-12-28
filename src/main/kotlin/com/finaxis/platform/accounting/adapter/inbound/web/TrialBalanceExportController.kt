@@ -133,6 +133,11 @@ class TrialBalanceExportController(
         )
         @RequestParam(required = false, name = "branch_id")
         branchId: UUID?,
+        @Parameter(
+            description = "Leave the journals of a year-end close out, as the report can.",
+        )
+        @RequestParam(defaultValue = "false", name = "exclude_closing_journals")
+        excludeClosingJournals: Boolean,
     ): ResponseEntity<String> {
         val context = contexts.requireTenantContext()
         val trialBalance =
@@ -144,6 +149,7 @@ class TrialBalanceExportController(
                     fiscalPeriodId = fiscalPeriodId,
                     fromDate = from?.let { parseQueryDate(it, "from") },
                     toDate = to?.let { parseQueryDate(it, "to") },
+                    excludeClosingJournals = excludeClosingJournals,
                 ),
             )
         val filename =

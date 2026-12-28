@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.post
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -107,6 +108,9 @@ class ReportApiIntegrationTests(
         assertEquals(tenant.periodId.toString(), period.text("fiscal_period_id"))
 
         val rollup = get(tenant, reader, "$BASE/account-rollup?${window(tenant)}")
+        assertEquals("KES", rollup.text("functional_currency_code"))
+        val monthEnd = YearMonth.from(tenant.businessDate).atEndOfMonth()
+        assertEquals(format(monthEnd), rollup.text("to_date"))
         val items = rollup.get("items").values().associateBy { it.text("account_code") }
         assertEquals("-125.500000", items.getValue("1010").text("own_signed"))
         assertEquals("125.500000", items.getValue("5010").text("subtree_signed"))
@@ -121,6 +125,9 @@ class ReportApiIntegrationTests(
 
         val income = get(tenant, reader, "$BASE/income-statement?${window(tenant)}")
         assertEquals("-125.500000", income.text("net_income"))
+        assertEquals("KES", income.text("functional_currency_code"))
+        assertTrue(income.get("books_opened_on").isNull, "no opening batch was posted")
+        assertEquals(income.text("from_date"), income.text("covers_from"))
         assertEquals("EXPENSES", income.get("expenses").text("section"))
         assertEquals("125.500000", income.get("expenses").text("total"))
         listOf(balance, rollup, sheet, income).forEach { assertNoInternals(it) }

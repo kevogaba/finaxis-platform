@@ -69,6 +69,7 @@ class FinancialStatementService(
     private val tenants: AccountingTenantLookup,
     private val permissions: AccountingPermissionGuard,
     private val snapshots: SnapshotIsolationGuard,
+    private val books: BooksOpening,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
@@ -95,27 +96,27 @@ class FinancialStatementService(
         )
         requireBranchInOrganisation(query.organisationId, query.branchId)
         val accounts = postableAccounts(query.organisationId)
-        val currency = functionalCurrencyOf(query.organisationId)
-        val sheet = sheetAt(query, accounts, currency, query.asOfDate)
+        val basis = basisOf(query.organisationId)
+        val sheet = sheetAt(query, accounts, basis, query.asOfDate)
         if (!query.comparative) {
             return sheet
         }
         val priorDate = ComparativeDates.priorYear(query.asOfDate)
-        return sheet.copy(comparative = sheetAt(query, accounts, currency, priorDate))
+        return sheet.copy(comparative = sheetAt(query, accounts, basis, priorDate))
     }
 
     /** The sheet at [asOfDate], proven balanced; the comparative is this a year earlier. */
     private fun sheetAt(
         query: BalanceSheetQuery,
         accounts: Map<UUID, ReportingAccountNode>,
-        currency: String,
+        basis: Basis,
         asOfDate: LocalDate,
     ): BalanceSheet {
         val balances =
             balanceSnapshot.balancesAsOf(
                 organisationId = query.organisationId,
                 branchId = query.branchId,
-                currencyCode = currency,
+                currencyCode = basis.functionalCurrencyCode,
                 asOfDate = asOfDate,
             )
         val bySection = sections(accounts, balances, ownCurrency = true)
@@ -129,7 +130,7 @@ class FinancialStatementService(
             query.organisationId,
             BalanceSheet(
                 organisationId = query.organisationId,
-                functionalCurrencyCode = currency,
+                functionalCurrencyCode = basis.functionalCurrencyCode,
                 branchId = query.branchId,
                 asOfDate = asOfDate,
                 assets = assets,
@@ -139,6 +140,7 @@ class FinancialStatementService(
                 totalAssets = assets.total,
                 totalLiabilitiesAndEquity =
                     liabilities.total.add(equity.total).add(currentEarnings),
+                booksOpenedOn = basis.booksOpenedOn,
             ),
         )
     }
@@ -171,14 +173,15 @@ class FinancialStatementService(
             )
         requireBranchInOrganisation(query.organisationId, query.branchId)
         val accounts = postableAccounts(query.organisationId)
-        val statement = statementOver(query, accounts, scope)
+        val basis = basisOf(query.organisationId)
+        val statement = statementOver(query, accounts, basis, scope)
         if (!query.comparative) {
             return statement
         }
         // Not passed to ReportWindowPolicy: it is derived, and one day longer than a legal window
         // that ends on 28 February of the year after a leap year.
         val (from, to) = ComparativeDates.window(scope.fromDate, scope.toDate)
-        val prior = statementOver(query, accounts, ReportWindow(from, to, null))
+        val prior = statementOver(query, accounts, basis, ReportWindow(from, to, null))
         return statement.copy(comparative = prior)
     }
 
@@ -186,6 +189,7 @@ class FinancialStatementService(
     private fun statementOver(
         query: IncomeStatementQuery,
         accounts: Map<UUID, ReportingAccountNode>,
+        basis: Basis,
         scope: ReportWindow,
     ): IncomeStatement {
         // The year-end close's own journals are left out (ADR 0059 decision 9): otherwise the
@@ -214,6 +218,7 @@ class FinancialStatementService(
         val expenses = section(StatementSection.EXPENSES, bySection)
         return IncomeStatement(
             organisationId = query.organisationId,
+            functionalCurrencyCode = basis.functionalCurrencyCode,
             branchId = query.branchId,
             fiscalPeriodId = scope.fiscalPeriodId,
             fromDate = scope.fromDate,
@@ -221,6 +226,9 @@ class FinancialStatementService(
             income = income,
             expenses = expenses,
             netIncome = income.total.subtract(expenses.total),
+            booksOpenedOn = basis.booksOpenedOn,
+            coversFrom =
+                BooksOpening.coversFrom(scope.fromDate, scope.toDate, basis.booksOpenedOn),
         )
     }
 
@@ -358,6 +366,9 @@ class FinancialStatementService(
         }
     }
 
+    private fun basisOf(organisationId: UUID) =
+        Basis(functionalCurrencyOf(organisationId), books.openedOn(organisationId))
+
     private fun functionalCurrencyOf(organisationId: UUID): String =
         tenants.functionalCurrencyOf(organisationId)
             ?: throw InvalidOperationException(
@@ -365,6 +376,12 @@ class FinancialStatementService(
                 safeDetail = "The organisation has no functional currency.",
             )
 }
+
+/** What every figure set of one request is read under. */
+private data class Basis(
+    val functionalCurrencyCode: String,
+    val booksOpenedOn: LocalDate?,
+)
 
 /** A statement of financial position at one date, optionally within one branch. */
 data class BalanceSheetQuery(

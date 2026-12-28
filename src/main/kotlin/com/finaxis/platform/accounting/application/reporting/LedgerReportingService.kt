@@ -348,7 +348,7 @@ class LedgerReportingService(
                 pageSize = pageSize,
                 snapshot = snapshot,
                 functionalCurrencyCode = functionalCurrencyOf(query.organisationId),
-                accountCurrencyCode = account.currencyCode,
+                account = account,
             ),
         )
     }
@@ -377,12 +377,11 @@ class LedgerReportingService(
             }
         val hasMore = read.fetched.size > read.pageSize
         return AccountLedgerPage(
-            accountId = query.accountId,
+            account = read.account,
             branchId = query.branchId,
             fromDate = query.fromDate,
             toDate = query.toDate,
             functionalCurrencyCode = read.functionalCurrencyCode,
-            accountCurrencyCode = read.accountCurrencyCode,
             openingSigned = read.opening.functional,
             accountCurrencyOpeningSigned = read.opening.accountCurrency,
             movements = movements,
@@ -466,7 +465,7 @@ class LedgerReportingService(
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @GatedRead
-    fun rollup(query: AccountRollupQuery): List<AccountRollupNode> {
+    fun rollup(query: AccountRollupQuery): AccountRollup {
         requireReportView(query.actorId, query.organisationId, query.branchId)
         snapshots.requireStableSnapshot(
             RequiredSnapshotIsolation.REPEATABLE_READ,
@@ -484,7 +483,14 @@ class LedgerReportingService(
                     scope.fromDate,
                     scope.toDate,
                 ).associateBy({ it.accountId }, { it.debit.subtract(it.credit) })
-        return rolledUp(nodes, own)
+        return AccountRollup(
+            functionalCurrencyCode = functionalCurrencyOf(query.organisationId),
+            branchId = query.branchId,
+            fiscalPeriodId = scope.fiscalPeriodId,
+            fromDate = scope.fromDate,
+            toDate = scope.toDate,
+            nodes = rolledUp(nodes, own),
+        )
     }
 
     /**
@@ -686,7 +692,7 @@ private data class PageRead(
     val pageSize: Int,
     val snapshot: String,
     val functionalCurrencyCode: String,
-    val accountCurrencyCode: String,
+    val account: ReportingAccount,
 )
 
 /** A resolved reporting window, whichever way the caller named it. */

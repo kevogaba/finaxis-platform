@@ -11,13 +11,11 @@ import com.finaxis.platform.accounting.application.classification.ReportingLineF
 import com.finaxis.platform.accounting.application.classification.ReportingLineStore
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
-import com.finaxis.platform.accounting.application.opening.OpeningBatchStore
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.CashFlowSection
 import com.finaxis.platform.accounting.domain.ClassificationScheme
-import com.finaxis.platform.accounting.domain.OpeningBatchStatus
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -47,7 +45,7 @@ class ClassifiedStatementService(
     private val requirements: ClassificationRequirements,
     private val lines: ReportingLineStore,
     private val classifications: GlAccountClassificationStore,
-    private val openings: OpeningBatchStore,
+    private val books: BooksOpening,
     private val windows: ReportWindowResolver,
     private val tenants: AccountingTenantLookup,
     private val permissions: AccountingPermissionGuard,
@@ -166,26 +164,16 @@ class ClassifiedStatementService(
                 .accountsById(query.organisationId)
                 .mapValues { it.value.accountClass }
         private val balances = mutableMapOf<LocalDate, Map<UUID, BigDecimal>>()
-        private val booksOpenedOn =
-            openings
-                .list(query.organisationId, OpeningBatchStatus.POSTED, 0, 1)
-                .firstOrNull()
-                ?.openingDate
+        private val booksOpenedOn = books.openedOn(query.organisationId)
 
-        fun dates(window: ReportWindow): StatementDates {
-            // Null when the books opened at or after the window's end: it covers no day.
-            val coversFrom =
-                listOfNotNull(window.fromDate, booksOpenedOn?.plusDays(1))
-                    .max()
-                    .takeIf { it <= window.toDate }
-            return StatementDates(
+        fun dates(window: ReportWindow) =
+            StatementDates(
                 window.fiscalPeriodId,
                 window.fromDate,
                 window.toDate,
-                coversFrom,
+                BooksOpening.coversFrom(window.fromDate, window.toDate, booksOpenedOn),
                 booksOpenedOn,
             )
-        }
 
         fun ledgerOf(window: ReportWindow) =
             WindowLedger(
