@@ -14,6 +14,12 @@ class StoredDocument(
     override fun toString(): String = "StoredDocument(contentType=$contentType, content=[redacted])"
 }
 
+/** What is known of a stored document without reading it. */
+data class StoredDocumentFacts(
+    val contentType: String,
+    val sizeBytes: Long,
+)
+
 /**
  * Keeps a tenant's documents encrypted in object storage (#535, ADR 0062 P2). Every operation runs
  * inside the tenant's own `TenantDataScope` or request context and reads by tenant **and** id, so
@@ -58,6 +64,15 @@ interface DocumentStore {
         organisationId: UUID,
         id: UUID,
     ): StoredDocument
+
+    /**
+     * The content type and size of each `STORED` document among [ids] of [organisationId], in one
+     * read and without opening any; an unknown or purged one is absent.
+     */
+    fun describe(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, StoredDocumentFacts>
 
     /**
      * Marks the document for deletion and destroys its key in the caller's transaction, so its

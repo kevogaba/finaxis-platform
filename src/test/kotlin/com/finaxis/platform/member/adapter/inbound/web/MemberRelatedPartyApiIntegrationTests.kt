@@ -92,7 +92,7 @@ class MemberRelatedPartyApiIntegrationTests
             assertEquals(3, rows.size)
             rows.forEach {
                 assertTrue(it.contactEnc!!.startsWith(TenantCiphertext.PREFIX))
-                assertFalse("0712000" in it.toString() || "19900131" in it.toString())
+                assertFalse("712000" in it.toString() || "19900131" in it.toString())
             }
 
             // One share moves and the child goes; the next of kin keeps its row.
@@ -135,8 +135,8 @@ class MemberRelatedPartyApiIntegrationTests
                     .formatJSON()
             assertTrue("relatedPartyCount" in audit)
             assertTrue("MEMBER_RELATED_PARTY" in changes)
-            // Every phone here starts 0712000. Four digits alone turn up in ids and timestamps.
-            listOf("Neema Kin", "Baraka", "Amani", "0712000", "19900131", "12345/2015", "Juma")
+            // Every phone here holds 712000. Four digits alone turn up in ids and timestamps.
+            listOf("Neema Kin", "Baraka", "Amani", "712000", "19900131", "12345/2015", "Juma")
                 .forEach {
                     assertFalse(it in records, "idempotency store holds $it")
                     assertFalse(it in audit, "audit log holds $it")
@@ -233,8 +233,8 @@ class MemberRelatedPartyApiIntegrationTests
                 )
             }
 
-            val whole = listOf("false", "0712000333", "0712000444", "12345/2015")
-            val masked = listOf("true", "******0333", "******0444", "******2015")
+            val whole = listOf("false", "+255712000333", "+255712000444", "12345/2015")
+            val masked = listOf("true", "*********0333", "*********0444", "******2015")
             assertEquals(whole, values(tenant.maker))
             assertEquals(masked, values(token(tenant.id, viewer)))
             dsl
@@ -307,6 +307,10 @@ class MemberRelatedPartyApiIntegrationTests
                     refused(minor("100").replace("Juma", blank), 422),
                 )
             }
+            assertEquals(
+                "member.related_party_contact_invalid",
+                refused(KIN.replace("0712000222", "0712000"), 422),
+            )
             assertTrue(rows(id).isEmpty())
 
             replace(tenant.maker, id, parties(0, KIN.replace("0712000222", NBSP))).expect(200)

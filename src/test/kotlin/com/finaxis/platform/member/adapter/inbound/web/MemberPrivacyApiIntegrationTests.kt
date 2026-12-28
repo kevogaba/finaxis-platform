@@ -223,7 +223,7 @@ class MemberPrivacyApiIntegrationTests
             assertEquals("$group", export.required("signatory_for")[0].text("member_id"))
             // Another person's contact is masked.
             assertEquals(
-                "******0222",
+                "*********0222",
                 export.required("related_parties")[0].text("contact"),
             )
             assertEquals(

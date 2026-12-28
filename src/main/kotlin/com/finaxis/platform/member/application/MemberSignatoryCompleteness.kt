@@ -126,18 +126,25 @@ class MemberSignatoryCompleteness(
         member: MemberRecord,
         required: () -> Set<EntityIdentifier>,
     ): List<ApplicationProblem> {
-        if (member.memberType != MemberType.GROUP && member.memberType != MemberType.CORPORATE) {
-            return emptyList()
-        }
-        val needed = required().map { IdentifierType.valueOf(it.name) }
-        val held =
+        val held = {
             identifiers.currentIndexes(member.organisationId, member.id).map { it.type }.toSet()
-        val missing = needed - held
-        return missing.map {
-            ApplicationProblem(ApplicationRequirement.ENTITY_IDENTIFIERS, it.name)
         }
+        return missingEntityIdentifiers(member.memberType, held, required)
     }
 
     private fun refuse(requirement: ApplicationRequirement): Nothing =
         throw InvalidOperationException(code = requirement.code, safeDetail = requirement.detail)
+}
+
+/** The numbers [required] of a group or company that [held] lacks; none of any other type. */
+internal fun missingEntityIdentifiers(
+    memberType: MemberType,
+    held: () -> Set<IdentifierType>,
+    required: () -> Set<EntityIdentifier>,
+): List<ApplicationProblem> {
+    if (memberType != MemberType.GROUP && memberType != MemberType.CORPORATE) return emptyList()
+    val needed = required().map { IdentifierType.valueOf(it.name) }
+    return (needed - held()).map {
+        ApplicationProblem(ApplicationRequirement.ENTITY_IDENTIFIERS, it.name)
+    }
 }

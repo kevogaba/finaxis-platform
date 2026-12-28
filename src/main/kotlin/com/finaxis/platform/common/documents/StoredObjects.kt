@@ -68,6 +68,12 @@ interface StoredObjectStore {
         id: UUID,
     ): StoredObject?
 
+    /** The type and size of the tenant's `STORED` rows among [ids]. */
+    fun describe(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, StoredDocumentFacts>
+
     /** The tenant's row, locked `FOR UPDATE` until the caller's transaction ends. */
     fun lock(
         organisationId: UUID,

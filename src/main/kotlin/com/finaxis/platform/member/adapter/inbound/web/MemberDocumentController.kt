@@ -16,6 +16,7 @@ import com.finaxis.platform.member.application.UpdateMemberDocumentCommand
 import com.finaxis.platform.member.application.UploadMemberDocumentCommand
 import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.query.MemberDocumentQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -64,6 +65,7 @@ private const val UPLOAD_PATH = "/{member_id}/documents/{document_type}"
 class MemberDocumentController(
     private val documents: MemberDocumentService,
     private val members: MemberDocumentQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Adds a file to a draft member, by its author. The body is the file's bytes. */
     @PostMapping(UPLOAD_PATH)
@@ -249,8 +251,9 @@ class MemberDocumentController(
     @Operation(
         summary = "List a member's documents",
         description =
-            "Returns the metadata of the current documents, never a file. Requires " +
-                "`member.view`, target-aware.",
+            "Returns the metadata of the current documents, never a file: its kind and size, " +
+                "whether a payment reference is withheld, and whether you may open it. " +
+                "Requires `member.view`, target-aware.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "The documents"),
@@ -263,7 +266,10 @@ class MemberDocumentController(
     )
     fun list(
         @PathVariable("member_id") memberId: UUID,
-    ): MemberDocumentsResponse = members.documents(MemberCaller.tenant(), memberId).toResponse()
+    ): MemberDocumentsResponse {
+        val held = members.documents(MemberCaller.tenant(), memberId).toResponse()
+        return held.copy(documents = people.name(held.documents))
+    }
 
     /** Reads a document's file. */
     @GetMapping("/{member_id}/documents/{document_id}/content")
@@ -272,8 +278,8 @@ class MemberDocumentController(
         description =
             "Returns the file, sent as an attachment and never cached. A PHOTO or SIGNATURE " +
                 "needs `member.view`; any other type also needs `member_document.view` at the " +
-                "home branch, and each opening is recorded in the audit log. Rate-limited by " +
-                "`member-document-content`.",
+                "home branch, except for the author of a draft, and each opening is recorded " +
+                "in the audit log. Rate-limited by `member-document-content`.",
     )
     @ApiResponses(
         ApiResponse(

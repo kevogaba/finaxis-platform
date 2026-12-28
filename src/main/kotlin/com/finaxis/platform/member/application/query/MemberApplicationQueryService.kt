@@ -156,18 +156,6 @@ class MemberApplicationAssessment(
         blocked: MutableList<String>,
     ): PolicySnapshot? = blockable(blocked) { policy.forTenant(organisationId, date) }
 
-    /** The value, or `null` with the refusal's code noted: a source with no value blocks. */
-    private fun <T> blockable(
-        blocked: MutableList<String>,
-        read: () -> T,
-    ): T? =
-        try {
-            read()
-        } catch (refusal: ConflictException) {
-            blocked += refusal.code
-            null
-        }
-
     private fun warnings(member: MemberRecord): List<ReadinessWarning> {
         val hasPhone =
             identifiers
@@ -184,6 +172,18 @@ class MemberApplicationAssessment(
         )
     }
 }
+
+/** The value, or `null` with the refusal's code noted: a source with no value blocks. */
+internal fun <T> blockable(
+    blocked: MutableList<String>,
+    read: () -> T,
+): T? =
+    try {
+        read()
+    } catch (refusal: ConflictException) {
+        blocked += refusal.code
+        null
+    }
 
 /**
  * The reads of an application (ADR 0030 point 5, target-aware): what may be captured and what a

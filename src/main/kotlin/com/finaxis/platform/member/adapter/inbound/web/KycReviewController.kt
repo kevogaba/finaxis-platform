@@ -9,6 +9,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.KycReviewMutationResp
 import com.finaxis.platform.member.adapter.inbound.web.dto.KycReviewResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.KycReviewVersionRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.ReturnKycReviewRequest
+import com.finaxis.platform.member.adapter.inbound.web.dto.UpkeepReadinessResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.kyc.KycReviewActCommand
@@ -85,6 +86,28 @@ class KycReviewController(
             totalItems = result.totalItems,
         )
     }
+
+    /** Says what a member's open review still needs. */
+    @GetMapping("/{member_id}/kyc-reviews/readiness")
+    @Operation(
+        summary = "Read what a member's open KYC review still needs",
+        description =
+            "The unmet requirements, by the checks a submission and an approval run, and the " +
+                "codes of what else stops them. Requires `member.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What is missing"),
+        ApiResponse(
+            responseCode = "404",
+            description =
+                "The member has no open review, or no member has this id; for an unknown or " +
+                    "invisible member only a holder of the view tenant-wide gets it, any other " +
+                    "caller the 403.",
+        ),
+    )
+    fun readiness(
+        @PathVariable("member_id") memberId: UUID,
+    ): UpkeepReadinessResponse = reads.readiness(MemberCaller.tenant(), memberId).toResponse()
 
     /** Submits a review. */
     @PostMapping("/{member_id}/kyc-reviews/{review_id}/submit")

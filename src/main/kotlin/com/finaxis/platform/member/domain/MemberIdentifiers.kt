@@ -160,6 +160,9 @@ object IdentifierNormalisation {
     // No letters: the parser would read them as keypad digits.
     private val PHONE = Regex("\\+?[0-9 ().-]{3,30}")
 
+    // Digits and the marks between them alone, and too long for a house number.
+    private val PHONE_LIKE = Regex("\\s*\\+?[0-9 ().-]{7,}\\s*")
+
     /** The canonical form of a value of [type]; [region] is read for a phone number only. */
     fun of(
         type: IdentifierType,
@@ -210,6 +213,16 @@ object IdentifierNormalisation {
             null
         }
     }
+
+    /**
+     * A free-text contact (a phone number, an email address or a postal address): one that can
+     * only be a phone number is kept as [phone] gives it, and is null when it is not one. Any
+     * other text is kept as stated.
+     */
+    fun contact(
+        raw: String,
+        region: () -> String,
+    ): String? = if (PHONE_LIKE.matches(raw)) phone(raw, region()) else raw
 
     /** A national ID, passport or tax number: spaces and hyphens do not count. */
     fun documentNumber(raw: String): String? =

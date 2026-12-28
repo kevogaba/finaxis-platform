@@ -84,4 +84,5 @@ class MemberChangeReads(
     val revisions: MemberRevisionStore,
     val documents: MemberDocumentStore,
     val names: MemberChangeNameReader,
+    val readiness: MemberChangeReadiness,
 )

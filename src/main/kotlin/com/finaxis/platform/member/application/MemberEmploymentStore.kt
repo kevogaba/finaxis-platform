@@ -40,6 +40,22 @@ class NewMemberEmployment(
     override fun toString(): String = "NewMemberEmployment(employerId=$employerId, [redacted])"
 }
 
+/** Who employs a member, and when. */
+data class EmploymentPeriod(
+    val employerId: UUID,
+    val fromDate: LocalDate,
+    val toDate: LocalDate?,
+) {
+    /**
+     * Whether [other] restates this period (same employer and start) without lengthening it, which
+     * an employer that takes no new employment still allows.
+     */
+    fun amendedBy(other: EmploymentPeriod): Boolean =
+        employerId == other.employerId &&
+            fromDate == other.fromDate &&
+            (toDate == null || (other.toDate != null && other.toDate <= toDate))
+}
+
 /** A current employment as it is compared, without opening its payroll number. */
 class StoredEmployment(
     val id: UUID,
@@ -55,14 +71,10 @@ class StoredEmployment(
             toDate == other.toDate &&
             payrollIndex.contentEquals(other.payrollIndex)
 
-    /**
-     * Whether [other] restates this employment (same employer and start) without lengthening it,
-     * which an employer that takes no new employment still allows.
-     */
+    /** As [EmploymentPeriod.amendedBy]. */
     fun amendedBy(other: NewMemberEmployment): Boolean =
-        employerId == other.employerId &&
-            fromDate == other.fromDate &&
-            (toDate == null || (other.toDate != null && other.toDate <= toDate))
+        EmploymentPeriod(employerId, fromDate, toDate)
+            .amendedBy(EmploymentPeriod(other.employerId, other.fromDate, other.toDate))
 
     override fun toString(): String = "StoredEmployment(id=$id, employerId=$employerId)"
 }

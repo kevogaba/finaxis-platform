@@ -112,6 +112,12 @@ class DocumentStoreService(
         return id
     }
 
+    override fun describe(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, StoredDocumentFacts> =
+        if (ids.isEmpty()) emptyMap() else objects.describe(organisationId, ids)
+
     override fun read(
         organisationId: UUID,
         id: UUID,

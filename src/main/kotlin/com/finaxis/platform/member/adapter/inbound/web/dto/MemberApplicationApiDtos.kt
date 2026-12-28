@@ -9,6 +9,8 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.application.query.MemberCaptureOptions
 import com.finaxis.platform.member.application.query.MemberReadiness
 import com.finaxis.platform.member.application.query.ReadinessWarning
+import com.finaxis.platform.member.application.query.UpkeepReadiness
+import com.finaxis.platform.member.domain.ApplicationProblem
 import com.finaxis.platform.member.domain.FreeText
 import com.finaxis.platform.member.domain.RequirementSection
 import io.swagger.v3.oas.annotations.media.Schema
@@ -76,6 +78,17 @@ data class MemberReadinessResponse(
     val blockedBy: List<String>,
 )
 
+/** What keeps a pending change or an open KYC review from being approved. */
+data class UpkeepReadinessResponse(
+    val requirements: List<MemberRequirementResponse>,
+    @field:Schema(
+        description =
+            "The refusal codes of what else stops it, such as `member.change_pending` or a " +
+                "value the regulatory pack lacks.",
+    )
+    val blockedBy: List<String>,
+)
+
 /** What an officer may capture now. */
 data class MemberCaptureOptionsResponse(
     val memberTypes: List<MemberType>,
@@ -106,13 +119,17 @@ fun MemberReadiness.toResponse() =
     MemberReadinessResponse(
         memberId = memberId,
         rowVersion = rowVersion,
-        requirements =
-            requirements.map {
-                MemberRequirementResponse(it.requirement.code, it.requirement.section, it.item)
-            },
+        requirements = requirements.map { it.toResponse() },
         warnings = warnings,
         blockedBy = blockedBy,
     )
+
+/** What a change or a review still needs. */
+fun UpkeepReadiness.toResponse() =
+    UpkeepReadinessResponse(requirements.map { it.toResponse() }, blockedBy)
+
+private fun ApplicationProblem.toResponse() =
+    MemberRequirementResponse(requirement.code, requirement.section, item)
 
 /** The capture-options answer. */
 fun MemberCaptureOptions.toResponse() =

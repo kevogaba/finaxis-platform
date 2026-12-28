@@ -366,11 +366,11 @@ class MemberChangeApiIntegrationTests
                 ).expect(201).text("id")
 
             val own = detail(admitted, change).expect(200).toString()
-            assertTrue(NEW_PHONE in own && "0712999888" in own)
-            assertFalse(PHONE in own || "0712000222" in own, own)
+            assertTrue(NEW_PHONE in own && "+255712999888" in own)
+            assertFalse(PHONE in own || "712000222" in own, own)
 
             val others = detail(admitted, change, admitted.checker).expect(200)
-            listOf(NEW_PHONE, PHONE, "0712999888", "0712000222").forEach {
+            listOf(NEW_PHONE, PHONE, "712999888", "712000222").forEach {
                 assertFalse(it in others.toString(), "another reader sees $it")
             }
             assertEquals(
@@ -387,7 +387,7 @@ class MemberChangeApiIntegrationTests
                     dsl
                         .fetch(AUDIT_EVENT, AUDIT_EVENT.ORGANISATION_ID.eq(admitted.tenant.id))
                         .formatJSON()
-            listOf(NEW_PHONE, "0712999888").forEach { assertFalse(it in stored, it) }
+            listOf(NEW_PHONE, "712999888").forEach { assertFalse(it in stored, it) }
 
             act(admitted.maker, admitted, change, "withdraw", 0).expect(200)
             assertFalse(NEW_PHONE in detail(admitted, change).expect(200).toString())
@@ -649,15 +649,6 @@ class MemberChangeApiIntegrationTests
             admitted: Admitted,
             action: String,
         ) = AUDIT_EVENT.ORGANISATION_ID.eq(admitted.tenant.id).and(AUDIT_EVENT.ACTION.eq(action))
-
-        private fun act(
-            token: AppPrincipalAuthenticationToken,
-            admitted: Admitted,
-            change: String,
-            verb: String,
-            rowVersion: Long,
-        ): ResultActionsDsl =
-            send(token, "${changes(admitted)}/$change/$verb", json("row_version" to rowVersion))
 
         private fun reject(
             token: AppPrincipalAuthenticationToken,

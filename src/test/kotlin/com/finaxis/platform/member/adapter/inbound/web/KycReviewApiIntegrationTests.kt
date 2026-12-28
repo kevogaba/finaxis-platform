@@ -228,6 +228,7 @@ class KycReviewApiIntegrationTests
             propose(society, member)
 
             assertCode("member.change_pending", step(society.maker, member, review, "submit"), 409)
+            assertEquals(listOf("member.change_pending"), blockedBy(society, member))
 
             approveChange(member, society.holder(MemberPermissions.VIEW).principal.userId)
             dsl
@@ -236,6 +237,9 @@ class KycReviewApiIntegrationTests
                 .where(MEMBER_DOCUMENT.MEMBER_ID.eq(member))
                 .execute()
             step(society.maker, member, review, "submit").expect(422)
+            assertEquals(emptyList(), blockedBy(society, member))
+            val unmet = reviewReadiness(society, member).required("requirements").toList()
+            assertEquals(setOf("member.document_expired"), unmet.map { it.text("code") }.toSet())
 
             dsl
                 .update(MEMBER_DOCUMENT)
@@ -244,6 +248,7 @@ class KycReviewApiIntegrationTests
                 .execute()
             step(society.maker, member, review, "submit").expect(200)
             val checker = society.holder(MemberPermissions.CHANGE_APPROVE)
+            assertEquals(0, reviewReadiness(society, member).required("requirements").size())
             step(checker, member, review, "approve").expect(200)
             assertEquals("UPDATED", list(society, member)[1].text("outcome"))
         }
@@ -420,6 +425,17 @@ class KycReviewApiIntegrationTests
             society: Society,
             member: UUID,
         ): JsonNode = read(society.officer, "$member/standing")
+
+        private fun reviewReadiness(
+            society: Society,
+            member: UUID,
+        ): JsonNode = read(society.officer, "$member/kyc-reviews/readiness")
+
+        private fun blockedBy(
+            society: Society,
+            member: UUID,
+        ): List<String> =
+            reviewReadiness(society, member).required("blocked_by").toList().map { it.asString() }
 
         private fun list(
             society: Society,

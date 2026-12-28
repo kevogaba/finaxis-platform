@@ -98,4 +98,13 @@ open class MemberChangeApiTestSupport(
         change: String,
         token: AppPrincipalAuthenticationToken = admitted.maker,
     ): ResultActionsDsl = get(token, "${changes(admitted)}/$change")
+
+    protected fun act(
+        token: AppPrincipalAuthenticationToken,
+        admitted: Admitted,
+        change: String,
+        verb: String,
+        rowVersion: Long,
+    ): ResultActionsDsl =
+        send(token, "${changes(admitted)}/$change/$verb", json("row_version" to rowVersion))
 }

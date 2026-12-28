@@ -659,6 +659,13 @@ object SegregationRegistry {
                 "the head office is the only active branch a control could move from",
             "ProposeMemberChangeRequest|signatories.signatories[].member_id" to
                 "an individual takes no signatory; the lookup is the signatory applier's",
+            // A kept or amended entry is looked for among the locked member's own entries, never by
+            // its id alone, so no other tenant's row can be read
+            // (MemberChangeHeldEntryApiIntegrationTests names another tenant's).
+            "ProposeMemberChangeRequest|kept_identifier_ids[]" to KEPT_ENTRY,
+            "ProposeMemberChangeRequest|kept_related_party_ids[]" to KEPT_ENTRY,
+            "ProposeMemberChangeRequest|amended_related_parties[].related_party_id" to KEPT_ENTRY,
+            "ProposeMemberChangeRequest|kept_employment_ids[]" to KEPT_ENTRY,
         )
 
     /**
@@ -1044,6 +1051,8 @@ object SegregationRegistry {
             ?: resolvedPathKey(route, variable)?.let { PATH_VARIABLE_KINDS.getValue(it) }
 
     private const val CONFIGURATION_CHANGES_PATH = "/api/{version}/tenant/configuration-changes"
+    private const val KEPT_ENTRY =
+        "looked for among the member's own entries only, so another tenant's id is unknown"
     private const val KEY_REASON =
         "a catalogue setting key; the organisation is the caller's context"
     private const val TEMPLATE_REASON =
