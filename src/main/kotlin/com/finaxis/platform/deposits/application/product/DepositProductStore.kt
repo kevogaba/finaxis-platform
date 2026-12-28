@@ -85,6 +85,12 @@ interface DepositProductStore {
         forUpdate: Boolean = false,
     ): DepositProduct?
 
+    /** The products in [scope] that have one of [codes], by code. */
+    fun findByCode(
+        scope: FamilyScope,
+        codes: Set<String>,
+    ): Map<String, DepositProduct>
+
     /** A page of the products in [scope] by code. */
     fun list(
         scope: FamilyScope,

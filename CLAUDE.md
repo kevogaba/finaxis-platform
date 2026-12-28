@@ -672,6 +672,10 @@ deposits, in the shape of `ShareOffsets`: asked and approved by two officers (sw
 `require_maker_checker_for_deposit_offsets`), after the pack's `deposit_offset_notice_days`, each
 part of the loan its own event, and what was pledged for that loan freed by as much. The
 `-offsets` routes list, read, reject and withdraw only.
+#601 built the import, with no migration: `POST /api/v1/deposits/{bosa,savings}-openings/{id}/import`
+(`DepositOpeningImportService`, `DepositOpeningCsv`, the columns from `FamilyPolicy.openingColumns`)
+checks a CSV and loads it into the draft opening batch, all or nothing. `DepositOpeningJudge` holds
+the rules of a line for both ways in; it has no approval of its own.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

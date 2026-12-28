@@ -27,6 +27,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import tools.jackson.databind.JsonNode
 import java.util.UUID
@@ -172,6 +173,63 @@ class DepositOpeningApiIntegrationTests
             }
         }
 
+        @Test
+        fun `only the maker of the batch loads a file, checked first`() {
+            val society = fixture.society()
+            val maker = society.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+            val batch = draft(society, maker)
+            fixture.member(society, "M-0001")
+            val another = society.officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+            val reader = society.officer(AccountingPermissions.OPENING_BALANCE_VIEW)
+            val outsider =
+                fixture.society().officer(AccountingPermissions.OPENING_BALANCE_PREPARE)
+
+            mapOf(
+                BOSA to "$BOSA_HEADER\nM-0001,DEP,10,",
+                SAVINGS to "$SAVINGS_HEADER\nM-0001,SAV,OLD-1,10,,,,,,",
+            ).forEach { (route, csv) ->
+                import(another, route, batch, csv).expect(403)
+                import(reader, route, batch, csv).expect(403)
+                import(outsider, route, batch, csv).expect(404)
+                import(maker, route, batch, "").expect(400)
+
+                val checked = import(maker, route, batch, csv, checkOnly = true).expect(200)
+                assertFalse(checked.required("loaded").asBoolean())
+                assertEquals(0, checked.required("totals").size())
+                assertEquals(0, read(maker, route, batch, "lines").expect(200).items().size)
+
+                val loaded = import(maker, route, batch, csv).expect(200)
+                assertTrue(loaded.required("loaded").asBoolean())
+                assertEquals(checked.required("file_totals"), loaded.required("totals"))
+                assertEquals(1, read(maker, route, batch, "lines").expect(200).items().size)
+            }
+
+            val refused = import(maker, BOSA, batch, "$BOSA_HEADER\nM-0002,DEP,10,").expect(200)
+            assertEquals(1, refused.required("problem_count").asInt())
+            val problem = refused.required("problems").values().single()
+            assertEquals(
+                2 to "member_unknown",
+                problem.required("row").asInt() to problem.text("code"),
+            )
+        }
+
+        private fun import(
+            by: AppPrincipalAuthenticationToken,
+            route: String,
+            batch: UUID,
+            csv: String,
+            checkOnly: Boolean = false,
+        ): ResultActionsDsl =
+            mockMvc.post("$route/$batch/import") {
+                with(authentication(by))
+                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    apiJsonCodec.mapper.writeValueAsString(
+                        mapOf("csv" to csv, "check_only" to checkOnly),
+                    )
+            }
+
         private fun draft(
             society: Society,
             maker: AppPrincipalAuthenticationToken,
@@ -265,5 +323,9 @@ class DepositOpeningApiIntegrationTests
         private companion object {
             const val BOSA = ApiPaths.BOSA_OPENINGS
             const val SAVINGS = ApiPaths.SAVINGS_OPENINGS
+            const val BOSA_HEADER = "member_number,product_code,amount,monthly_amount"
+            const val SAVINGS_HEADER =
+                "member_number,product_code,old_account_number,amount,last_activity_on," +
+                    "accrued_interest,rate_percent,placed_on,matures_on,instruction"
         }
     }

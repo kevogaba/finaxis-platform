@@ -57,6 +57,39 @@ post an ordinary journal or a manual one, until every step below is done.
      after the opening pays both.
    - `last_activity_on` is when the member last used the savings account, if known. Without it the
      opening date counts, so nobody turns dormant for want of history.
+
+   **Or load a file for each family**, which finds members by their number and products by their
+   code (#601):
+
+   ```http
+   POST /api/v1/deposits/bosa-openings/{opening_balance_batch_id}/import
+   POST /api/v1/deposits/savings-openings/{opening_balance_batch_id}/import
+
+   {"check_only": true, "csv": "member_number,product_code,amount,monthly_amount\n..."}
+   ```
+
+   - The file is CSV text whose first line is exactly the family's header, with at most 2,000 rows,
+     plain numbers without thousands separators, dates as `dd-MM-yyyy` and no quotes. For BOSA the
+     header is the one above. For savings it is
+     `member_number,product_code,old_account_number,amount,last_activity_on,accrued_interest,rate_percent,placed_on,matures_on,instruction`,
+     whose last four cells state the term of a fixed or call deposit and are empty for others.
+   - Check it first with `check_only`. The answer lists every row at fault (`problems`) and what the
+     file totals by branch (`file_totals`).
+   - Then send it with `check_only` `false`. It loads whole or, if a row is at fault, not at all:
+     read `loaded`. Send several files for more accounts. Sending a corrected file again replaces
+     what it stated before.
+
+   | Code | What to do |
+   | --- | --- |
+   | `header_invalid`, `no_rows`, `too_many_rows` | Correct the file; it was not read |
+   | `column_count`, `quote_not_supported`, `value_missing` | Correct the row's form; a term states its rate and the day it was placed |
+   | `amount_invalid`, `rate_invalid`, `date_invalid`, `old_number_invalid`, `instruction_invalid` | Correct the cell |
+   | `member_unknown` | No admitted member who is staying has the number: admit them, or fix it |
+   | `product_unknown` | The family has no product of the code |
+   | `deposits.…` | The refusal the `lines` route gives the same line |
+
+   **Loans that savings or deposits are pledged for** come with the loan books. Until then a
+   pledged account shows no hold.
 3. Read each family back with `GET .../lines`.
 4. Submit. A branch whose detail and control line differ is refused.
 5. A second person approves. The journals post, and every account opens with its balance, in one

@@ -125,4 +125,14 @@ class DepositMembers(
         admitted.lock(organisationId, memberIds).associate {
             it.memberId to RegisteredMember(it.memberNumber, it.homeBranchId)
         }
+
+    /**
+     * The ids of those admitted and not leaving who have one of [memberNumbers], by number. The
+     * caller has authorised the act for the whole tenant.
+     */
+    fun findStaying(
+        organisationId: UUID,
+        memberNumbers: Set<String>,
+    ): Map<String, UUID> =
+        admitted.findByNumber(organisationId, memberNumbers).mapValues { it.value.memberId }
 }
