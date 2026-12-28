@@ -147,6 +147,16 @@ class ClassificationRequirements(
     fun requireComplete(account: GlAccount) =
         requireComplete(account, classifications.of(account.organisationId, account.id))
 
+    /** The line each of [rows] is shown with: its successor in force today, else its own. */
+    fun shownLineIds(
+        rows: List<AccountClassification>,
+        pack: ActivePack?,
+    ): Set<UUID> {
+        val ids = rows.map { it.reportingLineId }.toSet()
+        val current = pack?.let { lines.inForceOn(ids, it.asOf) }.orEmpty()
+        return ids.map { current[it]?.id ?: it }.toSet()
+    }
+
     private fun linesOf(proposed: List<AccountClassification>): Map<UUID, ReportingLine> =
         lines.findByIds(proposed.map { it.reportingLineId }.toSet())
 

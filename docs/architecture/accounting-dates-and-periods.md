@@ -355,6 +355,9 @@ A tenant with no business date cannot close, override or not
 (`accounting.business_date_unavailable`). The override reaches the first guard only. An illegal
 transition (closing a `FUTURE` period) is refused first, as before.
 
+`GET /fiscal-periods/{id}/close-readiness` runs the same guards without a lock and answers all that
+fail at once, so a person learns of them before asking for the close. It decides nothing.
+
 **Why under the lock.** The previous period is read with `FOR SHARE`, so a reopen of it either
 commits first (and the close is refused) or waits for this close. A close takes that lock after its
 own and a reopen takes only its own, so the two cannot wait on each other. The pending count and the

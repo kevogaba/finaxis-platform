@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.Nulls
 import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.RecordActors
 import com.finaxis.platform.accounting.application.manual.ManualJournalDetail
+import com.finaxis.platform.accounting.application.manual.ManualJournalPreview
+import com.finaxis.platform.accounting.application.manual.ManualJournalPreviewLine
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
@@ -310,6 +312,55 @@ data class ManualJournalApprovalResponse(
     val lineCount: Int,
 )
 
+/**
+ * What a manual journal would post now. With no `problems` the lines are the posted ones; with one
+ * about the lines they are the journal's own, and the totals are null.
+ */
+data class ManualJournalPreviewResponse(
+    @field:Schema(description = "The tenant's functional currency.", example = "KES")
+    val functionalCurrencyCode: String,
+    val lines: List<ManualJournalPreviewLineResponse>,
+    @field:Schema(type = "string", nullable = true, example = "52800.00")
+    val totalDebitFunctional: String?,
+    @field:Schema(type = "string", nullable = true, example = "52800.00")
+    val totalCreditFunctional: String?,
+    val problems: List<ExpectedRefusalResponse>,
+)
+
+/** One line as it would post. */
+data class ManualJournalPreviewLineResponse(
+    val lineNumber: Int,
+    val accountId: UUID,
+    @field:Schema(description = "The account's code.", example = "1000")
+    val accountCode: String,
+    @field:Schema(description = "The account's present name.", example = "Cash at bank")
+    val accountName: String,
+    val side: PostingSide,
+    @field:Schema(type = "string", example = "400.00")
+    val amount: String,
+    val currencyCode: String,
+    val narrative: String?,
+    @field:Schema(type = "string", nullable = true, example = "132")
+    val functionalPerUnitRate: String?,
+    @field:Schema(
+        type = "string",
+        nullable = true,
+        example = "51800.00",
+        description = "On a settlement line, the carrying value of what it settles.",
+    )
+    val functionalAmount: String?,
+    @field:Schema(
+        type = "string",
+        nullable = true,
+        example = "52800.00",
+        description = "On a settlement line, its value at the declared rate; null on any other.",
+    )
+    val marketFunctionalAmount: String?,
+    val settlesAtCarrying: Boolean,
+    @field:Schema(description = "The realised gain or loss that posting adds; nobody entered it.")
+    val addedOnPosting: Boolean,
+)
+
 /** One version of a draft that an amendment replaced, oldest first. */
 data class ManualJournalRevisionResponse(
     val revisionNumber: Int,
@@ -390,6 +441,33 @@ fun ManualJournalDetail.toResponse(actors: RecordActors?): ManualJournalResponse
         approvedBy = actors?.approvedBy.toResponse(),
         functionalCurrencyCode = functionalCurrencyCode,
         lines = lines.map { it.toResponse(accountNames) },
+    )
+
+/** Projects a preview onto its public representation. */
+fun ManualJournalPreview.toResponse(): ManualJournalPreviewResponse =
+    ManualJournalPreviewResponse(
+        functionalCurrencyCode = functionalCurrencyCode,
+        lines = lines.map { it.toResponse(accountNames.getValue(it.leg.accountId)) },
+        totalDebitFunctional = totalDebit?.toPlainString(),
+        totalCreditFunctional = totalCredit?.toPlainString(),
+        problems = problems.map { it.toResponse() },
+    )
+
+private fun ManualJournalPreviewLine.toResponse(account: GlAccountName) =
+    ManualJournalPreviewLineResponse(
+        lineNumber = lineNumber,
+        accountId = leg.accountId,
+        accountCode = account.code,
+        accountName = account.name,
+        side = leg.side,
+        amount = leg.amount.amount.toPlainString(),
+        currencyCode = leg.amount.currency,
+        narrative = leg.narrative,
+        functionalPerUnitRate = leg.functionalPerUnitRate?.toPlainString(),
+        functionalAmount = leg.functionalAmount?.toPlainString(),
+        marketFunctionalAmount = leg.marketFunctionalAmount?.toPlainString(),
+        settlesAtCarrying = leg.settlesAtCarrying,
+        addedOnPosting = addedOnPosting,
     )
 
 /** Projects a replaced draft version onto its public representation. */

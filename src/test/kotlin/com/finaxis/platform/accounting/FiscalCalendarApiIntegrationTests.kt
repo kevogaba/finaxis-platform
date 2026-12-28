@@ -526,6 +526,61 @@ class FiscalCalendarApiIntegrationTests(
     }
 
     @Test
+    fun `what a close would refuse is told before anyone asks for it, and stops no request`() {
+        val tenant = tenant("readiness")
+        val first = calendar.createPeriod(tenant.organisationId, FiscalPeriodStatus.OPEN)
+        val next = calendar.createPeriod(tenant.organisationId, FiscalPeriodStatus.OPEN, 1)
+        val base = "${ApiPaths.ACCOUNTING_FISCAL_PERIODS}/${next.fiscalPeriodId}"
+
+        val ready =
+            get(
+                tenant,
+                "${ApiPaths.ACCOUNTING_FISCAL_PERIODS}/${first.fiscalPeriodId}/close-readiness",
+            )
+        assertEquals(true, ready.node("ready").asBoolean())
+        assertEquals(0, ready.node("problems").size())
+
+        val blocked = get(tenant, "$base/close-readiness")
+        assertEquals(false, blocked.node("ready").asBoolean())
+        assertEquals(
+            listOf(
+                "accounting.fiscal_period_not_ended",
+                "accounting.fiscal_period_previous_not_closed",
+            ),
+            blocked.node("problems").values().map { it.text("code") },
+        )
+        assertTrue(blocked.node("problems").all { it.text("detail").isNotBlank() })
+        assertEquals(
+            listOf("accounting.fiscal_period_previous_not_closed"),
+            get(tenant, "$base/close-readiness?before_period_end=true")
+                .node("problems")
+                .values()
+                .map { it.text("code") },
+        )
+
+        requestClose(tenant, base)
+        assertEquals("OPEN", periodStatus(next.fiscalPeriodId.toString()))
+    }
+
+    @Test
+    fun `only an open period of the tenant has a close to ask about`() {
+        val tenant = tenant("readiness-status")
+        val other = tenant("readiness-other")
+        val period = calendar.createPeriod(tenant.organisationId, FiscalPeriodStatus.CLOSED)
+        val path = "${ApiPaths.ACCOUNTING_FISCAL_PERIODS}/${period.fiscalPeriodId}/close-readiness"
+
+        mockMvc
+            .get(path) { with(authentication(token(tenant, tenant.maker))) }
+            .andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("accounting.fiscal_period_transition_not_allowed") }
+            }
+        mockMvc
+            .get(path) { with(authentication(token(other, other.maker))) }
+            .andExpect { status { isNotFound() } }
+    }
+
+    @Test
     fun `reads need fiscal_period view and another tenant's request is a 404`() {
         val tenant = tenant("reads")
         val other = tenant("reads2")
@@ -535,7 +590,12 @@ class FiscalCalendarApiIntegrationTests(
         val blind = seedUser()
         tenants.grantTenantPermissionsExactly(tenant.organisationId, blind, "fiscal_period.open")
 
-        listOf(base, "$base/close-evidence", "$base/close-requests").forEach {
+        listOf(
+            base,
+            "$base/close-evidence",
+            "$base/close-readiness",
+            "$base/close-requests",
+        ).forEach {
             mockMvc
                 .get(it) { with(authentication(token(tenant, blind))) }
                 .andExpect {

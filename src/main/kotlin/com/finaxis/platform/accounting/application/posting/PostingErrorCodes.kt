@@ -1084,6 +1084,9 @@ object PostingErrorCodes {
     /** A tenant with no pack in force can classify nothing (409, #521). */
     const val CLASSIFICATION_PACK_MISSING = "accounting.classification_pack_missing"
 
+    /** An account's classifications are no longer the ones the caller read. */
+    const val CLASSIFICATIONS_CHANGED = "accounting.gl_account_classifications_changed"
+
     /** An account in a state whose classification cannot change (409). */
     const val GL_ACCOUNT_NOT_AMENDABLE = "accounting.gl_account_not_amendable"
 

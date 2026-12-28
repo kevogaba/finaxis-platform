@@ -670,6 +670,7 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
 - A period close decides whether the books may close in `FiscalPeriodCloseReadinessPolicy`,
   **under the period's exclusive lock** and against the snapshot read under it; the lifecycle
   service keeps the lock protocol and the transition. A new close condition belongs in the policy,
+  in both `requireReady` and `problemsOf` (the lock-free answer of `GET .../close-readiness`),
   and a guard that reads before the lock is the race ADR 0022 exists to prevent. The previous period
   is locked `FOR SHARE` after the period's own lock, never the reverse. The proof it computes is
   recorded on the `CLOSE` transition-log row (`closeProof`), not in `audit_event`, whose allow-list

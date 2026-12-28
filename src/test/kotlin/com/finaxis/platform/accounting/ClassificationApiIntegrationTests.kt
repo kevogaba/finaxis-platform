@@ -12,6 +12,7 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.REPORTING_LINE
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.regulatory.application.catalog.ProposedParameter
@@ -154,6 +155,68 @@ class ClassificationApiIntegrationTests(
                 .get("reporting_line_id")
                 .asString(),
         )
+    }
+
+    @Test
+    fun `a set that changed since it was read is not overwritten`() {
+        val tenant = tenant()
+        val account = createAccount(tenant, "1010")
+        val path = "${ApiPaths.ACCOUNTING_GL_ACCOUNTS}/$account/classifications"
+        val second = lines.line(LineRow(tenant.packId, lineCode = "LINE_2"))
+
+        // Both read an unclassified account; the first to save wins.
+        put(tenant, path, expecting(tenant.line)).andExpect { status { isOk() } }
+        put(tenant, path, expecting(second)).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("accounting.gl_account_classifications_changed") }
+        }
+        assertEquals(tenant.line, lineOf(tenant, path))
+
+        put(tenant, path, expecting(second, tenant.line)).andExpect { status { isOk() } }
+        assertEquals(second, lineOf(tenant, path))
+    }
+
+    @Test
+    fun `a line shown as its successor is the one a save expects`() {
+        val tenant = tenant()
+        val account = createAccount(tenant, "1010")
+        val path = "${ApiPaths.ACCOUNTING_GL_ACCOUNTS}/$account/classifications"
+        put(tenant, path, body(tenant.line)).andExpect { status { isOk() } }
+        val successor = replaceLine(tenant)
+
+        assertEquals(successor, lineOf(tenant, path))
+        put(tenant, path, expecting(successor, tenant.line)).andExpect { status { isConflict() } }
+        put(tenant, path, expecting(successor, successor)).andExpect { status { isOk() } }
+    }
+
+    /** Ends the tenant's line the day before the business date and adds one of the same code. */
+    private fun replaceLine(tenant: Tenant): UUID {
+        database.ownerDsl
+            .update(REPORTING_LINE)
+            .set(REPORTING_LINE.EFFECTIVE_TO, BUSINESS_DATE.minusDays(1))
+            .where(REPORTING_LINE.ID.eq(tenant.line))
+            .execute()
+        return lines.line(LineRow(tenant.packId, effectiveFrom = BUSINESS_DATE))
+    }
+
+    private fun lineOf(
+        tenant: Tenant,
+        path: String,
+    ): UUID =
+        get(tenant, path)
+            .get("items")
+            .single()
+            .get("reporting_line_id")
+            .asString()
+            .let(UUID::fromString)
+
+    /** A set of [lineId] that says the account was read with the lines [read]. */
+    private fun expecting(
+        lineId: UUID,
+        vararg read: UUID,
+    ): String {
+        val ids = read.joinToString { "\"$it\"" }
+        return """{"classifications":[${item(lineId)}],"expected_reporting_line_ids":[$ids]}"""
     }
 
     /**

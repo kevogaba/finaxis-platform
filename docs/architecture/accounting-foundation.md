@@ -949,7 +949,8 @@ replacement. A migration that changes or merges line codes repoints the classifi
 
 - The set is replaced as a whole under the account's row lock. A draft's set is its author's; an
   `ACTIVE` or `INACTIVE` account is reclassified in one step under `gl_account.update` and may not
-  lose a required scheme.
+  lose a required scheme. A caller may name the lines it read (`expected_reporting_line_ids`); the
+  set is then refused if they changed.
 - The pack's `required_classification_schemes` makes submission and approval refuse an account
   that lacks one (`accounting.gl_account_unclassified`). No binding or no business date means no
   pack: nothing is required and nothing can be classified, though an empty set still clears an

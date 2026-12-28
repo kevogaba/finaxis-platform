@@ -326,6 +326,75 @@ class FiscalPeriodCloseReadinessPolicyTests {
         assertEquals("accounting.retained_earnings_account_missing", refusal())
     }
 
+    @Test
+    fun `a period with no obstacle has no problem`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+
+        assertEquals(emptyList(), problems())
+    }
+
+    @Test
+    fun `every obstacle is told at once, without a lock and without a finding`() {
+        businessDates.date = LocalDate.of(2027, 2, 10)
+        predecessors.previous = period.copy(status = FiscalPeriodStatus.OPEN)
+        readiness.pending = 2
+        readiness.breaks = 1
+        years.position = finalPeriod(otherPeriodsNotClosed = 2)
+        years.retainedEarnings = false
+        fxRevaluation =
+            FxRevaluationCloseCheck {
+                throw ConflictException(code = "accounting.fx_revaluation_not_current")
+            }
+        interBranch =
+            InterBranchCloseCheck {
+                throw ConflictException(code = PostingErrorCodes.INTER_BRANCH_NOT_ZERO)
+            }
+        ledger.movements =
+            listOf(AccountMovement(UUID.randomUUID(), BigDecimal("5"), BigDecimal.ZERO))
+
+        assertEquals(
+            listOf(
+                "accounting.fiscal_period_not_ended",
+                "accounting.fiscal_period_previous_not_closed",
+                "accounting.fiscal_period_pending_manual_journals",
+                "accounting.fiscal_period_reconciliation_break",
+                "accounting.fx_revaluation_not_current",
+                "accounting.inter_branch_not_zero",
+                "accounting.fiscal_year_has_open_period",
+                "accounting.retained_earnings_account_missing",
+                "accounting.fiscal_period_trial_balance_unbalanced",
+            ),
+            problems(AccountingProperties(closeRequiresNoReconciliationBreak = true)),
+        )
+        assertEquals(emptyList(), predecessors.asked, "a question takes no lock")
+        assertEquals(0.0, violations("period_close_trial_balance"), "only a refused close counts")
+    }
+
+    @Test
+    fun `the override of the period end answers for a close before it, but not a year's last`() {
+        businessDates.date = LocalDate.of(2027, 2, 10)
+        assertEquals(emptyList(), problems(beforePeriodEnd = true))
+
+        years.position = finalPeriod()
+        assertEquals(
+            listOf("accounting.fiscal_period_not_ended"),
+            problems(beforePeriodEnd = true),
+        )
+    }
+
+    @Test
+    fun `without a business date nothing else can be judged`() {
+        businessDates.date = null
+        readiness.pending = 2
+
+        assertEquals(listOf("accounting.business_date_unavailable"), problems())
+    }
+
+    private fun problems(
+        properties: AccountingProperties = AccountingProperties(),
+        beforePeriodEnd: Boolean = false,
+    ): List<String> = policy(properties).problemsOf(period, beforePeriodEnd).map { it.code }
+
     private fun refusal(
         properties: AccountingProperties = AccountingProperties(),
         beforePeriodEnd: Boolean = false,
@@ -404,6 +473,8 @@ class FiscalPeriodCloseReadinessPolicyTests {
             asked += period
             return previous
         }
+
+        override fun findPreceding(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot? = previous
     }
 
     private class FakeLedger : LedgerReportingQueries {

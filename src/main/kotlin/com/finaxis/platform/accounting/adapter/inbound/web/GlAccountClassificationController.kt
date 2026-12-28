@@ -100,7 +100,9 @@ class GlAccountClassificationController(
         summary = "Replace an account's classifications",
         description =
             "Replaces the whole set. A draft is classified by its author; an active or inactive " +
-                "account in a single step, and it must keep every scheme its pack requires.",
+                "account in a single step, and it must keep every scheme its pack requires. Give " +
+                "`expected_reporting_line_ids`, the lines the account was read with, not to " +
+                "overwrite what somebody else saved since.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -116,7 +118,8 @@ class GlAccountClassificationController(
         ApiResponse(
             responseCode = "409",
             description =
-                "The account is submitted or cancelled, or a set is given with no pack in force",
+                "The account is submitted or cancelled, a set is given with no pack in force, or " +
+                    "the account's lines are no longer the expected ones",
         ),
         ApiResponse(
             responseCode = "422",
@@ -137,6 +140,7 @@ class GlAccountClassificationController(
                     context.actorId,
                     id,
                     request.toDomain(),
+                    request.expectedReportingLineIds?.toSet(),
                 ),
             ).map { it.toResponse() }
     }

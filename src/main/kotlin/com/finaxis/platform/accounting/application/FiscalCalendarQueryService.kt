@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.FiscalYearStatus
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
@@ -30,6 +31,7 @@ import java.util.UUID
  * The guard is asked before any port, which is what the read-gate rule checks.
  */
 @Service
+@Suppress("LongParameterList")
 class FiscalCalendarQueryService(
     private val queries: FiscalCalendarQueries,
     private val periods: FiscalPeriodStateStore,
@@ -37,6 +39,7 @@ class FiscalCalendarQueryService(
     private val permissions: AccountingPermissionGuard,
     private val pagination: PaginationProperties,
     private val previews: YearEndClosePreviewReader,
+    private val closePolicy: FiscalPeriodCloseReadinessPolicy,
 ) {
     /** One page of the tenant's fiscal years, newest first, each with its derived status. */
     @Transactional(readOnly = true)
@@ -137,6 +140,35 @@ class FiscalCalendarQueryService(
                 safeDetail = "The fiscal period does not exist.",
             )
         return closeEvidence.latestCloseEvidence(key)
+    }
+
+    /**
+     * Everything that would refuse the close of an `OPEN` period now, the first one met first;
+     * empty when it could close. The answer of one `REPEATABLE_READ` snapshot and no guarantee:
+     * the close judges the same conditions again under the period's lock. It stops nobody from
+     * asking for the close, whose obstacles may be gone by the time it is approved.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
+    fun closeProblems(
+        key: FiscalPeriodKey,
+        beforePeriodEnd: Boolean,
+        actorId: UUID,
+    ): List<ExpectedRefusal> {
+        requireView(actorId, key.organisationId)
+        val period =
+            periods.findById(key)
+                ?: throw ResourceNotFoundException(
+                    code = PostingErrorCodes.PERIOD_NOT_FOUND,
+                    safeDetail = "The fiscal period does not exist.",
+                )
+        if (period.status != FiscalPeriodStatus.OPEN) {
+            throw ConflictException(
+                code = PostingErrorCodes.PERIOD_TRANSITION_NOT_ALLOWED,
+                safeDetail = "Only an OPEN fiscal period can close.",
+            )
+        }
+        return closePolicy.problemsOf(period, beforePeriodEnd).map(ExpectedRefusal::of)
     }
 
     /**

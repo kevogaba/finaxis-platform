@@ -26,12 +26,19 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
-/** Replaces an account's classifications with [classifications], as a whole set. */
+/**
+ * Replaces an account's classifications with [classifications], as a whole set.
+ *
+ * [expectedLineIds] is the reporting lines the caller read the account with, or null to replace
+ * whatever is there. A set that changed since is refused, so that two people who edit it at once
+ * do not overwrite each other. The set is short and is its own version, so nothing is counted.
+ */
 data class ClassifyGlAccountCommand(
     val organisationId: UUID,
     val actorId: UUID,
     val accountId: UUID,
     val classifications: List<AccountClassification>,
+    val expectedLineIds: Set<UUID>? = null,
 )
 
 /**
@@ -82,9 +89,26 @@ class GlAccountClassificationService(
             )
         }
         val account = lockedAmendable(command)
+        requireUnchanged(command, pack)
         pack?.let { requireAcceptable(account, command.classifications, it) }
         apply(account, command.classifications, command.actorId, approvedBy = null)
         return classifications.of(command.organisationId, command.accountId)
+    }
+
+    /** Asked under the account's lock, and in the lines the reads show. */
+    private fun requireUnchanged(
+        command: ClassifyGlAccountCommand,
+        pack: ClassificationRequirements.ActivePack?,
+    ) {
+        val expected = command.expectedLineIds ?: return
+        val stored = classifications.of(command.organisationId, command.accountId)
+        if (requirements.shownLineIds(stored, pack) != expected) {
+            throw ConflictException(
+                code = PostingErrorCodes.CLASSIFICATIONS_CHANGED,
+                safeDetail =
+                    "The account's reporting lines changed since they were read; read them again.",
+            )
+        }
     }
 
     /**

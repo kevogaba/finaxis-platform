@@ -649,6 +649,8 @@ object SegregationRegistry {
             // and be caught by the digest (#521).
             "ReplaceClassificationsRequest|classifications[].reporting_line_id" to
                 "a reporting line is platform reference data keyed to the pack",
+            "ReplaceClassificationsRequest|expected_reporting_line_ids[]" to
+                "the same platform reference data; it is compared with the account's own lines",
             "RequestChartTemplateAdoptionRequest|chart_template_id" to
                 "a chart template is platform reference data keyed to the pack",
             // The own-id control of a proposal needs values that differ from the member's: the

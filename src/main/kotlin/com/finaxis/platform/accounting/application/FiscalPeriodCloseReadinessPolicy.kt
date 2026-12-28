@@ -60,7 +60,8 @@ import java.time.LocalDate
  */
 @Component
 // LongParameterList: each collaborator is one guard's read; the policy is the one place they meet.
-@Suppress("LongParameterList")
+// TooManyFunctions: one per guard, shared by the close and the read of its problems.
+@Suppress("LongParameterList", "TooManyFunctions")
 class FiscalPeriodCloseReadinessPolicy(
     private val businessDates: AccountingBusinessDateLookup,
     private val readiness: AccountingCloseReadiness,
@@ -84,14 +85,9 @@ class FiscalPeriodCloseReadinessPolicy(
     ): FiscalPeriodCloseEvidence {
         val businessDate = businessDateOf(period)
         val ended = businessDate.isAfter(period.endDate)
-        val year = years.positionOf(period)?.takeIf { it.isFinalPeriod }
-        // No override reaches the final period of a year: its close posts the year's closing
-        // journals dated the year's last day, which the business date has to have passed (ADR 0059
-        // decision 5).
-        if (!ended && (!beforePeriodEnd || year != null)) {
-            throw periodNotEnded()
-        }
-        requirePreviousClosed(period)
+        val year = finalPositionOf(period)
+        requireEnded(ended, beforePeriodEnd, year)
+        requireClosed(predecessors.lockPrecedingForShare(period))
         val open =
             readiness.periodCloseSnapshot(
                 period.key.organisationId,
@@ -111,20 +107,85 @@ class FiscalPeriodCloseReadinessPolicy(
         // The year rules come after the revaluation guard and before any closing journal is built
         // (ADR 0059 decision 5): the journals touch only income, expense and equity accounts, so
         // they cannot make a passing revaluation guard stale.
-        year?.let { requireYearReady(period, it) }
+        year?.let {
+            requireYearsOtherPeriodsClosed(it)
+            requireRetainedEarnings(period)
+        }
         return proofOf(period, businessDate, overridden = !ended, accountsRevalued)
             .copy(yearEnd = year)
     }
 
     /**
-     * The two rules of a year's final period (ADR 0059 decision 5), read under the period's lock:
-     * every other period of the year is `CLOSED` or `LOCKED`, and the tenant has an `ACTIVE`
-     * designated retained-earnings account.
+     * Everything [requireReady] would refuse [period] for as the books stand, in the order it
+     * asks, so a person learns of it before asking a second one to approve the close. It takes no
+     * lock and records no integrity violation, because nothing is refused: the close asks again
+     * under the period's lock and that answer is the one that counts. Without a business date no
+     * other condition can be judged. A new guard joins both functions.
      */
-    private fun requireYearReady(
+    fun problemsOf(
         period: FiscalPeriodSnapshot,
-        year: FiscalYearPosition,
+        beforePeriodEnd: Boolean,
+    ): List<ConflictException> {
+        val businessDate =
+            try {
+                businessDateOf(period)
+            } catch (unavailable: ConflictException) {
+                return listOf(unavailable)
+            }
+        val year = finalPositionOf(period)
+        val open =
+            readiness.periodCloseSnapshot(
+                period.key.organisationId,
+                period.startDate,
+                period.endDate,
+                businessDate,
+            )
+        val guards =
+            listOf<() -> Unit>(
+                { requireEnded(businessDate.isAfter(period.endDate), beforePeriodEnd, year) },
+                { requireClosed(predecessors.findPreceding(period)) },
+                { requireNothingAwaitingApproval(open.pendingApprovalManualJournals) },
+                { requireNoBreakWhereRequired(open.latestBreakRuns) },
+                { fxRevaluation.requireCurrent(period) },
+                { interBranch.requireNetZero(period) },
+                { if (year != null) requireYearsOtherPeriodsClosed(year) },
+                { if (year != null) requireRetainedEarnings(period) },
+                { requireBalanced(totalsOf(period)) },
+            )
+        return guards.mapNotNull { guard ->
+            try {
+                guard()
+                null
+            } catch (refusal: ConflictException) {
+                refusal
+            }
+        }
+    }
+
+    /** The period's place in its year when it is the final one, which has rules of its own. */
+    private fun finalPositionOf(period: FiscalPeriodSnapshot): FiscalYearPosition? =
+        years.positionOf(period)?.takeIf { it.isFinalPeriod }
+
+    /**
+     * No override reaches the final period of a [year]: its close posts the year's closing
+     * journals dated the year's last day, which the business date has to have passed (ADR 0059
+     * decision 5).
+     */
+    private fun requireEnded(
+        ended: Boolean,
+        beforePeriodEnd: Boolean,
+        year: FiscalYearPosition?,
     ) {
+        if (!ended && (!beforePeriodEnd || year != null)) {
+            throw ConflictException(
+                code = PostingErrorCodes.PERIOD_NOT_ENDED,
+                safeDetail = "The business date is still inside this fiscal period.",
+            )
+        }
+    }
+
+    /** A year's final period closes after every other one of it (ADR 0059 decision 5). */
+    private fun requireYearsOtherPeriodsClosed(year: FiscalYearPosition) {
         if (year.otherPeriodsNotClosed > 0) {
             throw ConflictException(
                 code = PostingErrorCodes.FISCAL_YEAR_HAS_OPEN_PERIOD,
@@ -133,6 +194,10 @@ class FiscalPeriodCloseReadinessPolicy(
                         "closed; close them before the year's final period.",
             )
         }
+    }
+
+    /** A year-end close needs the account its net earnings go to (ADR 0059 decision 5). */
+    private fun requireRetainedEarnings(period: FiscalPeriodSnapshot) {
         if (!years.hasActiveRetainedEarnings(period.key.organisationId)) {
             throw ConflictException(
                 code = PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_MISSING,
@@ -142,12 +207,6 @@ class FiscalPeriodCloseReadinessPolicy(
             )
         }
     }
-
-    private fun periodNotEnded() =
-        ConflictException(
-            code = PostingErrorCodes.PERIOD_NOT_ENDED,
-            safeDetail = "The business date is still inside this fiscal period.",
-        )
 
     private fun requireNothingAwaitingApproval(pending: Long) {
         if (pending > 0) {
@@ -178,9 +237,9 @@ class FiscalPeriodCloseReadinessPolicy(
                 safeDetail = "The organisation has no initialized business date.",
             )
 
-    private fun requirePreviousClosed(period: FiscalPeriodSnapshot) {
-        val previous = predecessors.lockPrecedingForShare(period) ?: return
-        if (previous.status != FiscalPeriodStatus.CLOSED &&
+    private fun requireClosed(previous: FiscalPeriodSnapshot?) {
+        if (previous != null &&
+            previous.status != FiscalPeriodStatus.CLOSED &&
             previous.status != FiscalPeriodStatus.LOCKED
         ) {
             throw ConflictException(
@@ -196,9 +255,7 @@ class FiscalPeriodCloseReadinessPolicy(
      * Sums the period's debits and credits and refuses an unbalanced one.
      *
      * `INV-4` makes every journal balance, so equal totals are the expected case and unequal ones
-     * are evidence that something upstream is wrong: closing over it would freeze the fault. A
-     * single tenant-wide aggregate over `idx_journal_line_account_date`, one range per account that
-     * moved, so the cost is the period's activity and not the chart's size.
+     * are evidence that something upstream is wrong: closing over it would freeze the fault.
      */
     private fun proofOf(
         period: FiscalPeriodSnapshot,
@@ -206,23 +263,32 @@ class FiscalPeriodCloseReadinessPolicy(
         overridden: Boolean,
         accountsRevalued: Int,
     ): FiscalPeriodCloseEvidence {
-        val movements =
-            ledger.movementsByAccount(
-                period.key.organisationId,
-                null,
-                period.startDate,
-                period.endDate,
-            )
-        val debit = movements.fold(BigDecimal.ZERO) { sum, movement -> sum.add(movement.debit) }
-        val credit = movements.fold(BigDecimal.ZERO) { sum, movement -> sum.add(movement.credit) }
-        if (debit.compareTo(credit) != 0) {
+        val totals = totalsOf(period)
+        if (!totals.balance) {
             // Recorded only here, where the close is actually refused: the readiness report never
-            // reaches this guard, and one close attempt reaches it once (ADR 0052, decision 9).
+            // reaches this guard, [problemsOf] refuses nothing, and one close attempt reaches it
+            // once (ADR 0052, decision 9).
             telemetry.integrityViolation(
                 IntegrityCheck.PERIOD_CLOSE_TRIAL_BALANCE,
                 period.key.organisationId,
                 period.key.fiscalPeriodId,
             )
+        }
+        requireBalanced(totals)
+        return FiscalPeriodCloseEvidence(
+            periodStart = period.startDate,
+            periodEnd = period.endDate,
+            businessDate = businessDate,
+            debitTotal = totals.debit,
+            creditTotal = totals.credit,
+            accountsMoved = totals.accountsMoved,
+            periodEndOverridden = overridden,
+            accountsRevalued = accountsRevalued,
+        )
+    }
+
+    private fun requireBalanced(totals: PeriodTotals) {
+        if (!totals.balance) {
             throw ConflictException(
                 code = PostingErrorCodes.PERIOD_TRIAL_BALANCE_UNBALANCED,
                 safeDetail =
@@ -230,15 +296,33 @@ class FiscalPeriodCloseReadinessPolicy(
                         "investigation before the period can be closed.",
             )
         }
-        return FiscalPeriodCloseEvidence(
-            periodStart = period.startDate,
-            periodEnd = period.endDate,
-            businessDate = businessDate,
-            debitTotal = debit,
-            creditTotal = credit,
+    }
+
+    /**
+     * A single tenant-wide aggregate over `idx_journal_line_account_date`, one range per account
+     * that moved, so the cost is the period's activity and not the chart's size.
+     */
+    private fun totalsOf(period: FiscalPeriodSnapshot): PeriodTotals {
+        val movements =
+            ledger.movementsByAccount(
+                period.key.organisationId,
+                null,
+                period.startDate,
+                period.endDate,
+            )
+        return PeriodTotals(
+            debit = movements.fold(BigDecimal.ZERO) { sum, movement -> sum.add(movement.debit) },
+            credit = movements.fold(BigDecimal.ZERO) { sum, movement -> sum.add(movement.credit) },
             accountsMoved = movements.size,
-            periodEndOverridden = overridden,
-            accountsRevalued = accountsRevalued,
         )
+    }
+
+    /** What the period's journals sum to. */
+    private class PeriodTotals(
+        val debit: BigDecimal,
+        val credit: BigDecimal,
+        val accountsMoved: Int,
+    ) {
+        val balance: Boolean = debit.compareTo(credit) == 0
     }
 }

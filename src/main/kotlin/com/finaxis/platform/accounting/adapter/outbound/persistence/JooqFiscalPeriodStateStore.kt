@@ -137,15 +137,18 @@ class JooqFiscalPeriodStateStore(
      */
     override fun lockPrecedingForShare(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot? {
         requireActiveTransaction("Locking the fiscal period before another")
-        return selectPeriod()
+        return selectPreceding(period).forShare().fetchOne()?.let(::toSnapshot)
+    }
+
+    override fun findPreceding(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot? =
+        selectPreceding(period).fetchOne()?.let(::toSnapshot)
+
+    private fun selectPreceding(period: FiscalPeriodSnapshot) =
+        selectPeriod()
             .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(period.key.organisationId))
             .and(ACCOUNTING_FISCAL_PERIOD.END_DATE.lt(period.startDate))
             .orderBy(ACCOUNTING_FISCAL_PERIOD.END_DATE.desc())
             .limit(1)
-            .forShare()
-            .fetchOne()
-            ?.let(::toSnapshot)
-    }
 
     /**
      * The period's year and what its siblings and later years say (ADR 0059): plain reads, taken

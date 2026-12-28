@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
+import com.finaxis.platform.accounting.application.ExpectedRefusal
 import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.HistoryPage
 import com.finaxis.platform.accounting.application.Patch
@@ -13,6 +14,9 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalDetail
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftPatchService
 import com.finaxis.platform.accounting.application.manual.ManualJournalFilter
 import com.finaxis.platform.accounting.application.manual.ManualJournalPage
+import com.finaxis.platform.accounting.application.manual.ManualJournalPreview
+import com.finaxis.platform.accounting.application.manual.ManualJournalPreviewLine
+import com.finaxis.platform.accounting.application.manual.ManualJournalPreviewService
 import com.finaxis.platform.accounting.application.manual.ManualJournalQueryService
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
@@ -25,6 +29,8 @@ import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
+import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.application.ConflictException
@@ -96,6 +102,9 @@ class ManualJournalControllerTests
 
         @MockitoBean
         private lateinit var queries: ManualJournalQueryService
+
+        @MockitoBean
+        private lateinit var previews: ManualJournalPreviewService
 
         @MockitoBean
         private lateinit var drafts: ManualJournalDraftPatchService
@@ -216,6 +225,44 @@ class ManualJournalControllerTests
         }
 
         @Test
+        fun `a preview names each account, marks the added line and lists what stops it`() {
+            val id = uuidV7()
+            val account = uuidV7()
+            val leg =
+                PostingLeg(
+                    account,
+                    PostingSide.CREDIT,
+                    MonetaryAmount(BigDecimal("20.00"), "KES"),
+                    functionalAmount = BigDecimal("20.00"),
+                )
+            doReturn(
+                ManualJournalPreview(
+                    functionalCurrencyCode = "KES",
+                    lines = listOf(ManualJournalPreviewLine(3, leg, addedOnPosting = true)),
+                    totalDebit = BigDecimal("1320.00"),
+                    totalCredit = BigDecimal("1320.00"),
+                    accountNames = mapOf(account to GlAccountName("4000", "Realised gain")),
+                    problems = listOf(ExpectedRefusal("accounting.period_closed", "Closed.")),
+                ),
+            ).whenever(previews).preview(organisationId, id, actorId)
+
+            mockMvc
+                .get("${ApiPaths.ACCOUNTING_MANUAL_JOURNALS}/$id/preview") {
+                    with(authentication(token("journal.view")))
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.functional_currency_code") { value("KES") }
+                    jsonPath("$.total_debit_functional") { value("1320.00") }
+                    jsonPath("$.lines[0].line_number") { value(3) }
+                    jsonPath("$.lines[0].account_code") { value("4000") }
+                    jsonPath("$.lines[0].account_name") { value("Realised gain") }
+                    jsonPath("$.lines[0].functional_amount") { value("20.00") }
+                    jsonPath("$.lines[0].added_on_posting") { value(true) }
+                    jsonPath("$.problems[0].code") { value("accounting.period_closed") }
+                }
+        }
+
+        @Test
         fun `revisions are an offset page of replaced versions in snake case`() {
             val id = uuidV7()
             val lines = lines()
@@ -268,7 +315,7 @@ class ManualJournalControllerTests
 
         @Test
         fun `a malformed id is a 400 invalid_parameter on every id route`() {
-            listOf("nope", "nope/revisions").forEach { suffix ->
+            listOf("nope", "nope/revisions", "nope/preview").forEach { suffix ->
                 mockMvc
                     .get("${ApiPaths.ACCOUNTING_MANUAL_JOURNALS}/$suffix") {
                         with(authentication(token("journal.view")))

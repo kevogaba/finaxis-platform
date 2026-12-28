@@ -10,6 +10,10 @@ step for the proof (owner question 7, option A) followed in the sweep follow-up.
 this record's own staging: the decision 10 measurement against #119 and the plan test, which gate
 raising the posting rate for tenants with foreign accounts.
 
+Amended: `GET /manual-journals/{id}/preview` (`ManualJournalPreviewService`) shows a draft's carried
+value and realised line before it is approved, through the same `SettlementCarrying`, read as the
+books stand and without a lock.
+
 Date: 2026-12-16
 
 Builds on:

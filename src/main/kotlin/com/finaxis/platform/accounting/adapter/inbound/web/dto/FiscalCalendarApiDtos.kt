@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
+import com.finaxis.platform.accounting.application.ExpectedRefusal
 import com.finaxis.platform.accounting.application.FiscalPeriodCloseEvidence
 import com.finaxis.platform.accounting.application.FiscalPeriodCloseRequestSnapshot
 import com.finaxis.platform.accounting.application.FiscalPeriodCloseRequestStatus
@@ -223,6 +224,12 @@ data class FiscalPeriodCloseEvidenceResponse(
     val accountsRevalued: Int,
 )
 
+/** Whether a period could close now, and everything that would refuse it. */
+data class FiscalPeriodCloseReadinessResponse(
+    val ready: Boolean,
+    val problems: List<ExpectedRefusalResponse>,
+)
+
 /** Public representation of one close request. */
 data class FiscalPeriodCloseRequestResponse(
     val id: UUID,
@@ -285,6 +292,10 @@ fun FiscalPeriodCloseEvidence.toResponse() =
         periodEndOverridden = periodEndOverridden,
         accountsRevalued = accountsRevalued,
     )
+
+/** Projects what would refuse a close onto its public representation. */
+fun List<ExpectedRefusal>.toCloseReadiness() =
+    FiscalPeriodCloseReadinessResponse(ready = isEmpty(), problems = map { it.toResponse() })
 
 /** Projects a close request onto its public representation. */
 fun FiscalPeriodCloseRequestSnapshot.toResponse(people: Map<UUID, ActorRef>? = null) =
