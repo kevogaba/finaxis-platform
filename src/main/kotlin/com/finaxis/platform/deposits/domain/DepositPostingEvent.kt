@@ -99,6 +99,9 @@ enum class DepositPostingEvent(
     /** Savings are set off against the fees due on the member's loan. */
     SAVINGS_OFFSET_FEES(setOf(SAVINGS_DEPOSITS), setOf(FEES_RECEIVABLE)),
 
+    /** A dividend on shares is added to the member's savings. */
+    DIVIDEND_TO_SAVINGS(setOf(MEMBER_PAYABLE), setOf(SAVINGS_DEPOSITS)),
+
     /** A refund did not reach a member who has left, and is owed to them. */
     REFUND_RETURNED(setOf(PAYOUTS_CLEARING), setOf(MEMBER_PAYABLE)),
 }

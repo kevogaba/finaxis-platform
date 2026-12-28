@@ -9,7 +9,8 @@
  * and #593 the yearly interest on member deposits, which is declared, approved, posted and paid.
  * The base package is what other modules may use: {@code iam} implements {@code
  * DepositPermissionGuard} and {@code lifecycle} implements {@code DepositTenantLookup} there, and
- * this module depends on neither.
+ * this module depends on neither. It depends on {@code shares} for one thing: it pays a dividend
+ * into savings (#594).
  *
  * <p>BIAN: Savings Account (adapted), Term Deposit (adapted). See
  * docs/architecture/bian-service-landscape.md.
@@ -20,6 +21,7 @@
       "accounting",
       "accounting::domain",
       "accounting::posting",
+      "accounting::statements",
       "common::application",
       "common::audit",
       "common::context",
@@ -38,6 +40,7 @@
       "member",
       "member::policy",
       "regulatory::policy",
+      "shares",
       "jooq"
     })
 package com.finaxis.platform.deposits;

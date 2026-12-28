@@ -301,6 +301,11 @@ shares held as positive; the provider answers in the ledger's signs. The one dif
 ledger's own view is an opening balance: accounting posts it as one line for the whole branch, with
 no account on it, so the ledger's view of a position does not hold it (ADR 0064 S7).
 
+`deposits` states its accounts the same way (#594), with one provider for each family over the one
+table: `BosaDepositStatements` for `MEMBER_DEPOSITS` and `SavingsDepositStatements` for
+`SAVINGS_DEPOSITS`. The other family's account number has nothing to state, which
+`DepositStatementContractTests` adds to the suite.
+
 ## The proof conformance suite
 
 The other port,

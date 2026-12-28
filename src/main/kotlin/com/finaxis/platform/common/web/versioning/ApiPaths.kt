@@ -155,6 +155,9 @@ object ApiPaths {
         /** Requests for acts on savings accounts (#588). */
         const val SAVINGS_ACCOUNT_REQUESTS = "/deposits/savings-account-requests"
 
+        /** All that a member holds in deposits and savings (#594). */
+        const val MEMBER_DEPOSIT_STATEMENTS = "/deposits/member-statements"
+
         /** What members' non-withdrawable deposits held, behind an opening batch (#591). */
         const val BOSA_OPENINGS = "/deposits/bosa-openings"
 
@@ -464,6 +467,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.SAVINGS_ACCOUNT_REQUESTS]. */
     const val SAVINGS_ACCOUNT_REQUESTS = "$API_V1${Routes.SAVINGS_ACCOUNT_REQUESTS}"
+
+    /** Absolute URL of [Routes.MEMBER_DEPOSIT_STATEMENTS]. */
+    const val MEMBER_DEPOSIT_STATEMENTS = "$API_V1${Routes.MEMBER_DEPOSIT_STATEMENTS}"
 
     /** Absolute URL of [Routes.BOSA_INTEREST_DECLARATIONS]. */
     const val BOSA_INTEREST_DECLARATIONS = "$API_V1${Routes.BOSA_INTEREST_DECLARATIONS}"

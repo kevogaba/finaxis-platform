@@ -5,6 +5,7 @@ import com.finaxis.platform.jooq.tables.references.DIVIDEND_DECLARATION
 import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.dividend.DividendAllocation
 import com.finaxis.platform.shares.application.dividend.DividendAllocationStore
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
@@ -13,7 +14,6 @@ import com.finaxis.platform.shares.application.dividend.NewDividendAllocation
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.DividendSplit
 import com.finaxis.platform.shares.domain.ShareMovementType
 import org.jooq.Condition

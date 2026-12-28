@@ -107,12 +107,22 @@ class DefaultAccountMappingSets(
         designation: GlAccountDesignation,
     ): Boolean {
         val account = accounts.findDesignated(organisationId, designation)?.id ?: return false
+        return postsOnly(organisationId, posting, date, account)
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun postsOnly(
+        organisationId: UUID,
+        posting: ProductPosting,
+        date: LocalDate,
+        glAccountId: UUID,
+    ): Boolean {
         val mapped = approvedMappings(organisationId, posting.mappingSetId)
         val legs =
             legsOrNone(organisationId, posting, date)
                 .filter { it.side == posting.side }
         return legs.isNotEmpty() &&
-            legs.all { (it.fixedAccountId ?: it.role?.let(mapped::get)) == account }
+            legs.all { (it.fixedAccountId ?: it.role?.let(mapped::get)) == glAccountId }
     }
 
     private fun approvedMappings(

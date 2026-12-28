@@ -8,6 +8,7 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.documents.StoredDocument
 import com.finaxis.platform.common.web.api.requireValidPage
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.dividend.DividendAllocation
 import com.finaxis.platform.shares.application.dividend.DividendAllocationStore
@@ -16,7 +17,6 @@ import com.finaxis.platform.shares.application.dividend.DividendDeclarationStore
 import com.finaxis.platform.shares.application.dividend.DividendRate
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation

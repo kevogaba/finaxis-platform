@@ -7,9 +7,9 @@ import com.finaxis.platform.common.payments.PayoutSource
 import com.finaxis.platform.common.payments.ReturnedPayout
 import com.finaxis.platform.shares.DividendPayment
 import com.finaxis.platform.shares.DividendPayout
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.account.ShareLedgerPosting
 import com.finaxis.platform.shares.application.product.ShareProductStore
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import org.springframework.stereotype.Component
 import java.util.UUID
 

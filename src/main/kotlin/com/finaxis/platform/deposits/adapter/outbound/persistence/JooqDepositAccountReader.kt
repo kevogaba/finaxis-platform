@@ -5,6 +5,7 @@ import com.finaxis.platform.deposits.application.account.DepositAccount
 import com.finaxis.platform.deposits.application.account.DepositAccountFilter
 import com.finaxis.platform.deposits.application.account.DepositAccountReader
 import com.finaxis.platform.deposits.application.account.DepositMovement
+import com.finaxis.platform.deposits.application.account.WindowBalances
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.jooq.tables.records.DepositContributionPlanRecord
@@ -14,6 +15,8 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** The reads of `deposit_account`, its movements and its plans (`V127`). */
@@ -120,6 +123,39 @@ class JooqDepositAccountReader(
                     .fetch { it.toPlan() },
             totalItems = dsl.fetchCount(plan, ofAccount).toLong(),
         )
+    }
+
+    override fun balances(
+        scope: FamilyScope,
+        accountIds: Set<UUID>,
+        from: LocalDate,
+        to: LocalDate,
+    ): Map<UUID, WindowBalances> {
+        val movement = DEPOSIT_MOVEMENT
+        val opening = DSL.sum(movement.AMOUNT).filterWhere(movement.VALUE_DATE.lt(from))
+        val closing = DSL.sum(movement.AMOUNT)
+        val moved =
+            dsl
+                .select(movement.DEPOSIT_ACCOUNT_ID, opening, closing)
+                .from(movement)
+                .where(movement.ORGANISATION_ID.eq(scope.organisationId))
+                .and(movement.DEPOSIT_FAMILY.eq(scope.family.name))
+                .and(movement.DEPOSIT_ACCOUNT_ID.`in`(accountIds))
+                .and(movement.VALUE_DATE.le(to))
+                .groupBy(movement.DEPOSIT_ACCOUNT_ID)
+                .fetch {
+                    // The sum of no rows is null.
+                    checkNotNull(it.value1()) to
+                        WindowBalances(
+                            it.value2() ?: BigDecimal.ZERO,
+                            it.value3() ?: BigDecimal.ZERO,
+                        )
+                }.toMap()
+        return accountIds.associateWith { moved[it] ?: NOTHING_HELD }
+    }
+
+    private companion object {
+        val NOTHING_HELD = WindowBalances(BigDecimal.ZERO, BigDecimal.ZERO)
     }
 }
 

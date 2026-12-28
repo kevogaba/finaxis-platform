@@ -6,10 +6,10 @@ import com.finaxis.platform.jooq.tables.references.SHARE_BALANCE
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_OPENING_LINE
 import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.account.ShareAccount
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareMovementService.Companion.OPENING_REFERENCE
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.ShareMovementType

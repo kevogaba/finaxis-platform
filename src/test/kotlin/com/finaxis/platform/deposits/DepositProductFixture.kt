@@ -364,6 +364,7 @@ internal class DepositProductFixture(
                 DepositPostingEvent.SAVINGS_TRANSFER,
                 DepositPostingEvent.SAVINGS_TO_BOSA,
                 DepositPostingEvent.BOSA_INTEREST_TO_SAVINGS,
+                DepositPostingEvent.DIVIDEND_TO_SAVINGS,
             )
         private const val FACT = "DEPOSIT"
 

@@ -19,6 +19,7 @@ import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.StandingReason
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
@@ -160,6 +161,9 @@ class HexagonalArchitectureTest {
                     // And what an appropriation set aside for a dividend, published with
                     // `AppropriatedFunds` (#559).
                     .or(JavaClass.Predicates.equivalentTo(AppropriatedFund::class.java))
+                    // And where a member's dividend goes, published with the port that the savings
+                    // module serves (#594).
+                    .or(JavaClass.Predicates.equivalentTo(DividendPayoutRoute::class.java))
                     // And a line of a member's statement, published by accounting with the
                     // statement contract (#439).
                     .or(JavaClass.Predicates.equivalentTo(SubledgerMovement::class.java))

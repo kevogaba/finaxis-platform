@@ -1,7 +1,7 @@
 package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.member.RegisteredMember
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.ShareMovementType

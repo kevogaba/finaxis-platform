@@ -119,8 +119,8 @@ that shares are never refunded, in either market (S1), so there is no refund to 
 | Reversible until a member is paid | "a payout that paid nobody leaves the dividend reversible" |
 
 **Status: MET WITH LIMITS.** No module records a member's dues, so `dues_deducted` is always zero.
-Only the route into shares pays out today; savings and cash stay owed to the member until a module
-implements `DividendPayout`.
+When this gate was passed only the route into shares paid out. Cash (#583) and savings (#594) have
+since implemented `DividendPayout`.
 
 ### 8. Legacy share balances import and reconcile
 

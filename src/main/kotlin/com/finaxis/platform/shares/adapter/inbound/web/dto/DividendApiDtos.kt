@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.dividend.DividendAllocation
 import com.finaxis.platform.shares.application.dividend.DividendDecision
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
@@ -10,7 +11,6 @@ import com.finaxis.platform.shares.domain.DividendAllocationStatus
 import com.finaxis.platform.shares.domain.DividendBasis
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
 import com.finaxis.platform.shares.domain.DividendEligibility
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank

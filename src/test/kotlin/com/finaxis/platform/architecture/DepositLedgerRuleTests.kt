@@ -3,6 +3,7 @@ package com.finaxis.platform.architecture
 import com.finaxis.platform.deposits.application.account.DepositLedgerPosting
 import com.finaxis.platform.deposits.application.account.DepositMovementService
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
+import com.finaxis.platform.deposits.application.account.DividendToSavings
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestBatches
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPayments
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPosting
@@ -35,7 +36,11 @@ class DepositLedgerRuleTests {
     fun `only the movement service uses what moves a balance`() {
         val movements = setOf(DepositMovementService::class.java.name)
 
-        assertEquals(movements, usersOf(DepositLedgerPosting::class.java))
+        // A dividend's posting is run by the movement service, as it moves the account.
+        assertEquals(
+            movements + DividendToSavings::class.java.name,
+            usersOf(DepositLedgerPosting::class.java),
+        )
         assertEquals(movements, usersOf(DepositPositionStore::class.java))
     }
 

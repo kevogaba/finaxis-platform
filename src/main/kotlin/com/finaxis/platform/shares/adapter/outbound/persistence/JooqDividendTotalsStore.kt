@@ -1,13 +1,13 @@
 package com.finaxis.platform.shares.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.references.DIVIDEND_ALLOCATION
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.dividend.DividendDivision
 import com.finaxis.platform.shares.application.dividend.DividendPaid
 import com.finaxis.platform.shares.application.dividend.DividendSum
 import com.finaxis.platform.shares.application.dividend.DividendTotalsStore
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL

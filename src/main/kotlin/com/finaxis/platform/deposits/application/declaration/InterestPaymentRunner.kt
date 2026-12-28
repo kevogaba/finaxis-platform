@@ -230,7 +230,7 @@ class DeclaredInterestPayments(
         val savings = dues.savingsOf(declaration.organisationId, owed.memberId, today) ?: return
         val net = withhold(run, listOf(owed)).getValue(owed.allocationId)
         if (net.signum() == 0) return
-        val moved =
+        val (moved) =
             movements.receive(
                 ReceiveDepositCommand(
                     organisationId = declaration.organisationId,

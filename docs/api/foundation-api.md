@@ -3315,6 +3315,22 @@ see; `409` `deposits.member_restricted`, `.member_not_eligible`, `.account_not_o
 | `POST /api/v1/deposits/{family}-account-requests/{id}/reject` `{reason}` | `.approve`; not the person who asked | `200` |
 | `POST /api/v1/deposits/{family}-account-requests/{id}/withdraw` | `.maintain`; the person who asked only | `200` |
 
+Three reads state an account or a member (#594); amounts are positive for what the society holds:
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/{family}-accounts/{id}/statement?from&to&size&cursor` | `.view` | `200` one page, oldest movement first |
+| `GET /api/v1/deposits/member-statements/{member_id}?from&to&page&size` | `bosa_deposit.view` or `savings.view` | `200` `{member_id, from, to, bosa, savings}` |
+
+An account's statement gives the balance before and after the page and after each movement, what is
+held (`held_amount`) and the interest earned and not yet added (`accrued_interest`), both as they
+are now. `from` and `to` are inclusive business dates at most 366 days apart, and `next_cursor` is
+sealed for this account, window and caller (`422` `accounting.statement_window_invalid`,
+`accounting.statement_cursor_invalid`, or `accounting.statement_cursor_stale` when a movement was
+recorded behind it: start again). A member's statement lists their accounts by number with the
+balance before `from` and at the end of `to`; `bosa` and `savings` are each a page, and null for a
+caller without that family's code.
+
 An account number is `D-` or `S-`, the member number and the product's code, with a counter from the
 member's second savings account of a product (`S-M-0001-SAV-2`). `interest_route` is `DEPOSITS`,
 `SAVINGS`, `CASH` or `PAYABLE`. `details.child` `{name, born_on}` is stated exactly for a `CHILDREN`
@@ -3775,7 +3791,8 @@ by-law `dividend_default_payout_route`, else it stays payable:
 | Route | What happens |
 | --- | --- |
 | `REINVEST` | More shares of the account that earned it, within the ownership cap |
-| `SAVINGS`, `CASH` | Paid by the module that keeps them; none does yet, so it stays payable |
+| `SAVINGS` | Added to the member's oldest open ordinary savings account (#594); without one it stays payable |
+| `CASH` | A payout to the member, which a second person approves (#583) |
 | `PAYABLE` | The society owes it to the member |
 
 Unpaid shares are compulsory shares, whichever share type earned the dividend; a member without a

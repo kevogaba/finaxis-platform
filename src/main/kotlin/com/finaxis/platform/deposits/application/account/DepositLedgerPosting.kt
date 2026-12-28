@@ -40,6 +40,20 @@ data class TransferPosting(
     override fun toString(): String = "TransferPosting(transferId=$transferId)"
 }
 
+/** An [amount] owed to a member in [fromBranchId] that goes into their account [to]. */
+data class DividendPosting(
+    val allocationId: UUID,
+    /** The posting's name for good, as the movement carries it. */
+    val reference: String,
+    val fromBranchId: UUID,
+    val to: DepositAccount,
+    val amount: BigDecimal,
+    val mappingSetId: UUID,
+    val actorId: UUID,
+) {
+    override fun toString(): String = "DividendPosting(allocationId=$allocationId)"
+}
+
 /**
  * Posts deposit movements to the ledger: facts of a [DepositPostingEvent], whose rule the tenant
  * owns, through the mapping set of the product's terms, in the account's own branch. It names no
@@ -120,6 +134,45 @@ class DepositLedgerPosting(
                     ),
                 narrative =
                     "Deposit transfer ${from.accountNumber} to ${posted.to.accountNumber}",
+            ),
+        )
+    }
+
+    /**
+     * Posts a dividend out of what is payable to members in the branch that owes it, and into the
+     * member's savings in the branch of the account, as [transfer] does between accounts.
+     */
+    fun dividend(posted: DividendPosting): PostingReceipt {
+        val to = posted.to
+        val amount = MonetaryAmount(posted.amount, to.currencyCode)
+        return posting.post(
+            PostFinancialFactsCommand(
+                context =
+                    AccountingContext(to.organisationId, posted.fromBranchId, posted.actorId),
+                source =
+                    AccountingSourceReference(
+                        sourceModule = SOURCE_MODULE,
+                        sourceType = "DIVIDEND",
+                        sourceId = posted.allocationId,
+                        idempotencyKey = posted.reference,
+                    ),
+                intent =
+                    PostingIntent.Facts(
+                        eventCode = DepositPostingEvent.DIVIDEND_TO_SAVINGS.name,
+                        facts =
+                            listOf(
+                                FinancialFact(OUT_FACT, amount, branchId = posted.fromBranchId),
+                                FinancialFact(
+                                    IN_FACT,
+                                    amount,
+                                    positionReference = to.accountNumber,
+                                    branchId = to.branchId,
+                                ),
+                            ),
+                        productClass = to.productType.name,
+                        mappingSetId = posted.mappingSetId,
+                    ),
+                narrative = "Dividend to deposit account ${to.accountNumber}",
             ),
         )
     }

@@ -4,13 +4,13 @@ import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.shares.DividendPayment
 import com.finaxis.platform.shares.DividendPayout
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.ShareTenantLookup
 import com.finaxis.platform.shares.application.account.ReinvestDividendCommand
 import com.finaxis.platform.shares.application.account.ShareMovementService
 import com.finaxis.platform.shares.application.conflict
 import com.finaxis.platform.shares.application.product.ShareProductErrors
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
