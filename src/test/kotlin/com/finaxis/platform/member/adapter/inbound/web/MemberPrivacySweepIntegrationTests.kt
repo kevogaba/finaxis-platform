@@ -786,6 +786,8 @@ class MemberPrivacySweepIntegrationTests
                     "deposit:request" to PrivacySweepDeposits.REQUEST_REASON,
                     "deposit:request-refused" to PrivacySweepDeposits.REQUEST_REFUSAL,
                     "deposit:order" to PrivacySweepDeposits.LEGAL_ORDER,
+                    "deposit:offset" to PrivacySweepDeposits.OFFSET_REASON,
+                    "deposit:offset-refused" to PrivacySweepDeposits.OFFSET_REFUSAL,
                     "planted" to PLANTED,
                     "planted-bytes" to PLANTED_BYTES,
                 )
@@ -818,6 +820,8 @@ class MemberPrivacySweepIntegrationTests
                     "public.deposit_account_request" to
                         listOf("deposit:order", "deposit:request", "deposit:request-refused"),
                     "public.deposit_hold" to listOf("deposit:order"),
+                    "public.deposit_offset" to
+                        listOf("deposit:offset", "deposit:offset-refused"),
                     "public.member" to
                         listOf(
                             "name:first",

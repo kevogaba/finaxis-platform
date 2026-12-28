@@ -15,6 +15,8 @@ import com.finaxis.platform.deposits.application.charge.MonthCharge
 import com.finaxis.platform.deposits.application.declaration.InterestDeclaration
 import com.finaxis.platform.deposits.application.instruction.StandingInstruction
 import com.finaxis.platform.deposits.application.interest.InterestRun
+import com.finaxis.platform.deposits.application.leaving.DepositOffset
+import com.finaxis.platform.deposits.application.leaving.DepositRefund
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
 import com.finaxis.platform.deposits.application.product.FamilyScope
@@ -378,6 +380,81 @@ object DepositAuditCommands {
                     put("presumedOn", case.presumedOn.toString())
                     case.notice?.let { put("noticeEndsOn", it.endsOn.toString()) }
                     if (case.settlement?.selfApproved == true) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
+        )
+
+    /** The end of [account] because its member left by the exit [exitId]. */
+    fun accountClosed(
+        actorId: UUID,
+        account: DepositAccount,
+        exitId: UUID,
+    ): AuditCommand =
+        aboutAccount(
+            DepositAuditActions.ACCOUNT_CLOSE,
+            actorId,
+            account,
+            mapOf("memberExitId" to exitId.toString()),
+        )
+
+    /** An act on [refund], what somebody gets when a member left; its amount is no fact. */
+    fun refund(
+        action: String,
+        actorId: UUID,
+        refund: DepositRefund,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = actorType(actorId),
+            actorId = actorId.toString(),
+            tenantId = refund.organisationId.toString(),
+            action = action,
+            resourceType = "DEPOSIT_REFUND",
+            resourceId = refund.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            branchId = refund.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("family", refund.family.name)
+                    put("depositAccountId", refund.depositAccountId.toString())
+                    put("memberId", refund.memberId.toString())
+                    put("memberExitId", refund.memberExitId.toString())
+                    put("status", refund.status.name)
+                    put("attempt", refund.attempt)
+                    refund.nomineeId?.let { put("nomineeId", it.toString()) }
+                },
+        )
+
+    /**
+     * An act on [offset], which pays a loan. It succeeded unless [refusalCode] says why not; the
+     * loan, the amount and the reasons are no facts.
+     */
+    fun offset(
+        action: String,
+        actorId: UUID,
+        offset: DepositOffset,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = actorType(actorId),
+            actorId = actorId.toString(),
+            tenantId = offset.organisationId.toString(),
+            action = action,
+            resourceType = "DEPOSIT_OFFSET",
+            resourceId = offset.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            branchId = offset.branchId.toString(),
+            metadata =
+                buildMap {
+                    put("family", offset.family.name)
+                    put("depositAccountId", offset.depositAccountId.toString())
+                    put("memberId", offset.memberId.toString())
+                    put("status", offset.status.name)
+                    put("noticeGivenOn", offset.noticeGivenOn.toString())
+                    put("requestedBy", offset.requestedBy.toString())
+                    offset.decision?.let { put("decidedBy", it.by.toString()) }
+                    if (offset.decision?.selfApproved == true) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
         )

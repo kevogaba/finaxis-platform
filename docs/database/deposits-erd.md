@@ -615,7 +615,24 @@ Privileges: `SELECT, INSERT`, `UPDATE` of the progress and decision columns.
   `UNCLAIMED_TO_RESERVE` and `UNCLAIMED_RESTORED` (the role `UNCLAIMED_RESERVE`).
 - Erasing a member overwrites `return_reason` and `external_reference`.
 
-## Offsets (#600)
+## Leaving and offsets (#600)
+
+### `deposit_refund`
+
+STD, TENANT. What one person was sent when the account of a member who left closed: the member, or
+each nominee of a member who died.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_account_id` | `UUID` | no | FK(deposit_account) |
+| `member_exit_id` | `UUID` | no | FK(member_exit) |
+| `member_related_party_id` | `UUID` | yes | FK(member_related_party); the nominee, `NULL` for the member. One row for each account and recipient (`NULLS NOT DISTINCT`) |
+| `movement_id` | `UUID` | no | FK(deposit_movement), of the same account; the nominees of an account share it |
+| `amount` | Money | no | `> 0` |
+| `status` | `TEXT` | no | `SENT`; `OWED` when the payout never arrived |
+| `attempt` | `INTEGER` | no | `>= 1`; part of the payout's source reference |
+
+Privileges: `SELECT, INSERT`, `UPDATE` of `status`, `attempt` and the stamps.
 
 ### `deposit_offset`
 
@@ -631,6 +648,22 @@ STD, TENANT, DECISION. The shape of [`share_offset`](shares-erd.md#share_offset)
 | `request_reason` | `TEXT` | no | 1-500; reason |
 
 Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns, the three parts and the reason.
+
+**As built** (`V136`, #600). Beside what the tables above list:
+
+- `payout_instruction.member_related_party_id` names a nominee as the recipient of a payout, which
+  is then cash or a cheque.
+- The exit's transaction adds the interest first, all of it into the account, whichever route the
+  member had chosen: a savings account's own accrued interest, the shares of declared years it is
+  still owed, and what member deposits earned since the last declared year at the approved interim
+  rate. The last is posted as an expense, on the business date.
+- A returned refund posts `REFUND_RETURNED` and one paid again `REFUND_PAYOUT`, through the mapping
+  set of the product's terms in force on that day. A society that maps `MEMBER_PAYABLE` to another
+  account in between has the old account to clear by hand.
+- A standing instruction of another member that pays into the leaver's account does not hold the
+  exit. Its next run fails, because the account is closed, and its owner is told.
+- Whoever approves an offset need not be the person who completes the exit; an undecided offset
+  holds it. `self_approved` says that the asker approved, which the tenant's switch allows.
 
 ## Permissions
 
@@ -679,6 +712,8 @@ society's.
 | Accounting's base package | The port `PeriodCloseCheck` (code only) | #592 |
 | `common::dayend` | The port `DayLeftTask`, run by `lifecycle` (code only) | #592 |
 | `StandingReason` | `BOSA_CONTRIBUTION_OVERDUE` (code only) | #598 |
+| `payout_instruction` | `member_related_party_id` | #600 |
+| `MemberExitClearance` | `dueOn`; `MemberExitFacts.noticeGivenOn` (code only) | #600 |
 | `BylawParameterKey`, `RegulatoryParameterCatalog`, `TenantSettingCatalog` | The keys and switches of ADR 0068 (code only) | as listed there |
 | `notification_template` | Default messages: behind with contributions (#598 has no migration, so with #597's), a failed instruction, maturity, dormancy, unclaimed notices | #596, #597, #599 |
 

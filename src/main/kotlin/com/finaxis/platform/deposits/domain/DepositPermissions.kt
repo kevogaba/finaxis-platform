@@ -1,6 +1,6 @@
 package com.finaxis.platform.deposits.domain
 
-/** The permission codes of the module (`V126`, `V127`, `V131`, `V132`), one set for each family. */
+/** The permission codes of the module (`V126` to `V136`), one set for each family. */
 object DepositPermissions {
     /** Read BOSA products and their versions. */
     const val BOSA_PRODUCT_VIEW = "bosa_product.view"
@@ -55,4 +55,10 @@ object DepositPermissions {
 
     /** Approve or reject that unclaimed savings leave their account. */
     const val UNCLAIMED_ASSET_APPROVE = "unclaimed_asset.approve"
+
+    /** Ask for a loan to be paid from BOSA deposits, and decide on it. */
+    const val BOSA_DEPOSIT_OFFSET = "bosa_deposit.offset"
+
+    /** Ask for a loan to be paid from savings, and decide on it. */
+    const val SAVINGS_OFFSET = "savings.offset"
 }

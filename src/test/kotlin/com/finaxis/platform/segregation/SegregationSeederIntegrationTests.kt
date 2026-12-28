@@ -292,6 +292,14 @@ class SegregationSeederIntegrationTests(
                     Locator("deposit_account_request", "id", "organisation_id"),
                 ResourceKind.UNCLAIMED_CASE to
                     Locator("unclaimed_asset_case", "id", "organisation_id"),
+                ResourceKind.BOSA_REFUND to
+                    Locator("deposit_refund", "id", "organisation_id"),
+                ResourceKind.SAVINGS_REFUND to
+                    Locator("deposit_refund", "id", "organisation_id"),
+                ResourceKind.BOSA_OFFSET to
+                    Locator("deposit_offset", "id", "organisation_id"),
+                ResourceKind.SAVINGS_OFFSET to
+                    Locator("deposit_offset", "id", "organisation_id"),
                 ResourceKind.STANDING_INSTRUCTION to
                     Locator("standing_instruction", "id", "organisation_id"),
                 ResourceKind.STANDING_INSTRUCTION_RUN to

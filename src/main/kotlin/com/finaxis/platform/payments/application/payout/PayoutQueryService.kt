@@ -4,6 +4,7 @@ import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.api.requireValidPage
+import com.finaxis.platform.member.MemberNomineeNames
 import com.finaxis.platform.payments.PaymentBranchVisibility
 import com.finaxis.platform.payments.PaymentPermissionGuard
 import com.finaxis.platform.payments.application.PaymentPage
@@ -25,6 +26,7 @@ class PayoutQueryService(
     private val guard: PaymentPermissionGuard,
     private val payouts: PayoutStore,
     private val batches: PayoutBatchStore,
+    private val nominees: MemberNomineeNames,
 ) {
     /** A page of payouts, latest first. A branch the caller may not read is refused. */
     @GatedRead
@@ -37,7 +39,8 @@ class PayoutQueryService(
         val visibility = visibility(actor)
         requireValidPage(page, size)
         filter.branchId?.let { if (!visibility.covers(it)) throw unseen(visibility) }
-        return payouts.list(actor.organisationId, filter, visibility.restriction, page, size)
+        val found = payouts.list(actor.organisationId, filter, visibility.restriction, page, size)
+        return PaymentPage(named(actor.organisationId, found.items), found.totalItems)
     }
 
     /** One payout. */
@@ -50,7 +53,23 @@ class PayoutQueryService(
         return payouts
             .find(actor.organisationId, payoutId)
             ?.takeIf { visibility.covers(it.branchId) }
+            ?.let { named(actor.organisationId, listOf(it)).single() }
             ?: throw unseen(visibility)
+    }
+
+    /** [found] with the names of the nominees they are for, so that staff know whom to pay. */
+    private fun named(
+        organisationId: UUID,
+        found: List<Payout>,
+    ): List<Payout> {
+        val ids = found.mapNotNull { it.nominee?.relatedPartyId }.toSet()
+        if (ids.isEmpty()) return found
+        val names = nominees.of(organisationId, ids)
+        return found.map { payout ->
+            payout.copy(
+                nominee = payout.nominee?.let { it.copy(fullName = names[it.relatedPartyId]) },
+            )
+        }
     }
 
     /** A page of batches, latest first. */

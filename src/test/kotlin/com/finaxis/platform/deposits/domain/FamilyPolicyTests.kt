@@ -39,10 +39,23 @@ class FamilyPolicyTests {
             ) + SavingsPolicy.events(DepositProductType.FIXED, fixed())
 
         assertEquals(DepositPostingEvent.entries - DECIDED_LATER, (bosa + savings).sorted())
-        assertEquals(setOf(DepositPostingEvent.REFUND_RETURNED), bosa intersect savings)
+        assertEquals(
+            setOf(DepositPostingEvent.REFUND_RETURNED, DepositPostingEvent.REFUND_PAYOUT),
+            bosa intersect savings,
+        )
         bosa.forEach { assertEquals(false, AccountRole.SAVINGS_DEPOSITS in it.roles(), it.name) }
         savings.filter { AccountRole.MEMBER_DEPOSITS in it.roles() }.forEach {
             assertContains(it.debits, AccountRole.SAVINGS_DEPOSITS, it.name)
+        }
+    }
+
+    @Test
+    fun `a refund and an offset take the money from the family's own control account`() {
+        FamilyPolicy.all.forEach { policy ->
+            val taking = policy.offsetEvents.values + policy.refundEvent
+
+            assertEquals(OffsetPart.entries.toSet(), policy.offsetEvents.keys)
+            taking.forEach { assertEquals(setOf(policy.controlRole), it.debits, it.name) }
         }
     }
 

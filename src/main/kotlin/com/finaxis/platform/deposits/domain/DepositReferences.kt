@@ -17,6 +17,9 @@ object DepositReferences {
     private const val WITHDRAWAL = "withdrawal:"
     private const val CHARGE = "charge:"
     private const val UNCLAIMED = "unclaimed:"
+    private const val REFUND = "refund:"
+    private const val OFFSET = "offset:"
+    private const val LEAVER_INTEREST = "leaver-interest:"
 
     private val RESERVED =
         listOf(
@@ -29,6 +32,9 @@ object DepositReferences {
             WITHDRAWAL,
             CHARGE,
             UNCLAIMED,
+            REFUND,
+            OFFSET,
+            LEAVER_INTEREST,
         )
 
     /** Whether [reference] looks like one of these. */
@@ -78,6 +84,32 @@ object DepositReferences {
 
     /** What the case [caseId] gave back to a member who returned. */
     fun unclaimedRestored(caseId: UUID): String = "${UNCLAIMED}restored:$caseId"
+
+    /** What the exit [exitId] took from each account of the member. */
+    fun leaving(exitId: UUID): String = "$REFUND$exitId"
+
+    /** The [attempt] to pay the refund [refundId] out. */
+    fun refund(
+        refundId: UUID,
+        attempt: Int,
+    ): String = "$REFUND$refundId:$attempt"
+
+    /** The refund that [reference], made by [refund], pays, or null for another one. */
+    fun refundOf(reference: String): UUID? =
+        reference
+            .takeIf { it.startsWith(REFUND) }
+            ?.removePrefix(REFUND)
+            ?.substringBeforeLast(':')
+            ?.let(UUID::fromString)
+
+    /** The [part] of a loan that the offset [offsetId] paid. */
+    fun offset(
+        offsetId: UUID,
+        part: OffsetPart,
+    ): String = "$OFFSET$offsetId:${part.name.lowercase()}"
+
+    /** The interest the account [accountId] earned since the last declared year. */
+    fun leaverInterest(accountId: UUID): String = "$LEAVER_INTEREST$accountId"
 
     /** The withdrawal that [reference], made by [withdrawal], names, or null for another one. */
     fun withdrawalOf(reference: String): UUID? =

@@ -27,6 +27,11 @@ import com.finaxis.platform.deposits.application.interest.EarnedInterestStore
 import com.finaxis.platform.deposits.application.interest.InterestAccruals
 import com.finaxis.platform.deposits.application.interest.InterestLedgerPosting
 import com.finaxis.platform.deposits.application.interest.InterestPayments
+import com.finaxis.platform.deposits.application.leaving.DepositRefunds
+import com.finaxis.platform.deposits.application.leaving.LeaverAccounts
+import com.finaxis.platform.deposits.application.leaving.LeaverInterest
+import com.finaxis.platform.deposits.application.leaving.OffsetPayment
+import com.finaxis.platform.deposits.application.leaving.RefundReturns
 import com.finaxis.platform.deposits.application.opening.BosaOpeningDetail
 import com.finaxis.platform.deposits.application.opening.DepositOpeningDetail
 import com.finaxis.platform.deposits.application.opening.DepositOpeningService
@@ -99,6 +104,7 @@ class DepositLedgerRuleTests {
                 DeclaredInterestPayments::class.java.name,
                 DeclaredInterestReturns::class.java.name,
                 InterestReversalService::class.java.name,
+                LeaverInterest::class.java.name,
             ),
             usersOf(DeclaredInterestPosting::class.java),
         )
@@ -152,7 +158,7 @@ class DepositLedgerRuleTests {
         )
         assertEquals(setOf(FinalInterest::class.java.name), usersOf(TermEndings::class.java))
         assertEquals(
-            setOf(UnclaimedCaseApproval::class.java.name),
+            setOf(UnclaimedCaseApproval::class.java.name, LeaverAccounts::class.java.name),
             usersOf(FinalInterest::class.java),
         )
         assertEquals(
@@ -163,9 +169,16 @@ class DepositLedgerRuleTests {
 
     /** What a second person decided on moves only from their approval. */
     @Test
-    fun `only an unclaimed case and a member who came back move a decided balance`() {
+    fun `only an unclaimed case, a leaving member and an offset move a decided balance`() {
         assertEquals(
-            setOf(UnclaimedCaseApproval::class.java.name, UnclaimedReturns::class.java.name),
+            setOf(
+                UnclaimedCaseApproval::class.java.name,
+                UnclaimedReturns::class.java.name,
+                LeaverInterest::class.java.name,
+                DepositRefunds::class.java.name,
+                RefundReturns::class.java.name,
+                OffsetPayment::class.java.name,
+            ),
             usersOf(DepositRemovals::class.java),
         )
     }

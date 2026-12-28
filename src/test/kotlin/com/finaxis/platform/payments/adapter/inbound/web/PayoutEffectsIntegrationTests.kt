@@ -183,6 +183,7 @@ class PayoutEffectsIntegrationTests
                     homeBranchId = payer.tenant.branch,
                     kind = MemberExitKind.VOLUNTARY,
                     effectiveOn = payer.society.today,
+                    noticeGivenOn = payer.society.today,
                 ),
             )
 

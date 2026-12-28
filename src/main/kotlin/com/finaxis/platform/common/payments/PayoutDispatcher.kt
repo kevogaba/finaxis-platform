@@ -42,6 +42,12 @@ data class PayoutRequest(
      * own limit, and above it, or without one, a second person approves the act at the till.
      */
     val tellerDecides: Boolean = false,
+    /**
+     * The nominee who gets the money of a member who died, by the id of their record; null when it
+     * is the member's own. A nominee is paid over the counter or by a cheque, and in cash when
+     * [channel] is null.
+     */
+    val nomineeId: UUID? = null,
 ) {
     override fun toString(): String =
         "PayoutRequest(sourceModule=$sourceModule, sourceReference=$sourceReference)"

@@ -10,6 +10,7 @@ import com.finaxis.platform.payments.application.payout.PayoutBatch
 import com.finaxis.platform.payments.application.payout.PayoutBatchFile
 import com.finaxis.platform.payments.application.payout.PayoutDecision
 import com.finaxis.platform.payments.application.payout.PayoutIssue
+import com.finaxis.platform.payments.application.payout.PayoutNominee
 import com.finaxis.platform.payments.application.payout.PayoutOrigin
 import com.finaxis.platform.payments.domain.MemberPayoutAccountStatus
 import com.finaxis.platform.payments.domain.PayoutBatchStatus
@@ -54,6 +55,7 @@ internal fun PayoutInstructionRecord.toPayout() =
                 journalId = checkNotNull(sourceJournalId),
             ),
         memberId = checkNotNull(memberId),
+        nominee = memberRelatedPartyId?.let(::PayoutNominee),
         branchId = checkNotNull(branchId),
         amount = checkNotNull(amount),
         currencyCode = checkNotNull(currencyCode),

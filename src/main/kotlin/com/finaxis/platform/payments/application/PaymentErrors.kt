@@ -221,6 +221,9 @@ object PaymentErrors {
     /** The payout changed since it was read (409). */
     const val PAYOUT_STALE = "payments.payout_stale"
 
+    /** A nominee is paid in cash or by cheque. */
+    const val PAYOUT_NOMINEE_CHANNEL = "payments.payout_nominee_channel"
+
     /** A bank or provider reference is not 1 to 100 characters (422). */
     const val PAYOUT_REFERENCE_INVALID = "payments.payout_reference_invalid"
 

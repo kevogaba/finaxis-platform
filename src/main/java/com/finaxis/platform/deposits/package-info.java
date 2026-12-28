@@ -9,10 +9,11 @@
  * and #593 the yearly interest on member deposits, which is declared, approved, posted and paid.
  * #595 pays savings out, #596 holds the fixed and call deposits, and #597 the charges and the
  * standing instructions. #598 finds the members behind with their monthly deposits, and #599 the
- * savings nobody touches: they go dormant, and in the end where the law sends them. The base
- * package is what other modules may use: {@code iam} implements {@code DepositPermissionGuard} and
- * {@code lifecycle} implements {@code DepositTenantLookup} there, and this module depends on
- * neither. It depends on {@code shares} for one thing: it pays a dividend into savings (#594).
+ * savings nobody touches: they go dormant, and in the end where the law sends them. #600 refunds
+ * the members who leave, and pays loans from deposits for the module that lends. The base package
+ * is what other modules may use: {@code iam} implements {@code DepositPermissionGuard} and {@code
+ * lifecycle} implements {@code DepositTenantLookup} there, and this module depends on neither. It
+ * depends on {@code shares} for one thing: it pays a dividend into savings (#594).
  *
  * <p>BIAN: Savings Account (adapted), Term Deposit (adapted). See
  * docs/architecture/bian-service-landscape.md.

@@ -289,7 +289,7 @@ class FoundationSeedDataTests(
         const val BOOTSTRAP_ADMINISTRATOR_ID = "11111111-1111-1111-1111-111111111111"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
         const val CHECKER_USER_ID = "dddddddd-dddd-dddd-dddd-dddddddddd01"
-        const val EXPECTED_CATALOGUE_SIZE = 214
+        const val EXPECTED_CATALOGUE_SIZE = 216
 
         val PLATFORM_SUPPORT_PERMISSION_CODES =
             listOf(
@@ -476,6 +476,7 @@ class FoundationSeedDataTests(
                 "share_offset.request",
                 "bosa_deposit.approve",
                 "bosa_deposit.maintain",
+                "bosa_deposit.offset",
                 "bosa_deposit.view",
                 "bosa_interest.approve",
                 "bosa_interest.prepare",
@@ -484,6 +485,7 @@ class FoundationSeedDataTests(
                 "bosa_product.view",
                 "savings.approve",
                 "savings.maintain",
+                "savings.offset",
                 "savings.transfer",
                 "savings.withdraw",
                 "unclaimed_asset.approve",

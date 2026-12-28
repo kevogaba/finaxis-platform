@@ -126,6 +126,10 @@ data class PayoutResponse(
     val sourceReference: String,
     val sourceJournalId: UUID,
     val memberId: UUID,
+    @field:Schema(description = "The nominee it is for, when the member died; else null.")
+    val nomineeId: UUID?,
+    @field:Schema(description = "Who the nominee is. Null in the answer of a change.")
+    val nomineeName: String?,
     val branchId: UUID,
     @field:Schema(example = "1500.00")
     val amount: String,
@@ -219,6 +223,8 @@ internal fun Payout.toResponse() =
         sourceReference = source.reference,
         sourceJournalId = source.journalId,
         memberId = memberId,
+        nomineeId = nominee?.relatedPartyId,
+        nomineeName = nominee?.fullName,
         branchId = branchId,
         amount = amount.inCurrency(currencyCode),
         currencyCode = currencyCode,

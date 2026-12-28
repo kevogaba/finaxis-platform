@@ -164,6 +164,18 @@ object ApiPaths {
         /** Savings their members no longer claim (#599). */
         const val UNCLAIMED_SAVINGS = "/deposits/unclaimed-savings"
 
+        /** What members who left were sent of their deposits (#600). */
+        const val BOSA_REFUNDS = "/deposits/bosa-refunds"
+
+        /** What members who left were sent of their savings (#600). */
+        const val SAVINGS_REFUNDS = "/deposits/savings-refunds"
+
+        /** Loans paid from members' deposits (#600). */
+        const val BOSA_OFFSETS = "/deposits/bosa-offsets"
+
+        /** Loans paid from members' savings (#600). */
+        const val SAVINGS_OFFSETS = "/deposits/savings-offsets"
+
         /** All that a member holds in deposits and savings (#594). */
         const val MEMBER_DEPOSIT_STATEMENTS = "/deposits/member-statements"
 
@@ -494,6 +506,18 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.UNCLAIMED_SAVINGS]. */
     const val UNCLAIMED_SAVINGS = "$API_V1${Routes.UNCLAIMED_SAVINGS}"
+
+    /** Absolute URL of [Routes.BOSA_REFUNDS]. */
+    const val BOSA_REFUNDS = "$API_V1${Routes.BOSA_REFUNDS}"
+
+    /** Absolute URL of [Routes.SAVINGS_REFUNDS]. */
+    const val SAVINGS_REFUNDS = "$API_V1${Routes.SAVINGS_REFUNDS}"
+
+    /** Absolute URL of [Routes.BOSA_OFFSETS]. */
+    const val BOSA_OFFSETS = "$API_V1${Routes.BOSA_OFFSETS}"
+
+    /** Absolute URL of [Routes.SAVINGS_OFFSETS]. */
+    const val SAVINGS_OFFSETS = "$API_V1${Routes.SAVINGS_OFFSETS}"
 
     /** Absolute URL of [Routes.SAVINGS_OPENINGS]. */
     const val SAVINGS_OPENINGS = "$API_V1${Routes.SAVINGS_OPENINGS}"

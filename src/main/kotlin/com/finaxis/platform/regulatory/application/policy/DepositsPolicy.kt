@@ -46,4 +46,12 @@ class DepositsPolicy internal constructor(
     /** Whether the general meeting has to agree first. */
     fun unclaimedNeedsGeneralMeeting(): Boolean =
         values.required(RegulatoryParameterCatalog.UNCLAIMED_NEEDS_GENERAL_MEETING)
+
+    /** The days within which a member who leaves is refunded. */
+    fun depositRefundMaxDays(): Long =
+        values.required(RegulatoryParameterCatalog.DEPOSIT_REFUND_MAX_DAYS)
+
+    /** The days of notice before deposits pay the member's loan. */
+    fun depositOffsetNoticeDays(): Long =
+        values.required(RegulatoryParameterCatalog.DEPOSIT_OFFSET_NOTICE_DAYS)
 }

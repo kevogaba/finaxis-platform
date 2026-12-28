@@ -167,6 +167,7 @@ posting transaction, the movement and the journal together, a repeat of a source
 | `BOSA_REFUND` | `MEMBER_DEPOSITS` | `PAYOUTS_CLEARING` |
 | `SAVINGS_REFUND` | `SAVINGS_DEPOSITS` | `PAYOUTS_CLEARING` |
 | `REFUND_RETURNED` | `PAYOUTS_CLEARING` | `MEMBER_PAYABLE` |
+| `REFUND_PAYOUT` | `MEMBER_PAYABLE` | `PAYOUTS_CLEARING` |
 | `BOSA_OFFSET_PRINCIPAL`, `_INTEREST`, `_FEES` | `MEMBER_DEPOSITS` | `PRINCIPAL`, `INTEREST_RECEIVABLE`, `FEES_RECEIVABLE` |
 | `SAVINGS_OFFSET_PRINCIPAL`, `_INTEREST`, `_FEES` | `SAVINGS_DEPOSITS` | The same |
 | `UNCLAIMED_REMITTED` | `SAVINGS_DEPOSITS` | `SETTLEMENT` |
@@ -353,9 +354,10 @@ there is nothing to take it from.
   module that lends.
 - At completion, in its transaction, every account is paid its interest and refunded, and closes.
   The exit shows the day by which the pack's `deposit_refund_max_days` wants it done; a late one is
-  listed, not refused.
+  shown as such, not refused.
 - A refund whose payout fails after the member has left becomes `MEMBER_PAYABLE` and is paid again
-  from there: a closed account is not reopened.
+  from there: a closed account is not reopened. `deposit_refund` holds, for each person, what was
+  sent and whether it is owed again.
 - For a member who died, the refund is one payout for each nominee, by their percentage, rounded
   down, the last taking the rest. A nominee is a person on the member's record and need not be a
   member, so #600 adds the recipient to `PayoutRequest`: the nominee's `relatedPartyId`, an id only,
@@ -459,7 +461,7 @@ migrations, and no sub-issue.
 | #596 | `deposit_term` |
 | #597 | `standing_instruction`, `standing_instruction_run`, `deposit_charge_run` |
 | #599 | `unclaimed_asset_case`, the Tanzanian unclaimed values |
-| #600 | `deposit_offset`, the nominee on `payout_instruction` |
+| #600 | `deposit_refund`, `deposit_offset`, the nominee on `payout_instruction` |
 
 #589, #594, #598, #601 and #602 have none. The first number is `V126`, since E4 ends at `V125`; each
 is checked again when its branch is cut. Every migration only adds, and is safe on a

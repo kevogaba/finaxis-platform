@@ -7,7 +7,9 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_CHARGE_RUN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_OFFSET
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_OPENING_LINE
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_REFUND
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_TERM
 import com.finaxis.platform.jooq.tables.references.INTEREST_ACCRUAL_RUN
 import com.finaxis.platform.jooq.tables.references.REBATE_ALLOCATION
@@ -43,10 +45,15 @@ internal class DepositAccountSeeder(
         val instruction = instruction(holder, savings)
         opens(holder, products.getValue(ResourceKind.BOSA_PRODUCT), "BOSA", null)
         opens(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA", "OLD-1")
+        val exit = products.getValue(ResourceKind.MEMBER_EXIT)
+        val paidIn = movement(holder, bosa, "BOSA")
+        val saved = movement(holder, savings, "FOSA")
         chargeRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT))
         return mapOf(
             ResourceKind.BOSA_ACCOUNT to bosa,
-            ResourceKind.BOSA_MOVEMENT to movement(holder, bosa, "BOSA"),
+            ResourceKind.BOSA_MOVEMENT to paidIn,
+            ResourceKind.BOSA_REFUND to refund(holder, bosa, paidIn, exit),
+            ResourceKind.BOSA_OFFSET to offset(holder, bosa),
             ResourceKind.BOSA_CONTRIBUTION_PLAN to plan(holder, bosa),
             ResourceKind.BOSA_HOLD to hold(holder, bosa),
             ResourceKind.BOSA_ACCOUNT_REQUEST to request(holder, bosa),
@@ -54,7 +61,9 @@ internal class DepositAccountSeeder(
             ResourceKind.SAVINGS_ACCOUNT to savings,
             ResourceKind.SAVINGS_INTEREST_RUN to
                 interestRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT)),
-            ResourceKind.SAVINGS_MOVEMENT to movement(holder, savings, "FOSA"),
+            ResourceKind.SAVINGS_MOVEMENT to saved,
+            ResourceKind.SAVINGS_REFUND to refund(holder, savings, saved, exit),
+            ResourceKind.SAVINGS_OFFSET to offset(holder, savings),
             ResourceKind.SAVINGS_HOLD to hold(holder, savings),
             ResourceKind.SAVINGS_TERM to
                 term(holder, savings, products.getValue(ResourceKind.SAVINGS_PRODUCT_VERSION)),
@@ -424,6 +433,48 @@ internal class DepositAccountSeeder(
             .set(DEPOSIT_ACCOUNT_REQUEST.CREATED_AT, now)
             .set(DEPOSIT_ACCOUNT_REQUEST.UPDATED_AT, now)
             .returning(DEPOSIT_ACCOUNT_REQUEST.ID)
+            .fetchSingle()
+            .id!!
+
+    /** What an exit sent from [account], which [movement] stands for. */
+    private fun refund(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+        movement: UUID,
+        exit: UUID,
+    ): UUID =
+        dsl
+            .insertInto(DEPOSIT_REFUND)
+            .set(DEPOSIT_REFUND.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_REFUND.DEPOSIT_ACCOUNT_ID, account)
+            .set(DEPOSIT_REFUND.MEMBER_EXIT_ID, exit)
+            .set(DEPOSIT_REFUND.MOVEMENT_ID, movement)
+            .set(DEPOSIT_REFUND.AMOUNT, AMOUNT)
+            .set(DEPOSIT_REFUND.STATUS, "SENT")
+            .set(DEPOSIT_REFUND.CREATED_AT, now)
+            .set(DEPOSIT_REFUND.UPDATED_AT, now)
+            .returning(DEPOSIT_REFUND.ID)
+            .fetchSingle()
+            .id!!
+
+    private fun offset(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(DEPOSIT_OFFSET)
+            .set(DEPOSIT_OFFSET.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_OFFSET.DEPOSIT_ACCOUNT_ID, account)
+            .set(DEPOSIT_OFFSET.OBLIGATION_REFERENCE, holder.marker)
+            .set(DEPOSIT_OFFSET.REQUESTED_AMOUNT, BigDecimal.ONE)
+            .set(DEPOSIT_OFFSET.NOTICE_GIVEN_ON, holder.today)
+            .set(DEPOSIT_OFFSET.STATUS, "PENDING")
+            .set(DEPOSIT_OFFSET.REQUEST_REASON, holder.marker)
+            .set(DEPOSIT_OFFSET.REQUESTED_BY, holder.admin)
+            .set(DEPOSIT_OFFSET.REQUESTED_AT, now)
+            .set(DEPOSIT_OFFSET.CREATED_AT, now)
+            .set(DEPOSIT_OFFSET.UPDATED_AT, now)
+            .returning(DEPOSIT_OFFSET.ID)
             .fetchSingle()
             .id!!
 

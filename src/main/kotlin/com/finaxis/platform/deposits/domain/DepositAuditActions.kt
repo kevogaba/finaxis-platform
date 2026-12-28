@@ -172,4 +172,28 @@ object DepositAuditActions {
 
     /** The member claimed the money from the authority. */
     const val UNCLAIMED_RECLAIM = "unclaimed_asset_case.reclaim"
+
+    /** An account closed because its member left. */
+    const val ACCOUNT_CLOSE = "deposit_account.close"
+
+    /** What a leaving member held was sent to them, or to a nominee. */
+    const val REFUND_SEND = "deposit_refund.send"
+
+    /** A refund did not arrive, and is owed again. */
+    const val REFUND_RETURN = "deposit_refund.return"
+
+    /** A refund that is owed was sent once more. */
+    const val REFUND_RESEND = "deposit_refund.resend"
+
+    /** Paying a loan from an account was asked for. */
+    const val OFFSET_REQUEST = "deposit_offset.request"
+
+    /** A loan was paid from an account, or an approval was refused. */
+    const val OFFSET_APPROVE = "deposit_offset.approve"
+
+    /** An offset was rejected, or a rejection was refused. */
+    const val OFFSET_REJECT = "deposit_offset.reject"
+
+    /** An offset was withdrawn, or a withdrawal was refused. */
+    const val OFFSET_WITHDRAW = "deposit_offset.withdraw"
 }

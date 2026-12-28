@@ -422,6 +422,16 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "Not published yet",
             ),
+            OmittedKey(
+                key = "deposit_refund_max_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
+            OmittedKey(
+                key = "deposit_offset_notice_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

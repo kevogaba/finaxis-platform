@@ -9,6 +9,7 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT_REQUEST
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_OFFSET
 import com.finaxis.platform.jooq.tables.references.UNCLAIMED_ASSET_CASE
 import com.finaxis.platform.member.MemberDataEraser
 import com.finaxis.platform.member.MemberHolding
@@ -67,6 +68,7 @@ class JooqDepositPersonalData(
         val ids = dsl.select(DEPOSIT_ACCOUNT.ID).from(DEPOSIT_ACCOUNT).where(theirs)
         eraseRequests(organisationId, ids, actorId)
         eraseHolds(organisationId, ids, actorId)
+        eraseOffsets(organisationId, ids, actorId)
         eraseCases(organisationId, ids, actorId)
     }
 
@@ -116,6 +118,28 @@ class JooqDepositPersonalData(
             .where(DEPOSIT_HOLD.ORGANISATION_ID.eq(organisationId))
             .and(DEPOSIT_HOLD.HOLD_KIND.eq(DepositHoldKind.LEGAL.name))
             .and(DEPOSIT_HOLD.DEPOSIT_ACCOUNT_ID.`in`(ids))
+            .execute()
+    }
+
+    /** What was typed into a request to pay a loan from an account. */
+    private fun eraseOffsets(
+        organisationId: UUID,
+        ids: Select<Record1<UUID?>>,
+        actorId: UUID,
+    ) {
+        dsl
+            .update(DEPOSIT_OFFSET)
+            .set(DEPOSIT_OFFSET.REQUEST_REASON, ERASED_REASON)
+            .set(
+                DEPOSIT_OFFSET.DECISION_REASON,
+                DSL
+                    .`when`(DEPOSIT_OFFSET.DECISION_REASON.isNotNull, ERASED_REASON)
+                    .otherwise(DEPOSIT_OFFSET.DECISION_REASON),
+            ).set(DEPOSIT_OFFSET.UPDATED_AT, DSL.currentOffsetDateTime())
+            .set(DEPOSIT_OFFSET.UPDATED_BY, actorId)
+            .set(DEPOSIT_OFFSET.ROW_VERSION, DEPOSIT_OFFSET.ROW_VERSION.plus(1))
+            .where(DEPOSIT_OFFSET.ORGANISATION_ID.eq(organisationId))
+            .and(DEPOSIT_OFFSET.DEPOSIT_ACCOUNT_ID.`in`(ids))
             .execute()
     }
 
@@ -184,7 +208,7 @@ class JooqDepositPersonalData(
                 .fetch { it.toAccountRequest() }
                 .flatMap {
                     listOfNotNull(it.requestReason, it.act.order?.reference, it.decisionReason)
-                } + unclaimedNotes(account)
+                } + unclaimedNotes(account) + offsetNotes(account)
     }
 
     private fun unclaimedNotes(account: DepositAccount): List<String> =
@@ -194,6 +218,16 @@ class JooqDepositPersonalData(
             .where(UNCLAIMED_ASSET_CASE.ORGANISATION_ID.eq(account.organisationId))
             .and(UNCLAIMED_ASSET_CASE.DEPOSIT_ACCOUNT_ID.eq(account.id))
             .orderBy(UNCLAIMED_ASSET_CASE.ID)
+            .fetch()
+            .flatMap { listOfNotNull(it.value1(), it.value2()) }
+
+    private fun offsetNotes(account: DepositAccount): List<String> =
+        dsl
+            .select(DEPOSIT_OFFSET.REQUEST_REASON, DEPOSIT_OFFSET.DECISION_REASON)
+            .from(DEPOSIT_OFFSET)
+            .where(DEPOSIT_OFFSET.ORGANISATION_ID.eq(account.organisationId))
+            .and(DEPOSIT_OFFSET.DEPOSIT_ACCOUNT_ID.eq(account.id))
+            .orderBy(DEPOSIT_OFFSET.ID)
             .fetch()
             .flatMap { listOfNotNull(it.value1(), it.value2()) }
 

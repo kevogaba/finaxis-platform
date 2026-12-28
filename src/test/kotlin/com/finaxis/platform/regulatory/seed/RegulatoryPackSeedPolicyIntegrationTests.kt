@@ -548,6 +548,10 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.deposits.unclaimedNoticeDays() },
                 RegulatoryParameterCatalog.UNCLAIMED_NEEDS_GENERAL_MEETING to
                     { s: PolicySnapshot -> s.deposits.unclaimedNeedsGeneralMeeting() },
+                RegulatoryParameterCatalog.DEPOSIT_REFUND_MAX_DAYS to
+                    { s: PolicySnapshot -> s.deposits.depositRefundMaxDays() },
+                RegulatoryParameterCatalog.DEPOSIT_OFFSET_NOTICE_DAYS to
+                    { s: PolicySnapshot -> s.deposits.depositOffsetNoticeDays() },
             )
     }
 }

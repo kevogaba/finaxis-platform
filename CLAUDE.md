@@ -659,6 +659,19 @@ and the account closes) needs `unclaimed_asset.manage` and `.approve`, with the 
 (`UnclaimedReturns`). **Every sign of the member moves `last_member_activity_on`; what the society
 does itself never does.** A balance that leaves for good goes through `DepositRemovals`, after
 `FinalInterest`.
+#600 built leaving and offsets (`V136`): `DepositExitClearance` (product `deposits`) says what an
+exit waits for and then, in the exit's transaction, adds the interest (a savings account's own, or
+the declared shares and the part year at the approved interim rate), sends each balance to the
+member or to each nominee of a dead one (`DepositRefunds`, `deposit_refund`, one payout each) and
+closes the accounts. A refund that never arrives is `OWED` and is paid again by `POST
+/api/v1/deposits/{bosa,savings}-refunds/{id}/pay-again`: **a closed account is never reopened for
+it.** `MemberExitClearance.dueOn` states the pack's `deposit_refund_max_days` on the exit
+(`refund_due_on`). `PayoutRequest.nomineeId` names a payout's recipient who is no member: cash or
+cheque only. The port `DepositOffsets` (`MANDATORY`) is how a lending module pays a loan from
+deposits, in the shape of `ShareOffsets`: asked and approved by two officers (switch
+`require_maker_checker_for_deposit_offsets`), after the pack's `deposit_offset_notice_days`, each
+part of the loan its own event, and what was pledged for that loan freed by as much. The
+`-offsets` routes list, read, reject and withdraw only.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -676,7 +689,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 51 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 53 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -2395,6 +2408,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `.approve` (`HIGH`, `…018`), requiring `savings.view`, `TENANT` scope, held by the administrators
   only. The catalogue is now 214 codes, 213 `ACTIVE`. `UnclaimedAssetPermissionMigrationTests`
   re-runs the permission section.
+- `V136__deposit_refunds_and_offsets.sql` — **two tables, one column, two permissions, no trigger**
+  (#600, ADR 0068 N11): `deposit_refund` (what one person was sent of a leaver's account, once for
+  each; `SENT` or `OWED`), `deposit_offset` (a request to pay a loan and its decision; the three
+  parts exactly when `APPROVED`; the decision rules are CHECKs) and
+  `payout_instruction.member_related_party_id` (cash or cheque only). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` of a refund's progress and of an offset's decision
+  and `request_reason`. `bosa_deposit.offset` and `savings.offset` (`HIGH`, `46000000-…-019`,
+  `…020`, requiring the family's view), `TENANT` scope, held by the administrators only. The
+  catalogue is now 216 codes, 215 `ACTIVE`. `DepositOffsetPermissionMigrationTests` re-runs the
+  permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2541,6 +2564,7 @@ permissions).
 `V133` is the fixed and call deposits (one table, five columns, default messages).
 `V134` is the standing instructions and month-end charges of savings (three tables, default messages).
 `V135` is the unclaimed savings (one table, a version of the Tanzanian packs, two permissions).
+`V136` is the refunds and offsets of deposits (two tables, one column, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

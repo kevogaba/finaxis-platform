@@ -174,6 +174,18 @@ enum class ResourceKind {
     /** The case of [SAVINGS_ACCOUNT] as unclaimed money, with a minute (#599). */
     UNCLAIMED_CASE,
 
+    /** What [EXITING_MEMBER]'s exit sent from [BOSA_ACCOUNT] (#600). */
+    BOSA_REFUND,
+
+    /** What [EXITING_MEMBER]'s exit sent from [SAVINGS_ACCOUNT] (#600). */
+    SAVINGS_REFUND,
+
+    /** A PENDING request to pay a loan from [BOSA_ACCOUNT] (#600). */
+    BOSA_OFFSET,
+
+    /** A PENDING request to pay a loan from [SAVINGS_ACCOUNT] (#600). */
+    SAVINGS_OFFSET,
+
     /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_ACCOUNT_REQUEST,
 
@@ -428,6 +440,10 @@ object SegregationRegistry {
             "{savings_account_id}" to resource(ResourceKind.SAVINGS_ACCOUNT),
             "{savings_withdrawal_id}" to resource(ResourceKind.SAVINGS_WITHDRAWAL),
             "{unclaimed_asset_case_id}" to resource(ResourceKind.UNCLAIMED_CASE),
+            "{bosa_refund_id}" to resource(ResourceKind.BOSA_REFUND),
+            "{savings_refund_id}" to resource(ResourceKind.SAVINGS_REFUND),
+            "{bosa_offset_id}" to resource(ResourceKind.BOSA_OFFSET),
+            "{savings_offset_id}" to resource(ResourceKind.SAVINGS_OFFSET),
             "{standing_instruction_id}" to resource(ResourceKind.STANDING_INSTRUCTION),
             "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),

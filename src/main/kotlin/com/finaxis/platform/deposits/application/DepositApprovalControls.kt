@@ -19,6 +19,9 @@ enum class DepositApprovalAct {
 
     /** Unclaimed savings that leave their account. */
     UNCLAIMED,
+
+    /** Paying a member's loan from their deposits. */
+    OFFSET,
     ;
 
     /** The acts of the account requests. */

@@ -357,6 +357,7 @@ STD, TENANT, DECISION. `PENDING`, `APPROVED`, `ISSUED`, `CONFIRMED`, `FAILED`, `
 | `amount`, `currency_code` | | no | `> 0` |
 | `channel` | `TEXT` | no | `CASH`, `BANK`, `MOBILE_MONEY`, `CHEQUE` |
 | `member_payout_account_id` | `UUID` | yes | FK(member_payout_account); required for bank and mobile money from `APPROVED` on |
+| `member_related_party_id` | `UUID` | yes | FK(member_related_party); the nominee of a dead member who is paid, by cash or cheque only (`V136`, #600) |
 | `beneficiary_enc` | Envelope | yes | A copy made at approval; destroyed by erasure |
 | `payout_batch_id` | `UUID` | yes | FK(payout_batch) |
 | `till_session_id` | `UUID` | yes | FK(till_session); set exactly when issued in cash |

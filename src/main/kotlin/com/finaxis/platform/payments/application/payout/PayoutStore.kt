@@ -24,6 +24,15 @@ data class PayoutIssue(
     val tillSessionId: UUID?,
 )
 
+/** The nominee of a member who died, whom a payout is for. */
+data class PayoutNominee(
+    val relatedPartyId: UUID,
+    /** Only a read fills it, so that no answer of a change keeps a name. */
+    val fullName: String? = null,
+) {
+    override fun toString(): String = "PayoutNominee(relatedPartyId=$relatedPartyId)"
+}
+
 /** A stored payout (`V116`). [toString] shows no amount. */
 data class Payout(
     val id: UUID,
@@ -31,6 +40,8 @@ data class Payout(
     val number: String,
     val source: PayoutOrigin,
     val memberId: UUID,
+    /** Who gets it in place of the member, or null. */
+    val nominee: PayoutNominee?,
     val branchId: UUID,
     val amount: BigDecimal,
     val currencyCode: String,

@@ -319,6 +319,18 @@ object CatalogueSamples {
                 sample = "15",
             ),
             *unclaimedSavings().toTypedArray(),
+            KeySample(
+                RegulatoryParameterCatalog.DEPOSIT_REFUND_MAX_DAYS,
+                INSTRUMENT_NWDT,
+                accepted = listOf("60", "1", "3650"),
+                refused = listOf("0", "3651", "\"60\"", "1.5"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.DEPOSIT_OFFSET_NOTICE_DAYS,
+                OWNER_DECISION,
+                accepted = listOf("14", "0", "3650"),
+                refused = listOf("-1", "3651", "\"14\"", "1.5"),
+            ),
             percent(
                 RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
                 citation = INSTRUMENT_NWDT,
