@@ -34,20 +34,21 @@ import java.util.UUID
  * batch is proposed, a second person approves or rejects each rate, only the proposer withdraws,
  * and an approved rate is never edited. A correction for the same currency, type and date is a new
  * proposal whose approval moves the earlier approved rate to `SUPERSEDED` in the same transaction,
- * so at most one `APPROVED` rate exists per key.
+ * so at most one `APPROVED` rate exists per key. An approved rate with no correction is revoked by
+ * someone other than its approver.
  *
- * `exchange_rate.propose` authorises propose and withdraw and `exchange_rate.approve` approve and
- * reject; reads need `exchange_rate.view`. The two halves are also told apart by identity, each
- * refusal audited `DENIED`. A rate is validated as a declared rate is ([LegConversionPolicy
- * .requireRate]): positive and fitting `NUMERIC(20, 10)`, refused and never rounded. Audit rows
- * name the rate's id, currency, type and date and never its value or a rejection's reason, which
- * stay on the rate (#366, ADR 0054 decision 7).
+ * `exchange_rate.propose` authorises propose and withdraw and `exchange_rate.approve` approve,
+ * reject and revoke; reads need `exchange_rate.view`. The two halves are also told apart by
+ * identity, each refusal audited `DENIED`. A rate is validated as a declared rate is
+ * ([LegConversionPolicy.requireRate]): positive and fitting `NUMERIC(20, 10)`, refused and never
+ * rounded. Audit rows name the rate's id, currency, type and date and never its value or a
+ * rejection's reason, which stay on the rate (#366, ADR 0054 decision 7).
  *
  * Rates are reference data, not a balance-bearing write path: no journal is posted here, so the
  * financial-transaction atomicity probes (ADR 0018) do not apply.
  */
 @Service
-@Suppress("LongParameterList")
+@Suppress("TooManyFunctions", "LongParameterList") // Every act on a rate, one or many at once.
 class ExchangeRateService(
     private val rates: ExchangeRateStore,
     private val tenants: AccountingTenantLookup,
@@ -95,26 +96,20 @@ class ExchangeRateService(
      */
     @Transactional
     fun approve(command: ExchangeRateDecisionCommand): ExchangeRateSnapshot {
-        controls.reconcile(command.actorId, command.organisationId)
-        requireApprovePermission(command)
-        val attempt = attempt(command, AccountingAuditActions.EXCHANGE_RATE_APPROVE)
-        controls.requireAccountableActor(attempt)
-        val rate = lockPending(command)
-        controls.requireNotMaker(attempt, listOf(rate.proposedBy)) {
-            ExchangeRateRefusals.selfApproval()
+        val attempt = beginDecision(command, AccountingAuditActions.EXCHANGE_RATE_APPROVE)
+        return approvePending(attempt, lockPending(command))
+    }
+
+    /**
+     * Approves every rate [command] names, all or none, each as [approve] does; answered in the
+     * order they were named. A refusal about one names it as `rate_ids[n]`.
+     */
+    @Transactional
+    fun approveAll(command: DecideExchangeRatesCommand): List<ExchangeRateSnapshot> {
+        val attempt = beginDecision(command, AccountingAuditActions.EXCHANGE_RATE_APPROVE)
+        return decideEach(command) { rate, field ->
+            approvePending(attempt.copy(resourceId = rate.id), rate, field)
         }
-        rates.lockApprovedFor(rate)?.let { earlier ->
-            check(rates.supersede(earlier, command.actorId)) {
-                "A locked approved exchange rate changed under its lock."
-            }
-        }
-        val approved = decide(rate, ExchangeRateStatus.APPROVED, command.actorId, null)
-        auditService.recordSuccess(
-            attempt,
-            AuditSeverity.HIGH,
-            facts(approved) + proposer(approved),
-        )
-        return approved
     }
 
     /**
@@ -123,35 +118,52 @@ class ExchangeRateService(
      */
     @Transactional
     fun reject(command: ExchangeRateDecisionCommand): ExchangeRateSnapshot {
-        controls.reconcile(command.actorId, command.organisationId)
-        requireApprovePermission(command)
-        val attempt = attempt(command, AccountingAuditActions.EXCHANGE_RATE_REJECT)
-        controls.requireAccountableActor(attempt)
-        controls.requireReason(
+        val attempt = beginDecision(command, AccountingAuditActions.EXCHANGE_RATE_REJECT)
+        requireRateReason(attempt, command.reason, REJECTION_REASON)
+        return rejectPending(attempt, lockPending(command), command.reason)
+    }
+
+    /** Rejects every rate [command] names for its one reason, as [approveAll] approves them. */
+    @Transactional
+    fun rejectAll(command: DecideExchangeRatesCommand): List<ExchangeRateSnapshot> {
+        val attempt = beginDecision(command, AccountingAuditActions.EXCHANGE_RATE_REJECT)
+        requireRateReason(attempt, command.reason, REJECTION_REASON)
+        return decideEach(command) { rate, field ->
+            rejectPending(attempt.copy(resourceId = rate.id), rate, command.reason, field)
+        }
+    }
+
+    /**
+     * Takes an approved rate out of force with nothing in its place. A second person's act: whoever
+     * approved the rate is refused. The reason is required and kept on the rate. Journals already
+     * posted keep the rate they declared, and a period whose closing rate was revoked cannot be
+     * closed until another is approved.
+     */
+    @Transactional
+    fun revoke(command: ExchangeRateDecisionCommand): ExchangeRateSnapshot {
+        val attempt = beginDecision(command, AccountingAuditActions.EXCHANGE_RATE_REVOKE)
+        requireRateReason(
             attempt,
             command.reason,
-            failure = {
-                InvalidOperationException(
-                    code = PostingErrorCodes.EXCHANGE_RATE_REASON_REQUIRED,
-                    safeDetail = "Rejecting a reference exchange rate requires a reason.",
-                )
-            },
-            tooLong = {
-                AccountingControls.reasonTooLong(PostingErrorCodes.EXCHANGE_RATE_REASON_TOO_LONG)
-            },
+            "Revoking a reference exchange rate requires a reason.",
         )
-        val rate = lockPending(command)
-        controls.requireNotMaker(attempt, listOf(rate.proposedBy)) {
-            ExchangeRateRefusals.selfApproval()
+        val approved = lock(command.organisationId, command.rateId)
+        if (approved.status != ExchangeRateStatus.APPROVED) {
+            throw ExchangeRateRefusals.notApproved()
         }
-        val rejected = decide(rate, ExchangeRateStatus.REJECTED, command.actorId, command.reason)
+        controls.requireNotMaker(attempt, listOf(approved.decidedBy)) {
+            ExchangeRateRefusals.revokerIsApprover()
+        }
+        val revoked =
+            rates.revoke(approved, command.actorId, requireNotNull(command.reason))
+                ?: throw ExchangeRateRefusals.notApproved()
         auditService.recordSuccess(
             attempt,
             AuditSeverity.HIGH,
-            facts(rejected) + proposer(rejected) +
+            facts(revoked) + proposer(revoked) +
                 AccountingAuditCommands.reasonLength(command.reason),
         )
-        return rejected
+        return revoked
     }
 
     /** Withdraws a pending rate. Only its proposer may. */
@@ -224,12 +236,117 @@ class ExchangeRateService(
         return rates.findById(organisationId, rateId) ?: throw ExchangeRateRefusals.notFound()
     }
 
-    private fun requireApprovePermission(command: ExchangeRateDecisionCommand) =
+    private fun beginDecision(
+        command: ExchangeRateDecisionCommand,
+        action: String,
+    ) = beginDecision(command.actorId, command.organisationId, action, command.rateId)
+
+    private fun beginDecision(
+        command: DecideExchangeRatesCommand,
+        action: String,
+    ) = beginDecision(command.actorId, command.organisationId, action, null)
+
+    /** What every second person's act checks before it reads a rate. */
+    private fun beginDecision(
+        actorId: UUID,
+        organisationId: UUID,
+        action: String,
+        rateId: UUID?,
+    ): ControlAttempt {
+        controls.reconcile(actorId, organisationId)
         permissions.requireTenantPermission(
-            command.actorId,
-            command.organisationId,
+            actorId,
+            organisationId,
             AccountingPermissions.EXCHANGE_RATE_APPROVE,
         )
+        return attempt(actorId, organisationId, action, rateId).also {
+            controls.requireAccountableActor(it)
+        }
+    }
+
+    private fun requireRateReason(
+        attempt: ControlAttempt,
+        reason: String?,
+        missing: String,
+    ) = controls.requireReason(
+        attempt,
+        reason,
+        failure = {
+            InvalidOperationException(
+                code = PostingErrorCodes.EXCHANGE_RATE_REASON_REQUIRED,
+                safeDetail = missing,
+            )
+        },
+        tooLong = {
+            AccountingControls.reasonTooLong(PostingErrorCodes.EXCHANGE_RATE_REASON_TOO_LONG)
+        },
+    )
+
+    /**
+     * Locks every rate of [command] in one order, so two decisions over the same rates wait and
+     * never deadlock, then runs [decide] on each and answers in the order they were named.
+     */
+    private fun decideEach(
+        command: DecideExchangeRatesCommand,
+        decide: (ExchangeRateSnapshot, String) -> ExchangeRateSnapshot,
+    ): List<ExchangeRateSnapshot> {
+        val ids = command.rateIds
+        if (ids.isEmpty() || ids.size > ExchangeRateRefusals.MAX_BATCH) {
+            throw ExchangeRateRefusals.decisionBatchInvalid()
+        }
+        val seen = HashSet<UUID>()
+        ids.indexOfFirst { !seen.add(it) }.takeIf { it >= 0 }?.let {
+            throw ExchangeRateRefusals.decisionBatchInvalid(rateField(it))
+        }
+        val locked =
+            ids.withIndex().sortedBy { it.value }.map { (index, id) ->
+                index to lockPending(command.organisationId, id, rateField(index))
+            }
+        return locked
+            .map { (index, rate) -> index to decide(rate, rateField(index)) }
+            .sortedBy { it.first }
+            .map { it.second }
+    }
+
+    private fun approvePending(
+        attempt: ControlAttempt,
+        rate: ExchangeRateSnapshot,
+        field: String? = null,
+    ): ExchangeRateSnapshot {
+        controls.requireNotMaker(attempt, listOf(rate.proposedBy)) {
+            ExchangeRateRefusals.selfApproval(field)
+        }
+        rates.lockApprovedFor(rate)?.let { earlier ->
+            check(rates.supersede(earlier, rate, attempt.actorId)) {
+                "A locked approved exchange rate changed under its lock."
+            }
+        }
+        val approved = decide(rate, ExchangeRateStatus.APPROVED, attempt.actorId, null)
+        auditService.recordSuccess(
+            attempt,
+            AuditSeverity.HIGH,
+            facts(approved) + proposer(approved),
+        )
+        return approved
+    }
+
+    private fun rejectPending(
+        attempt: ControlAttempt,
+        rate: ExchangeRateSnapshot,
+        reason: String?,
+        field: String? = null,
+    ): ExchangeRateSnapshot {
+        controls.requireNotMaker(attempt, listOf(rate.proposedBy)) {
+            ExchangeRateRefusals.selfApproval(field)
+        }
+        val rejected = decide(rate, ExchangeRateStatus.REJECTED, attempt.actorId, reason)
+        auditService.recordSuccess(
+            attempt,
+            AuditSeverity.HIGH,
+            facts(rejected) + proposer(rejected) + AccountingAuditCommands.reasonLength(reason),
+        )
+        return rejected
+    }
 
     /** The batch as new rows, each validated: size, key uniqueness, currency, rate. */
     private fun validated(
@@ -272,15 +389,28 @@ class ExchangeRateService(
         )
     }
 
-    private fun lockPending(command: ExchangeRateDecisionCommand): ExchangeRateSnapshot {
-        val rate =
-            rates.lockForDecision(command.organisationId, command.rateId)
-                ?: throw ExchangeRateRefusals.notFound()
+    private fun lockPending(command: ExchangeRateDecisionCommand) =
+        lockPending(command.organisationId, command.rateId)
+
+    private fun lockPending(
+        organisationId: UUID,
+        rateId: UUID,
+        field: String? = null,
+    ): ExchangeRateSnapshot {
+        val rate = lock(organisationId, rateId, field)
         if (rate.status != ExchangeRateStatus.PENDING) {
-            throw ExchangeRateRefusals.notPending()
+            throw ExchangeRateRefusals.notPending(field)
         }
         return rate
     }
+
+    private fun lock(
+        organisationId: UUID,
+        rateId: UUID,
+        field: String? = null,
+    ): ExchangeRateSnapshot =
+        rates.lockForDecision(organisationId, rateId)
+            ?: throw ExchangeRateRefusals.notFound(field)
 
     private fun decide(
         rate: ExchangeRateSnapshot,
@@ -345,6 +475,9 @@ class ExchangeRateService(
     private companion object {
         const val RESOURCE_TYPE = "EXCHANGE_RATE"
         const val PROPOSE = AccountingAuditActions.EXCHANGE_RATE_PROPOSE
+        const val REJECTION_REASON = "Rejecting a reference exchange rate requires a reason."
+
+        fun rateField(index: Int) = "rate_ids[$index]"
     }
 }
 
@@ -363,11 +496,19 @@ data class ProposeExchangeRatesCommand(
     val rates: List<ProposedExchangeRate>,
 )
 
-/** A decision on one rate: approve, reject (with [reason]) or withdraw. */
+/** An act on one rate: approve, withdraw, or reject and revoke with a [reason]. */
 data class ExchangeRateDecisionCommand(
     val organisationId: UUID,
     val rateId: UUID,
     val actorId: UUID,
+    val reason: String? = null,
+)
+
+/** One decision on 1 to 100 pending rates, all or none: approve, or reject with [reason]. */
+data class DecideExchangeRatesCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val rateIds: List<UUID>,
     val reason: String? = null,
 )
 

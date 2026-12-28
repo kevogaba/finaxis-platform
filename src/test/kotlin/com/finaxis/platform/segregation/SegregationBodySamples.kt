@@ -148,6 +148,14 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            "ApproveExchangeRatesRequest" to """{"rate_ids": ["{{EXCHANGE_RATE}}"]}""",
+            "RejectExchangeRatesRequest" to
+                """
+                {
+                  "rate_ids": ["{{EXCHANGE_RATE}}"],
+                  "reason": "Segregation probe reason."
+                }
+                """.trimIndent(),
             "FiscalPeriodReasonRequest" to
                 """
                 {

@@ -342,7 +342,8 @@ class ExchangeRateToleranceController(
         summary = "Retire an exchange rate tolerance",
         description =
             "Retires an approved band. Retiring the only tenant default turns the posting " +
-                "check off, so the person who approved the band cannot retire it.",
+                "check off, so the person who approved the band cannot retire it, and the reason " +
+                "is required and kept on the band.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -362,14 +363,24 @@ class ExchangeRateToleranceController(
         ),
         ApiResponse(responseCode = "404", description = "Tolerance not found in the tenant"),
         ApiResponse(responseCode = "409", description = "The tolerance is not approved"),
+        ApiResponse(
+            responseCode = "422",
+            description = "The reason is missing or longer than 500 characters",
+        ),
     )
     fun retire(
         @PathVariable id: UUID,
+        @RequestBody(required = false) request: ExchangeRateReasonRequest?,
     ): ExchangeRateToleranceResponse {
         val context = contexts.requireTenantContext()
         return tolerances
             .retire(
-                ExchangeRateToleranceDecisionCommand(context.organisationId, id, context.actorId),
+                ExchangeRateToleranceDecisionCommand(
+                    context.organisationId,
+                    id,
+                    context.actorId,
+                    request?.reason,
+                ),
             ).toResponse()
     }
 }

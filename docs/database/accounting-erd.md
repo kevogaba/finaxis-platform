@@ -60,6 +60,7 @@ sentence.
 | `V74` | the `STATUTORY_RESERVE` designation, the `APPROPRIATION` entry type, `surplus_appropriation`, its lines and transition log, and three permissions | #524 |
 | `V75` | data only: the reporting lines and the provisional chart templates of the four packs | #525 |
 | `V113` | the designations `RECEIPTS_CLEARING`, `PAYOUTS_CLEARING` and `CASH_OVER_SHORT` (its tables are the `payments` module's) | #568 |
+| `V125` | `exchange_rate`: the status `REVOKED`, its columns and `superseded_by_rate_id`; `exchange_rate_tolerance.retirement_reason` | ADR 0054 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes), and
 `V59` and `V64`–`V68` are the regulatory module's. `V60` (change log) and `V61` (data keys) belong to
@@ -3493,14 +3494,18 @@ amount is written, so the atomicity fixture of ADR 0018 does not apply to them.
 | `rate_date` | `DATE` | no | The business date the rate is for |
 | `functional_per_unit_rate` | `NUMERIC(20, 10)` | no | Functional units per one unit of `currency_code` (ADR 0050 decision 3), `> 0` |
 | `source` | `TEXT` | no | `MANUAL` now; a provider code later |
-| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED` |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED` or `REVOKED` (`V125`) |
 | `proposed_by`, `decided_by`, `decided_at` | `UUID`, `UUID`, `TIMESTAMPTZ` | no, yes, yes | `V47`'s shape: no foreign key on the actors, the proposer never decides, a decision is recorded whole |
+| `superseded_by_rate_id` | `UUID` | yes | `V125`: the approved correction that replaced a `SUPERSEDED` rate, of the same tenant; null for one replaced before `V125` |
+| `revoked_by`, `revoked_at`, `revocation_reason` | `UUID`, `TIMESTAMPTZ`, `TEXT` | yes | `V125`: set together exactly when `REVOKED`; never the approver; the reason is 1-500 characters |
 
 The CHECKs: `chk_exchange_rate_currency` (both codes three capitals and different),
 `chk_exchange_rate_type`, `chk_exchange_rate_positive`, `chk_exchange_rate_source`,
 `chk_exchange_rate_status`, `chk_exchange_rate_decision` (a decision is recorded whole exactly when
 the row is no longer `PENDING`), `chk_exchange_rate_second_actor` (the proposer never decides an
-`APPROVED`, `REJECTED` or `SUPERSEDED` row), `chk_exchange_rate_withdrawn_by_proposer`,
+`APPROVED`, `REJECTED`, `SUPERSEDED` or `REVOKED` row), `chk_exchange_rate_withdrawn_by_proposer`,
+`chk_exchange_rate_revocation`, `chk_exchange_rate_superseded_by` (a `SUPERSEDED` row only, never
+itself; `fk_exchange_rate_superseded_by` holds the tenant),
 `chk_exchange_rate_decision_reason` (a reason on a `REJECTED` row only) and
 `chk_exchange_rate_version`. A superseded row keeps its approver's `decided_by` and `decided_at`.
 Also `proposed_at`, `decision_reason` (`TEXT`, null unless rejected, 1-500 characters) and the
@@ -3510,14 +3515,15 @@ Indexes: `uq_exchange_rate_approved` (partial unique, `(organisation_id, currenc
 rate_date) WHERE status = 'APPROVED'`) and the lookup index `(organisation_id, currency_code,
 rate_type, rate_date DESC) WHERE status = 'APPROVED'`, which answers "the rate in force for this
 currency on this date" as one probe. Privileges: `SELECT, INSERT` and a column-level `UPDATE` on the
-decision columns only.
+decision, supersession and revocation columns only.
 
 `exchange_rate_tolerance` (the same lifecycle plus `RETIRED`): `currency_code` (null is the tenant
 default), `tolerance_bps INTEGER` (`0` to `10000`), `max_rate_age_days INTEGER` (`0` to `31`). One
 `APPROVED` row per tenant and currency (null counted as one value). An approved default turns the
 check on; retiring it turns it off. It adds `proposed_by`, `proposed_at`, `decided_by`, `decided_at`,
-`decision_reason`, `retired_by` and `retired_at` (a retirement is recorded whole exactly when the
-row is `RETIRED`, and has no reason), and the indexes `uq_exchange_rate_tolerance_pending` and
+`decision_reason`, `retired_by`, `retired_at` (a retirement is recorded whole exactly when the
+row is `RETIRED`) and `retirement_reason` (`V125`; null for a band its successor replaced or one
+retired before it), and the indexes `uq_exchange_rate_tolerance_pending` and
 `uq_exchange_rate_tolerance_approved` (one `PENDING` and one `APPROVED` row per tenant and currency,
 a null currency counted as one value). The application role holds `SELECT, INSERT` and a
 column-level `UPDATE` on the decision and retirement columns. **Approving a tolerance for a scope
@@ -3527,7 +3533,8 @@ must not be the approver of the row retired (`accounting.exchange_rate_tolerance
 Error codes (all `accounting.`): `exchange_rate_batch_invalid`, `exchange_rate_currency_functional`,
 `exchange_rate_not_found`, `exchange_rate_not_pending`, `exchange_rate_pending` (a `PENDING` rate
 already exists for the currency, type and date), `exchange_rate_self_approval`,
-`exchange_rate_not_the_proposer`, `exchange_rate_reason_required`, `exchange_rate_reason_too_long`
+`exchange_rate_not_the_proposer`, `exchange_rate_not_approved`,
+`exchange_rate_revoker_is_approver`, `exchange_rate_reason_required`, `exchange_rate_reason_too_long`
 and the `exchange_rate_tolerance_` forms of the same (`invalid`, `not_found`, `not_pending`,
 `pending`, `not_approved`, `self_approval`, `not_the_proposer`, `retirer_is_approver`,
 `reason_required`, `reason_too_long`).
@@ -3690,7 +3697,7 @@ There is no retire act: approving a successor supersedes the one in force.
 [ADR 0061](../adr/0061-core-accounting-completion.md) is **Accepted** (2026-12-23), and every
 entry below is built, one migration per sub-issue: `V69` (#518), `V70` (#519), `V71` (#520), `V72`
 (#521), `V73` (#523), `V74` (#524) and `V75` (#525, data only). #522 and #526 added no migration.
-The next free number is `V76`. Where an entry's wording still reads as a plan, the migration and
+The next free number is `V126`. Where an entry's wording still reads as a plan, the migration and
 its "As built" note govern.
 
 Where the epic's ERD diagram differs from the table definitions here, these definitions govern.

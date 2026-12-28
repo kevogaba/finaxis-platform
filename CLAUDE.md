@@ -2196,6 +2196,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `business_date.override` (`HIGH`, `40000000-…-073`, requires `business_date.view`), `TENANT`
   scope, held by the administrators only. The catalogue is now 196 codes, 195 `ACTIVE`.
   `DayEndPermissionMigrationTests` re-runs the permission section.
+- `V125__accounting_exchange_rate_revocation.sql` — **five columns, CHECKs and grants, no table, no
+  permission, no trigger** (ADR 0054, amended): `exchange_rate` admits `REVOKED` with `revoked_by`,
+  `revoked_at` and `revocation_reason` (set together; never the approver) and
+  `superseded_by_rate_id` (its own tenant's rate, a `SUPERSEDED` row only), and
+  `exchange_rate_tolerance.retirement_reason`. The application role may update the five. Revoking is
+  `exchange_rate.approve`'s, and `POST /exchange-rates/{approve,reject}` decide up to 100 at once.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2331,6 +2337,7 @@ permissions).
 `V122` is the cheques (one table, one CHECK).
 `V123` is the employers' payments for deductions (two tables, one column, one permission).
 `V124` is the end-of-day gate (two tables, one column, two permissions).
+`V125` is the revocation of a reference rate and the reason of a retired tolerance (five columns).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

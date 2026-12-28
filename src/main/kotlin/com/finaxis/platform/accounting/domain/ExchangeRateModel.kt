@@ -33,6 +33,9 @@ enum class ExchangeRateStatus {
 
     /** Approved once, then replaced by an approved correction for the same key. */
     SUPERSEDED,
+
+    /** Approved once, then taken out of force by someone other than its approver. */
+    REVOKED,
 }
 
 /**

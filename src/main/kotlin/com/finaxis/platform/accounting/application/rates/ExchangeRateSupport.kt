@@ -35,20 +35,36 @@ internal fun AuditService.recordSuccess(
 }
 
 /** The refusals the reference-rate acts share (#444). */
+@Suppress("TooManyFunctions") // One function per refusal.
 internal object ExchangeRateRefusals {
     /** The most rates one proposal may carry (ADR 0054 decision 8). */
     const val MAX_BATCH = 100
 
-    fun notFound() =
+    /** [field] is the entry of a batch decision a refusal is about, as `rate_ids[n]`. */
+    fun notFound(field: String? = null) =
         ResourceNotFoundException(
             code = PostingErrorCodes.EXCHANGE_RATE_NOT_FOUND,
             safeDetail = "The reference exchange rate does not exist.",
+            field = field,
         )
 
-    fun notPending() =
+    fun notPending(field: String? = null) =
         ConflictException(
             code = PostingErrorCodes.EXCHANGE_RATE_NOT_PENDING,
             safeDetail = "The reference exchange rate was already decided.",
+            field = field,
+        )
+
+    fun notApproved() =
+        ConflictException(
+            code = PostingErrorCodes.EXCHANGE_RATE_NOT_APPROVED,
+            safeDetail = "Only an approved reference exchange rate can be revoked.",
+        )
+
+    fun revokerIsApprover() =
+        ForbiddenOperationException(
+            code = PostingErrorCodes.EXCHANGE_RATE_REVOKER_IS_APPROVER,
+            safeDetail = "The person who approved a rate cannot revoke it.",
         )
 
     fun pending(cause: Throwable? = null) =
@@ -60,10 +76,11 @@ internal object ExchangeRateRefusals {
             cause = cause,
         )
 
-    fun selfApproval() =
+    fun selfApproval(field: String? = null) =
         ForbiddenOperationException(
             code = PostingErrorCodes.EXCHANGE_RATE_SELF_APPROVAL,
             safeDetail = "The person who proposed a rate cannot approve or reject it.",
+            field = field,
         )
 
     fun notTheProposer() =
@@ -78,6 +95,13 @@ internal object ExchangeRateRefusals {
             safeDetail =
                 "A proposal carries 1 to $MAX_BATCH rates, each for a different currency, " +
                     "type and date.",
+        )
+
+    fun decisionBatchInvalid(field: String? = null) =
+        InvalidOperationException(
+            code = PostingErrorCodes.EXCHANGE_RATE_BATCH_INVALID,
+            safeDetail = "A decision names 1 to $MAX_BATCH rates, each once.",
+            field = field,
         )
 
     fun currencyFunctional() =

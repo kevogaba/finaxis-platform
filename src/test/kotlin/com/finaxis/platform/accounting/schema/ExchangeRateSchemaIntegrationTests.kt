@@ -105,6 +105,86 @@ class ExchangeRateSchemaIntegrationTests(
     }
 
     @Test
+    fun `a revocation is whole, has a reason and is never its approver's`() {
+        val organisationId = fixture.createTenant("rate-revoked").organisationId
+        val revoked = "REVOKED"
+        listOf(
+            Revocation(null, null),
+            Revocation(THIRD, null),
+            Revocation(null, "Typo"),
+            Revocation(THIRD, " "),
+            Revocation(CHECKER, "Typo"),
+        ).forEach {
+            assertViolates("chk_exchange_rate_revocation") {
+                rate(organisationId, status = revoked, decidedBy = CHECKER, revocation = it)
+            }
+        }
+        assertViolates("chk_exchange_rate_revocation") {
+            rate(
+                organisationId,
+                status = "APPROVED",
+                decidedBy = CHECKER,
+                revocation = Revocation(THIRD, "Typo"),
+            )
+        }
+        assertViolates("chk_exchange_rate_second_actor") {
+            rate(
+                organisationId,
+                status = revoked,
+                decidedBy = MAKER,
+                revocation = Revocation(THIRD, "Typo"),
+            )
+        }
+        rate(
+            organisationId,
+            status = revoked,
+            decidedBy = CHECKER,
+            revocation = Revocation(THIRD, "Typo"),
+        )
+    }
+
+    @Test
+    fun `only a superseded rate names its successor, and one of its own tenant`() {
+        val organisationId = fixture.createTenant("rate-successor").organisationId
+        val stranger = fixture.createTenant("rate-successor-other").organisationId
+        val successor = rate(organisationId, status = "APPROVED", decidedBy = CHECKER)
+        val foreign = rate(stranger, status = "APPROVED", decidedBy = CHECKER)
+        val superseded = rate(organisationId, status = "SUPERSEDED", decidedBy = CHECKER)
+        val set = "UPDATE public.exchange_rate SET superseded_by_rate_id = ? WHERE id = ?"
+
+        assertViolates("chk_exchange_rate_superseded_by") {
+            dsl.execute(set, superseded, successor)
+        }
+        assertViolates("chk_exchange_rate_superseded_by") {
+            dsl.execute(set, superseded, superseded)
+        }
+        assertViolates("fk_exchange_rate_superseded_by") { dsl.execute(set, foreign, superseded) }
+        assertEquals(1, dsl.execute(set, successor, superseded))
+    }
+
+    @Test
+    fun `only a retired tolerance has a retirement reason`() {
+        val organisationId = fixture.createTenant("tolerance-reason").organisationId
+        val approved = tolerance(organisationId, status = "APPROVED", decidedBy = CHECKER)
+        val retired =
+            tolerance(
+                organisationId,
+                status = "RETIRED",
+                decidedBy = CHECKER,
+                retiredBy = THIRD,
+            )
+        val set = "UPDATE public.exchange_rate_tolerance SET retirement_reason = ? WHERE id = ?"
+
+        assertViolates("chk_exchange_rate_tolerance_retirement_reason") {
+            dsl.execute(set, "Unused", approved)
+        }
+        assertViolates("chk_exchange_rate_tolerance_retirement_reason") {
+            dsl.execute(set, " ", retired)
+        }
+        assertEquals(1, dsl.execute(set, "Unused", retired))
+    }
+
+    @Test
     fun `a tolerance is a bounded band and one approved default per tenant`() {
         val organisationId = fixture.createTenant("tolerance-shape").organisationId
         tolerance(organisationId, status = "APPROVED", decidedBy = CHECKER)
@@ -182,6 +262,11 @@ class ExchangeRateSchemaIntegrationTests(
         )
     }
 
+    private data class Revocation(
+        val by: UUID?,
+        val reason: String?,
+    )
+
     @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun rate(
         organisationId: UUID,
@@ -193,6 +278,7 @@ class ExchangeRateSchemaIntegrationTests(
         status: String = "PENDING",
         decidedBy: UUID? = null,
         reason: String? = null,
+        revocation: Revocation = Revocation(null, null),
     ): UUID {
         val now = OffsetDateTime.now()
         return checkNotNull(
@@ -202,9 +288,11 @@ class ExchangeRateSchemaIntegrationTests(
                         "functional_currency_code, rate_type, rate_date, " +
                         "functional_per_unit_rate, status, proposed_by, proposed_at, " +
                         "decided_by, decided_at, " +
-                        "decision_reason, created_at, updated_at) " +
+                        "decision_reason, revoked_by, revoked_at, revocation_reason, " +
+                        "created_at, updated_at) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz, ?::uuid, " +
-                        "?::timestamptz, ?::text, ?::timestamptz, ?::timestamptz) RETURNING id",
+                        "?::timestamptz, ?::text, ?::uuid, ?::timestamptz, ?::text, " +
+                        "?::timestamptz, ?::timestamptz) RETURNING id",
                     organisationId,
                     currency,
                     functional,
@@ -217,6 +305,9 @@ class ExchangeRateSchemaIntegrationTests(
                     decidedBy,
                     now.takeIf { decidedBy != null },
                     reason,
+                    revocation.by,
+                    now.takeIf { revocation.by != null },
+                    revocation.reason,
                     now,
                     now,
                 ).fetchSingle()

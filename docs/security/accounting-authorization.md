@@ -89,7 +89,7 @@ the check, not the call site of each code.
 | `accounting_report.export` | Export accounting reports | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000026` |
 | `exchange_rate.view` | View reference exchange rates (`V53`, #444) | `accounting` | LOW | `41000000-0000-0000-0000-000000000029` |
 | `exchange_rate.propose` | Propose reference exchange rates (`V53`, #444) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000030` |
-| `exchange_rate.approve` | Approve or reject reference exchange rates (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000031` |
+| `exchange_rate.approve` | Approve, reject or revoke reference exchange rates (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000031` |
 | `exchange_rate_tolerance.propose` | Propose or withdraw a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000032` |
 | `exchange_rate_tolerance.approve` | Approve, reject or retire a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000033` |
 | `balance_watch_threshold.propose` | Propose or withdraw a suspense or clearing threshold (`V56`, #449) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000036` |

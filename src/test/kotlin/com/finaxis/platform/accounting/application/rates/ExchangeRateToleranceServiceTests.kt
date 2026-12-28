@@ -187,17 +187,27 @@ class ExchangeRateToleranceServiceTests {
         assertEquals(
             PostingErrorCodes.EXCHANGE_RATE_TOLERANCE_RETIRER_IS_APPROVER,
             assertFailsWith<ForbiddenOperationException> {
-                service.retire(decision(row, CHECKER))
+                service.retire(decision(row, CHECKER, "Unused"))
             }.code,
         )
-        val retired = service.retire(decision(row, MAKER))
+        assertEquals(
+            PostingErrorCodes.EXCHANGE_RATE_TOLERANCE_REASON_REQUIRED,
+            assertFailsWith<ApplicationException> {
+                service.retire(decision(row, MAKER, " "))
+            }.code,
+        )
+        val retired = service.retire(decision(row, MAKER, "Unused"))
 
         assertEquals(ExchangeRateToleranceStatus.RETIRED, retired.status)
         assertEquals(MAKER, retired.retiredBy)
+        assertEquals("Unused", retired.retirementReason)
+        assertEquals(6, audits.saved.last().metadata["reasonLength"])
         assertEquals("exchange_rate_tolerance.retire", audits.saved.last().action)
         assertEquals(
             PostingErrorCodes.EXCHANGE_RATE_TOLERANCE_NOT_APPROVED,
-            assertFailsWith<ConflictException> { service.retire(decision(row, MAKER)) }.code,
+            assertFailsWith<ConflictException> {
+                service.retire(decision(row, MAKER, "Unused"))
+            }.code,
         )
     }
 
@@ -220,6 +230,7 @@ class ExchangeRateToleranceServiceTests {
 
         assertEquals(ExchangeRateToleranceStatus.RETIRED, store.rows.getValue(first.id).status)
         assertEquals(third, store.rows.getValue(first.id).retiredBy)
+        assertNull(store.rows.getValue(first.id).retirementReason)
         assertEquals(ExchangeRateToleranceStatus.APPROVED, store.rows.getValue(successor.id).status)
     }
 

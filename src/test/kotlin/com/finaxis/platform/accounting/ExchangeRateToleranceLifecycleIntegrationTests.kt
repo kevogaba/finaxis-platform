@@ -160,12 +160,12 @@ class ExchangeRateToleranceLifecycleIntegrationTests(
         assertEquals(
             RETIRER_IS_APPROVER,
             assertFailsWith<ForbiddenOperationException> {
-                tenant.decide(tenant.secondAdmin, approved) { tolerances.retire(it) }
+                tenant.decide(tenant.secondAdmin, approved, "Unused") { tolerances.retire(it) }
             }.code,
         )
         assertEquals(1, tenant.denied("exchange_rate_tolerance.retire", RETIRER_IS_APPROVER))
 
-        val retired = tenant.decide(tenant.admin, approved) { tolerances.retire(it) }
+        val retired = tenant.decide(tenant.admin, approved, "Unused") { tolerances.retire(it) }
 
         assertEquals(ExchangeRateToleranceStatus.RETIRED, retired.status)
         assertEquals(tenant.admin, retired.retiredBy)
@@ -173,7 +173,7 @@ class ExchangeRateToleranceLifecycleIntegrationTests(
         assertEquals(
             NOT_APPROVED,
             assertFailsWith<ApplicationException> {
-                tenant.decide(tenant.admin, approved) { tolerances.retire(it) }
+                tenant.decide(tenant.admin, approved, "Unused") { tolerances.retire(it) }
             }.code,
         )
     }

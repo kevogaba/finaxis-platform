@@ -118,7 +118,7 @@ class ExchangeRateToleranceService(
             controls.requireNotMaker(attempt, listOf(earlier.decidedBy)) {
                 ExchangeRateToleranceRefusals.retirerIsApprover()
             }
-            check(tolerances.retire(earlier, command.actorId)) {
+            check(tolerances.retire(earlier, command.actorId, reason = null)) {
                 "A locked approved exchange rate tolerance changed under its lock."
             }
         }
@@ -141,20 +141,10 @@ class ExchangeRateToleranceService(
         requireApprovePermission(command)
         val attempt = attempt(command, AccountingAuditActions.EXCHANGE_RATE_TOLERANCE_REJECT)
         controls.requireAccountableActor(attempt)
-        controls.requireReason(
+        requireToleranceReason(
             attempt,
             command.reason,
-            failure = {
-                InvalidOperationException(
-                    code = PostingErrorCodes.EXCHANGE_RATE_TOLERANCE_REASON_REQUIRED,
-                    safeDetail = "Rejecting an exchange rate tolerance requires a reason.",
-                )
-            },
-            tooLong = {
-                AccountingControls.reasonTooLong(
-                    PostingErrorCodes.EXCHANGE_RATE_TOLERANCE_REASON_TOO_LONG,
-                )
-            },
+            "Rejecting an exchange rate tolerance requires a reason.",
         )
         val pending = lockPending(command)
         controls.requireNotMaker(attempt, listOf(pending.proposedBy)) {
@@ -194,7 +184,8 @@ class ExchangeRateToleranceService(
 
     /**
      * Retires an approved band. Retiring the only default turns the posting check off, so it is a
-     * second person's act: whoever approved the band is refused.
+     * second person's act: whoever approved the band is refused. The reason is required and kept on
+     * the row, never in the audit row.
      */
     @Transactional
     fun retire(command: ExchangeRateToleranceDecisionCommand): ExchangeRateToleranceSnapshot {
@@ -202,17 +193,47 @@ class ExchangeRateToleranceService(
         requireApprovePermission(command)
         val attempt = attempt(command, AccountingAuditActions.EXCHANGE_RATE_TOLERANCE_RETIRE)
         controls.requireAccountableActor(attempt)
+        requireToleranceReason(
+            attempt,
+            command.reason,
+            "Retiring an exchange rate tolerance requires a reason.",
+        )
         val approved = lockApprovedBand(command)
         controls.requireNotMaker(attempt, listOf(approved.decidedBy)) {
             ExchangeRateToleranceRefusals.retirerIsApprover()
         }
-        if (!tolerances.retire(approved, command.actorId)) {
+        if (!tolerances.retire(approved, command.actorId, command.reason)) {
             throw ExchangeRateToleranceRefusals.notApproved()
         }
         val retired = reread(command)
-        auditService.recordSuccess(attempt, AuditSeverity.HIGH, facts(retired) + proposer(retired))
+        auditService.recordSuccess(
+            attempt,
+            AuditSeverity.HIGH,
+            facts(retired) + proposer(retired) +
+                AccountingAuditCommands.reasonLength(command.reason),
+        )
         return retired
     }
+
+    private fun requireToleranceReason(
+        attempt: ControlAttempt,
+        reason: String?,
+        missing: String,
+    ) = controls.requireReason(
+        attempt,
+        reason,
+        failure = {
+            InvalidOperationException(
+                code = PostingErrorCodes.EXCHANGE_RATE_TOLERANCE_REASON_REQUIRED,
+                safeDetail = missing,
+            )
+        },
+        tooLong = {
+            AccountingControls.reasonTooLong(
+                PostingErrorCodes.EXCHANGE_RATE_TOLERANCE_REASON_TOO_LONG,
+            )
+        },
+    )
 
     private fun lockApprovedBand(
         command: ExchangeRateToleranceDecisionCommand,
@@ -380,7 +401,7 @@ data class ProposeExchangeRateToleranceCommand(
     val maxRateAgeDays: Int = 0,
 )
 
-/** A decision on one tolerance: approve, reject (with [reason]), withdraw or retire. */
+/** An act on one tolerance: approve, withdraw, or reject and retire with a [reason]. */
 data class ExchangeRateToleranceDecisionCommand(
     val organisationId: UUID,
     val toleranceId: UUID,

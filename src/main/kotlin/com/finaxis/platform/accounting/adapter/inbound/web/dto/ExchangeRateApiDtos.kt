@@ -58,9 +58,26 @@ data class ProposeExchangeRatesRequest(
     val rates: List<@Valid ProposeExchangeRateItemRequest>? = null,
 )
 
+/** Request payload that approves 1 to 100 pending rates, all or none. */
+data class ApproveExchangeRatesRequest(
+    @field:NotNull
+    @field:Size(min = 1, max = EXCHANGE_RATE_MAX_BATCH)
+    val rateIds: List<@NotNull UUID>? = null,
+)
+
+/** Request payload that rejects 1 to 100 pending rates for one reason, all or none. */
+data class RejectExchangeRatesRequest(
+    @field:NotNull
+    @field:Size(min = 1, max = EXCHANGE_RATE_MAX_BATCH)
+    val rateIds: List<@NotNull UUID>? = null,
+    @field:Schema(description = "Required, at most 500 characters; kept on each rate.")
+    val reason: String? = null,
+)
+
 /**
- * Request payload of a rejection. The reason is optional on the wire because the service owns
- * that it is required, records its absence as a `DENIED` audit row and bounds its length.
+ * Request payload of a rejection, a revocation or a retirement. The reason is optional on the wire
+ * because the service owns that it is required, records its absence as a `DENIED` audit row and
+ * bounds its length.
  */
 data class ExchangeRateReasonRequest(
     val reason: String? = null,
@@ -81,7 +98,7 @@ data class ProposeExchangeRateToleranceRequest(
     val maxRateAgeDays: Int? = null,
 )
 
-/** Public representation of a proposed batch, in the order the request named its rates. */
+/** The rates one request proposed or decided, in the order it named them. */
 data class ExchangeRateBatchResponse(
     val items: List<ExchangeRateResponse>,
 )
@@ -107,6 +124,11 @@ data class ExchangeRateResponse(
     val decidedBy: UUID?,
     val decidedAt: OffsetDateTime?,
     val decisionReason: String?,
+    @field:Schema(description = "The approved correction that replaced a `SUPERSEDED` rate.")
+    val supersededByRateId: UUID?,
+    val revokedBy: UUID?,
+    val revokedAt: OffsetDateTime?,
+    val revocationReason: String?,
     val rowVersion: Long,
     @field:Schema(description = PEOPLE_NOTE)
     val people: List<ActorRefResponse>? = null,
@@ -127,6 +149,8 @@ data class ExchangeRateToleranceResponse(
     val decisionReason: String?,
     val retiredBy: UUID?,
     val retiredAt: OffsetDateTime?,
+    @field:Schema(description = "Null for a band that an approved successor replaced.")
+    val retirementReason: String?,
     val rowVersion: Long,
     @field:Schema(description = PEOPLE_NOTE)
     val people: List<ActorRefResponse>? = null,
@@ -157,12 +181,16 @@ fun ExchangeRateSnapshot.toResponse(people: Map<UUID, ActorRef>? = null) =
         decidedBy = decidedBy,
         decidedAt = decidedAt,
         decisionReason = decisionReason,
+        supersededByRateId = supersededByRateId,
+        revokedBy = revokedBy,
+        revokedAt = revokedAt,
+        revocationReason = revocationReason,
         rowVersion = rowVersion,
         people = people?.namesOf(personIds()),
     )
 
 /** Whom this record names by id. */
-internal fun ExchangeRateSnapshot.personIds() = listOf(proposedBy, decidedBy)
+internal fun ExchangeRateSnapshot.personIds() = listOf(proposedBy, decidedBy, revokedBy)
 
 /** Projects a tolerance onto its public representation. */
 fun ExchangeRateToleranceSnapshot.toResponse(people: Map<UUID, ActorRef>? = null) =
@@ -179,6 +207,7 @@ fun ExchangeRateToleranceSnapshot.toResponse(people: Map<UUID, ActorRef>? = null
         decisionReason = decisionReason,
         retiredBy = retiredBy,
         retiredAt = retiredAt,
+        retirementReason = retirementReason,
         rowVersion = rowVersion,
         people = people?.namesOf(personIds()),
     )

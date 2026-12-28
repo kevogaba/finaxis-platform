@@ -200,6 +200,61 @@ class ExchangeRateServiceTests {
     }
 
     @Test
+    fun `a batch decision names one to a hundred rates, each once, and audits every one`() {
+        val rates =
+            service.propose(proposal(rate("1.5"), rate("1.6", date = DATE.plusDays(1))))
+        val ids = rates.map { it.id }
+        audits.saved.clear()
+
+        listOf(emptyList(), List(101) { UUID.randomUUID() }, listOf(ids[0], ids[0])).forEach {
+            assertEquals(
+                PostingErrorCodes.EXCHANGE_RATE_BATCH_INVALID,
+                assertFailsWith<ApplicationException> { service.approveAll(decisions(it)) }.code,
+            )
+        }
+        val rejected = service.rejectAll(decisions(ids.reversed(), "Wrong source"))
+
+        assertEquals(ids.reversed(), rejected.map { it.id })
+        assertEquals(setOf("Wrong source"), rejected.map { it.decisionReason }.toSet())
+        assertEquals(ids.map { it.toString() }.toSet(), audits.saved.map { it.resourceId }.toSet())
+        assertTrue(audits.saved.all { it.metadata["reasonLength"] == 12 })
+    }
+
+    @Test
+    fun `an approved rate is revoked by someone other than its approver, for a reason`() {
+        val rate = service.propose(proposal(rate("1.5"))).single()
+        assertEquals(
+            PostingErrorCodes.EXCHANGE_RATE_NOT_APPROVED,
+            assertFailsWith<ConflictException> {
+                service.revoke(decision(rate, CHECKER, "Wrong"))
+            }.code,
+        )
+        service.approve(decision(rate, CHECKER))
+        assertEquals(
+            PostingErrorCodes.EXCHANGE_RATE_REVOKER_IS_APPROVER,
+            assertFailsWith<ForbiddenOperationException> {
+                service.revoke(decision(rate, CHECKER, "Wrong"))
+            }.code,
+        )
+        assertEquals(
+            PostingErrorCodes.EXCHANGE_RATE_REASON_REQUIRED,
+            assertFailsWith<ApplicationException> { service.revoke(decision(rate, MAKER)) }.code,
+        )
+        audits.saved.clear()
+
+        val revoked = service.revoke(decision(rate, MAKER, "Wrong"))
+
+        assertEquals(ExchangeRateStatus.REVOKED, revoked.status)
+        assertEquals("exchange_rate.revoke", audits.saved.single().action)
+        assertTrue(
+            audits.saved
+                .single()
+                .metadata.values
+                .none { it.toString() == "Wrong" },
+        )
+    }
+
+    @Test
     fun `only the proposer withdraws`() {
         val rate = service.propose(proposal(rate("1.5"))).single()
 
@@ -238,6 +293,12 @@ class ExchangeRateServiceTests {
                 { service.approve(decision(rate, CHECKER)) },
             AccountingPermissions.EXCHANGE_RATE_APPROVE to
                 { service.reject(decision(rate, CHECKER, "No")) },
+            AccountingPermissions.EXCHANGE_RATE_APPROVE to
+                { service.revoke(decision(rate, CHECKER, "No")) },
+            AccountingPermissions.EXCHANGE_RATE_APPROVE to
+                { service.approveAll(decisions(listOf(rate.id))) },
+            AccountingPermissions.EXCHANGE_RATE_APPROVE to
+                { service.rejectAll(decisions(listOf(rate.id), "No")) },
             AccountingPermissions.EXCHANGE_RATE_VIEW to
                 { service.get(ORGANISATION, rate.id, CHECKER) },
             AccountingPermissions.EXCHANGE_RATE_VIEW to
@@ -322,6 +383,11 @@ class ExchangeRateServiceTests {
         actor: UUID,
         reason: String? = null,
     ) = ExchangeRateDecisionCommand(ORGANISATION, rate.id, actor, reason)
+
+    private fun decisions(
+        rateIds: List<UUID>,
+        reason: String? = null,
+    ) = DecideExchangeRatesCommand(ORGANISATION, CHECKER, rateIds, reason)
 
     private companion object {
         val ORGANISATION: UUID = UUID.fromString("22222222-2222-2222-2222-222222222222")

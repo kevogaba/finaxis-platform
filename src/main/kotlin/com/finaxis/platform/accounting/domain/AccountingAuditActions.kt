@@ -222,6 +222,13 @@ object AccountingAuditActions {
     const val EXCHANGE_RATE_WITHDRAW = "exchange_rate.withdraw"
 
     /**
+     * Someone other than its approver took an approved reference exchange rate out of force.
+     * `HIGH`: postings on that date lose their reference, and a close its closing rate. The reason
+     * stays on the rate.
+     */
+    const val EXCHANGE_RATE_REVOKE = "exchange_rate.revoke"
+
+    /**
      * A person proposed the tolerance band on declared rates, or its replacement (#444, ADR 0054).
      * `HIGH`: an approved default turns the posting check on, so the proposal is a control change.
      */
@@ -396,6 +403,7 @@ object AccountingAuditActions {
             EXCHANGE_RATE_APPROVE,
             EXCHANGE_RATE_REJECT,
             EXCHANGE_RATE_WITHDRAW,
+            EXCHANGE_RATE_REVOKE,
             EXCHANGE_RATE_TOLERANCE_PROPOSE,
             EXCHANGE_RATE_TOLERANCE_APPROVE,
             EXCHANGE_RATE_TOLERANCE_REJECT,

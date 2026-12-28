@@ -16,7 +16,8 @@ sealed class ApplicationException(
 class ResourceNotFoundException(
     code: String = "resource_not_found",
     safeDetail: String = "The requested resource was not found.",
-) : ApplicationException(code, safeDetail)
+    field: String? = null,
+) : ApplicationException(code, safeDetail, field = field)
 
 /** Raised when a request conflicts with the current resource state. */
 class ConflictException(
@@ -30,7 +31,8 @@ class ConflictException(
 open class ForbiddenOperationException(
     code: String = "forbidden",
     safeDetail: String = "You are not permitted to perform this action.",
-) : ApplicationException(code, safeDetail) {
+    field: String? = null,
+) : ApplicationException(code, safeDetail, field = field) {
     /**
      * The authenticated user the refusal is about, for a refusal raised before any request context
      * names one (a JWT-only caller choosing an organisation): the denial audit uses it when the
