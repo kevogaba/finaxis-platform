@@ -6,10 +6,12 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.member.adapter.inbound.web.dto.ChangeEmployerRequest
+import com.finaxis.platform.member.adapter.inbound.web.dto.EmployerOptionResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.EmployerResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.EmployerVersionRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.RegisterEmployerRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.RejectEmployerRequest
+import com.finaxis.platform.member.adapter.inbound.web.dto.toOptionResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.employer.ChangeEmployerCommand
 import com.finaxis.platform.member.application.employer.EmployerFilter
@@ -92,6 +94,36 @@ class EmployerController(
                     result.items.map { it.toResponse() },
                     MemberPermissions.EMPLOYER_VIEW,
                 ),
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+
+    /** Lists the employers an application may name. */
+    @GetMapping("/capture-options")
+    @Operation(
+        summary = "List the employers an application may name",
+        description =
+            "The ACTIVE employers by code, with id, code and name only. `q` matches part of a " +
+                "name or code in any case. Requires `member.capture`, tenant-wide or at any " +
+                "branch, and no `employer.view`.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Employer page"),
+        ApiResponse(
+            responseCode = "422",
+            description = "`q` is over 200 characters or holds characters that are not allowed",
+        ),
+    )
+    fun captureOptions(
+        @RequestParam(required = false) q: String?,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<EmployerOptionResponse> {
+        val result = employers.captureOptions(MemberCaller.tenant(), q, page, size)
+        return apiPageOf(
+            items = result.items.map { it.toOptionResponse() },
             number = page,
             size = size,
             totalItems = result.totalItems,

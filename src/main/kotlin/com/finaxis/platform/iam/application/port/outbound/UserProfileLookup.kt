@@ -13,6 +13,8 @@ data class ProfileOrganisation(
     val code: String,
     val name: String,
     val status: OrganisationStatus,
+    /** ISO 3166-1 alpha-2: the country a phone number without a `+` is read in. */
+    val countryCode: String,
 )
 
 /**

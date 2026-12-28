@@ -120,6 +120,7 @@ data class DataSubjectRequestSearch(
     val organisationId: UUID,
     val status: DataSubjectRequestStatus?,
     val overdueBefore: LocalDate?,
+    val memberId: UUID?,
     val page: Int,
     val size: Int,
 )
@@ -131,7 +132,14 @@ data class DataSubjectRequestPage(
 )
 
 /** The persistence port of `data_subject_request`. */
+@Suppress("TooManyFunctions") // One method per query of the port.
 interface DataSubjectRequestStore {
+    /** The members among [memberIds] by id, in one read. */
+    fun named(
+        organisationId: UUID,
+        memberIds: Collection<UUID>,
+    ): Map<UUID, NamedMember>
+
     /** Inserts an `OPEN` request. */
     fun insert(request: NewDataSubjectRequest): DataSubjectRequest
 
@@ -179,9 +187,13 @@ interface DataSubjectRequestStore {
 /** A member whose records are past the period they are kept for. */
 data class ExpiredRecord(
     val memberId: UUID,
+    val memberNumber: String?,
+    val displayName: String,
     val memberStatus: String,
     val closedOn: LocalDate,
-)
+) {
+    override fun toString(): String = "ExpiredRecord([redacted])"
+}
 
 /** One page of expired records. */
 data class ExpiredRecordPage(
@@ -200,6 +212,14 @@ data class ExpiredRecordSearch(
     val page: Int,
     val size: Int,
 )
+
+/** Whose a row is: the number, null before admission, and the name, `[erased]` once erased. */
+data class NamedMember(
+    val memberNumber: String?,
+    val displayName: String,
+) {
+    override fun toString(): String = "NamedMember([redacted])"
+}
 
 /** What erasure and its checks read of a member; nothing is decrypted. */
 data class ErasureMember(

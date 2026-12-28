@@ -13,6 +13,7 @@ import com.finaxis.platform.member.application.privacy.ErasureMember
 import com.finaxis.platform.member.application.privacy.ExpiredRecordPage
 import com.finaxis.platform.member.application.privacy.ExpiredRecordSearch
 import com.finaxis.platform.member.application.privacy.MemberErasureStore
+import com.finaxis.platform.member.application.privacy.NamedMember
 import com.finaxis.platform.member.application.privacy.ResponseDeadline
 import com.finaxis.platform.member.domain.DataSubjectRequestKind
 import com.finaxis.platform.member.domain.DataSubjectRequestStatus
@@ -26,6 +27,7 @@ import java.util.UUID
 data class DataSubjectRequestFilter(
     val status: DataSubjectRequestStatus?,
     val overdue: Boolean,
+    val memberId: UUID?,
     val page: Int,
     val size: Int,
 )
@@ -34,6 +36,8 @@ data class DataSubjectRequestFilter(
 data class DataSubjectRequestView(
     val request: DataSubjectRequest,
     val overdue: Boolean,
+    /** Whose request it is. */
+    val member: NamedMember? = null,
     /** For an erasure, the member as the approver is to check them. */
     val subject: ErasureMember? = null,
 )
@@ -80,12 +84,14 @@ class DataSubjectRequestQueryService(
                     actor.organisationId,
                     filter.status,
                     today.takeIf { filter.overdue },
+                    filter.memberId,
                     filter.page,
                     filter.size,
                 ),
             )
+        val named = requests.named(actor.organisationId, page.items.map { it.memberId }.distinct())
         return DataSubjectRequestViewPage(
-            page.items.map { it.viewOn(today) },
+            page.items.map { it.viewOn(today).copy(member = named[it.memberId]) },
             page.totalItems,
         )
     }
@@ -106,7 +112,29 @@ class DataSubjectRequestQueryService(
             } else {
                 null
             }
-        return request.viewOn(deadlines.today(actor.organisationId)).copy(subject = subject)
+        return request
+            .viewOn(deadlines.today(actor.organisationId))
+            .copy(
+                member =
+                    requests
+                        .named(actor.organisationId, listOf(request.memberId))[request.memberId],
+                subject = subject,
+            )
+    }
+
+    /**
+     * The days the tenant's regulatory pack gives to answer a request, or null where it states
+     * none and a new request must carry its own due date. For whoever records one.
+     */
+    @GatedRead
+    @Transactional(readOnly = true)
+    fun responseDays(actor: MemberActor): Long? {
+        guard.requireTenantPermission(
+            actor.actorId,
+            actor.organisationId,
+            MemberPermissions.REQUEST_MANAGE,
+        )
+        return deadlines.days(actor.organisationId)
     }
 
     /**

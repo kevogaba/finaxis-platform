@@ -50,6 +50,27 @@ data class TenantSettingDefinition(
     }
 }
 
+/** The setting that holds the wording version members consent to for one purpose (MG-16). */
+private fun consentWording(
+    key: String,
+    label: String,
+    purpose: String,
+    group: String,
+) = TenantSettingDefinition(
+    key = key,
+    valueType = TenantSettingValueType.STRING,
+    sensitive = false,
+    platformAdminOnly = false,
+    defaultValue = null,
+    label = label,
+    description =
+        "The version of the wording members read when they consent to $purpose: 1 to 40 " +
+            "letters, digits, '.', '_' or '-'. An officer is offered it when recording a " +
+            "consent. Unset, they type the version from the form.",
+    group = group,
+    pattern = Regex("[A-Za-z0-9._-]{1,40}"),
+)
+
 /**
  * Authoritative registry of the setup-level tenant settings this platform supports. Commands
  * validate keys and values against this catalog; arbitrary keys are rejected. See
@@ -138,6 +159,15 @@ object TenantSettingCatalog {
      * completion of an exit (#547c) enforces it.
      */
     const val MEMBER_EXIT_SIGNED_REQUEST_KEY = "member_exit_signed_request_required"
+
+    /** The version of the wording members consent to now, one key per purpose (MG-16). */
+    const val CONSENT_WORDING_PROCESSING_KEY = "member_consent_wording_processing"
+
+    /** As [CONSENT_WORDING_PROCESSING_KEY], for marketing messages. */
+    const val CONSENT_WORDING_MARKETING_KEY = "member_consent_wording_marketing"
+
+    /** As [CONSENT_WORDING_PROCESSING_KEY], for a credit reference bureau. */
+    const val CONSENT_WORDING_CREDIT_BUREAU_KEY = "member_consent_wording_credit_bureau"
 
     private const val UUID_PATTERN =
         "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -371,6 +401,24 @@ object TenantSettingCatalog {
                         "accounts can post the fee.",
                 group = GROUP_MEMBERS,
                 pattern = Regex(UUID_PATTERN),
+            ),
+            consentWording(
+                CONSENT_WORDING_PROCESSING_KEY,
+                "Consent wording: processing",
+                "holding and processing their data",
+                GROUP_MEMBERS,
+            ),
+            consentWording(
+                CONSENT_WORDING_MARKETING_KEY,
+                "Consent wording: marketing",
+                "marketing messages",
+                GROUP_MEMBERS,
+            ),
+            consentWording(
+                CONSENT_WORDING_CREDIT_BUREAU_KEY,
+                "Consent wording: credit bureau",
+                "sharing their data with a credit reference bureau",
+                GROUP_MEMBERS,
             ),
             TenantSettingDefinition(
                 key = PAYMENTS_MAPPING_SET_KEY,

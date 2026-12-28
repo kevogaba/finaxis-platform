@@ -244,6 +244,7 @@ class MemberErasureApiIntegrationTests
                     .expect(200)
                     .required("items")
                     .values()
+                    .onEach { assertTrue(it.text("display_name").isNotBlank()) }
                     .map { it.text("member_id") }
                     .toSet()
 

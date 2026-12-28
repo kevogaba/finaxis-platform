@@ -38,9 +38,12 @@ class ResponseDeadline(
     fun dueOn(
         organisationId: UUID,
         receivedOn: LocalDate,
-    ): LocalDate? =
+    ): LocalDate? = days(organisationId)?.let(receivedOn::plusDays)
+
+    /** The response period the tenant's pack states today, or null where none does. */
+    fun days(organisationId: UUID): Long? =
         try {
-            receivedOn.plusDays(responseDays(organisationId, today(organisationId)))
+            responseDays(organisationId, today(organisationId))
         } catch (refusal: ConflictException) {
             if (refusal.code !in ABSENT) throw refusal
             null

@@ -147,6 +147,33 @@ class EmployerService(
         return store.search(actor.organisationId, filter.copy(q = checks.query(filter.q)))
     }
 
+    /**
+     * The `ACTIVE` employers an officer may name in an application, by code, under
+     * `member.capture` at any branch: they need not hold `employer.view` to record who a member
+     * works for, and see no proposal.
+     */
+    @GatedRead
+    @Transactional(readOnly = true)
+    fun captureOptions(
+        actor: MemberActor,
+        q: String?,
+        page: Int,
+        size: Int,
+    ): EmployerPage {
+        val visibility =
+            guard.mutationBranchVisibility(
+                actor.actorId,
+                actor.organisationId,
+                MemberPermissions.CAPTURE,
+            )
+        if (visibility.isNone) throw MissingPermissionException(MemberPermissions.CAPTURE)
+        requireValidPage(page, size)
+        return store.search(
+            actor.organisationId,
+            EmployerFilter(EmployerStatus.ACTIVE, null, checks.query(q), page, size),
+        )
+    }
+
     /** One employer; another tenant's is not found. */
     @GatedRead
     @Transactional(readOnly = true)

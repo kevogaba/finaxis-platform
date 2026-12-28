@@ -2,6 +2,7 @@ package com.finaxis.platform.member.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.EMPLOYER
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.transaction.support.TransactionTemplate
@@ -105,6 +107,26 @@ class EmployerApiIntegrationTests
             listOf("employer.approve", "employer.reject").forEach { action ->
                 assertEquals(listOf("HIGH" to true), dsl.selfApprovals(tenant.id, action))
             }
+        }
+
+        @Test
+        fun `an officer who captures members picks an active employer without the register`() {
+            val tenant = registry()
+            val active = approved(tenant, "E-1", "Mlima Estates", "CO-1")
+            create(tenant.maker, "E-2", "Mlima Tea", null).expect(201)
+            val officer = seedUser("employer-picker")
+            fixture.grantTenantPermissionsWithViews(tenant.id, officer, MemberPermissions.CAPTURE)
+
+            fun options(user: UUID) =
+                mockMvc.get("${ApiPaths.EMPLOYERS}/capture-options?q=mlima") {
+                    with(authentication(token(tenant.id, user)))
+                }
+            // The second one waits for its approval, so it cannot be named yet.
+            val option = options(officer).expect(200).required("items").single()
+            assertEquals(setOf("id", "code", "name"), option.fields())
+            assertEquals("$active", option.text("id"))
+            read(token(tenant.id, officer), active).expect(403)
+            options(seedUser("employer-stranger")).expect(403)
         }
 
         @Test

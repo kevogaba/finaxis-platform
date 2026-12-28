@@ -97,6 +97,12 @@ data class MemberConsentResponse(
 data class MemberConsentsResponse(
     val memberId: UUID,
     val current: List<MemberConsentResponse>,
+    @field:Schema(
+        description =
+            "The wording version the society uses now for each purpose, from its settings; a " +
+                "purpose whose setting is unset has none.",
+    )
+    val currentWordings: Map<ConsentPurpose, String>,
     val history: ApiPage<MemberConsentResponse>,
 )
 
@@ -157,6 +163,9 @@ data class DataSubjectMutationResponse(
 data class DataSubjectRequestResponse(
     val id: UUID,
     val memberId: UUID,
+    @field:Schema(description = "Null before admission.")
+    val memberNumber: String?,
+    val displayName: String?,
     val kind: DataSubjectRequestKind,
     val status: DataSubjectRequestStatus,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
@@ -182,9 +191,20 @@ data class DataSubjectRequestResponse(
 /** A member whose records are past the period they are kept for. */
 data class ExpiredRecordResponse(
     val memberId: UUID,
+    @field:Schema(description = "Null for an applicant who was never admitted.")
+    val memberNumber: String?,
+    val displayName: String,
     val memberStatus: String,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     val closedOn: LocalDate,
+)
+
+/** The period the regulatory pack gives to answer a request. */
+data class DataSubjectResponsePeriodResponse(
+    @field:Schema(
+        description = "Null where no pack states one: a new request then needs a `due_on`.",
+    )
+    val responseDays: Long?,
 )
 
 /** The register entry of an export. */
@@ -574,6 +594,8 @@ fun DataSubjectRequest.toMutationResponse() = DataSubjectMutationResponse(id, st
 /** This request as served. */
 fun DataSubjectRequestView.toResponse() =
     request.toResponse(overdue).copy(
+        memberNumber = member?.memberNumber,
+        displayName = member?.displayName,
         subject =
             subject?.let {
                 ErasureSubjectResponse(it.memberNumber, it.displayName, it.subject.status.name)
@@ -584,6 +606,8 @@ private fun DataSubjectRequest.toResponse(overdue: Boolean) =
     DataSubjectRequestResponse(
         id = id,
         memberId = memberId,
+        memberNumber = null,
+        displayName = null,
         kind = kind,
         status = status,
         receivedOn = receivedOn,
@@ -597,7 +621,8 @@ private fun DataSubjectRequest.toResponse(overdue: Boolean) =
     )
 
 /** This record as served. */
-fun ExpiredRecord.toResponse() = ExpiredRecordResponse(memberId, memberStatus, closedOn)
+fun ExpiredRecord.toResponse() =
+    ExpiredRecordResponse(memberId, memberNumber, displayName, memberStatus, closedOn)
 
 /** The export as served. */
 fun MemberDataExport.toResponse() =

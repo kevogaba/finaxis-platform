@@ -21,10 +21,12 @@ import org.springframework.http.HttpHeaders
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import tools.jackson.databind.JsonNode
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -63,7 +65,11 @@ class MemberPrivacyApiIntegrationTests
             // A refusal of what was never granted opens no case.
             consent(officer, id, "CREDIT_BUREAU", false).expect(201)
 
+            dsl.storeSetting(tenant.id, "member_consent_wording_marketing", "v2")
             val read = get(officer, "${ApiPaths.MEMBERS}/$id/consents").expect(200)
+            val wordings = read.required("current_wordings")
+            assertEquals(setOf("MARKETING"), wordings.fields())
+            assertEquals("v2", wordings.text("MARKETING"))
             assertEquals(
                 3,
                 read
@@ -123,6 +129,15 @@ class MemberPrivacyApiIntegrationTests
                 get(officer, "${ApiPaths.DATA_SUBJECT_REQUESTS}?overdue=true").expect(200)
             assertEquals(1, overdue.required("page").required("total_items").asInt())
             assertEquals(late, overdue.required("items")[0].text("id"))
+            assertEquals(NAME, overdue.required("items")[0].text("display_name"))
+            assertNull(overdue.required("items")[0].nullable("member_number"))
+            val route = ApiPaths.DATA_SUBJECT_REQUESTS
+            assertEquals(2, get(officer, "$route?member_id=$id").expect(200).total())
+            assertEquals(0, get(officer, "$route?member_id=$group").expect(200).total())
+            // No pack states a period here, which is why a due date was asked for above.
+            val period = get(officer, "$route/response-period").expect(200)
+            assertNull(period.nullable("response_days"))
+            get(tenant.maker, "$route/response-period").expect(403)
             assertTrue(overdue.required("items")[0].required("overdue").asBoolean())
             assertTrue(reminder.remind() >= 1)
 
@@ -151,6 +166,8 @@ class MemberPrivacyApiIntegrationTests
                     .asInt(),
             )
         }
+
+        private fun JsonNode.total(): Int = required("page").required("total_items").asInt()
 
         /** Gives [id] a replaced number, a next of kin, a job and a group to sign for. */
         private fun registered(

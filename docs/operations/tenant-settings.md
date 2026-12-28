@@ -44,6 +44,9 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_member_changes` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_kyc_reviews` | `BOOLEAN` | no | no | `true` |
 | `member_exited_retention_years` | `INT` | no | no | none |
+| `member_consent_wording_processing` | `STRING` | no | no | none |
+| `member_consent_wording_marketing` | `STRING` | no | no | none |
+| `member_consent_wording_credit_bureau` | `STRING` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
 | `member_fee_mapping_set_id` | `STRING` | no | no | none |
 | `require_maker_checker_for_cash_transfers` | `BOOLEAN` | no | no | `true` |

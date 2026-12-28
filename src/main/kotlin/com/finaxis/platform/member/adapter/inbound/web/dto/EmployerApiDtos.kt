@@ -98,3 +98,13 @@ internal fun Employer.toResponse() =
         proposalWithdrawn = proposalWithdrawn,
         rowVersion = rowVersion,
     )
+
+/** An active employer as an officer picks it for an application. */
+data class EmployerOptionResponse(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+/** This employer as a choice. */
+internal fun Employer.toOptionResponse() = EmployerOptionResponse(id, code, name)

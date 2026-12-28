@@ -114,8 +114,14 @@ class JooqMemberErasureStore(
         return ExpiredRecordPage(
             items =
                 dsl
-                    .select(MEMBER.ID, MEMBER.STATUS, MEMBER.EXITED_ON, closedAt)
-                    .from(MEMBER)
+                    .select(
+                        MEMBER.ID,
+                        MEMBER.STATUS,
+                        MEMBER.EXITED_ON,
+                        closedAt,
+                        MEMBER.MEMBER_NUMBER,
+                        MEMBER.DISPLAY_NAME,
+                    ).from(MEMBER)
                     .where(where)
                     .orderBy(MEMBER.ID)
                     .limit(search.size)
@@ -123,6 +129,8 @@ class JooqMemberErasureStore(
                     .fetch { row ->
                         ExpiredRecord(
                             memberId = checkNotNull(row.value1()),
+                            memberNumber = row.value5(),
+                            displayName = checkNotNull(row.value6()),
                             memberStatus = checkNotNull(row.value2()),
                             closedOn = row.value3() ?: checkNotNull(row.value4()).toLocalDate(),
                         )

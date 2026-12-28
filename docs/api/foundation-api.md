@@ -707,7 +707,8 @@ Profile response example:
     "id": "11111111-1111-7111-8111-111111111111",
     "code": "acme-corp",
     "name": "Acme Financial Services",
-    "status": "ACTIVE"
+    "status": "ACTIVE",
+    "country_code": "KE"
   },
   "membership": {
     "id": "22222222-2222-7222-8222-222222222222",
@@ -746,6 +747,9 @@ Profile response example:
   ]
 }
 ```
+
+`organisation.country_code` is the ISO 3166-1 alpha-2 country the institution is registered in. A
+telephone number stated without a `+` is read as one of that country.
 
 `branches` and `roles` list each entry once and only while it is current: a branch appears only
 while it is `ACTIVE` (a `SUSPENDED` or `CLOSED` branch is omitted, as it is from the selection
@@ -2381,7 +2385,8 @@ ones included) is a `403` too.
 | `POST /api/v1/members/{member_id}/consents` | `member_consent.record`, home branch | `201` `{id}` |
 | `GET /api/v1/members/{member_id}/consents` | `member.view`, home branch | `200`, current and history |
 | `POST /api/v1/data-subject-requests` | `data_subject_request.manage` | `201` mutation answer |
-| `GET /api/v1/data-subject-requests` | `data_subject_request.view` | `200`, a page |
+| `GET /api/v1/data-subject-requests?status&overdue&member_id&page&size` | `data_subject_request.view` | `200`, a page |
+| `GET /api/v1/data-subject-requests/response-period` | `data_subject_request.manage` | `200` `{response_days}` |
 | `GET /api/v1/data-subject-requests/{request_id}` | `data_subject_request.view` | `200` |
 | `GET /api/v1/data-subject-requests/expired-records` | `data_subject_request.view` | `200`, a page |
 | `GET /api/v1/data-subject-requests/{request_id}/export` | `data_subject_request.manage` | `200` |
@@ -2393,7 +2398,13 @@ A mutation answers `{id, status, row_version}`; the request permissions are tena
 body is `purpose`, optional `channel` (`MARKETING` only), `granted`, `method` and
 `wording_version`. A request body is `member_id`, `kind` (`ACCESS`, `RECTIFICATION`, `ERASURE`,
 `OBJECTION`), optional `received_on` (default the business date) and `due_on`, which is required
-when no pack states a response period and refused when it differs from the pack's. `complete`
+when no pack states a response period and refused when it differs from the pack's;
+`response-period` says which (`response_days`, `null` where none is stated). Each request and each
+expired record has the member's `member_number` (`null` before admission) and `display_name`, which
+need no `member.view`. The consents read has `current_wordings`, the wording version in use per
+purpose, from the tenant settings `member_consent_wording_processing`, `..._marketing` and
+`..._credit_bureau`; a purpose whose setting is unset is absent, and nothing refuses another
+version. `complete`
 takes `outcome_code` and never completes an erasure; `refuse` takes `reason`, which is not kept
 for an erased member.
 
@@ -2430,6 +2441,7 @@ to list and read.
 | Method and path | Permission | Answer |
 | --- | --- | --- |
 | `GET /api/v1/tenant/employers?status&pending&q&page&size` | `employer.view` | `200` page, by code |
+| `GET /api/v1/tenant/employers/capture-options?q&page&size` | `member.capture`, tenant-wide or at any branch | `200` page of `ACTIVE` employers, by code: `{id, code, name}` |
 | `GET /api/v1/tenant/employers/{employer_id}` | `employer.view` | `200` the employer |
 | `POST /api/v1/tenant/employers` `{code, name, check_off_code}` | `employer.manage` | `201` `PENDING_APPROVAL` |
 | `PUT .../{employer_id}` `{row_version, name, check_off_code}` | `employer.manage` | `200` |

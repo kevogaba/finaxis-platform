@@ -513,6 +513,7 @@ object SegregationRegistry {
             "GET /api/{version}/receipts|member_id" to ResourceKind.CHANGED_MEMBER,
             // And the seeded cheque (#580).
             "GET /api/{version}/cheques|member_id" to ResourceKind.CHANGED_MEMBER,
+            "GET /api/{version}/data-subject-requests|member_id" to ResourceKind.MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
@@ -879,6 +880,7 @@ object SegregationRegistry {
             "GET /api/{version}/branches" to ResourceKind.BRANCH,
             "GET /api/{version}/members" to ResourceKind.MEMBER,
             "GET /api/{version}/tenant/employers" to ResourceKind.EMPLOYER,
+            "GET /api/{version}/tenant/employers/capture-options" to ResourceKind.EMPLOYER,
             // B's member signs for B's group, which the answer names.
             "GET /api/{version}/members/{member_id}/mandates" to ResourceKind.ENTITY_MEMBER,
             "GET /api/{version}/members/{member_id}/changes" to ResourceKind.MEMBER_CHANGE,
