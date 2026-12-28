@@ -75,7 +75,7 @@ class MemberExitCompletionService(
         actorId: UUID,
         hand: ExitInHand,
     ): Map<String, Any> {
-        if (actorId !in readiness.makers(hand.member, hand.exit)) return emptyMap()
+        if (actorId !in readiness.makers(hand.exit)) return emptyMap()
         if (secondPerson.requiredForCompletionBy(hand.member.organisationId)) {
             locks.deny(
                 MemberAuditActions.EXIT_COMPLETE,

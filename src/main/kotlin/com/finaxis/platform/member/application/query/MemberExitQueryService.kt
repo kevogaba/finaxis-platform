@@ -43,6 +43,8 @@ data class MemberExitView(
     val readyToComplete: Boolean,
     /** Nominees of a completed death exit whom no message can reach. */
     val nomineesToCall: List<NomineeToCall>,
+    /** Who had a hand in an open exit, so may not complete it while its switch is on. */
+    val makers: List<UUID>,
 )
 
 /**
@@ -167,20 +169,24 @@ class MemberExitQueryService(
         val open = exit.status == MemberExitStatus.REQUESTED
         val missing = if (open) readiness.missingEvidence(exit) else emptyList()
         val clearance = if (open) readiness.clearance(exit, homeBranchId) else exit.clearance
-        val ready =
-            open && today != null && today >= exit.effectiveOn && missing.isEmpty() &&
-                !exit.withdrawalPending && clearance.all { it.cleared } &&
-                !readiness.statusChangePending(exit) && !readiness.memberChangePending(exit)
+        val due = open && today != null && today >= exit.effectiveOn
+        val settled = missing.isEmpty() && clearance.all { it.cleared }
         return MemberExitView(
             exit,
             daysRemaining(exit, today),
             missing,
             emptyList(),
             clearance,
-            ready,
+            due && settled && nothingPending(exit),
             nominees.of(actor, exit, homeBranchId, today),
+            if (open) readiness.makers(exit).sorted() else emptyList(),
         )
     }
+
+    /** Whether no cancellation, status change or change of details waits on the member. */
+    private fun nothingPending(exit: MemberExit): Boolean =
+        !exit.withdrawalPending && !readiness.statusChangePending(exit) &&
+            !readiness.memberChangePending(exit)
 
     private fun daysRemaining(
         exit: MemberExit,

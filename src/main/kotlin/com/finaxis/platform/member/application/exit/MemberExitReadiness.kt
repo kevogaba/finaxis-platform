@@ -3,7 +3,6 @@ package com.finaxis.platform.member.application.exit
 import com.finaxis.platform.member.MemberExitFacts
 import com.finaxis.platform.member.MemberExitSettings
 import com.finaxis.platform.member.application.MemberDocumentStore
-import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.change.MemberRevisionStore
 import com.finaxis.platform.member.application.status.MemberStatusRequestStore
 import com.finaxis.platform.member.domain.MemberExitEvidence
@@ -64,14 +63,11 @@ class MemberExitReadiness(
      * Everyone who had a hand in [exit]: whoever recorded it, stated its resolution or attached
      * its evidence.
      */
-    fun makers(
-        member: MemberRecord,
-        exit: MemberExit,
-    ): Set<UUID> {
+    fun makers(exit: MemberExit): Set<UUID> {
         val evidence = setOfNotNull(exit.deathRecordDocumentId, exit.signedFormDocumentId)
         val attachers =
             documents
-                .current(member.organisationId, member.id)
+                .current(exit.organisationId, exit.memberId)
                 .filter { it.id in evidence }
                 .mapNotNull { it.createdBy }
         return setOfNotNull(exit.requestedBy, exit.resolutionRecordedBy) + attachers

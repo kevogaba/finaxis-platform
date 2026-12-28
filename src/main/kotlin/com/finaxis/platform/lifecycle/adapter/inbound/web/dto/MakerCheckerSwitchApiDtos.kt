@@ -43,3 +43,15 @@ data class SwitchOffRequestResponse(
     )
     val people: List<ActorRefResponse>? = null,
 )
+
+/** Which decisions of the tenant need a second person. */
+data class SwitchStatesResponse(
+    val switches: List<SwitchStateResponse>,
+)
+
+/** One maker-checker switch. */
+data class SwitchStateResponse(
+    @field:Schema(example = "require_maker_checker_for_employers")
+    val setting: String,
+    val secondPersonRequired: Boolean,
+)
