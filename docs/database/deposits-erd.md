@@ -254,16 +254,30 @@ STD, TENANT.
 | `hold_kind` | `TEXT` | no | `LOAN_COLLATERAL`, `GUARANTEE_LIEN`, `UNCLEARED`, `LEGAL` |
 | `amount` | Money | no | `> 0`; lowered by a partial release |
 | `obligation_reference` | `TEXT` | no | 1-200; for `LEGAL` the order's reference, a reason |
-| `status` | `TEXT` | no | `REQUESTED`, `ACTIVE`, `REFUSED`, `RELEASED`, `OFFSET`; the second and third only for `LEGAL` before a decision |
-| `placed_by`, `placed_at` | | no | Who asked |
-| `approved_by`, `approved_at`, `self_approved` | | yes | Set for a decided `LEGAL` hold |
-| `release_requested_by`, `released_by`, `ended_at` | | yes | |
+| `status` | `TEXT` | no | `ACTIVE`, `RELEASED`, `OFFSET` |
+| `ended_by`, `ended_at` | | yes | Set exactly once it is no longer `ACTIVE` |
 
-`uq_deposit_hold_obligation (organisation_id, hold_kind, obligation_reference) WHERE status IN
-('REQUESTED', 'ACTIVE')`: a pledge backs one obligation, whichever account it is on.
+`uq_deposit_hold_pledge (organisation_id, hold_kind, obligation_reference) WHERE status = 'ACTIVE'
+AND hold_kind <> 'LEGAL'`: a pledge backs one obligation, whichever account it is on.
+`uq_deposit_hold_legal (organisation_id, deposit_account_id, obligation_reference)` for the active
+legal ones, because one order may name several accounts.
 
-Privileges: `SELECT, INSERT`, `UPDATE` of `amount`, `obligation_reference`, the state columns and
-the stamps.
+Privileges: `SELECT, INSERT`, `UPDATE` of `amount`, `obligation_reference`, `status`, the two
+`ended_` columns and the stamps.
+
+A legal order is asked for and approved as a `deposit_account_request`, which gains:
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `kind` | `TEXT` | no | Two more: `PLACE_HOLD`, `RELEASE_HOLD` |
+| `hold_amount` | Money | yes | `> 0`; exactly for `PLACE_HOLD` |
+| `hold_reference` | `TEXT` | yes | 1-200, the order's own reference; exactly for `PLACE_HOLD`; reason |
+| `deposit_hold_id` | `UUID` | yes | A hold of the same account: the one an approved order placed, or the one to release |
+
+> **As built** (`V128`, #590). The sum of the active holds is worked out with every read of an
+> account, never stored. Every change of a hold moves the account's `row_version` in the same
+> transaction, so a payment that began before cannot miss it. It adds no permission: the family's
+> `maintain` and `approve` codes cover a legal hold as they cover a freeze.
 
 ## Opening detail (#591)
 
@@ -486,15 +500,13 @@ rule). Each migration seeds its own with `kind`, `grant_scope` and view requirem
 | `…011` | `savings.maintain` | `MUTATION`, `MEDIUM`; requires `member.view` too | #588 |
 | `…012` | `savings.approve` | `MUTATION`, `HIGH` | #588 |
 | `…013` | `savings.transfer` | `MUTATION`, `HIGH` | #588, for #589 |
-| `…014` | `bosa_deposit.hold` | `MUTATION`, `HIGH` | #590 |
-| `…015` | `savings.hold` | `MUTATION`, `HIGH` | #590 |
-| `…016` | `bosa_interest.prepare` | `MUTATION`, `MEDIUM`; requires `bosa_deposit.view` | #593 |
-| `…017` | `bosa_interest.approve` | `MUTATION`, `HIGH`; requires the same | #593 |
-| `…018` | `savings.withdraw` | `MUTATION`, `HIGH` | #595 |
-| `…019` | `unclaimed_asset.manage` | `MUTATION`, `MEDIUM`; requires `savings.view` | #599 |
-| `…020` | `unclaimed_asset.approve` | `MUTATION`, `HIGH`; requires the same | #599 |
-| `…021` | `bosa_deposit.offset` | `MUTATION`, `HIGH` | #600 |
-| `…022` | `savings.offset` | `MUTATION`, `HIGH` | #600 |
+| `…014` | `bosa_interest.prepare` | `MUTATION`, `MEDIUM`; requires `bosa_deposit.view` | #593 |
+| `…015` | `bosa_interest.approve` | `MUTATION`, `HIGH`; requires the same | #593 |
+| `…016` | `savings.withdraw` | `MUTATION`, `HIGH` | #595 |
+| `…017` | `unclaimed_asset.manage` | `MUTATION`, `MEDIUM`; requires `savings.view` | #599 |
+| `…018` | `unclaimed_asset.approve` | `MUTATION`, `HIGH`; requires the same | #599 |
+| `…019` | `bosa_deposit.offset` | `MUTATION`, `HIGH` | #600 |
+| `…020` | `savings.offset` | `MUTATION`, `HIGH` | #600 |
 
 Each mutation requires the view of its own family. `maintain` opens accounts, sets plans, routes and
 instructions, and asks for what `approve` decides. #589 has no migration, so #588 seeds the
@@ -530,7 +542,7 @@ planted violation. Each runs once for each family, and neither reads the other's
 | Accrued interest | For each product and branch, the accounts' accrued interest less the last `carried_out` equals what was posted to interest payable and not paid | #592 |
 | Days | No calendar day between the first and the last run is missing | #592 |
 | Declared interest | The allocations of a posted declaration equal its journals, and those of an appropriation are within its line | #593 |
-| Holds | No active hold but a legal one is above its account's balance | #590 |
+| Holds | No active hold but a legal one is above its account's balance | #591 |
 
 ## Personal data
 
@@ -538,7 +550,7 @@ planted violation. Each runs once for each family, and neither reads the other's
 | --- | --- | --- |
 | `deposit_account` | The child's name and date of birth; the account's own name | Overwritten |
 | `deposit_account_request`, `deposit_offset` | Reasons | Overwritten with a fixed text |
-| `deposit_hold` | A legal order's reference | Overwritten once the hold has ended |
+| `deposit_hold`, `deposit_account_request` | A legal order's reference | Overwritten; the money stays held |
 | `savings_withdrawal` | Who signed | Kept: ids only |
 
 `deposits` registers a `MemberDataEraser` for each, a `TenantCiphertextSource` for the envelopes,

@@ -837,8 +837,13 @@ The terms go to the change log (module `deposits`, entity types `deposit_product
 - `deposit_account_request.create`, `.approve`, `.reject` and `.withdraw`, resource type
   `DEPOSIT_ACCOUNT_REQUEST`, severity `HIGH`, with `depositAccountId`, `kind` and `status`, and
   `selfApproved` where the person who asked approved. A self-decision or a withdrawal by another
-  person is one `DENIED` row with `refusalCode`, written independently.
-- `deposit_movement.credit`, `.reverse` and `.transfer` (one row for each account), resource type `DEPOSIT_MOVEMENT`, severity `HIGH`, with
+  person is one `DENIED` row with `refusalCode`, written independently. A request about a legal hold
+  names it (`depositHoldId`), never the order or its amount.
+- `deposit_hold.place`, `.lower` and `.release` (#590), for a pledge, resource type
+  `DEPOSIT_ACCOUNT`, with `depositHoldId` and `holdKind`, in the lender's name; never the amount or
+  the obligation. A legal hold's record is its request's.
+- `deposit_movement.credit`, `.reverse` and `.transfer` (one row for each account), resource type
+  `DEPOSIT_MOVEMENT`, severity `HIGH`, with
   `family`, `depositAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`, and
   `signedBy`, the member ids of the signatories, where some had to sign; never the amount.
 

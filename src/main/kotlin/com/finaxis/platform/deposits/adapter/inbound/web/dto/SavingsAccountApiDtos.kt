@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -105,6 +106,11 @@ data class SavingsAccountResponse(
     val currencyCode: String,
     @field:Schema(example = "25000.00")
     val balance: String,
+    @field:Schema(
+        example = "20000.00",
+        description = "The balance less what is held; zero when a legal order names more.",
+    )
+    val availableBalance: String,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     @field:Schema(example = DATE_EXAMPLE, type = "string")
     val openedOn: LocalDate,
@@ -142,6 +148,7 @@ internal fun DepositAccount.toSavingsResponse() =
         status = status,
         currencyCode = currencyCode,
         balance = ledgerBalance.inCurrency(currencyCode),
+        availableBalance = available.max(BigDecimal.ZERO).inCurrency(currencyCode),
         openedOn = openedOn,
         lastMemberActivityOn = lastMemberActivityOn,
         dormantSince = dormantSince,

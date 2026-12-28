@@ -138,6 +138,9 @@ enum class ResourceKind {
     /** What the member agreed to pay each month into [BOSA_ACCOUNT] (#588). */
     BOSA_CONTRIBUTION_PLAN,
 
+    /** A legal hold on [BOSA_ACCOUNT] (#590). */
+    BOSA_HOLD,
+
     /** A PENDING request to freeze [BOSA_ACCOUNT] (#588). */
     BOSA_ACCOUNT_REQUEST,
 
@@ -146,6 +149,9 @@ enum class ResourceKind {
 
     /** What moved [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_MOVEMENT,
+
+    /** A legal hold on [SAVINGS_ACCOUNT] (#590). */
+    SAVINGS_HOLD,
 
     /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_ACCOUNT_REQUEST,
@@ -611,6 +617,10 @@ object SegregationRegistry {
             "which the suite does not set up; " +
             "DepositProductApiIntegrationTests refuses another tenant's mapping set"
 
+    private const val DEPOSIT_HOLD =
+        "an unknown hold is refused as one that is not in force is; " +
+            "DepositHoldApiIntegrationTests refuses another tenant's hold"
+
     private const val DEPOSIT_DESTINATION =
         "an unknown account is refused as one the money may not go to; " +
             "DepositTransferServiceIntegrationTests refuses another tenant's account"
@@ -659,6 +669,10 @@ object SegregationRegistry {
                 "/bosa-contributions" to DEPOSIT_DESTINATION,
             "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/transfers" to
                 DEPOSIT_DESTINATION,
+            "POST /api/{version}/deposits/bosa-accounts/{bosa_account_id}/requests" to
+                DEPOSIT_HOLD,
+            "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/requests" to
+                DEPOSIT_HOLD,
         )
 
     /**

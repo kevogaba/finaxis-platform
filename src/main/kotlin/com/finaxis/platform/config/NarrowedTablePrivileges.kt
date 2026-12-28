@@ -782,10 +782,27 @@ object NarrowedTablePrivileges {
                         setOf(
                             "status",
                             "request_reason",
+                            "hold_reference",
+                            "deposit_hold_id",
                             "decided_by",
                             "decided_at",
                             "decision_reason",
                             "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V128 (#590): a hold keeps its account and kind; erasure overwrites an order's text.
+            "deposit_hold" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "amount",
+                            "obligation_reference",
+                            "status",
+                            "ended_by",
+                            "ended_at",
                             "updated_at",
                             "updated_by",
                             "row_version",

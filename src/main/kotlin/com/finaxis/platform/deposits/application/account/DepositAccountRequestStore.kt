@@ -18,7 +18,10 @@ data class DepositAccountRequest(
     val accountNumber: String,
     val memberId: UUID,
     val branchId: UUID,
-    val kind: DepositRequestKind,
+    val currencyCode: String,
+    val act: DepositAccountAct,
+    /** The hold it names, or once approved the one it placed. */
+    val holdId: UUID?,
     val status: DepositRequestStatus,
     val requestReason: String,
     val requestedBy: UUID,
@@ -29,6 +32,9 @@ data class DepositAccountRequest(
     val selfApproved: Boolean,
     val rowVersion: Long,
 ) {
+    /** What it asks. */
+    val kind: DepositRequestKind get() = act.kind
+
     override fun toString(): String = "DepositAccountRequest(id=$id, kind=$kind, status=$status)"
 }
 
@@ -40,7 +46,7 @@ interface DepositAccountRequestStore {
      */
     fun insert(
         account: DepositAccount,
-        kind: DepositRequestKind,
+        act: DepositAccountAct,
         requestedBy: UUID,
         reason: String,
     ): DepositAccountRequest?
@@ -52,12 +58,16 @@ interface DepositAccountRequestStore {
         forUpdate: Boolean = false,
     ): DepositAccountRequest?
 
-    /** Moves a PENDING request to [to]; false when it is no longer pending. */
+    /**
+     * Moves a PENDING request to [to]; false when it is no longer pending. [holdId] is the hold
+     * its approval placed or ended, if any.
+     */
     fun decide(
         request: DepositAccountRequest,
         to: DepositRequestStatus,
         actorId: UUID,
         reason: String?,
+        holdId: UUID?,
     ): Boolean
 
     /** A page of requests about accounts of [visibleBranchIds] (null for all), newest first. */

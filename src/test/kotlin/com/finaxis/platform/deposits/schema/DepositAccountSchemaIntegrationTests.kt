@@ -6,11 +6,13 @@ import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.ass
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.records.DepositAccountRecord
 import com.finaxis.platform.jooq.tables.records.DepositAccountRequestRecord
+import com.finaxis.platform.jooq.tables.records.DepositHoldRecord
 import com.finaxis.platform.jooq.tables.records.DepositMovementRecord
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT_REQUEST
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT
 import com.finaxis.platform.member.MemberSchemaFixture
@@ -29,8 +31,9 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * The tables `V127` creates (#588; ERD "Accounts and movements (#588)"): each constraint refusal by
- * name and SQLSTATE, and the application role's privileges, through the application's connection.
+ * The tables `V127` and `V128` create (#588, #590; the ERD's sections of those issues): each
+ * constraint refusal by name and SQLSTATE, and the application role's privileges, through the
+ * application's connection.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -220,6 +223,80 @@ class DepositAccountSchemaIntegrationTests(
     }
 
     @Test
+    fun `an obligation holds money once, and a hold ends whole`() {
+        val books = Books("DEPOSIT-HOLD")
+        val account = books.account(BOSA)
+        val refusals: List<Pair<String, DepositHoldRecord.() -> Unit>> =
+            listOf(
+                "kind" to { holdKind = "WHIM" },
+                "amount" to { amount = BigDecimal.ZERO },
+                "reference" to { obligationReference = " " },
+                "ended" to { status = "RELEASED" },
+                "ended" to { endedAt = OffsetDateTime.now() },
+            )
+        refusals.forEach { (suffix, change) ->
+            assertRefused("chk_deposit_hold_$suffix", CHECK_VIOLATION) {
+                books.hold(account, change)
+            }
+        }
+        val other = books.account(FOSA)
+        books.hold(account)
+        assertRefused("uq_deposit_hold_pledge", UNIQUE_VIOLATION) { books.hold(other) }
+        books.hold(other) { holdKind = "GUARANTEE_LIEN" }
+        books.hold(other) {
+            status = "RELEASED"
+            endedAt = OffsetDateTime.now()
+            endedBy = CHECKER
+        }
+        listOf(account, other).forEach { books.hold(it) { holdKind = "LEGAL" } }
+        assertRefused("uq_deposit_hold_legal", UNIQUE_VIOLATION) {
+            books.hold(account) { holdKind = "LEGAL" }
+        }
+    }
+
+    @Test
+    fun `a request about a hold states the order or the hold of its own account`() {
+        val books = Books("DEPOSIT-ORDER")
+        val account = books.account(FOSA)
+        val hold = books.hold(account) { holdKind = "LEGAL" }
+        val elsewhere = books.hold(books.account(FOSA)) { holdKind = "LEGAL" }
+        val refusals: List<Pair<String, DepositAccountRequestRecord.() -> Unit>> =
+            listOf(
+                "hold" to { kind = "PLACE_HOLD" },
+                "hold" to { kind = "RELEASE_HOLD" },
+                "hold" to { depositHoldId = hold },
+                "hold" to {
+                    order()
+                    decided("APPROVED", CHECKER)
+                },
+                "hold_amount" to {
+                    order()
+                    holdAmount = BigDecimal.ZERO
+                },
+                "hold_reference" to {
+                    order()
+                    holdReference = " "
+                },
+            )
+        refusals.forEach { (suffix, change) ->
+            assertRefused("chk_deposit_account_request_$suffix", CHECK_VIOLATION) {
+                books.request(account, change)
+            }
+        }
+        assertRefused("fk_deposit_account_request_hold", FOREIGN_KEY_VIOLATION) {
+            books.request(account) {
+                kind = "RELEASE_HOLD"
+                depositHoldId = elsewhere
+            }
+        }
+        books.request(account) {
+            order()
+            decided("APPROVED", CHECKER)
+            depositHoldId = hold
+        }
+    }
+
+    @Test
     fun `the application role rewrites no movement, plan or owner and deletes nothing`() {
         val books = Books("DEPOSIT-GRANTS")
         val account = books.account(BOSA)
@@ -253,6 +330,7 @@ class DepositAccountSchemaIntegrationTests(
             DEPOSIT_BALANCE,
             DEPOSIT_CONTRIBUTION_PLAN,
             DEPOSIT_ACCOUNT_REQUEST,
+            DEPOSIT_HOLD,
         ).forEach { table ->
             assertPrivilegeRefused("a delete from ${table.name}") {
                 dsl.deleteFrom(table).execute()
@@ -268,6 +346,12 @@ class DepositAccountSchemaIntegrationTests(
         movementType = type
         amount = BigDecimal(signed)
         reversesMovementId = reverses
+    }
+
+    private fun DepositAccountRequestRecord.order() {
+        kind = "PLACE_HOLD"
+        holdAmount = BigDecimal.TEN
+        holdReference = "Order 1"
     }
 
     private fun DepositAccountRequestRecord.decided(
@@ -384,6 +468,24 @@ class DepositAccountSchemaIntegrationTests(
             row.effectiveFrom = from
             row.createdAt = OffsetDateTime.now()
             row.insert()
+        }
+
+        fun hold(
+            account: UUID,
+            change: DepositHoldRecord.() -> Unit = {},
+        ): UUID {
+            val row = dsl.newRecord(DEPOSIT_HOLD)
+            row.organisationId = organisation
+            row.depositAccountId = account
+            row.holdKind = "LOAN_COLLATERAL"
+            row.amount = BigDecimal.TEN
+            row.obligationReference = "loan-1"
+            row.status = "ACTIVE"
+            row.createdAt = OffsetDateTime.now()
+            row.updatedAt = row.createdAt
+            row.change()
+            row.insert()
+            return row.id!!
         }
 
         fun request(

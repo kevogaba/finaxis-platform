@@ -11,9 +11,7 @@ import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.deposits.application.requireDepositReason
 import com.finaxis.platform.deposits.application.unseen
-import com.finaxis.platform.deposits.domain.DepositAccountStatus
 import com.finaxis.platform.deposits.domain.DepositAuditActions
-import com.finaxis.platform.deposits.domain.DepositRequestKind
 import com.finaxis.platform.deposits.domain.DepositRequestStatus
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import org.springframework.stereotype.Service
@@ -35,16 +33,17 @@ class DepositAccountRequestService(
     private val guard: DepositPermissionGuard,
     private val accounts: DepositAccountStore,
     private val requests: DepositAccountRequestStore,
+    private val acts: DepositRequestActs,
     private val controls: DepositApprovalControls,
     private val auditService: AuditService,
 ) {
-    /** Asks for [kind] on the account [accountId], with a reason. */
+    /** Asks for [act] on the account [accountId], with a reason. */
     @Transactional
     fun request(
         actor: DepositActor,
         policy: FamilyPolicy,
         accountId: UUID,
-        kind: DepositRequestKind,
+        act: DepositAccountAct,
         reason: String?,
     ): DepositAccountRequest {
         val stated = requireDepositReason(reason)
@@ -59,9 +58,9 @@ class DepositAccountRequestService(
                 .lock(FamilyScope(actor.organisationId, policy.family), accountId)
                 ?.takeIf { visibility.covers(it.branchId) }
                 ?: throw unseen(visibility)
-        requireMove(account, kind)
+        acts.requirePossible(account, act)
         val request =
-            requests.insert(account, kind, actor.actorId, stated)
+            requests.insert(account, act, actor.actorId, stated)
                 ?: conflict(
                     DepositAccountErrors.REQUEST_PENDING_EXISTS,
                     "A request about this account already awaits a decision.",
@@ -81,20 +80,21 @@ class DepositAccountRequestService(
         if (pending.requestedBy == actor.actorId &&
             controls.requiresSecondPerson(
                 actor.organisationId,
-                DepositApprovalAct.ACCOUNT_REQUEST,
+                DepositApprovalAct.of(pending.kind),
             )
         ) {
             denySelfDecision(DepositAuditActions.REQUEST_APPROVE, actor, pending)
         }
         val scope = FamilyScope(actor.organisationId, policy.family)
         val account = checkNotNull(accounts.lock(scope, pending.depositAccountId))
-        accounts.changeStatus(account, requireMove(account, pending.kind), actor.actorId)
+        val holdId = acts.perform(account, pending.act, actor.actorId)
         return decide(
             DepositAuditActions.REQUEST_APPROVE,
             actor,
             policy,
             pending,
             DepositRequestStatus.APPROVED,
+            holdId = holdId,
         )
     }
 
@@ -117,7 +117,7 @@ class DepositAccountRequestService(
             policy,
             pending,
             DepositRequestStatus.REJECTED,
-            stated,
+            reason = stated,
         )
     }
 
@@ -146,15 +146,6 @@ class DepositAccountRequestService(
             DepositRequestStatus.WITHDRAWN,
         )
     }
-
-    private fun requireMove(
-        account: DepositAccount,
-        kind: DepositRequestKind,
-    ): DepositAccountStatus =
-        kind.moves(account.status) ?: conflict(
-            DepositAccountErrors.REQUEST_NOT_POSSIBLE,
-            "This cannot be done to the account as it is now.",
-        )
 
     private fun lockPending(
         actor: DepositActor,
@@ -186,8 +177,9 @@ class DepositAccountRequestService(
         pending: DepositAccountRequest,
         to: DepositRequestStatus,
         reason: String? = null,
+        holdId: UUID? = null,
     ): DepositAccountRequest {
-        check(requests.decide(pending, to, actor.actorId, reason)) {
+        check(requests.decide(pending, to, actor.actorId, reason, holdId)) {
             "The locked pending request was not decided."
         }
         val scope = FamilyScope(pending.organisationId, policy.family)

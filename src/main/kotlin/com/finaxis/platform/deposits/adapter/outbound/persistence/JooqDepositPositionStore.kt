@@ -30,16 +30,15 @@ class JooqDepositPositionStore(
         productId: UUID,
     ): DepositAccount? =
         dsl
-            .selectDepositAccounts(
-                organisationId,
-                DEPOSIT_ACCOUNT.MEMBER_ID
-                    .eq(memberId)
-                    .and(DEPOSIT_ACCOUNT.DEPOSIT_PRODUCT_ID.eq(productId)),
-            ).orderBy(DEPOSIT_ACCOUNT.ID)
+            .select(DEPOSIT_ACCOUNT.ID)
+            .from(DEPOSIT_ACCOUNT)
+            .where(DEPOSIT_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(DEPOSIT_ACCOUNT.MEMBER_ID.eq(memberId))
+            .and(DEPOSIT_ACCOUNT.DEPOSIT_PRODUCT_ID.eq(productId))
+            .orderBy(DEPOSIT_ACCOUNT.ID)
             .limit(1)
-            .forUpdate()
-            .of(DEPOSIT_ACCOUNT, DEPOSIT_BALANCE)
-            .fetchOne { it.toDepositAccount() }
+            .fetchOne(DEPOSIT_ACCOUNT.ID)
+            ?.let { lockAccount(organisationId, it) }
 
     override fun movementBySource(
         account: DepositAccount,

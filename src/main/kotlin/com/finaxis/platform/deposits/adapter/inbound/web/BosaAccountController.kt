@@ -12,6 +12,7 @@ import com.finaxis.platform.deposits.adapter.inbound.web.dto.ContributionPlanMut
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.ContributionPlanResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositAccountMutationResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositAccountRequestMutationResponse
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositHoldResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositMovementResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.OpenBosaAccountRequest
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.RequestDepositAccountActRequest
@@ -315,12 +316,42 @@ class BosaAccountController(
         )
     }
 
+    /** Lists what holds money in one account, those in force first. */
+    @GetMapping("/{bosa_account_id}/holds")
+    @Operation(
+        summary = "List the holds on a BOSA deposit account",
+        description =
+            "Lists loan pledges, guarantees and legal orders, those in force first. Requires " +
+                "`bosa_deposit.view` at the account's branch.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Hold page"),
+        ApiResponse(responseCode = "400", description = "The page or size is out of range"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No account has this id; only a tenant-wide caller is told so",
+        ),
+    )
+    fun holds(
+        @PathVariable("bosa_account_id") accountId: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<DepositHoldResponse> {
+        val result = reads.holds(DepositCaller.tenant(), BosaPolicy, accountId, page, size)
+        return apiPageOf(
+            items = result.page.items.map { it.toResponse(result.account.currencyCode) },
+            number = page,
+            size = size,
+            totalItems = result.page.totalItems,
+        )
+    }
+
     /** Asks for an act that a second person approves. */
     @PostMapping("/{bosa_account_id}/requests")
     @PreAuthorize("hasAuthority('${DepositPermissions.BOSA_DEPOSIT_MAINTAIN}')")
     @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
     @Operation(
-        summary = "Ask to freeze or release a BOSA deposit account",
+        summary = "Ask to freeze, hold or release a BOSA deposit account",
         description =
             "Records the request; the account stays as it is until it is approved. Requires " +
                 "`bosa_deposit.maintain` at the account's branch.",
@@ -351,7 +382,10 @@ class BosaAccountController(
             responseCode = "409",
             description = "It cannot be done to the account now, or a request already waits",
         ),
-        ApiResponse(responseCode = "422", description = "The reason is missing or too long"),
+        ApiResponse(
+            responseCode = "422",
+            description = "The reason or what the kind of request needs is missing or invalid",
+        ),
     )
     fun request(
         @PathVariable("bosa_account_id") accountId: UUID,
@@ -362,7 +396,7 @@ class BosaAccountController(
                 DepositCaller.tenant(),
                 BosaPolicy,
                 accountId,
-                checkNotNull(request.kind),
+                request.toAct(),
                 request.reason,
             ).let { ResponseEntity.status(HttpStatus.CREATED).body(it.toMutationResponse()) }
 }

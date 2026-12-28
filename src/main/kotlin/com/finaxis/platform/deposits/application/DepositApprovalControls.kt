@@ -10,6 +10,20 @@ enum class DepositApprovalAct {
 
     /** Freezing or releasing an account, and the other acts of a [DepositRequestKind]. */
     ACCOUNT_REQUEST,
+
+    /** Placing or releasing a legal hold. */
+    LEGAL_HOLD,
+    ;
+
+    /** The acts of the account requests. */
+    companion object {
+        /** The act whose switch decides on a request of [kind]. */
+        fun of(kind: DepositRequestKind): DepositApprovalAct =
+            when (kind) {
+                DepositRequestKind.PLACE_HOLD, DepositRequestKind.RELEASE_HOLD -> LEGAL_HOLD
+                else -> ACCOUNT_REQUEST
+            }
+    }
 }
 
 /** Whether a tenant keeps the second person on a deposit approval (ADR 0068 N13, ADR 0066). */

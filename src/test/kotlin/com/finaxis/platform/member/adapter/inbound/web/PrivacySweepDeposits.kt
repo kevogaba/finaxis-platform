@@ -26,7 +26,8 @@ import kotlin.test.assertEquals
 
 /**
  * The deposit part of [MemberPrivacySweepIntegrationTests]: in a society of its own, a child's
- * savings account and a refused request to freeze it, each with what a person typed about it.
+ * savings account, a refused request to freeze it and a legal hold on it, each with what a person
+ * typed about it.
  */
 internal class PrivacySweepDeposits(
     private val context: ApplicationContext,
@@ -64,6 +65,15 @@ internal class PrivacySweepDeposits(
             "${ApiPaths.SAVINGS_ACCOUNT_REQUESTS}/$request/reject",
             """{"reason":"$REQUEST_REFUSAL"}""",
         )
+        val order =
+            send(
+                officer(society),
+                "${ApiPaths.SAVINGS_ACCOUNTS}/$account/requests",
+                """{"kind":"PLACE_HOLD","reason":"$REQUEST_REASON",
+                    "legal_order":{"amount":"10.00","reference":"$LEGAL_ORDER"}}""",
+                expected = 201,
+            )
+        send(officer(society), "${ApiPaths.SAVINGS_ACCOUNT_REQUESTS}/$order/approve", "")
         return { erase(society, member) }
     }
 
@@ -124,6 +134,7 @@ internal class PrivacySweepDeposits(
         const val CHILD_NAME = "Qzdepositchild"
         const val CHILD_BORN = "17-03-2086"
         const val REQUEST_REASON = "Qzdepositorder"
+        const val LEGAL_ORDER = "Qzdepositcourt"
         const val REQUEST_REFUSAL = "Qzdepositnoorder"
     }
 }

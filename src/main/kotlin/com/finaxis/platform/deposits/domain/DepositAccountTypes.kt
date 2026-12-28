@@ -84,9 +84,18 @@ enum class DepositRequestKind {
 
     /** End a fixed or call deposit early (#596). */
     END_TERM,
+
+    /** Hold money of the account under a legal order. */
+    PLACE_HOLD,
+
+    /** End a legal hold. */
+    RELEASE_HOLD,
     ;
 
-    /** The state an account in [from] is moved to, or null when this cannot be done to it. */
+    /**
+     * The state an account in [from] is moved to, or null when this cannot be done to it. A hold
+     * leaves the account's state as it is.
+     */
     fun moves(from: DepositAccountStatus): DepositAccountStatus? =
         when (this) {
             FREEZE -> {
@@ -99,7 +108,7 @@ enum class DepositRequestKind {
                 DepositAccountStatus.OPEN.takeIf { from == DepositAccountStatus.FROZEN }
             }
 
-            REACTIVATE, END_TERM -> {
+            REACTIVATE, END_TERM, PLACE_HOLD, RELEASE_HOLD -> {
                 null
             }
         }

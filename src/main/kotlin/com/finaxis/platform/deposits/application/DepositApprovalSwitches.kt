@@ -40,3 +40,17 @@ class DepositAccountSwitch :
                 "cannot approve it. Turning it off lets them, if they may approve; each such " +
                 "approval is audited as high severity, and SASRA expects a second person.",
     )
+
+/** The switch of a legal hold and its release, for both families. */
+@Component
+class DepositHoldSwitch :
+    DepositApprovalSwitch(
+        act = DepositApprovalAct.LEGAL_HOLD,
+        key = "require_maker_checker_for_deposit_holds",
+        label = "Require maker-checker for legal holds on deposits",
+        description =
+            "When on, the person who asked to hold a member's deposits under a legal order, or " +
+                "to end such a hold, cannot approve it. Turning it off lets them, if they may " +
+                "approve; each such approval is audited as high severity, and SASRA expects a " +
+                "second person.",
+    )

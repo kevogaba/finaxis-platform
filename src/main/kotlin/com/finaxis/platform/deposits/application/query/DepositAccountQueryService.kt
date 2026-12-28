@@ -12,6 +12,8 @@ import com.finaxis.platform.deposits.application.account.DepositAccountReader
 import com.finaxis.platform.deposits.application.account.DepositAccountRequest
 import com.finaxis.platform.deposits.application.account.DepositAccountRequestStore
 import com.finaxis.platform.deposits.application.account.DepositAccountStore
+import com.finaxis.platform.deposits.application.account.DepositHold
+import com.finaxis.platform.deposits.application.account.DepositHoldStore
 import com.finaxis.platform.deposits.application.account.DepositMovement
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
@@ -51,6 +53,7 @@ class DepositAccountQueryService(
     private val reader: DepositAccountReader,
     private val accounts: DepositAccountStore,
     private val requests: DepositAccountRequestStore,
+    private val holds: DepositHoldStore,
 ) {
     /** One account. */
     @GatedRead
@@ -118,6 +121,21 @@ class DepositAccountQueryService(
             account,
             reader.plans(scope(actor, policy), account.id, page, size),
         )
+    }
+
+    /** A page of what holds money in one account, those in force first. */
+    @GatedRead
+    fun holds(
+        actor: DepositActor,
+        policy: FamilyPolicy,
+        accountId: UUID,
+        page: Int,
+        size: Int,
+    ): DepositAccountPage<DepositHold> {
+        val visibility = requireView(actor, policy)
+        requireValidPage(page, size)
+        val account = seen(actor, policy, accountId, visibility)
+        return DepositAccountPage(account, holds.page(account, page, size))
     }
 
     /** One request about an account. */
