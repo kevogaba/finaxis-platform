@@ -642,6 +642,12 @@ a day ends, tries a refused one again for `retries` days and then tells the memb
 what a member owes through the port `MemberObligationPayments`** (`common::payments`, implemented by
 `payments`), in one posting (`SAVINGS_TO_OBLIGATION`), by staff at
 `POST .../savings-accounts/{id}/obligation-payments` or by an instruction, and never a deposit.
+#598 built the monitoring of the monthly contributions, with no migration: `DepositDues.behind` is
+the one place that works out who is behind, from what they agreed to, the by-law
+`minimum_monthly_deposit` and what they contributed; nothing is stored. It feeds `GET
+/api/v1/deposits/bosa-contribution-arrears` (`bosa_deposit.view`, target-aware), the reason
+`BOSA_CONTRIBUTION_OVERDUE` on a member's standing and the job `bosa-contribution-daily`, which
+writes to a member once a month.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

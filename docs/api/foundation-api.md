@@ -2143,8 +2143,9 @@ signatory of a branch the caller cannot view has no `member_number` or `display_
 
 **Standing** (#546). `status` is `NOT_ADMITTED`, `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING` or
 `EXITED`. `restrictions` holds `NOT_ACTIVE` (every status but `ACTIVE`), `DORMANT`, `SUSPENDED`,
-`EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT` and `SHARE_BUILDUP_OVERDUE` (behind with
-compulsory shares, #560: it only informs). `kyc_current` is false, with
+`EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT`, `SHARE_BUILDUP_OVERDUE` (behind with
+compulsory shares, #560) and `BOSA_CONTRIBUTION_OVERDUE` (behind with monthly deposits, #598); the
+last two only inform. `kyc_current` is false, with
 `KYC_EXPIRED`, from the day after (on the business date) a current identity number or identity,
 registration or mandate document expires, from the day after an open KYC review is due, and while
 there is no business date. `kyc_due_on` (`dd-MM-yyyy`) is the open review's date, null while no
@@ -3432,6 +3433,22 @@ gets a message. Ending early costs the part of the interest the product states
 | `409` | `deposits.interest_tax_not_stated` | The pack states no tax on interest, so none could be paid |
 | `409` | `deposits.interest_behind` | An early ending waits until yesterday's interest is worked out |
 | `422` | `deposits.term_length_invalid`, `deposits.term_instruction_invalid`, `deposits.signatories_insufficient` | |
+
+### Members behind with their monthly deposits (#598)
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/bosa-contribution-arrears?branch_id&cursor&size` | `bosa_deposit.view` | `200` `items`, `next_cursor`, `page_size` |
+
+An admitted member who is not leaving is behind while they contributed less than the months before
+this one asked: what they agreed to, or the by-law `minimum_monthly_deposit` where that is more
+(ADR 0068 N4). It is worked out as it is read, so catching up clears it at once. An item holds
+`member_id`, `member_number`, `branch_id`, `currency_code`, `overdue` (of earlier months),
+`expected` (with this month) and `overdue_since`. A page may hold fewer than `size`, or none, and
+still have a next one. A branch-scoped caller sees the members of their branches.
+
+They have `BOSA_CONTRIBUTION_OVERDUE` on their standing, and are told once a month by the nightly
+job `bosa-contribution-daily` (`member.deposits.behind`).
 
 ### Paying from savings and standing instructions (#597)
 

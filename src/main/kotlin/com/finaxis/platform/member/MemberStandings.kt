@@ -49,6 +49,9 @@ enum class StandingReason {
 
     /** The member has paid less for their compulsory shares than is due (ADR 0064 S8). */
     SHARE_BUILDUP_OVERDUE,
+
+    /** The member is behind with their monthly non-withdrawable deposits (ADR 0068 N4). */
+    BOSA_CONTRIBUTION_OVERDUE,
 }
 
 /**

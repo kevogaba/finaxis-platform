@@ -149,6 +149,9 @@ object ApiPaths {
         /** Requests for acts on those accounts (#588). */
         const val BOSA_ACCOUNT_REQUESTS = "/deposits/bosa-account-requests"
 
+        /** Members behind with their monthly contributions (#598). */
+        const val BOSA_CONTRIBUTION_ARREARS = "/deposits/bosa-contribution-arrears"
+
         /** Members' savings accounts (#588). */
         const val SAVINGS_ACCOUNTS = "/deposits/savings-accounts"
 
@@ -476,6 +479,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.MEMBER_DEPOSIT_STATEMENTS]. */
     const val MEMBER_DEPOSIT_STATEMENTS = "$API_V1${Routes.MEMBER_DEPOSIT_STATEMENTS}"
+
+    /** Absolute URL of [Routes.BOSA_CONTRIBUTION_ARREARS]. */
+    const val BOSA_CONTRIBUTION_ARREARS = "$API_V1${Routes.BOSA_CONTRIBUTION_ARREARS}"
 
     /** Absolute URL of [Routes.BOSA_INTEREST_DECLARATIONS]. */
     const val BOSA_INTEREST_DECLARATIONS = "$API_V1${Routes.BOSA_INTEREST_DECLARATIONS}"

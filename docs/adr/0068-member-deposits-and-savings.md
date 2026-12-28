@@ -187,8 +187,9 @@ posting transaction, the movement and the journal together, a repeat of a source
   while they have none. Another BOSA account is asked only what the member agreed to.
 - The obligation's `due` is what is overdue from earlier months and `expected` adds this month's.
   The deduction schedule therefore asks for what each member agreed to, and arrears in full.
-- A member who is behind stands `BOSA_CONTRIBUTION_OVERDUE`, is told once a month, and is on the
-  list of those behind. Nothing else happens to them here: E6 decides what it means for a loan.
+- A member who has not paid for a month before this one stands `BOSA_CONTRIBUTION_OVERDUE`, is told
+  once a month, and is on the list of those behind. Nothing else happens to them here: E6 decides
+  what it means for a loan.
 
 ### N5. Savings interest (amends D9)
 
