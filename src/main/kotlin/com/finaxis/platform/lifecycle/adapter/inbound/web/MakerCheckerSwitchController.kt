@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle.adapter.inbound.web
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
+import com.finaxis.platform.common.web.api.toResponse
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
@@ -245,5 +246,6 @@ class MakerCheckerSwitchController(
             decidedBy = decidedBy,
             decidedAt = decidedAt,
             decisionReason = decisionReason,
+            people = people?.mapNotNull { it.toResponse() },
         )
 }

@@ -22,6 +22,7 @@ import com.finaxis.platform.member.application.change.MemberChangeService
 import com.finaxis.platform.member.application.change.ProposeMemberChangeCommand
 import com.finaxis.platform.member.application.change.RejectMemberChangeCommand
 import com.finaxis.platform.member.application.query.MemberChangeQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -62,6 +63,7 @@ class MemberChangeController(
     private val changes: MemberChangeService,
     private val reads: MemberChangeQueryService,
     private val approvals: MemberChangeApprovalService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Proposes a change to an admitted member. */
     @PostMapping("/{member_id}/changes")
@@ -146,7 +148,7 @@ class MemberChangeController(
     ): ApiPage<MemberChangeSummaryResponse> {
         val result = reads.list(MemberCaller.tenant(), memberId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toSummaryResponse() },
+            items = people.name(result.items.map { it.toSummaryResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,
@@ -175,7 +177,7 @@ class MemberChangeController(
         @PathVariable("member_id") memberId: UUID,
         @PathVariable("change_id") changeId: UUID,
     ): MemberChangeDetailResponse =
-        reads.detail(MemberCaller.tenant(), memberId, changeId).toResponse()
+        people.name(reads.detail(MemberCaller.tenant(), memberId, changeId).toResponse())
 
     /** Takes back a pending change. */
     @PostMapping("/{member_id}/changes/{change_id}/withdraw")

@@ -12,6 +12,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.IdentityVerificationService
 import com.finaxis.platform.member.application.VerifyIdentifierCommand
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.application.query.MemberQueryService
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -49,6 +50,7 @@ import java.util.UUID
 class IdentityVerificationController(
     private val verification: IdentityVerificationService,
     private val members: MemberQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Records a check of a submitted member's identifier. */
     @PostMapping("/{member_id}/identifiers/{identifier_id}/verifications")
@@ -148,7 +150,7 @@ class IdentityVerificationController(
         val result =
             members.verifications(MemberCaller.tenant(), memberId, identifierId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

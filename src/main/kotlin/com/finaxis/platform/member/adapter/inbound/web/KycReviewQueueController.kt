@@ -9,6 +9,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.QueuedKycReviewRespon
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.query.KycReviewQueryService
 import com.finaxis.platform.member.application.query.KycWorkListFilter
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.KycReviewStatus
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -30,6 +31,7 @@ import java.time.format.DateTimeParseException
 @SecurityRequirement(name = "bearer-key")
 class KycReviewQueueController(
     private val reads: KycReviewQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists open KYC reviews, earliest due first. */
     @GetMapping
@@ -67,7 +69,7 @@ class KycReviewQueueController(
             KycWorkListFilter(parseStatuses(status), dueBefore?.let(::parseDate), overdue)
         val result = reads.workList(MemberCaller.tenant(), filter, page, size)
         return apiPageOf(
-            items = result.reviews.items.map { it.toResponse(result.businessDate) },
+            items = people.name(result.reviews.items.map { it.toResponse(result.businessDate) }),
             number = page,
             size = size,
             totalItems = result.reviews.totalItems,

@@ -15,6 +15,7 @@ import com.finaxis.platform.member.application.kyc.KycReviewActCommand
 import com.finaxis.platform.member.application.kyc.KycReviewService
 import com.finaxis.platform.member.application.kyc.ReturnKycReviewCommand
 import com.finaxis.platform.member.application.query.KycReviewQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -53,6 +54,7 @@ private const val NOT_FOUND = "The member has no review of this id"
 class KycReviewController(
     private val reviews: KycReviewService,
     private val reads: KycReviewQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists a member's KYC reviews. */
     @GetMapping("/{member_id}/kyc-reviews")
@@ -77,7 +79,7 @@ class KycReviewController(
     ): ApiPage<KycReviewResponse> {
         val result = reads.list(MemberCaller.tenant(), memberId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

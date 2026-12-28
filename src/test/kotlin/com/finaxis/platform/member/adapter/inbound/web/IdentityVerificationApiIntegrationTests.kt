@@ -92,6 +92,7 @@ class IdentityVerificationApiIntegrationTests
             assertEquals("MANUAL", item.text("source"))
             assertEquals("VERIFIED", item.text("outcome"))
             assertEquals("NATIONAL_ID_CARD", item.text("document_seen"))
+            assertEquals(listOf(verifier.principal.userId), item.people())
             assertFalse(page.toString().contains("19900131AB"))
             val records =
                 dsl

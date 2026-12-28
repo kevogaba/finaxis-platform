@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.application.employer.Employer
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Min
@@ -71,7 +72,13 @@ data class EmployerResponse(
     @field:Schema(description = "True when the proposer withdrew the last proposal.")
     val proposalWithdrawn: Boolean,
     val rowVersion: Long,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<EmployerResponse> {
+    override fun personIds() = listOf(proposedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** The response of one employer. */
 internal fun Employer.toResponse() =

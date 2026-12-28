@@ -3,6 +3,7 @@ package com.finaxis.platform.member.adapter.inbound.web.dto
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
@@ -36,6 +37,8 @@ private const val NAME = 100
 private const val LINE = 200
 private const val POSTAL_CODE = 20
 private const val IDENTIFIER_VALUE = 254
+private const val ERASED_NOTE =
+    "When the member's personal data was erased; the name reads [erased] from then on."
 
 /** The states a stored reason explains; in any other it is a past one. */
 private val REASONED_STATES =
@@ -204,6 +207,8 @@ data class MemberSummaryResponse(
     val rowVersion: Long,
     val submittedAt: OffsetDateTime?,
     val createdAt: OffsetDateTime,
+    @field:Schema(description = ERASED_NOTE)
+    val erasedAt: OffsetDateTime?,
 )
 
 /** A whole identifier to search for. Personal data; the string form is redacted. */
@@ -306,10 +311,24 @@ data class MemberResponse(
     val statusReason: String?,
     @field:Schema(description = "The change waiting for a second person, if any.")
     val pendingChangeId: UUID?,
+    @field:Schema(description = "The status change waiting for a second person, if any.")
+    val pendingStatusRequestId: UUID?,
+    @field:Schema(description = "The exit neither completed nor withdrawn, if any.")
+    val openExitId: UUID?,
+    @field:Schema(description = "The import that brought the member in; null for an applicant.")
+    val importBatchId: UUID?,
+    @field:Schema(description = ERASED_NOTE)
+    val erasedAt: OffsetDateTime?,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     @field:Schema(type = "string", description = "The business date of admission.")
     val admittedOn: LocalDate?,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberResponse> {
+    override fun personIds() = listOf(createdBy, submittedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** The mutation answer of this member. */
 fun MemberRecord.toMutationResponse() = MemberMutationResponse(id, status, rowVersion)
@@ -328,6 +347,7 @@ fun MemberSummary.toResponse() =
         rowVersion,
         submittedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
         OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC),
+        erasedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
     )
 
 /** The detail of this member. */
@@ -353,6 +373,10 @@ fun MemberRecord.toResponse() =
         decidedBy = decidedBy,
         statusReason = statusReason.takeIf { status in REASONED_STATES },
         pendingChangeId = pendingChangeId,
+        pendingStatusRequestId = pendingStatusRequestId,
+        openExitId = openExitId,
+        importBatchId = importBatchId,
+        erasedAt = erasedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
         admittedOn = admittedOn,
     )
 

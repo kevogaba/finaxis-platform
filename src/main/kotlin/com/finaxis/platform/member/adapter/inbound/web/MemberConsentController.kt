@@ -11,6 +11,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.privacy.MemberConsentService
 import com.finaxis.platform.member.application.privacy.RecordConsentCommand
 import com.finaxis.platform.member.application.query.MemberConsentQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -46,6 +47,7 @@ import java.util.UUID
 class MemberConsentController(
     private val consents: MemberConsentService,
     private val reads: MemberConsentQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Records a consent, a refusal or a withdrawal. */
     @PostMapping("/{member_id}/consents")
@@ -122,10 +124,10 @@ class MemberConsentController(
         val view = reads.consents(MemberCaller.tenant(), memberId, page, size)
         return MemberConsentsResponse(
             memberId = memberId,
-            current = view.current.map { it.toResponse() },
+            current = people.name(view.current.map { it.toResponse() }),
             history =
                 apiPageOf(
-                    items = view.history.items.map { it.toResponse() },
+                    items = people.name(view.history.items.map { it.toResponse() }),
                     number = page,
                     size = size,
                     totalItems = view.history.totalItems,

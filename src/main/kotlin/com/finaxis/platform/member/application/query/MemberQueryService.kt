@@ -22,6 +22,8 @@ import com.finaxis.platform.member.application.MemberSearch
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.MemberSummary
 import com.finaxis.platform.member.application.change.MemberRevisionStore
+import com.finaxis.platform.member.application.exit.MemberExitStore
+import com.finaxis.platform.member.application.status.MemberStatusRequestStore
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
 import org.springframework.stereotype.Component
@@ -36,6 +38,8 @@ class MemberEvidenceStores(
     val verifications: IdentityVerificationStore,
     val history: MemberHistoryStore,
     val revisions: MemberRevisionStore,
+    val statusRequests: MemberStatusRequestStore,
+    val exits: MemberExitStore,
 )
 
 /**
@@ -64,6 +68,8 @@ data class MemberListFilter(
     val memberType: MemberType? = null,
     /** Only the members the caller captured. */
     val capturedByMe: Boolean = false,
+    /** Lists the members whose personal data was erased too. */
+    val includeErased: Boolean = false,
 )
 
 /**
@@ -110,6 +116,9 @@ class MemberQueryService(
             member.copy(
                 decidedBy = evidence.history.decidedBy(actor.organisationId, member.id),
                 pendingChangeId = evidence.revisions.pendingId(actor.organisationId, member.id),
+                pendingStatusRequestId =
+                    evidence.statusRequests.pendingId(actor.organisationId, member.id),
+                openExitId = evidence.exits.openId(actor.organisationId, member.id),
             )
         return searchReader.named(named)
     }
@@ -200,6 +209,7 @@ class MemberQueryService(
                     size = filter.size,
                     memberType = filter.memberType,
                     createdBy = actor.actorId.takeIf { filter.capturedByMe },
+                    includeErased = filter.includeErased,
                 ),
             )
         return searchReader.named(actor.organisationId, found)

@@ -1,5 +1,7 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import java.time.OffsetDateTime
@@ -34,4 +36,10 @@ data class SwitchOffRequestResponse(
     val decidedBy: UUID?,
     val decidedAt: OffsetDateTime?,
     val decisionReason: String?,
+    @field:Schema(
+        description =
+            "Who asked and who decided, with their names. Someone who is not a member of the " +
+                "tenant is left out. Null on the answer of a write.",
+    )
+    val people: List<ActorRefResponse>? = null,
 )

@@ -123,6 +123,12 @@ interface MemberExitStore {
     /** Inserts a `REQUESTED` exit; null when the member already has one. */
     fun insert(exit: NewMemberExit): MemberExit?
 
+    /** The member's exit that is neither completed nor withdrawn, or null. */
+    fun openId(
+        organisationId: UUID,
+        memberId: UUID,
+    ): UUID?
+
     /** The member's exit [exitId], or null. */
     fun find(
         organisationId: UUID,

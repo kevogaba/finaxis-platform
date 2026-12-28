@@ -1759,7 +1759,8 @@ same code.
 | `POST /{switch_request_id}/withdraw` | `maker_checker_switch.disable`, the requester only | none | `200`, `WITHDRAWN` |
 
 A request answers `id`, `setting` (the setting's key), `status`, `request_reason`, `requested_by`, `requested_at`,
-`decided_by`, `decided_at` and `decision_reason`. Errors, all prefixed `lifecycle.`:
+`decided_by`, `decided_at` and `decision_reason`, and on a read `people` (`[{id, display_name}]`: who
+asked and who decided). Errors, all prefixed `lifecycle.`:
 `not_a_maker_checker_switch` (422); `maker_checker_switch_already_off`,
 `maker_checker_switch_request_pending`, `maker_checker_switch_request_not_pending` and
 `maker_checker_switch_request_stale` (409: the requester no longer holds the permission);
@@ -1857,7 +1858,7 @@ approve, return, reject, withdraw, admit; #543).
 | --- | --- | --- |
 | `POST /api/v1/members` | `member.capture` at the home branch | `201` `{id, status, row_version}` |
 | `PUT /api/v1/members/{member_id}` | `member.capture`; the author only | `200` `{id, status, row_version}` |
-| `GET /api/v1/members?branch_id&status&member_type&captured_by_me&page&size` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
+| `GET /api/v1/members?branch_id&status&member_type&captured_by_me&include_erased&page&size` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
 | `GET /api/v1/members/{member_id}` | `member.view`, tenant-wide or at the home branch | `200`, with `person` and `addresses` |
 | `PUT /api/v1/members/{member_id}/identifiers` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/identifiers` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, identifiers}` |
@@ -2096,6 +2097,24 @@ filtered to `SUBMITTED`, `UNDER_REVIEW` or `APPROVED` is ordered oldest submissi
 `POST /members/search` takes the same `member_type` beside its one criterion. Every row has
 `created_at`, and the rows and the record have `home_branch_code` and `home_branch_name`, which
 need no `branch.view`.
+
+**An erased member.** Every row and the record have `erased_at`, set once the member's personal data
+was erased (the name then reads `[erased]`). The list leaves such a member out unless
+`include_erased=true`; the search by member number still finds them, and their record still opens.
+
+**What waits on a member, and where they came from.** The record holds `pending_change_id`,
+`pending_status_request_id` and `open_exit_id` (each `null` when nothing waits), and
+`import_batch_id`, the import that brought the member in, `null` for an applicant.
+
+**People.** A member record that names staff by a bare id (`created_by`, `submitted_by`,
+`decided_by`, `proposed_by`, `requested_by`, `recorded_by`, `confirmed_by`, `completed_by`,
+`verified_by`, a transition's `actor_id`) also carries `people`: `[{"id", "display_name"}]`, each
+person once, on every read, in a list or alone. It needs the record's own view and not `user.view`,
+and holds no email address. Someone who is not a member of the tenant (the system, or platform
+staff) is left out, and `people` is `null` on the answer of a write. It is on the member, their
+history, changes, KYC reviews, identity checks, status requests, exits (with their dropped
+cancellations), acknowledgements and consents, and on by-laws, employers, imports and data-subject
+requests.
 
 **Signatories** (#541). The `PUT` body is `row_version`, `mandate_rule` (`ANY_ONE`, `ANY_TWO`,
 `ALL`) and `signatories`, the whole set of a `DRAFT` joint, group or company member (at most 50),

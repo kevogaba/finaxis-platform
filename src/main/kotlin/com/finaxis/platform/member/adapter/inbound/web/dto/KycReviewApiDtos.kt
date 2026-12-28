@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.application.kyc.KycReview
 import com.finaxis.platform.member.application.kyc.QueuedKycReview
 import com.finaxis.platform.member.domain.KycReviewOutcome
@@ -67,7 +68,13 @@ data class KycReviewResponse(
     @field:Schema(description = "Why the latest submission was returned.")
     val returnReason: String?,
     val rowVersion: Long,
-) {
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<KycReviewResponse> {
+    override fun personIds() = listOf(submittedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+
     override fun toString(): String = "KycReviewResponse(id=$id, status=$status)"
 }
 
@@ -86,7 +93,13 @@ data class QueuedKycReviewResponse(
     val submittedBy: UUID?,
     val submittedAt: OffsetDateTime?,
     val rowVersion: Long,
-) {
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<QueuedKycReviewResponse> {
+    override fun personIds() = listOf(submittedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+
     override fun toString(): String = "QueuedKycReviewResponse(id=$id, status=$status)"
 }
 

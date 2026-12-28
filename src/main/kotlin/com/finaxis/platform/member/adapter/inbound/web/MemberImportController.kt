@@ -17,6 +17,7 @@ import com.finaxis.platform.member.application.imports.MemberImportActCommand
 import com.finaxis.platform.member.application.imports.MemberImportService
 import com.finaxis.platform.member.application.imports.RejectMemberImportCommand
 import com.finaxis.platform.member.application.query.MemberImportQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.ImportBatchStatus
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -64,6 +65,7 @@ private const val READ_NOTE =
 class MemberImportController(
     private val imports: MemberImportService,
     private val reads: MemberImportQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Uploads a file and asks for its dry run. The body is the file's bytes. */
     @PostMapping(consumes = [CSV])
@@ -136,7 +138,7 @@ class MemberImportController(
     ): ApiPage<MemberImportResponse> {
         val result = reads.list(MemberCaller.tenant(), parse(status), page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,
@@ -167,7 +169,10 @@ class MemberImportController(
     )
     fun detail(
         @PathVariable("import_id") importId: UUID,
-    ): MemberImportDetailResponse = reads.detail(MemberCaller.tenant(), importId).toResponse()
+    ): MemberImportDetailResponse {
+        val detail = reads.detail(MemberCaller.tenant(), importId).toResponse()
+        return detail.copy(batch = people.name(detail.batch))
+    }
 
     /** The dry run's findings. */
     @GetMapping("/{import_id}/report", produces = [CSV])

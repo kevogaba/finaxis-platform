@@ -22,6 +22,7 @@ import com.finaxis.platform.member.application.privacy.RefuseDataSubjectRequestC
 import com.finaxis.platform.member.application.query.DataSubjectExportService
 import com.finaxis.platform.member.application.query.DataSubjectRequestFilter
 import com.finaxis.platform.member.application.query.DataSubjectRequestQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.DataSubjectRequestStatus
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -60,6 +61,7 @@ class DataSubjectRequestController(
     private val erasures: MemberErasureService,
     private val reads: DataSubjectRequestQueryService,
     private val exports: DataSubjectExportService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Record a data-subject request. */
     @PostMapping()
@@ -131,7 +133,11 @@ class DataSubjectRequestController(
         val filter = DataSubjectRequestFilter(status, overdue, page, size)
         val result = reads.list(MemberCaller.tenant(), filter)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items =
+                people.name(
+                    result.items.map { it.toResponse() },
+                    MemberPermissions.REQUEST_VIEW,
+                ),
             number = page,
             size = size,
             totalItems = result.totalItems,
@@ -182,7 +188,11 @@ class DataSubjectRequestController(
     )
     fun getRequest(
         @PathVariable("request_id") requestId: UUID,
-    ): DataSubjectRequestResponse = reads.get(MemberCaller.tenant(), requestId).toResponse()
+    ): DataSubjectRequestResponse =
+        people.name(
+            reads.get(MemberCaller.tenant(), requestId).toResponse(),
+            MemberPermissions.REQUEST_VIEW,
+        )
 
     /** Export a member's personal data. */
     @GetMapping("/{request_id}/export")

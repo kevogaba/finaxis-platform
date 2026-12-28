@@ -19,6 +19,7 @@ import com.finaxis.platform.member.application.MemberReviewService
 import com.finaxis.platform.member.application.MemberSubmissionService
 import com.finaxis.platform.member.application.MemberWithdrawalService
 import com.finaxis.platform.member.application.query.MemberApplicationQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -57,6 +58,7 @@ class MemberApplicationController(
     private val withdrawals: MemberWithdrawalService,
     private val applications: MemberApplicationQueryService,
     private val admissions: MemberAdmissionService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** What may be captured now. */
     @GetMapping("/capture-options")
@@ -121,7 +123,7 @@ class MemberApplicationController(
     ): ApiPage<MemberTransitionResponse> {
         val result = applications.transitions(MemberCaller.tenant(), memberId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberActCommand
 import com.finaxis.platform.member.application.MemberReasonCommand
@@ -92,7 +93,13 @@ data class MemberTransitionResponse(
     val occurredAt: OffsetDateTime,
     val actorId: UUID?,
     val reason: String?,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberTransitionResponse> {
+    override fun personIds() = listOf(actorId)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** The readiness answer. */
 fun MemberReadiness.toResponse() =

@@ -15,6 +15,7 @@ import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.acknowledgement.AcknowledgementActCommand
 import com.finaxis.platform.member.application.acknowledgement.AcknowledgementDeskService
 import com.finaxis.platform.member.application.query.AcknowledgementQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -59,6 +60,7 @@ private const val REFUSED =
 class AcknowledgementController(
     private val desk: AcknowledgementDeskService,
     private val reads: AcknowledgementQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists a member's requests. */
     @GetMapping("/{member_id}/acknowledgements")
@@ -85,7 +87,7 @@ class AcknowledgementController(
     ): ApiPage<AcknowledgementResponse> {
         val result = reads.list(MemberCaller.tenant(), memberId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse(result.smsAvailable) },
+            items = people.name(result.items.map { it.toResponse(result.smsAvailable) }),
             number = page,
             size = size,
             totalItems = result.totalItems,

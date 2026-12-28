@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.MemberExitKind
 import com.finaxis.platform.member.application.exit.DroppedCancellationOutcome
 import com.finaxis.platform.member.application.exit.MemberExit
@@ -188,7 +189,15 @@ data class MemberExitResponse(
     val decidedBy: UUID?,
     val decidedAt: OffsetDateTime?,
     val rowVersion: Long,
-) {
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberExitResponse> {
+    override fun personIds() =
+        listOf(requestedBy, withdrawal?.requestedBy, decidedBy) +
+            droppedCancellations.flatMap { listOf(it.requestedBy, it.decidedBy) }
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+
     override fun toString(): String = "MemberExitResponse(id=$id, status=$status)"
 }
 
@@ -210,7 +219,13 @@ data class QueuedMemberExitResponse(
     val requestedBy: UUID,
     val requestedAt: OffsetDateTime,
     val rowVersion: Long,
-) {
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<QueuedMemberExitResponse> {
+    override fun personIds() = listOf(requestedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+
     override fun toString(): String = "QueuedMemberExitResponse(id=$id, status=$status)"
 }
 

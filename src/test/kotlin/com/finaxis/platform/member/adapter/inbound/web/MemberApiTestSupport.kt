@@ -23,6 +23,7 @@ import tools.jackson.databind.JsonNode
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The tenants, people and requests the `/api/v1/members` suites share. */
 open class MemberApiTestSupport(
@@ -154,4 +155,15 @@ open class MemberApiTestSupport(
     protected fun JsonNode.text(field: String): String = required(field).asString()
 
     protected fun JsonNode.fields(): Set<String> = propertyNames().toSet()
+
+    /** The value of [field], or null when it is absent or null. */
+    protected fun JsonNode.nullable(field: String): String? =
+        get(field)?.takeUnless { it.isNull }?.asString()
+
+    /** The ids of the people a record names, each of whom must carry a name. */
+    protected fun JsonNode.people(): List<UUID> =
+        required("people").toList().map {
+            assertTrue(it.text("display_name").isNotBlank(), it.toString())
+            UUID.fromString(it.text("id"))
+        }
 }

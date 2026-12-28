@@ -12,6 +12,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.MemberStatusVersionRe
 import com.finaxis.platform.member.adapter.inbound.web.dto.RejectMemberStatusRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.application.query.MemberStatusRequestQueryService
 import com.finaxis.platform.member.application.status.MemberStatusActCommand
 import com.finaxis.platform.member.application.status.MemberStatusService
@@ -58,6 +59,7 @@ private const val NOT_FOUND = "The member has no status change of this id"
 class MemberStatusController(
     private val statuses: MemberStatusService,
     private val reads: MemberStatusRequestQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists a member's status changes. */
     @GetMapping("/{member_id}/status-requests")
@@ -82,7 +84,7 @@ class MemberStatusController(
     ): ApiPage<MemberStatusRequestResponse> {
         val result = reads.list(MemberCaller.tenant(), memberId, page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

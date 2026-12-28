@@ -9,6 +9,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.QueuedMemberExitRespo
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.query.MemberExitQueryService
 import com.finaxis.platform.member.application.query.MemberExitQueueFilter
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.MemberExitStatus
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController
 @SecurityRequirement(name = "bearer-key")
 class MemberExitQueueController(
     private val reads: MemberExitQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists exits, earliest effective date first. */
     @GetMapping
@@ -64,7 +66,7 @@ class MemberExitQueueController(
                 size,
             )
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.application.imports.MemberImportBatch
 import com.finaxis.platform.member.application.query.MemberImportDetail
 import com.finaxis.platform.member.domain.ImportBatchStatus
@@ -63,7 +64,13 @@ data class MemberImportResponse(
     @field:Schema(description = "Why a FAILED import wrote nothing.")
     val failureCode: String?,
     val rowVersion: Long,
-) {
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<MemberImportResponse> {
+    override fun personIds() = listOf(proposedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+
     override fun toString(): String = "MemberImportResponse(id=$id, status=$status)"
 }
 

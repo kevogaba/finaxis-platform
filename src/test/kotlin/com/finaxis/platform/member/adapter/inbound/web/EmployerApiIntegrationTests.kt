@@ -28,6 +28,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -73,6 +74,12 @@ class EmployerApiIntegrationTests
             assertEquals("Mlima Estates Ltd", applied.text("name"))
             assertTrue(applied.path("check_off_code").isNull)
             assertTrue(applied.path("proposed_name").isNull)
+            // A write answers with ids; the read names them.
+            assertNull(applied.nullable("people"))
+            assertEquals(
+                listOf(tenant.maker.principal.userId, tenant.checker.principal.userId),
+                read(tenant.maker, id).expect(200).people(),
+            )
 
             assertTrue(
                 audits(tenant.id).count {

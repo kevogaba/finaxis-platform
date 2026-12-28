@@ -102,6 +102,7 @@ class MemberApplicationApiIntegrationTests
                 read.text("submitted_by"),
             )
             assertEquals(grant.toString(), read.text("decided_by"))
+            assertEquals(listOf(society.maker.principal.userId, grant), read.people())
             assertTrue(liveIdentifiers(member) > 0)
             assertNotNull(bylawVersionOnSubmitLog(member))
             val history = read(society.officer, "$member/transitions").required("items").toList()
@@ -109,6 +110,7 @@ class MemberApplicationApiIntegrationTests
                 listOf("APPROVE", "VERIFY", "SUBMIT"),
                 history.map { it.text("transition") },
             )
+            history.forEach { assertEquals("${it.people().single()}", it.text("actor_id")) }
             listOf("member.submit", "member.complete_verification", "member.approve").forEach {
                 assertEquals(1, audits(society.tenant.id, it), it)
             }

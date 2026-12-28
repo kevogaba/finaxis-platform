@@ -13,6 +13,7 @@ import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyFilter
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import com.finaxis.platform.member.domain.BylawStatus
 import com.finaxis.platform.member.domain.MemberPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -50,6 +51,7 @@ import java.util.UUID
 @Validated
 class BylawPolicyController(
     private val bylaws: BylawPolicyService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists the tenant's by-law versions, highest number first. */
     @GetMapping
@@ -73,7 +75,7 @@ class BylawPolicyController(
     ): ApiPage<BylawPolicyResponse> {
         val result = bylaws.search(MemberCaller.tenant(), BylawPolicyFilter(status, page, size))
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }, MemberPermissions.BYLAW_VIEW),
             number = page,
             size = size,
             totalItems = result.totalItems,
@@ -94,7 +96,11 @@ class BylawPolicyController(
     )
     fun get(
         @PathVariable("bylaw_version_id") versionId: UUID,
-    ): BylawPolicyResponse = bylaws.get(MemberCaller.tenant(), versionId).toResponse()
+    ): BylawPolicyResponse =
+        people.name(
+            bylaws.get(MemberCaller.tenant(), versionId).toResponse(),
+            MemberPermissions.BYLAW_VIEW,
+        )
 
     /** Proposes a whole version, which waits as PENDING for a second person. */
     @PostMapping

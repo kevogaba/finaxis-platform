@@ -80,10 +80,7 @@ class MemberChangeApiIntegrationTests
             val identity = values.required("identity")
             assertEquals("Zawadi", identity.required("old").required("person").text("first_name"))
             assertEquals("Asha", identity.required("new").required("person").text("first_name"))
-            assertEquals(
-                listOf("first_name"),
-                identity.strings("changed_fields"),
-            )
+            assertEquals(listOf("first_name"), identity.strings("changed_fields"))
             assertEquals(
                 listOf("physical.locality"),
                 values.required("addresses").strings("changed_fields"),
@@ -98,7 +95,9 @@ class MemberChangeApiIntegrationTests
                 get(admitted.maker, path(admitted)).expect(200).text("pending_change_id"),
             )
             val listed = get(admitted.maker, changes(admitted)).expect(200)
-            assertEquals(change, listed.required("items").get(0).text("id"))
+            val row0 = listed.required("items").get(0)
+            assertEquals(change, row0.text("id"))
+            assertEquals(listOf(admitted.maker.userId()), row0.people())
             assertFalse(listed.toString().contains("Asha"))
             val queued = get(admitted.checker, ApiPaths.MEMBER_CHANGES).expect(200)
             assertEquals(change, queued.required("items").get(0).text("id"))

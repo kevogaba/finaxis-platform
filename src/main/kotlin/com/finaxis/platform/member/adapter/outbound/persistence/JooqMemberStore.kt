@@ -262,6 +262,7 @@ class JooqMemberStore(
         search.status?.let { condition = condition.and(MEMBER.STATUS.eq(it.name)) }
         search.memberType?.let { condition = condition.and(MEMBER.MEMBER_TYPE.eq(it.name)) }
         search.createdBy?.let { condition = condition.and(MEMBER.CREATED_BY.eq(it)) }
+        if (!search.includeErased) condition = condition.and(MEMBER.ERASED_AT.isNull)
         search.match?.let { condition = condition.and(matching(search.organisationId, it)) }
         val items =
             dsl
@@ -315,6 +316,7 @@ class JooqMemberStore(
             createdAt = checkNotNull(row.createdAt).toInstant(),
             mandateRule = row.mandateRule?.let(MandateRule::valueOf),
             submittedAt = row.submittedAt?.toInstant(),
+            erasedAt = row.erasedAt?.toInstant(),
         )
 
     private fun read(
@@ -343,7 +345,7 @@ class JooqMemberStore(
             createdAt = summary.createdAt,
             updatedAt = checkNotNull(row.updatedAt).toInstant(),
             rowVersion = summary.rowVersion,
-            erasedAt = row.erasedAt?.toInstant(),
+            erasedAt = summary.erasedAt,
             submittedBy = row.submittedBy,
             submittedAt = summary.submittedAt,
             statusReason = row.statusReason,

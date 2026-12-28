@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.application.bylaw.BylawLimitBreach
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.bylaw.FlaggedBylawVersion
@@ -95,7 +96,13 @@ data class BylawPolicyResponse(
     val decidedAt: OffsetDateTime?,
     val decisionReason: String?,
     val rowVersion: Long,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<BylawPolicyResponse> {
+    override fun personIds() = listOf(proposedBy, decidedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** The response of a by-law version as read, with the values the law overrides. */
 internal fun FlaggedBylawVersion.toResponse() = version.toResponse(breaches)

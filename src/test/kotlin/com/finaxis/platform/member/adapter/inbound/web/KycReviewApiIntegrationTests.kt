@@ -122,6 +122,8 @@ class KycReviewApiIntegrationTests
             assertEquals(listOf("DUE", "COMPLETED"), rows.map { it.text("status") })
             assertEquals("17-01-2047", rows[0].text("due_on"))
             assertEquals("CONFIRMED", rows[1].text("outcome"))
+            assertEquals(emptyList(), rows[0].people())
+            assertEquals(listOf(society.maker.userId(), checker.userId()), rows[1].people())
             assertEquals("17-01-2046", rows[1].text("completed_on"))
             assertTrue(standing(society, member).required("kyc_current").asBoolean())
             assertEquals(1, audits(society.tenant.id, "member.kyc_review_submit"))

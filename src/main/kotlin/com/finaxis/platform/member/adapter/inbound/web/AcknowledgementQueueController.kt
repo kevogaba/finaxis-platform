@@ -6,6 +6,7 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.member.adapter.inbound.web.dto.QueuedAcknowledgementResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.query.AcknowledgementQueryService
+import com.finaxis.platform.member.application.query.MemberPeopleQueryService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController
 @SecurityRequirement(name = "bearer-key")
 class AcknowledgementQueueController(
     private val reads: AcknowledgementQueryService,
+    private val people: MemberPeopleQueryService,
 ) {
     /** Lists the signed forms waiting, oldest first. */
     @GetMapping
@@ -43,7 +45,7 @@ class AcknowledgementQueueController(
     ): ApiPage<QueuedAcknowledgementResponse> {
         val result = reads.waiting(MemberCaller.tenant(), page, size)
         return apiPageOf(
-            items = result.items.map { it.toResponse() },
+            items = people.name(result.items.map { it.toResponse() }),
             number = page,
             size = size,
             totalItems = result.totalItems,

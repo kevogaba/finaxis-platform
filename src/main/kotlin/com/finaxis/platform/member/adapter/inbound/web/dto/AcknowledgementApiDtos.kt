@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementPurpose
 import com.finaxis.platform.member.AcknowledgementStatus
@@ -73,14 +74,25 @@ data class AcknowledgementResponse(
                 "phone number: record a signed form.",
     )
     val smsAvailable: Boolean,
-)
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
+) : NamesPeople<AcknowledgementResponse> {
+    override fun personIds() = listOf(requestedBy, recordedBy, confirmedBy)
+
+    override fun withPeople(people: List<ActorRefResponse>) = copy(people = people)
+}
 
 /** A form waiting for a second person, with what names its member. */
 data class QueuedAcknowledgementResponse(
     val memberNumber: String?,
     val displayName: String,
     val acknowledgement: AcknowledgementResponse,
-) {
+) : NamesPeople<QueuedAcknowledgementResponse> {
+    override fun personIds() = acknowledgement.personIds()
+
+    override fun withPeople(people: List<ActorRefResponse>) =
+        copy(acknowledgement = acknowledgement.withPeople(people))
+
     override fun toString(): String = "QueuedAcknowledgementResponse(id=${acknowledgement.id})"
 }
 
