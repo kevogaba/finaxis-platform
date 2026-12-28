@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.appropriation.AppropriationInput
 import com.finaxis.platform.accounting.application.appropriation.AppropriationPolicy
 import com.finaxis.platform.accounting.application.appropriation.AppropriationTransfer
@@ -8,6 +9,8 @@ import com.finaxis.platform.accounting.domain.AppropriationLineKind
 import com.finaxis.platform.accounting.domain.AppropriationStatus
 import com.finaxis.platform.accounting.domain.SurplusAppropriation
 import com.finaxis.platform.accounting.domain.SurplusSource
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
@@ -113,11 +116,16 @@ data class AppropriationLineResponse(
     val glAccountId: UUID,
     @field:Schema(type = "string", example = "1000.00")
     val amount: String,
+    @field:Schema(description = "Its code; null on the answer of a write.")
+    val accountCode: String? = null,
+    @field:Schema(description = "Its present name; null on the answer of a write.")
+    val accountName: String? = null,
 )
 
 /**
  * One appropriation. The lines are present on a detail read and on a write's answer, not in the
- * list; the journal is present on the answer of an approval or a reversal. The minimum percentage
+ * list; the journal its approval posted is present on a detail read, and the answer of an approval
+ * or a reversal has the one that act wrote. The minimum percentage
  * and the pack version are null until posted.
  */
 data class SurplusAppropriationResponse(
@@ -148,12 +156,16 @@ data class SurplusAppropriationResponse(
     val rowVersion: Long,
     val lines: List<AppropriationLineResponse>?,
     val journal: PostedJournalResponse?,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Projects an appropriation onto its public representation. */
 fun SurplusAppropriation.toResponse(
     withLines: Boolean = true,
     journal: PostedJournalResponse? = null,
+    people: Map<UUID, ActorRef>? = null,
+    accounts: Map<UUID, GlAccountName> = emptyMap(),
 ) = SurplusAppropriationResponse(
     id = id,
     yearEndDate = yearEndDate,
@@ -178,16 +190,23 @@ fun SurplusAppropriation.toResponse(
     reversedAt = reversedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
     reversalPostingRequestId = reversalPostingRequestId,
     rowVersion = rowVersion,
-    lines = lines.takeIf { withLines }?.map { it.toResponse() },
+    lines = lines.takeIf { withLines }?.map { it.toResponse(accounts) },
     journal = journal,
+    people = people?.namesOf(personIds()),
 )
 
-private fun AppropriationLine.toResponse() =
+/** Whom this record names by id. */
+internal fun SurplusAppropriation.personIds() =
+    listOf(createdBy, submittedBy, decidedBy, reversedBy)
+
+private fun AppropriationLine.toResponse(accounts: Map<UUID, GlAccountName>) =
     AppropriationLineResponse(
         lineNumber = lineNumber,
         kind = kind,
         glAccountId = accountId,
         amount = amount.toPlainString(),
+        accountCode = accounts[accountId]?.code,
+        accountName = accounts[accountId]?.name,
     )
 
 /** The application input of a new draft. */

@@ -14,6 +14,10 @@ class JournalReversalOwnership(
 ) {
     private val modules = owners.map { it.sourceModule }.toSet()
 
+    /** The module that alone reverses the journal of [lines], or null when none does. */
+    fun ownerOf(lines: List<JournalLineView>): String? =
+        lines.map { it.sourceModule }.firstOrNull { it in modules }
+
     /** Requires that [askedBy] is the module that owns [journalEntryId], if one does. */
     fun requireAskedByOwner(
         organisationId: UUID,
@@ -21,8 +25,7 @@ class JournalReversalOwnership(
         askedBy: String?,
     ) {
         val lines = journals.findJournalLinesForEntries(organisationId, listOf(journalEntryId))
-        val owner =
-            lines[journalEntryId].orEmpty().map { it.sourceModule }.firstOrNull { it in modules }
+        val owner = ownerOf(lines[journalEntryId].orEmpty())
         if (owner != null && owner != askedBy) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.MODULE_JOURNAL_NOT_REVERSIBLE,

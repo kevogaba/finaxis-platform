@@ -474,7 +474,7 @@ class ManualJournalService(
         val journal = journals.find(organisationId, journalId) ?: throw notFound()
         val lines = journals.findLines(organisationId, journalId)
         val names = accountNames.find(organisationId, lines.map { it.accountId })
-        return ManualJournalDetail(journal, lines, names)
+        return ManualJournalDetail(journal, lines, names, functionalCurrency(organisationId))
     }
 
     /**
@@ -1026,9 +1026,10 @@ data class ListManualJournalRevisionsQuery(
     val pageSize: Int? = null,
 )
 
-/** A manual journal with its lines. */
+/** A manual journal with its lines, and the currency its functional amounts are in. */
 data class ManualJournalDetail(
     val journal: ManualJournal,
     val lines: List<ManualJournalLine>,
     val accountNames: Map<UUID, GlAccountName>,
+    val functionalCurrencyCode: String,
 )

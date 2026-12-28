@@ -92,7 +92,12 @@ class ExchangeRateApiIntegrationTests(
         assertEquals(0, items(tenant, "currency_code=EUR").size())
         assertEquals(1, items(tenant, "from=01-09-2026&to=01-09-2026").size())
         assertEquals(2, items(tenant, "to=31-08-2026").size())
-        assertEquals(first, get(tenant, tenant.approver, "$RATES/$first").text("id"))
+        val read = get(tenant, tenant.approver, "$RATES/$first")
+        assertEquals(first, read.text("id"))
+        assertEquals(
+            listOf(tenant.operator, tenant.approver).map { it.toString() },
+            read.get("people").toList().map { it.text("id") },
+        )
         AccountingAuditScan.assertCarriesNoFreeText(dsl, tenant.organisationId, "129.5", "130.25")
     }
 

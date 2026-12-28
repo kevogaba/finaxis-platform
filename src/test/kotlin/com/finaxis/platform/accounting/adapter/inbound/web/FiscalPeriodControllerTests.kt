@@ -13,12 +13,14 @@ import com.finaxis.platform.accounting.application.FiscalPeriodView
 import com.finaxis.platform.accounting.application.HistoryPage
 import com.finaxis.platform.accounting.application.ListFiscalPeriodCloseRequestsQuery
 import com.finaxis.platform.accounting.application.ListFiscalPeriodsQuery
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.RequestFiscalPeriodCloseCommand
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
+import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.api.ApiExceptionHandler
@@ -75,6 +77,9 @@ class FiscalPeriodControllerTests
         private val mockMvc: MockMvc,
     ) {
         @MockitoBean
+        private lateinit var actors: RecordActorQueryService
+
+        @MockitoBean
         private lateinit var contexts: AccountingContextLookup
 
         @MockitoBean
@@ -97,6 +102,22 @@ class FiscalPeriodControllerTests
             doReturn(
                 view(FiscalPeriodStatus.OPEN),
             ).whenever(queries).getPeriod(organisationId, periodId, actorId)
+        }
+
+        @Test
+        fun `a period names who last closed it`() {
+            doReturn(mapOf(periodId to ActorRef(actorId, "Asha M.", member = true)))
+                .whenever(actors)
+                .closersOf(organisationId, actorId, listOf(periodId))
+
+            mockMvc
+                .get("${ApiPaths.ACCOUNTING_FISCAL_PERIODS}/$periodId") {
+                    with(authentication(token("fiscal_period.view")))
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.closed_by.id") { value(actorId.toString()) }
+                    jsonPath("$.closed_by.display_name") { value("Asha M.") }
+                }
         }
 
         @Test
@@ -272,6 +293,9 @@ class FiscalPeriodControllerTests
         @Test
         fun `a close request is created, read back and listed`() {
             val request = closeRequest()
+            doReturn(mapOf(actorId to ActorRef(actorId, "Asha M.", member = true)))
+                .whenever(actors)
+                .named(organisationId, actorId, "fiscal_period.view", listOf(actorId, null))
             doReturn(request).whenever(closeRequests).request(any())
             doReturn(request).whenever(closeRequests).get(organisationId, request.id, actorId)
             doReturn(HistoryPage(listOf(request), 0, 25, 1L))
@@ -292,6 +316,7 @@ class FiscalPeriodControllerTests
                 jsonPath("$.request_reason") { value("Month end") }
                 jsonPath("$.requested_by") { value(actorId.toString()) }
                 jsonPath("$.decided_by") { value(null) }
+                jsonPath("$.people") { value(null) }
                 jsonPath("$.close_before_period_end") { value(false) }
                 jsonPath("$.row_version") { value(0) }
             }
@@ -302,6 +327,9 @@ class FiscalPeriodControllerTests
                 }.andExpect {
                     status { isOk() }
                     jsonPath("$.items[0].id") { value(request.id.toString()) }
+                    jsonPath("$.items[0].people.length()") { value(1) }
+                    jsonPath("$.items[0].people[0].id") { value(actorId.toString()) }
+                    jsonPath("$.items[0].people[0].display_name") { value("Asha M.") }
                     jsonPath("$.page.size") { value(25) }
                 }
 

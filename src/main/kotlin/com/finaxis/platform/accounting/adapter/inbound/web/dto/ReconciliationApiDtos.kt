@@ -5,6 +5,8 @@ import com.finaxis.platform.accounting.application.balances.DailyBalanceRebuild
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationEvidenceKeys
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationRun
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotNull
 import java.math.BigDecimal
@@ -95,6 +97,8 @@ data class ReconciliationRunResponse(
     val runBy: UUID?,
     @field:Schema(description = "ISO-8601 offset date-time.")
     val runAt: OffsetDateTime,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** One accepted operator rebuild of the daily-balance projection, with the reason given. */
@@ -109,10 +113,12 @@ data class DailyBalanceRebuildResponse(
     val actorId: UUID,
     @field:Schema(description = "ISO-8601 offset date-time.")
     val rebuiltAt: OffsetDateTime,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Projects a run onto its public representation; balances are the stored plain decimals. */
-fun ReconciliationRun.toResponse(): ReconciliationRunResponse =
+fun ReconciliationRun.toResponse(people: Map<UUID, ActorRef>? = null): ReconciliationRunResponse =
     ReconciliationRunResponse(
         id = id,
         accountId = accountId,
@@ -144,10 +150,16 @@ fun ReconciliationRun.toResponse(): ReconciliationRunResponse =
         resolvedAt = resolvedAt?.atOffset(ZoneOffset.UTC),
         runBy = runBy,
         runAt = runAt.atOffset(ZoneOffset.UTC),
+        people = people?.namesOf(personIds()),
     )
 
+/** Whom this record names by id. */
+internal fun ReconciliationRun.personIds() = listOf(runBy, resolvedBy)
+
 /** Projects one rebuild's evidence onto its public representation. */
-fun DailyBalanceRebuild.toResponse(): DailyBalanceRebuildResponse =
+fun DailyBalanceRebuild.toResponse(
+    people: Map<UUID, ActorRef>? = null,
+): DailyBalanceRebuildResponse =
     DailyBalanceRebuildResponse(
         accountId = accountId,
         branchId = branchId,
@@ -157,7 +169,11 @@ fun DailyBalanceRebuild.toResponse(): DailyBalanceRebuildResponse =
         builtForBusinessDate = builtForBusinessDate,
         actorId = actorId,
         rebuiltAt = rebuiltAt.atOffset(ZoneOffset.UTC),
+        people = people?.namesOf(personIds()),
     )
+
+/** Whom this record names by id. */
+internal fun DailyBalanceRebuild.personIds() = listOf(actorId)
 
 /** A decimal in a provider's detail is a plain string, so no client's float parser rounds it. */
 private fun Any?.asPlainValue(): Any? = if (this is BigDecimal) toPlainString() else this

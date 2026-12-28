@@ -3,12 +3,16 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateReasonRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateToleranceResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ProposeExchangeRateToleranceRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.rates.ExchangeRateToleranceDecisionCommand
 import com.finaxis.platform.accounting.application.rates.ExchangeRateToleranceService
 import com.finaxis.platform.accounting.application.rates.ListExchangeRateTolerancesQuery
 import com.finaxis.platform.accounting.application.rates.ProposeExchangeRateToleranceCommand
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ExchangeRateToleranceStatus
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
@@ -61,6 +65,7 @@ import java.util.UUID
 class ExchangeRateToleranceController(
     private val contexts: AccountingContextLookup,
     private val tolerances: ExchangeRateToleranceService,
+    private val actors: RecordActorQueryService,
 ) {
     /** Lists the tenant's exchange-rate tolerances. */
     @GetMapping
@@ -91,8 +96,14 @@ class ExchangeRateToleranceController(
                     pageSize = size,
                 ),
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.EXCHANGE_RATE_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -117,7 +128,10 @@ class ExchangeRateToleranceController(
         @PathVariable id: UUID,
     ): ExchangeRateToleranceResponse {
         val context = contexts.requireTenantContext()
-        return tolerances.get(context.organisationId, id, context.actorId).toResponse()
+        val record = tolerances.get(context.organisationId, id, context.actorId)
+        return record.toResponse(
+            actors.people(context, AccountingPermissions.EXCHANGE_RATE_VIEW, record.personIds()),
+        )
     }
 
     /** Proposes an exchange-rate tolerance. */

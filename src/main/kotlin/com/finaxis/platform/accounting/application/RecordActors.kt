@@ -34,6 +34,18 @@ data class JournalActors(
  * caller may be shown. It checks no permission: the caller has authorised the read of the records.
  */
 interface RecordActorLookup {
+    /** The people among [userIds]; anyone who is not a member of the tenant is left out. */
+    fun named(
+        organisationId: UUID,
+        userIds: Collection<UUID>,
+    ): Map<UUID, ActorRef>
+
+    /** Who last closed each of the fiscal periods [ids]; a period without one is left out. */
+    fun closersOf(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, ActorRef>
+
     /** The people behind each of the GL accounts [ids]. */
     fun ofGlAccounts(
         organisationId: UUID,
@@ -54,8 +66,8 @@ interface RecordActorLookup {
 }
 
 /**
- * The people behind GL accounts and manual journals, under the view permission of the record
- * itself. A posted journal's come with the journal, because who may see one depends on its branch
+ * The people behind accounting records, under the view permission of the record itself. A posted
+ * journal's come with the journal, because who may see one depends on its branch
  * ([com.finaxis.platform.accounting.application.ledger.JournalQueryService]).
  */
 @Service
@@ -63,6 +75,38 @@ class RecordActorQueryService(
     private val permissions: AccountingPermissionGuard,
     private val actors: RecordActorLookup,
 ) {
+    /**
+     * The people a page of records names by id: [userIds] are the records' own, never the caller's
+     * input, and [viewPermission] is the code that opens those records.
+     */
+    @Transactional(readOnly = true)
+    @GatedRead
+    fun named(
+        organisationId: UUID,
+        actorId: UUID,
+        viewPermission: String,
+        userIds: Collection<UUID?>,
+    ): Map<UUID, ActorRef> {
+        permissions.requireTenantPermission(actorId, organisationId, viewPermission)
+        return actors.named(organisationId, userIds.filterNotNull().distinct())
+    }
+
+    /** Who last closed each fiscal period; needs `fiscal_period.view`. */
+    @Transactional(readOnly = true)
+    @GatedRead
+    fun closersOf(
+        organisationId: UUID,
+        actorId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, ActorRef> {
+        permissions.requireTenantPermission(
+            actorId,
+            organisationId,
+            AccountingPermissions.FISCAL_PERIOD_VIEW,
+        )
+        return actors.closersOf(organisationId, ids)
+    }
+
     /** Who created, submitted and approved each GL account; needs `gl_account.view`. */
     @Transactional(readOnly = true)
     @GatedRead

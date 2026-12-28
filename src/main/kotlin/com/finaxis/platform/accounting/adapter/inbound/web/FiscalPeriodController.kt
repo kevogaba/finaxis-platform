@@ -5,6 +5,8 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodClose
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodCloseRequestResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodReasonRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.application.FiscalCalendarQueryService
 import com.finaxis.platform.accounting.application.FiscalPeriodCloseDecisionCommand
@@ -13,8 +15,11 @@ import com.finaxis.platform.accounting.application.FiscalPeriodLifecycleService
 import com.finaxis.platform.accounting.application.FiscalPeriodStateChangeCommand
 import com.finaxis.platform.accounting.application.ListFiscalPeriodCloseRequestsQuery
 import com.finaxis.platform.accounting.application.ListFiscalPeriodsQuery
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.RequestFiscalPeriodCloseCommand
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.common.web.api.ApiPage
@@ -66,6 +71,7 @@ class FiscalPeriodController(
     private val queries: FiscalCalendarQueryService,
     private val lifecycle: FiscalPeriodLifecycleService,
     private val closeRequests: FiscalPeriodCloseRequestService,
+    private val actors: RecordActorQueryService,
 ) {
     /** List fiscal periods. */
     @GetMapping("/fiscal-periods")
@@ -106,8 +112,10 @@ class FiscalPeriodController(
                     pageSize = size,
                 ),
             )
+        val closers =
+            actors.closersOf(context.organisationId, context.actorId, result.items.map { it.id })
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(closers[it.id]) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -137,7 +145,7 @@ class FiscalPeriodController(
         @PathVariable id: UUID,
     ): FiscalPeriodResponse {
         val context = contexts.requireTenantContext()
-        return queries.getPeriod(context.organisationId, id, context.actorId).toResponse()
+        return periodResponse(context, id)
     }
 
     /** Get close evidence. */
@@ -213,7 +221,7 @@ class FiscalPeriodController(
         val context = contexts.requireTenantContext()
         val key = key(context.organisationId, id)
         lifecycle.open(FiscalPeriodStateChangeCommand(key, context.actorId))
-        return queries.getPeriod(context.organisationId, id, context.actorId).toResponse()
+        return periodResponse(context, id)
     }
 
     /** Close fiscal period. */
@@ -265,7 +273,7 @@ class FiscalPeriodController(
                 closeBeforePeriodEnd = request?.closeBeforePeriodEnd ?: false,
             ),
         )
-        return queries.getPeriod(context.organisationId, id, context.actorId).toResponse()
+        return periodResponse(context, id)
     }
 
     /** Reopen fiscal period. */
@@ -307,7 +315,7 @@ class FiscalPeriodController(
         val context = contexts.requireTenantContext()
         val key = key(context.organisationId, id)
         lifecycle.reopen(FiscalPeriodStateChangeCommand(key, context.actorId, request?.reason))
-        return queries.getPeriod(context.organisationId, id, context.actorId).toResponse()
+        return periodResponse(context, id)
     }
 
     /** Lock fiscal period. */
@@ -349,7 +357,7 @@ class FiscalPeriodController(
         val context = contexts.requireTenantContext()
         val key = key(context.organisationId, id)
         lifecycle.lock(FiscalPeriodStateChangeCommand(key, context.actorId, request?.reason))
-        return queries.getPeriod(context.organisationId, id, context.actorId).toResponse()
+        return periodResponse(context, id)
     }
 
     /** Request a period close. */
@@ -426,7 +434,10 @@ class FiscalPeriodController(
         @PathVariable id: UUID,
     ): FiscalPeriodCloseRequestResponse {
         val context = contexts.requireTenantContext()
-        return closeRequests.get(context.organisationId, id, context.actorId).toResponse()
+        val record = closeRequests.get(context.organisationId, id, context.actorId)
+        return record.toResponse(
+            actors.people(context, AccountingPermissions.FISCAL_PERIOD_VIEW, record.personIds()),
+        )
     }
 
     /** List close requests. */
@@ -461,8 +472,14 @@ class FiscalPeriodController(
         queries.getPeriod(context.organisationId, id, context.actorId)
         val result =
             closeRequests.list(ListFiscalPeriodCloseRequestsQuery(key, context.actorId, page, size))
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.FISCAL_PERIOD_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -606,6 +623,15 @@ class FiscalPeriodController(
         organisationId: UUID,
         periodId: UUID,
     ) = FiscalPeriodKey(organisationId, periodId)
+
+    private fun periodResponse(
+        context: AccountingContext,
+        id: UUID,
+    ): FiscalPeriodResponse {
+        val period = queries.getPeriod(context.organisationId, id, context.actorId)
+        val closers = actors.closersOf(context.organisationId, context.actorId, listOf(id))
+        return period.toResponse(closers[id])
+    }
 
     private fun decision(
         organisationId: UUID,

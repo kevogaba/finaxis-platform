@@ -7,6 +7,8 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalResp
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalRevisionResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalSummaryResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalTransitionRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toLines
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toPatch
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
@@ -24,6 +26,7 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.manual.ManualJournalTransitionCommand
 import com.finaxis.platform.accounting.application.manual.PatchManualJournalCommand
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.api.ApiKeysetPage
@@ -240,8 +243,14 @@ class ManualJournalController(
                     pageSize = size,
                 ),
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.JOURNAL_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,

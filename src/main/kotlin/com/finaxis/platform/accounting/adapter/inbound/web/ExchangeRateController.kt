@@ -4,14 +4,18 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateBatch
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateReasonRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ExchangeRateResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ProposeExchangeRatesRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toProposed
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.rates.ExchangeRateDecisionCommand
 import com.finaxis.platform.accounting.application.rates.ExchangeRateFilter
 import com.finaxis.platform.accounting.application.rates.ExchangeRateService
 import com.finaxis.platform.accounting.application.rates.ListExchangeRatesQuery
 import com.finaxis.platform.accounting.application.rates.ProposeExchangeRatesCommand
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ExchangeRateStatus
 import com.finaxis.platform.accounting.domain.ExchangeRateType
 import com.finaxis.platform.common.application.InvalidRequestException
@@ -64,6 +68,7 @@ import java.util.UUID
 class ExchangeRateController(
     private val contexts: AccountingContextLookup,
     private val rates: ExchangeRateService,
+    private val actors: RecordActorQueryService,
 ) {
     /** Lists the tenant's reference rates. */
     @GetMapping
@@ -121,8 +126,14 @@ class ExchangeRateController(
                     pageSize = size,
                 ),
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.EXCHANGE_RATE_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,
@@ -145,7 +156,10 @@ class ExchangeRateController(
         @PathVariable id: UUID,
     ): ExchangeRateResponse {
         val context = contexts.requireTenantContext()
-        return rates.get(context.organisationId, id, context.actorId).toResponse()
+        val record = rates.get(context.organisationId, id, context.actorId)
+        return record.toResponse(
+            actors.people(context, AccountingPermissions.EXCHANGE_RATE_VIEW, record.personIds()),
+        )
     }
 
     /** Proposes a batch of reference rates. */

@@ -6,6 +6,8 @@ import com.finaxis.platform.accounting.application.rates.ProposedExchangeRate
 import com.finaxis.platform.accounting.domain.ExchangeRateStatus
 import com.finaxis.platform.accounting.domain.ExchangeRateToleranceStatus
 import com.finaxis.platform.accounting.domain.ExchangeRateType
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
@@ -106,6 +108,8 @@ data class ExchangeRateResponse(
     val decidedAt: OffsetDateTime?,
     val decisionReason: String?,
     val rowVersion: Long,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Public representation of one exchange-rate tolerance. */
@@ -124,6 +128,8 @@ data class ExchangeRateToleranceResponse(
     val retiredBy: UUID?,
     val retiredAt: OffsetDateTime?,
     val rowVersion: Long,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** Projects a validated request item onto the service's proposed rate. */
@@ -136,7 +142,7 @@ fun ProposeExchangeRateItemRequest.toProposed() =
     )
 
 /** Projects a rate onto its public representation. */
-fun ExchangeRateSnapshot.toResponse() =
+fun ExchangeRateSnapshot.toResponse(people: Map<UUID, ActorRef>? = null) =
     ExchangeRateResponse(
         id = id,
         currencyCode = currencyCode,
@@ -152,10 +158,14 @@ fun ExchangeRateSnapshot.toResponse() =
         decidedAt = decidedAt,
         decisionReason = decisionReason,
         rowVersion = rowVersion,
+        people = people?.namesOf(personIds()),
     )
 
+/** Whom this record names by id. */
+internal fun ExchangeRateSnapshot.personIds() = listOf(proposedBy, decidedBy)
+
 /** Projects a tolerance onto its public representation. */
-fun ExchangeRateToleranceSnapshot.toResponse() =
+fun ExchangeRateToleranceSnapshot.toResponse(people: Map<UUID, ActorRef>? = null) =
     ExchangeRateToleranceResponse(
         id = id,
         currencyCode = currencyCode,
@@ -170,4 +180,8 @@ fun ExchangeRateToleranceSnapshot.toResponse() =
         retiredBy = retiredBy,
         retiredAt = retiredAt,
         rowVersion = rowVersion,
+        people = people?.namesOf(personIds()),
     )
+
+/** Whom this record names by id. */
+internal fun ExchangeRateToleranceSnapshot.personIds() = listOf(proposedBy, decidedBy, retiredBy)

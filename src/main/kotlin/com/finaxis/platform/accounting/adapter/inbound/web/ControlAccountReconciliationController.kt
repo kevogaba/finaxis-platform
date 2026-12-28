@@ -2,11 +2,15 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ReconciliationRunResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.RunReconciliationRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountReconciliationService
 import com.finaxis.platform.accounting.application.reconciliation.ListReconciliationRunsQuery
 import com.finaxis.platform.accounting.application.reconciliation.RunReconciliationCommand
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.web.api.ApiKeysetPage
 import com.finaxis.platform.common.web.api.ApiProblem
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
@@ -55,6 +59,7 @@ import java.util.UUID
 class ControlAccountReconciliationController(
     private val contexts: AccountingContextLookup,
     private val reconciliation: ControlAccountReconciliationService,
+    private val actors: RecordActorQueryService,
 ) {
     /** Proves one control account and records the evidence, matched or broken. */
     @PostMapping("/{id}/reconciliation-runs")
@@ -171,8 +176,14 @@ class ControlAccountReconciliationController(
                     cursor = parseUuidCursor(cursor),
                 ),
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.RECONCILIATION_VIEW,
+                page.items.flatMap { it.personIds() },
+            )
         return ApiKeysetPage(
-            items = page.items.map { it.toResponse() },
+            items = page.items.map { it.toResponse(people) },
             nextCursor = page.nextCursor?.toString(),
             pageSize = page.pageSize,
         )

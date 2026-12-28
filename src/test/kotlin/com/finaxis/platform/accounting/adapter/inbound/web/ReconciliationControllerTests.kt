@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.HistoryPage
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.balances.DailyBalanceRebuild
 import com.finaxis.platform.accounting.application.balances.DailyBalanceRebuildHistoryService
 import com.finaxis.platform.accounting.application.balances.ListDailyBalanceRebuildsQuery
@@ -78,6 +79,7 @@ import kotlin.test.assertTrue
     ReconciliationRunController::class,
     DailyBalanceRebuildController::class,
 )
+@MockitoBean(types = [RecordActorQueryService::class])
 @Suppress("TooManyFunctions")
 class ReconciliationControllerTests
     @Autowired

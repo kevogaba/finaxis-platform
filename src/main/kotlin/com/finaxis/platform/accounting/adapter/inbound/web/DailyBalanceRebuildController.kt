@@ -1,10 +1,14 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.DailyBalanceRebuildResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.people
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.personIds
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.balances.DailyBalanceRebuildHistoryService
 import com.finaxis.platform.accounting.application.balances.ListDailyBalanceRebuildsQuery
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.ApiProblem
 import com.finaxis.platform.common.web.api.apiPageOf
@@ -38,6 +42,7 @@ import java.util.UUID
 class DailyBalanceRebuildController(
     private val contexts: AccountingContextLookup,
     private val rebuilds: DailyBalanceRebuildHistoryService,
+    private val actors: RecordActorQueryService,
 ) {
     /** Reads why, by whom and over what an account's daily-balance projection was rebuilt. */
     @GetMapping
@@ -76,8 +81,14 @@ class DailyBalanceRebuildController(
                     pageSize = size,
                 ),
             )
+        val people =
+            actors.people(
+                context,
+                AccountingPermissions.RECONCILIATION_VIEW,
+                result.items.flatMap { it.personIds() },
+            )
         return apiPageOf(
-            result.items.map { it.toResponse() },
+            result.items.map { it.toResponse(people) },
             result.page,
             result.pageSize,
             result.totalItems,

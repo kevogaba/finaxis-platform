@@ -268,6 +268,8 @@ class FiscalCalendarApiIntegrationTests(
             tenant.checker.toString(),
             listed.node("items").get(0).text("decided_by"),
         )
+        val closer = get(tenant, base).node("closed_by")
+        assertEquals(tenant.checker.toString(), closer.text("id"), "the approval is the close")
     }
 
     @Test

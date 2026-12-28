@@ -1,10 +1,13 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.opening.OpeningLineInput
 import com.finaxis.platform.accounting.domain.OpeningBatch
 import com.finaxis.platform.accounting.domain.OpeningBatchStatus
 import com.finaxis.platform.accounting.domain.OpeningLine
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.application.ActorRef
+import com.finaxis.platform.common.web.api.ActorRefResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
@@ -102,8 +105,9 @@ data class OpeningBalanceReasonRequest(
 )
 
 /**
- * One batch. The totals and the line count are present on a detail read; the journals are present
- * on the answer of an approval or a reversal, primary first. Absent values are null.
+ * One batch. The totals, the line count and the journals its approval posted are present on a
+ * detail read; the answer of an approval or a reversal has the journals that act wrote, primary
+ * first. Absent values are null.
  */
 data class OpeningBatchResponse(
     val id: UUID,
@@ -128,6 +132,8 @@ data class OpeningBatchResponse(
     val totalCredit: String? = null,
     val lineCount: Long? = null,
     val journals: List<PostedJournalResponse>? = null,
+    @field:Schema(description = PEOPLE_NOTE)
+    val people: List<ActorRefResponse>? = null,
 )
 
 /** One line of a batch, with its derived rate and functional amount. */
@@ -144,6 +150,9 @@ data class OpeningLineResponse(
     @field:Schema(type = "string", example = "1000.00")
     val functionalAmount: String,
     val subledgerItemCount: Int?,
+    val accountCode: String,
+    @field:Schema(description = "The account's present name.")
+    val accountName: String,
 )
 
 /** Projects a batch onto its public representation, with the totals or journals when given. */
@@ -152,6 +161,7 @@ fun OpeningBatch.toResponse(
     totalDebit: BigDecimal? = null,
     totalCredit: BigDecimal? = null,
     journals: List<PostedJournalResponse>? = null,
+    people: Map<UUID, ActorRef>? = null,
 ) = OpeningBatchResponse(
     id = id,
     openingDate = openingDate,
@@ -173,10 +183,14 @@ fun OpeningBatch.toResponse(
     totalCredit = totalCredit?.toPlainString(),
     lineCount = lineCount,
     journals = journals,
+    people = people?.namesOf(personIds()),
 )
 
+/** Whom this record names by id. */
+internal fun OpeningBatch.personIds() = listOf(createdBy, submittedBy, decidedBy, reversedBy)
+
 /** Projects a stored line onto its public representation. */
-fun OpeningLine.toResponse() =
+fun OpeningLine.toResponse(accounts: Map<UUID, GlAccountName>) =
     OpeningLineResponse(
         lineNumber = lineNumber,
         branchId = branchId,
@@ -187,6 +201,8 @@ fun OpeningLine.toResponse() =
         exchangeRate = functionalPerUnitRate.toPlainString(),
         functionalAmount = functionalAmount.toPlainString(),
         subledgerItemCount = subledgerItemCount,
+        accountCode = accounts.getValue(accountId).code,
+        accountName = accounts.getValue(accountId).name,
     )
 
 /** The application input of a request line, numbered by its position in the request. */

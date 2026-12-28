@@ -5251,6 +5251,16 @@ always the active context; no body carries an actor, an organisation or an id.
 A mutation permission also needs the views the catalogue pairs with it (ADR 0030), tenant-wide;
 a missing code is the named `403`. The service checks that, not only the route's authority.
 
+**People.** A record that names people by a bare id (`created_by`, `proposed_by`, `requested_by`,
+`submitted_by`, `decided_by`, `retired_by`, `reversed_by`, `run_by`, `resolved_by`, `amended_by`, a
+rebuild's `actor_id`) also carries `people`: `[{"id", "display_name"}]`, each person once, on every
+read of it, in a list or alone. Someone who is not a member of the tenant (the system, or platform
+staff) is left out, and `people` is `null` on the answer of a write. It is on opening batches,
+mapping sets, close requests, template adoptions, appropriations, revaluation runs, balance watch
+thresholds, exchange rates and tolerances, reconciliation runs, daily-balance rebuilds and
+manual-journal revisions. The other accounting records name people as `{"id", "display_name"}`
+in the field itself.
+
 **Keyset page.** The list is `{"items": [...], "next_cursor": "1020", "page_size": 25}`, in
 account-code order. `next_cursor` is the last code returned (a code is public and stateless, so
 it is not sealed) and is `null` on the last page; send it back as `cursor`. `size` defaults to
@@ -5360,7 +5370,7 @@ the keyset envelope.
 | POST   | `/fiscal-years`                               | Create a year from a layout (201)          | `fiscal_period.open`    |
 | POST   | `/fiscal-years/{id}/periods`                  | Append one period (201)                    | `fiscal_period.open`    |
 | GET    | `/fiscal-periods`                             | List periods (`fiscal_year_id`, `status`)  | `fiscal_period.view`    |
-| GET    | `/fiscal-periods/{id}`                        | Period state: dates and status             | `fiscal_period.view`    |
+| GET    | `/fiscal-periods/{id}`                        | Period state: dates, status and `closed_by` | `fiscal_period.view`    |
 | GET    | `/fiscal-years/{id}/close-preview`            | What closing the final period would post  | `fiscal_period.view`    |
 | GET    | `/fiscal-periods/{id}/close-evidence`         | What the latest close proved (204 if none) | `fiscal_period.view`    |
 | POST   | `/fiscal-periods/{id}/open`                   | `FUTURE` to `OPEN`                         | `fiscal_period.open`    |
@@ -5391,7 +5401,8 @@ beginning the day after the last ends. A year reads as `id`, `code`, `name`, `st
 `end_date` and `status` (`period_count`, `covered_days`, `year_days`, `fully_divided`, `closed`,
 `locked`, `periods_by_status`), derived from its periods and never stored. A period, in a
 listing, its detail and every act's answer, is `id`, `fiscal_year_id`, `number`, `name`,
-`start_date`, `end_date` and `status`.
+`start_date`, `end_date`, `status` and `closed_by` (`{"id", "display_name"}`, who last closed it and
+so may neither reopen nor lock it; `null` when nobody has, or they are not a member of the tenant).
 
 **Acts.** `close` and `close-requests` take `{"reason": "...", "close_before_period_end": false}`;
 `reopen`, `lock` and `reject` take `{"reason": "..."}`. Every body is optional on the wire: the
@@ -5587,7 +5598,7 @@ submitted journal to `DRAFT` and approval posts exactly one journal through the 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
 | GET | `/` | Newest first (`status`, `from`, `to`, `branch_id`, `q`, `cursor`, `size`) | `journal.view` |
-| GET | `/{id}` | One journal with its lines | `journal.view` |
+| GET | `/{id}` | One journal with its lines and the `functional_currency_code` | `journal.view` |
 | GET | `/{id}/revisions` | Versions an amendment replaced (`page`, `size`) | `journal.view` |
 | POST | `/` | Create a `DRAFT` (201, `Location`) | `journal.create_manual` |
 | PATCH | `/{id}` | Amend a `DRAFT` (`row_version` required) | `journal.create_manual` |
@@ -5696,7 +5707,11 @@ fingerprint or facts.
 
 A journal, listed or read, carries `posted_by`, `prepared_by` and `submitted_by` (see
 [Makers](#makers)). The last two are of the manual journal it was posted from, and `null` for any
-other journal, a reversal of a manual one included.
+other journal, a reversal of a manual one included. One journal also carries `posting_journals`
+(`[{journal_entry_id, entry_number, branch_id}]`, every journal of its posting that the caller may
+see, the primary first: more than one for a posting across branches, which is reversed whole) and
+`reversed_only_by` (the product module that alone reverses it, such as `shares`; `null` when
+`journal.reverse` corrects it). Both are `null` on the answer of a reversal.
 
 **Search.** `from` and `to` are required, strict `dd-MM-yyyy` (`31-02-2026` and ISO dates are 400
 `invalid_parameter`, a missing one 400 `missing_parameter`), both included, at most 366 days
@@ -5819,7 +5834,8 @@ run reads `id`, `fiscal_period_id`, `run_number`, `revaluation_date`, `functiona
 `account_id`, `branch_id`, `currency_code`, `foreign_balance`, `functional_balance`, `closing_rate`,
 `target_functional`, `adjustment_functional`, `journal_entry_id` (null when nothing was adjusted). The
 preview answers `revaluation_date`, `applicable`, `missing_rate_currencies`, `lines_considered`,
-`lines_adjusted` and the lines (with `account_code`). A period that does not exist (or is another
+`lines_adjusted` and the lines. Every line also has the account's `account_code` and present
+`account_name`. A period that does not exist (or is another
 tenant's) is 404 `accounting.fiscal_period_not_found`; one that is `CLOSED`, `LOCKED`, not yet open or
 whose last day is after the business date is 409 (`accounting.fiscal_period_closed`,
 `accounting.fiscal_period_locked`, `accounting.fiscal_period_not_yet_open`,
@@ -5888,7 +5904,7 @@ cancel and retire need a reason. Mutations are idempotent `SERIALIZABLE` routes.
 | POST | `/account-mapping-sets/{id}/retire` | Retire an approved set, with a reason; not by its approver | `account_mapping.approve` |
 | GET | `/account-mapping-sets` | Offset page, filter `status` | `account_mapping.view` |
 | GET | `/account-mapping-sets/{id}` | One set | `account_mapping.view` |
-| GET | `/account-mapping-sets/{id}/mappings` | The set's role-to-account pairs, offset page | `account_mapping.view` |
+| GET | `/account-mapping-sets/{id}/mappings` | The set's role-to-account pairs, each with the account's code and name, offset page | `account_mapping.view` |
 
 **Propose rates.** Body `{"rates": [{"currency_code": "USD", "rate_type": "DAILY", "rate_date":
 "dd-MM-yyyy", "rate": "129.5"}]}`: `rate` is a plain decimal **string**, positive, at most 10
@@ -5993,8 +6009,8 @@ the lines are offset pages. Dates are `dd-MM-yyyy`; amounts and rates are plain 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
 | GET | `/opening-balances` | Offset page, filter `status` | `opening_balance.view` |
-| GET | `/opening-balances/{id}` | One batch with `total_debit`, `total_credit` and `line_count` | `opening_balance.view` |
-| GET | `/opening-balances/{id}/lines` | The batch's lines, offset page | `opening_balance.view` |
+| GET | `/opening-balances/{id}` | One batch with `total_debit`, `total_credit`, `line_count` and the `journals` its approval posted | `opening_balance.view` |
+| GET | `/opening-balances/{id}/lines` | The batch's lines, each with the account's code and name, offset page | `opening_balance.view` |
 | POST | `/opening-balances` | Create a `DRAFT` `{"opening_date"?, "description"?}`, 201 | `opening_balance.prepare` |
 | PATCH | `/opening-balances/{id}` | Amend a `DRAFT` by its maker: `{"row_version", "opening_date"?, "description"?}` | `opening_balance.prepare` |
 | PUT | `/opening-balances/{id}/lines` | Replace a `DRAFT`'s lines: `{"row_version", "lines": [...]}` (1 to 2,000 lines) | `opening_balance.prepare` |
@@ -6056,7 +6072,7 @@ account. Every mutation is `@IdempotentMutation(SERIALIZABLE)`.
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
 | GET | `/surplus-appropriations` | Offset page, filter `status`, without lines | `appropriation.view` |
-| GET | `/surplus-appropriations/{id}` | One, with its `lines` | `appropriation.view` |
+| GET | `/surplus-appropriations/{id}` | One, with its `lines` (each with the account's code and name) and the `journal` its approval posted | `appropriation.view` |
 | POST | `/surplus-appropriations` | Prepare a `DRAFT`, 201; `dividend` (`gl_account_id`, `amount`) sets money aside for the members' dividend (#559) | `appropriation.prepare` |
 | PUT | `/surplus-appropriations/{id}` | Replace a `DRAFT` by its maker (`row_version`) | `appropriation.prepare` |
 | POST | `/surplus-appropriations/{id}/submit` | Submit a `DRAFT` by its maker | `appropriation.prepare` |

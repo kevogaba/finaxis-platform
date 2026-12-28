@@ -422,6 +422,8 @@ class JournalControllerTests
                 reversedByJournalEntryId = uuidV7(),
                 accountNames = lines.associate { it.accountId to GlAccountName("1000", "Cash") },
                 actors = ACTORS,
+                posting = listOf(view(reverses)),
+                reversedOnlyBy = "shares",
             )
         }
 

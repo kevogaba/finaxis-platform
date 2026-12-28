@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.ledger
 import com.finaxis.platform.accounting.AccountingBranchVisibility
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.accounting.JournalReversalOwner
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.JournalEntryType
@@ -86,9 +87,14 @@ class JournalQueryServiceTests {
     private val search = RecordingSearchStore()
     private val tenants: AccountingTenantLookup = mock()
     private val bounds = PaginationProperties(defaultPageSize = 2, maxPageSize = 3)
-    private val access = JournalAccess(guard, search)
+    private val access = JournalAccess(guard, search, reads)
     private val names = RecordingAccountNames()
-    private val posted = PostedJournalAssembler(reads, names, NoRecordActors)
+    private val shares =
+        object : JournalReversalOwner {
+            override val sourceModule = "shares"
+        }
+    private val ownership = JournalReversalOwnership(listOf(shares), reads)
+    private val posted = PostedJournalAssembler(reads, names, NoRecordActors, ownership)
     private val service = JournalQueryService(access, posted, search, guard, tenants, bounds)
 
     private val organisation = uuidV7()
@@ -126,6 +132,34 @@ class JournalQueryServiceTests {
 
         assertEquals(accounts.toSet(), read.accountNames.keys)
         assertEquals(listOf(organisation to accounts.toSet()), names.asked)
+    }
+
+    @Test
+    fun `a journal names the others of its posting, as far as the reader may see them`() {
+        val request = uuidV7()
+        val origin = seed(branch = ownBranch, number = 1, request = request)
+        val counterpart = seed(branch = otherBranch, number = 2, request = request)
+        seed(branch = ownBranch, number = 3)
+
+        branchGrants += ownBranch
+        val scoped = service.get(organisation, origin.id, actor)
+        tenantWide += AccountingPermissions.JOURNAL_VIEW
+        val whole = service.getByNumber(organisation, 2, actor)
+
+        assertEquals(listOf(origin.id), scoped.posting?.map { it.id })
+        assertEquals(listOf(origin.id, counterpart.id), whole.posting?.map { it.id })
+    }
+
+    @Test
+    fun `a journal of a module that reverses its own says which`() {
+        tenantWide += AccountingPermissions.JOURNAL_VIEW
+        val ordinary = seed(branch = ownBranch, number = 1)
+        val owned = seed(branch = ownBranch, number = 2)
+        reads.putLines(ordinary.id, listOf(line(1, uuidV7())))
+        reads.putLines(owned.id, listOf(line(1, uuidV7()).copy(sourceModule = "shares")))
+
+        assertEquals(null, service.get(organisation, ordinary.id, actor).reversedOnlyBy)
+        assertEquals("shares", service.get(organisation, owned.id, actor).reversedOnlyBy)
     }
 
     @Test
@@ -296,13 +330,14 @@ class JournalQueryServiceTests {
     private fun seed(
         branch: UUID?,
         number: Long = 1,
+        request: UUID = uuidV7(),
     ): JournalEntryView {
         val journal =
             JournalEntryView(
                 id = uuidV7(),
                 organisationId = organisation,
                 branchId = branch,
-                postingRequestId = uuidV7(),
+                postingRequestId = request,
                 fiscalPeriodId = uuidV7(),
                 entryNumber = number,
                 entryType = JournalEntryType.STANDARD,

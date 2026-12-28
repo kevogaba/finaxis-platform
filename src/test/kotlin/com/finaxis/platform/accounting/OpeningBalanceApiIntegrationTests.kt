@@ -31,6 +31,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The opening-balance REST surface over HTTP (#520, ADR 0061 D4, B4): the real security chain, the
@@ -95,6 +96,11 @@ class OpeningBalanceApiIntegrationTests(
 
         val detail = get(t, t.maker, "$BATCHES/$id")
         assertEquals(2, detail.get("line_count").asInt())
+        // A returned batch names no decision, so only its maker is left to name.
+        val people = detail.get("people").toList().map { it.text("id") }
+        assertEquals(listOf(t.maker.toString()), people)
+        val listed = get(t, t.maker, BATCHES).get("items").single()
+        assertEquals(detail.get("people"), listed.get("people"))
         val lineTotal = get(t, t.maker, "$BATCHES/$id/lines").get("page").get("total_items")
         assertEquals(2, lineTotal.asInt())
     }
@@ -103,6 +109,11 @@ class OpeningBalanceApiIntegrationTests(
     fun `an approved batch posts one journal, and only its reversal by another person undoes it`() {
         val t = tenant("reversed")
         val (id, journalId) = approved(t)
+        val journals = get(t, t.checker, "$BATCHES/$id").get("journals")
+        assertEquals(listOf(journalId), journals.toList().map { it.text("journal_entry_id") })
+        val line = get(t, t.checker, "$BATCHES/$id/lines").get("items").get(0)
+        assertEquals("1010", line.text("account_code"))
+        assertTrue(line.text("account_name").isNotBlank())
 
         assertEquals(
             1,

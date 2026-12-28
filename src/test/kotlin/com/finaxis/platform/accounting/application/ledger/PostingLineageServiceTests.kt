@@ -43,7 +43,7 @@ class PostingLineageServiceTests {
     private val journals = RecordingJournalReadStore()
     private val permissions = FakeAccountingPermissionGuard()
     private val lookups = RecordingJournalLookup(journals.store)
-    private val access = JournalAccess(permissions, lookups)
+    private val access = JournalAccess(permissions, lookups, journals)
     private val service =
         PostingLineageService(
             journals,
