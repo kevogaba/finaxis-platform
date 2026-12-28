@@ -44,6 +44,8 @@ data class DepositAccount(
     val held: HeldMoney,
     val accruedInterest: BigDecimal,
     val lastMemberActivityOn: LocalDate?,
+    /** Whether a term of a fixed or call deposit runs: until it ends the money stays as it is. */
+    val termRunning: Boolean,
     val rowVersion: Long,
 ) {
     /** The balance less everything held; below zero while a legal order names more than it. */

@@ -104,7 +104,7 @@ class SavingsOpeningController(
                 "of zero takes it out, and every other stays. One bad line refuses them all. " +
                 "The batch's approval opens the accounts, and the batch is submitted only when " +
                 "these totals equal its `SAVINGS_DEPOSITS` and `ACCRUED_INTEREST_PAYABLE` " +
-                "lines. Fixed and call deposits cannot be brought in yet. Requires " +
+                "lines. A fixed or call deposit states the `term` it is in. Requires " +
                 "`opening_balance.prepare`.",
         parameters = [
             Parameter(

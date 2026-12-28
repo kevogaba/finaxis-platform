@@ -3356,7 +3356,7 @@ is, so `available_balance` can be shown as zero while `balance` is not.
 | `409` | `deposits.product_not_in_force` | No approved terms of the product are in force |
 | `409` | `deposits.account_exists` | The member has an account of this BOSA product already |
 | `409` | `deposits.account_closed` | The account is closed |
-| `409` | `deposits.request_not_possible` | The act does not suit the account's status, or is `REACTIVATE` or `END_TERM`, which come later |
+| `409` | `deposits.request_not_possible` | The act does not suit the account's status, no term runs for `END_TERM`, or it is `REACTIVATE`, which comes later |
 | `409` | `deposits.request_pending_exists`, `deposits.request_not_pending` | One request waits at a time for an account, and is decided once |
 | `422` | `deposits.product_unknown` | The tenant has no such product of this family |
 | `409` | `deposits.hold_reference_in_use`, `deposits.hold_not_active` | The account is held under this order already; it has no such legal hold in force |
@@ -3397,6 +3397,42 @@ A notice holds no money and is good for its amount, once, from `available_on` on
 | `409` | `deposits.balance_insufficient`, `deposits.account_not_open`, `deposits.member_restricted` | Holds and the product's minimum balance count |
 | `422` | `deposits.amount_invalid`, `deposits.signatories_insufficient` | |
 
+### Fixed and call deposits (#596)
+
+**A savings account of a fixed or call product holds one term at a time** (ADR 0068 N7). A term is
+placed with the whole balance, keeps the rate in force for that amount and the rules of that day to
+its end, and while it runs no money enters or leaves the account.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/savings-accounts/{id}/terms?page&size` | `savings.view` | `200` page, newest first |
+| `POST /api/v1/deposits/savings-accounts/{id}/terms` `{months, maturity, funding}` | `savings.maintain`, and `savings.transfer` for `funding` | `201`, `RUNNING` |
+| `PUT /api/v1/deposits/savings-accounts/{id}/running-term/maturity` `{instruction, transfer_to_savings_account_id, signed_by}` | `savings.maintain` | `200` |
+| `POST /api/v1/deposits/savings-accounts/{id}/running-term/call`, the same body | `savings.maintain` | `200`, with the day it ends |
+| `POST /api/v1/deposits/savings-accounts/{id}/requests` `{kind: "END_TERM", reason}` | `savings.maintain`, then `savings.approve` | `201`, `PENDING` |
+
+`maturity` says what becomes of the money: `ROLL_PRINCIPAL` places the principal again and leaves the
+interest in the account, `ROLL_ALL` places both, `TRANSFER` moves all to another savings account of
+the member and `PAY_OUT` pays them (`signed_by` as for a withdrawal). A fixed deposit states it with
+its `months`; a call deposit states neither, but `TRANSFER` or `PAY_OUT` when it is called, and ends
+once its notice is over. `funding` `{from_savings_account_id, amount}` first moves the member's own
+money in.
+
+The end of the last day pays the interest, less its tax, and follows the instruction. When that is
+not possible, the money stays in the account and earns nothing, the term is `MATURED` and the member
+gets a message. Ending early costs the part of the interest the product states
+(`forfeited_interest`) and never any principal.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `409` | `deposits.not_a_term_account` | The product is neither fixed nor call |
+| `409` | `deposits.term_running`, `deposits.term_not_running` | A term runs already, or none does |
+| `409` | `deposits.term_nothing_to_place`, `deposits.account_not_open` | The account holds no money, or is frozen or closed |
+| `409` | `deposits.term_call_state` | A call deposit is called once, and instructed only then |
+| `409` | `deposits.interest_tax_not_stated` | The pack states no tax on interest, so none could be paid |
+| `409` | `deposits.interest_behind` | An early ending waits until yesterday's interest is worked out |
+| `422` | `deposits.term_length_invalid`, `deposits.term_instruction_invalid`, `deposits.signatories_insufficient` | |
+
 ### Deposit and savings openings (#591)
 
 **What members' accounts held when the society moved to Finaxis** (ADR 0068 N14), stated behind a
@@ -3409,11 +3445,12 @@ and the batch is submitted only when these totals equal its `MEMBER_DEPOSITS` li
 | `GET /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/lines?page&size` | `opening_balance.view` | `200` page, by account number |
 | `GET /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/totals` | `opening_balance.view` | `200` `{opening_balance_batch_id, totals}`, as the `PUT` answers |
 | `PUT /api/v1/deposits/bosa-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, bosa_product_id, amount, monthly_amount}]}` | `opening_balance.prepare`; the batch's maker only | `200` `{opening_balance_batch_id, totals: [{branch_id, currency_code, amount, accounts}]}` |
-| `PUT /api/v1/deposits/savings-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, savings_product_id, old_account_number, amount, last_activity_on, accrued_interest}]}` | `opening_balance.prepare`; the batch's maker only | `200`, the same, each total with its `accrued_interest` |
+| `PUT /api/v1/deposits/savings-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, savings_product_id, old_account_number, amount, last_activity_on, accrued_interest, term}]}` | `opening_balance.prepare`; the batch's maker only | `200`, the same, each total with its `accrued_interest` |
 
 A `PUT` states 1 to 500 accounts. An account stated before is replaced, `amount` `"0"` takes it out,
 and every other stays. One bad line refuses them all. `monthly_amount`, `last_activity_on`
-(`dd-MM-yyyy`) and `accrued_interest` (what the old books owed the account, #592) are optional. It is an idempotent tenant mutation in a `SERIALIZABLE` transaction,
+(`dd-MM-yyyy`) and `accrued_interest` (what the old books owed the account, #592) are optional. `term` `{rate_percent, placed_on,
+matures_on, instruction}` is stated exactly for a fixed or call deposit (#596). It is an idempotent tenant mutation in a `SERIALIZABLE` transaction,
 and writes one `deposit_opening.state` audit row with a count. The accounts open with the batch's
 approval, so `bosa_account_id`, `savings_account_id` and `account_number` are null until then for an
 account the member did not have.
@@ -3425,7 +3462,7 @@ account the member did not have.
 | `409` | `accounting.opening_batch_not_editable` | The batch is not a `DRAFT` |
 | `422` | `deposits.member_not_eligible` | A line names nobody the society admitted, or one leaving |
 | `422` | `deposits.product_unknown` | A line names no product of this family |
-| `422` | `deposits.opening_product_not_supported` | A line names a fixed or call deposit product |
+| `422` | `deposits.opening_term_invalid` | A fixed or call deposit has no term, or not a whole one that runs on the opening date; another account has one |
 | `422` | `deposits.account_closed` | The member's account of this BOSA product is closed |
 | `422` | `deposits.opening_line_repeated` | An account is stated twice |
 | `422` | `deposits.amount_invalid` | An amount is negative or does not fit the currency |

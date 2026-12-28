@@ -28,6 +28,7 @@ class DepositAccountChecks(
         if (account.status != DepositAccountStatus.OPEN) {
             conflict(DepositAccountErrors.ACCOUNT_NOT_OPEN, "Nothing leaves the account now.")
         }
+        requireNoTerm(account)
         val scope = FamilyScope(account.organisationId, account.family)
         val terms = termsOn(scope, account.depositProductId, today)
         val policy = FamilyPolicy.of(account.family)
@@ -44,6 +45,22 @@ class DepositAccountChecks(
             )
         }
         return terms
+    }
+
+    /** Requires that money may be added to [account]. */
+    fun requireTakesIn(account: DepositAccount) {
+        requireNotClosed(account)
+        requireNoTerm(account)
+    }
+
+    /** The principal of a term is what it was placed with, until the term ends. */
+    fun requireNoTerm(account: DepositAccount) {
+        if (account.termRunning) {
+            conflict(
+                DepositAccountErrors.TERM_RUNNING,
+                "A term of the account runs; its money stays as it is until the term ends.",
+            )
+        }
     }
 
     /** Requires that [account] is in use. */

@@ -3,7 +3,9 @@ package com.finaxis.platform.deposits.adapter.inbound.web.dto
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.deposits.application.opening.AccountOpeningBalance
 import com.finaxis.platform.deposits.application.opening.DepositOpeningTotal
+import com.finaxis.platform.deposits.application.opening.OpeningTerm
 import com.finaxis.platform.deposits.application.opening.StatedDepositOpening
+import com.finaxis.platform.deposits.domain.TermInstruction
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
@@ -70,7 +72,6 @@ data class SavingsOpeningLineRequest(
     @field:NotNull
     val memberId: UUID?,
     @field:NotNull
-    @field:Schema(description = "Any savings product but a fixed or call deposit.")
     val savingsProductId: UUID?,
     @field:NotNull
     @field:Pattern(regexp = OLD_NUMBER_PATTERN)
@@ -105,6 +106,9 @@ data class SavingsOpeningLineRequest(
                 "had not added to it. Left out when there is none.",
     )
     val accruedInterest: String? = null,
+    @field:Valid
+    @field:Schema(description = "The term a fixed or call deposit is in; exactly for those.")
+    val term: OpeningTermRequest? = null,
 ) {
     override fun toString(): String = "SavingsOpeningLineRequest"
 
@@ -122,6 +126,7 @@ internal fun SavingsOpeningLineRequest.toOpening() =
         lineReference = checkNotNull(oldAccountNumber),
         lastActivityOn = lastActivityOn,
         accruedInterest = accruedInterest?.let(::BigDecimal),
+        term = term?.toTerm(),
     )
 
 /** What the family's whole detail of a batch totals. */
@@ -213,6 +218,7 @@ data class SavingsOpeningLineResponse(
     val lastActivityOn: LocalDate?,
     @field:Schema(example = "12.40")
     val accruedInterest: String?,
+    val term: OpeningTermResponse?,
     @field:Schema(description = "The account, once the batch was approved.")
     val savingsAccountId: UUID?,
     val accountNumber: String?,
@@ -233,6 +239,61 @@ internal fun StatedDepositOpening.toSavingsResponse() =
         currencyCode = currencyCode,
         lastActivityOn = lastActivityOn,
         accruedInterest = accruedInterest?.inCurrency(currencyCode),
+        term =
+            term?.let {
+                OpeningTermResponse(
+                    it.ratePercent.asPercent(),
+                    it.placedOn,
+                    it.maturesOn,
+                    it.instruction,
+                )
+            },
         savingsAccountId = depositAccountId,
         accountNumber = accountNumber,
     )
+
+/** The term an account is in when it is brought in. */
+data class OpeningTermRequest(
+    @field:NotNull
+    @field:Pattern(regexp = PERCENT_PATTERN)
+    @field:Schema(example = "10.5", description = "What it earns a year, to its end.")
+    val ratePercent: String?,
+    @field:NotNull
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(type = "string", example = "14-02-2026")
+    val placedOn: LocalDate?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(
+        type = "string",
+        example = "14-08-2026",
+        description = "The first day a fixed deposit no longer earns, after the opening date.",
+    )
+    val maturesOn: LocalDate? = null,
+    @field:Schema(
+        description =
+            "For a fixed deposit, `ROLL_PRINCIPAL` or `ROLL_ALL`; staff may change it once the " +
+                "account is open.",
+    )
+    val instruction: TermInstruction? = null,
+) {
+    override fun toString(): String = "OpeningTermRequest"
+
+    internal fun toTerm() =
+        OpeningTerm(
+            BigDecimal(checkNotNull(ratePercent)),
+            checkNotNull(placedOn),
+            maturesOn,
+            instruction,
+        )
+}
+
+/** The term an account is brought in with. */
+data class OpeningTermResponse(
+    @field:Schema(example = "10.5")
+    val ratePercent: String,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val placedOn: LocalDate,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val maturesOn: LocalDate?,
+    val instruction: TermInstruction?,
+)

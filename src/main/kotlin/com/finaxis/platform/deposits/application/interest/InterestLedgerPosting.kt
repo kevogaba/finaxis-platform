@@ -15,6 +15,7 @@ import com.finaxis.platform.deposits.application.actingFor
 import com.finaxis.platform.deposits.domain.DepositPostingEvent
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** An [amount] of [event] for the accounts of a run's scope; [part] tells its postings apart. */
@@ -24,13 +25,16 @@ data class InterestPosting(
     val amount: BigDecimal,
     val mappingSetId: UUID,
     val part: UUID? = null,
+    val on: LocalDate = run.accruedOn,
+    val actorId: UUID = SystemActor.ID,
 ) {
     override fun toString(): String = "InterestPosting(event=$event)"
 }
 
 /**
  * Posts the interest of many accounts as one amount, in their branch and dated on the day of the
- * run, which is over. Nobody asked for it, so it is posted in the system's name.
+ * run, which is over. Nobody asked for it, so it is posted in the system's name, unless a person
+ * ended a term, which is dated on their day.
  */
 @Component
 class InterestLedgerPosting(
@@ -39,9 +43,12 @@ class InterestLedgerPosting(
     /** Posts [posted], or returns the receipt of the posting it already made. */
     fun post(posted: InterestPosting): PostingReceipt {
         val scope = posted.run.scope
+        val command = commandOf(posted)
+        // A person posts under their own request, which accounting checks.
+        if (posted.actorId != SystemActor.ID) return posting.accrue(command)
         // A job has no request, and accounting posts only for who it is posted by.
         return actingFor(scope.organisationId, SystemActor.ID, scope.branchId) {
-            posting.accrue(commandOf(posted))
+            posting.accrue(command)
         }
     }
 
@@ -50,7 +57,7 @@ class InterestLedgerPosting(
         val scope = run.scope
         val part = posted.part?.let { ":$it" }.orEmpty()
         return PostFinancialFactsCommand(
-            context = AccountingContext(scope.organisationId, scope.branchId, SystemActor.ID),
+            context = AccountingContext(scope.organisationId, scope.branchId, posted.actorId),
             source =
                 AccountingSourceReference(
                     sourceModule = DepositLedgerPosting.SOURCE_MODULE,
@@ -72,8 +79,8 @@ class InterestLedgerPosting(
                     productClass = scope.productType.name,
                     mappingSetId = posted.mappingSetId,
                 ),
-            narrative = "Interest of savings on ${run.accruedOn}",
-            dates = PostingDateRequest(run.accruedOn, run.accruedOn, run.accruedOn),
+            narrative = "Interest of savings on ${posted.on}",
+            dates = PostingDateRequest(posted.on, posted.on, posted.on),
         )
     }
 }

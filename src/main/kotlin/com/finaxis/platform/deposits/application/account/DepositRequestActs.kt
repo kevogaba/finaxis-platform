@@ -31,6 +31,15 @@ data class DepositAccountAct(
     override fun toString(): String = "DepositAccountAct(kind=$kind)"
 }
 
+/** Ends the term of a fixed or call deposit before its day (#596). */
+fun interface EarlyTermEnding {
+    /** Ends the term of [account], which the caller holds, for [actorId]. */
+    fun end(
+        account: DepositAccount,
+        actorId: UUID,
+    )
+}
+
 /**
  * What each kind of account request needs and does (ADR 0068 N9, N13). An act is judged when it is
  * asked for and again when it is approved, both on the locked account.
@@ -39,6 +48,7 @@ data class DepositAccountAct(
 class DepositRequestActs(
     private val accounts: DepositAccountStore,
     private val holds: DepositHoldStore,
+    private val terms: EarlyTermEnding,
 ) {
     /** Refuses [act] when the locked [account] does not allow it now. */
     fun requirePossible(
@@ -55,6 +65,15 @@ class DepositRequestActs(
 
             DepositRequestKind.RELEASE_HOLD -> {
                 legalHold(account, act)
+            }
+
+            DepositRequestKind.END_TERM -> {
+                if (!account.termRunning) {
+                    conflict(
+                        DepositAccountErrors.REQUEST_NOT_POSSIBLE,
+                        "The account has no term that runs.",
+                    )
+                }
             }
 
             else -> {
@@ -91,6 +110,11 @@ class DepositRequestActs(
                 val hold = legalHold(account, act)
                 holds.end(account, hold, DepositHoldStatus.RELEASED, actorId)
                 hold.id
+            }
+
+            DepositRequestKind.END_TERM -> {
+                terms.end(account, actorId)
+                null
             }
 
             else -> {

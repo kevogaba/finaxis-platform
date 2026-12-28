@@ -951,6 +951,24 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V133 (#596): nobody rewrites a term's principal, rate or other rules.
+            "deposit_term" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "called_on",
+                            "matures_on",
+                            "instruction",
+                            "transfer_to_account_id",
+                            "signed_by",
+                            "ended_on",
+                            "forfeited_interest",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V132 (#595): the account, the amount and the notice of a withdrawal stay as made.
             "savings_withdrawal" to
                 appendOnly.copy(

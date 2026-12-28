@@ -410,7 +410,7 @@ internal class DepositAccountFixture(
             .fetchSingle()
             .value1()!!
 
-    /** The fiscal period of [tenant]'s business date and those beside it, open, and the counter. */
+    /** The fiscal periods from [tenant]'s last month to three months on, open, and the counter. */
     private fun openBooks(tenant: Tenant) {
         val today = tenant.today
         val now = OffsetDateTime.now()
@@ -427,7 +427,7 @@ internal class DepositAccountFixture(
                 .returning(ACCOUNTING_FISCAL_YEAR.ID)
                 .fetchSingle()
                 .id!!
-        (-1L..1L).map(today::plusMonths).filter { it.year == today.year }.forEach { day ->
+        (-1L..3L).map(today::plusMonths).filter { it.year == today.year }.forEach { day ->
             dsl
                 .insertInto(ACCOUNTING_FISCAL_PERIOD)
                 .set(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID, tenant.id)

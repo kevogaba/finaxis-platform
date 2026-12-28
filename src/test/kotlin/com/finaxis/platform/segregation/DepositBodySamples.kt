@@ -95,6 +95,27 @@ object DepositBodySamples {
                 """{"monthly_amount": "500.00", "effective_from": "01-01-2027"}""",
             "TransferSavingsRequest" to
                 """{"to_savings_account_id": "{{SAVINGS_ACCOUNT}}", "amount": "1.00"}""",
+            "PlaceTermRequest" to
+                """
+                {
+                  "months": 1,
+                  "maturity": {
+                    "instruction": "TRANSFER",
+                    "transfer_to_savings_account_id": "{{SAVINGS_ACCOUNT}}"
+                  },
+                  "funding": {
+                    "from_savings_account_id": "{{SAVINGS_ACCOUNT}}",
+                    "amount": "1.00"
+                  }
+                }
+                """.trimIndent(),
+            "TermMaturityRequest" to
+                """
+                {
+                  "instruction": "TRANSFER",
+                  "transfer_to_savings_account_id": "{{SAVINGS_ACCOUNT}}"
+                }
+                """.trimIndent(),
             "ContributeFromSavingsRequest" to
                 """{"to_bosa_account_id": "{{BOSA_ACCOUNT}}", "amount": "1.00"}""",
             "SavingsAccountDetailsRequest" to """{"name": "Segregation"}""",

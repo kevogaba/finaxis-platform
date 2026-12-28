@@ -234,7 +234,7 @@ STD, TENANT, DECISION. An act on an account that a second person approves.
 | `request_reason` | `TEXT` | no | 1-500, not only spaces; reason |
 
 One `PENDING` per account. Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns and the
-reason. #596 uses `END_TERM` and #599 `REACTIVATE`; both are refused until then.
+reason. `END_TERM` is #596's; #599 uses `REACTIVATE`, which is refused until then.
 
 **As built** (`V127`, #588). A balance row is written with its account, at zero, so an account always
 has one to lock.
@@ -305,9 +305,10 @@ Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps. Without `last_acti
 date counts as activity, so nobody turns dormant for want of history.
 
 **As built** (`V129`, #591). A line is read only while its batch is a draft or waits for approval;
-the account's `OPENING` movement is the lasting record. `accrued_interest` is #592's (below). A
-fixed deposit's `term_placed_on`, `term_matures_on`, `term_rate` and `term_instruction` come with
-#596's migration; until then fixed and call deposits are refused. A `CHILDREN` account opens without its child, who is named afterwards.
+the account's `OPENING` movement is the lasting record. `accrued_interest` is #592's (below).
+A fixed or call deposit has exactly the columns `V133` (#596) added: `term_product_version_id`,
+`term_rate_percent` and `term_placed_on`, and a fixed one `term_matures_on` and `term_instruction`,
+which rolls. A `CHILDREN` account opens without its child, who is named afterwards.
 
 ## Savings interest (#592)
 
@@ -463,13 +464,42 @@ STD, TENANT. One term; a rollover is a new row.
 | `early_interest_percent` | `NUMERIC(5, 2)` | no | |
 | `placed_on`, `matures_on` | `DATE` | no, yes | A `CALL` term has no maturity until it is called |
 | `called_on` | `DATE` | yes | `CALL` only |
-| `instruction` | `TEXT` | no | `ROLL_PRINCIPAL`, `ROLL_ALL`, `TRANSFER`, `PAY_OUT` |
+| `instruction` | `TEXT` | yes | `ROLL_PRINCIPAL`, `ROLL_ALL`, `TRANSFER`, `PAY_OUT` |
 | `transfer_to_account_id` | `UUID` | yes | Set exactly for `TRANSFER`; the member's own |
 | `status` | `TEXT` | no | `RUNNING`, `MATURED`, `ROLLED`, `ENDED`, `ENDED_EARLY` |
 | `ended_on`, `rolled_from_term_id` | | yes | |
 
 Privileges: `SELECT, INSERT`, `UPDATE (matures_on, called_on, instruction, transfer_to_account_id,
-status, ended_on)` and the stamps. The rate and the principal cannot be rewritten.
+signed_by, status, ended_on, forfeited_interest)` and the stamps. The rate and the principal cannot
+be rewritten.
+
+**As built** (`V133`, #596). Beside what the table above lists:
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `deposit_family` | `TEXT` | no | `FOSA`; in the keys to both accounts |
+| `day_count` | `TEXT` | no | Copied like the rate |
+| `term_months` | `INTEGER` | yes | A fixed deposit, and only it |
+| `call_notice_days` | `INTEGER` | yes | A call deposit, and only it |
+| `signed_by` | `UUID[]` | yes | Who signed for a `PAY_OUT`, by member id |
+| `forfeited_interest` | Money | yes | Set exactly for `ENDED_EARLY` |
+
+- `matures_on` is the first day that no longer earns. `instruction` is null exactly while
+  `matures_on` is: a call deposit gets both when it is called, and is then moved or paid, never
+  rolled.
+- The end of the last day pays the interest and follows the instruction in one transaction for each
+  term, in the system's name. A refusal leaves the money free (`MATURED`), its interest paid, and
+  sends `member.deposit.matured`.
+  A period closes only once the terms that end with its last day have ended, and no later day is
+  worked out before them.
+- A term whose interest cannot be paid, because the pack states no tax, waits for it. It is refused
+  at placing for the same reason, so this follows only a pack that lost the value. The next term
+  then starts on the day the first is settled.
+- `uq_deposit_term_rolled_from` allows one rollover of a term, and `uq_deposit_term_running` one
+  running term of an account.
+- An opened term is held under the version in force on the opening date, else the approved one, but
+  for its rate, which the old books state. Its months are the most that fit its two dates, counted as at
+  placing: 31 January to 30 April is three.
 
 ## Charges and standing orders (#597)
 

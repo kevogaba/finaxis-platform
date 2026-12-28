@@ -337,7 +337,7 @@ class DepositOpeningIntegrationTests(
         listOf(
             "deposits.product_unknown" to good.copy(depositProductId = society.bosa),
             "deposits.product_unknown" to good.copy(depositProductId = uuidV7()),
-            "deposits.opening_product_not_supported" to good.copy(depositProductId = fixed),
+            "deposits.opening_term_invalid" to good.copy(depositProductId = fixed),
             "deposits.opening_line_invalid" to good.copy(lineReference = null),
             "deposits.opening_line_invalid" to good.copy(monthlyAmount = BigDecimal.TEN),
             "deposits.opening_line_repeated" to good,

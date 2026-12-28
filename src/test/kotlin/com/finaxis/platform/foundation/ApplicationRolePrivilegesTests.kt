@@ -400,6 +400,7 @@ class ApplicationRolePrivilegesTests(
                 "deposit_opening_line",
                 "deposit_product",
                 "deposit_product_version",
+                "deposit_term",
                 "interest_accrual_run",
                 "rebate_allocation",
                 "rebate_declaration",

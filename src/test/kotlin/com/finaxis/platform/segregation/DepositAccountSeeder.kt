@@ -7,6 +7,7 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_OPENING_LINE
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_TERM
 import com.finaxis.platform.jooq.tables.references.INTEREST_ACCRUAL_RUN
 import com.finaxis.platform.jooq.tables.references.REBATE_ALLOCATION
 import com.finaxis.platform.jooq.tables.references.REBATE_DECLARATION
@@ -48,6 +49,8 @@ internal class DepositAccountSeeder(
                 interestRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT)),
             ResourceKind.SAVINGS_MOVEMENT to movement(holder, savings, "FOSA"),
             ResourceKind.SAVINGS_HOLD to hold(holder, savings),
+            ResourceKind.SAVINGS_TERM to
+                term(holder, savings, products.getValue(ResourceKind.SAVINGS_PRODUCT_VERSION)),
             ResourceKind.SAVINGS_WITHDRAWAL to notice(holder, savings),
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
         )
@@ -131,6 +134,34 @@ internal class DepositAccountSeeder(
             .execute()
         return movement
     }
+
+    /** A term of [account] that ended, so that the account behaves like any other. */
+    private fun term(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+        version: UUID,
+    ): UUID =
+        dsl
+            .insertInto(DEPOSIT_TERM)
+            .set(DEPOSIT_TERM.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_TERM.DEPOSIT_ACCOUNT_ID, account)
+            .set(DEPOSIT_TERM.DEPOSIT_FAMILY, "FOSA")
+            .set(DEPOSIT_TERM.DEPOSIT_PRODUCT_VERSION_ID, version)
+            .set(DEPOSIT_TERM.PRINCIPAL, AMOUNT)
+            .set(DEPOSIT_TERM.RATE_PERCENT, BigDecimal.TEN)
+            .set(DEPOSIT_TERM.DAY_COUNT, "ACTUAL_365")
+            .set(DEPOSIT_TERM.EARLY_INTEREST_PERCENT, BigDecimal.TEN)
+            .set(DEPOSIT_TERM.TERM_MONTHS, 1)
+            .set(DEPOSIT_TERM.PLACED_ON, holder.today.minusMonths(1))
+            .set(DEPOSIT_TERM.MATURES_ON, holder.today)
+            .set(DEPOSIT_TERM.INSTRUCTION, "PAY_OUT")
+            .set(DEPOSIT_TERM.STATUS, "ENDED")
+            .set(DEPOSIT_TERM.ENDED_ON, holder.today)
+            .set(DEPOSIT_TERM.CREATED_AT, now)
+            .set(DEPOSIT_TERM.UPDATED_AT, now)
+            .returning(DEPOSIT_TERM.ID)
+            .fetchSingle()
+            .id!!
 
     /** Money of [account] that its member announced they will take out. */
     private fun notice(

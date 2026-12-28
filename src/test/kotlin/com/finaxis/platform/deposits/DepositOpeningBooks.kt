@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.deposits.DepositAccountFixture.Society
 import com.finaxis.platform.deposits.application.opening.AccountOpeningBalance
 import com.finaxis.platform.deposits.application.opening.DepositOpeningService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningTotal
@@ -25,8 +26,8 @@ internal class DepositOpeningBooks(
     private val fixture: DepositAccountFixture,
     private val context: ApplicationContext,
     private val dsl: DSLContext,
+    val society: Society = fixture.society(),
 ) {
-    val society = fixture.society()
     val maker = fixture.officer(society.id, AccountingPermissions.OPENING_BALANCE_PREPARE)
     val checker =
         fixture.officer(

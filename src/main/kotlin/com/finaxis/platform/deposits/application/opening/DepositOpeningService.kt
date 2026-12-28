@@ -12,11 +12,14 @@ import com.finaxis.platform.deposits.application.account.DepositMembers
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductStore
+import com.finaxis.platform.deposits.application.product.DepositProductVersionStore
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
 import com.finaxis.platform.deposits.domain.DepositAmounts
+import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.FamilyPolicy
+import com.finaxis.platform.deposits.domain.TERM_TYPES
 import com.finaxis.platform.member.RegisteredMember
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
@@ -37,6 +40,8 @@ data class AccountOpeningBalance(
     val lastActivityOn: LocalDate? = null,
     /** What the old books owed the account in interest, up to and with the opening date. */
     val accruedInterest: BigDecimal? = null,
+    /** The term a fixed or call deposit is in. */
+    val term: OpeningTerm? = null,
 ) {
     /** Whether the line takes the account out of the detail. */
     internal val removes: Boolean get() = amount.signum() == 0
@@ -56,6 +61,7 @@ class DepositOpeningService(
     private val drafts: OpeningBatchDrafts,
     private val members: DepositMembers,
     private val products: DepositProductStore,
+    private val versions: DepositProductVersionStore,
     private val openings: DepositOpeningStore,
     private val auditService: AuditService,
 ) {
@@ -65,7 +71,8 @@ class DepositOpeningService(
      * every other stays, so a large society states its accounts in parts.
      *
      * All or nothing: a refusal names the first line at fault. The terms of a product may start
-     * later than the opening, so none need be in force.
+     * later than the opening, so none need be in force, but for a fixed or call deposit: its term
+     * is held under those in force or, failing them, those approved.
      */
     @Transactional
     fun state(
@@ -87,6 +94,7 @@ class DepositOpeningService(
                 .mapNotNull { products.find(scope, it) }
                 .associateBy { it.id }
         requireValid(policy, lines, offered, openingDate)
+        val termVersions = termVersions(scope, lines, openingDate)
         val memberIds = lines.map { it.memberId }.toSet()
         val staying = members.lockStaying(actor.organisationId, memberIds)
         val existing =
@@ -111,10 +119,17 @@ class DepositOpeningService(
                     account?.status != DepositAccountStatus.CLOSED,
                 ) { "The member's account of this product is closed." }
                 checkNotNull(member)
+                val version = termVersions[line.depositProductId]
+                refuseUnless(
+                    index,
+                    DepositAccountErrors.OPENING_TERM_INVALID,
+                    line.term == null || version != null,
+                ) { "The product has no approved terms to hold the deposit under." }
                 line.toStore(
                     numberStem = policy.numberOf(member, offered.getValue(line.depositProductId)),
                     // An account stays in the branch it was opened in.
                     branchId = account?.branchId ?: member.homeBranchId,
+                    termVersionId = version?.takeIf { line.term != null },
                 )
             }
         openings.putLines(scope, batchId, lines.map { it.key }, stored, actor.actorId)
@@ -152,9 +167,25 @@ class DepositOpeningService(
         return openings.totals(FamilyScope(actor.organisationId, policy.family), batchId)
     }
 
+    /** The version of each product with a term in [lines] that the term is held under. */
+    private fun termVersions(
+        scope: FamilyScope,
+        lines: List<AccountOpeningBalance>,
+        openingDate: LocalDate,
+    ): Map<UUID, UUID> =
+        lines
+            .filter { it.term != null }
+            .map { it.depositProductId }
+            .distinct()
+            .mapNotNull {
+                versions.inForce(scope, it, openingDate)
+                    ?: versions.approved(scope, it, forUpdate = false)
+            }.associate { it.depositProductId to it.id }
+
     private fun AccountOpeningBalance.toStore(
         numberStem: String,
         branchId: UUID,
+        termVersionId: UUID?,
     ) = NewOpeningLine(
         memberId = memberId,
         depositProductId = depositProductId,
@@ -165,6 +196,8 @@ class DepositOpeningService(
         monthlyAmount = monthlyAmount,
         lastActivityOn = lastActivityOn,
         accruedInterest = accruedInterest?.takeIf { it.signum() > 0 },
+        term = term,
+        termVersionId = termVersionId,
     )
 
     private fun requireValid(
@@ -182,9 +215,13 @@ class DepositOpeningService(
             checkNotNull(product)
             refuseUnless(
                 index,
-                DepositAccountErrors.OPENING_PRODUCT_NOT_SUPPORTED,
-                policy.opensWith(product.type),
-            ) { "Fixed and call deposits cannot be brought in yet." }
+                DepositAccountErrors.OPENING_TERM_INVALID,
+                line.removes || line.termFits(product.type, openingDate),
+            ) {
+                "A fixed deposit states its rate, the days it was placed and ends, around the " +
+                    "opening date, and that it is placed again; a call deposit its rate and the " +
+                    "day it was placed; any other account no term."
+            }
             refuseUnless(
                 index,
                 DepositAccountErrors.OPENING_LINE_INVALID,
@@ -227,6 +264,20 @@ class DepositOpeningService(
             (accruedInterest == null || product.type in policy.accruingTypes) &&
             (lastActivityOn == null || !policy.oneAccountEach)
 
+    private fun AccountOpeningBalance.termFits(
+        type: DepositProductType,
+        openingDate: LocalDate,
+    ): Boolean {
+        if (term == null) return type !in TERM_TYPES
+        val fixed = type == DepositProductType.FIXED
+        return type in TERM_TYPES &&
+            (term.maturesOn != null) == fixed &&
+            (term.instruction?.rolls == true) == fixed &&
+            term.ratePercent in BigDecimal.ZERO..HUNDRED &&
+            !term.placedOn.isAfter(openingDate) &&
+            term.maturesOn?.isAfter(openingDate) != false
+    }
+
     private fun FamilyPolicy.numberOf(
         member: RegisteredMember,
         product: DepositProduct,
@@ -239,5 +290,9 @@ class DepositOpeningService(
         detail: () -> String,
     ) {
         if (!accepted) throw InvalidOperationException(code, detail(), field = "lines[$index]")
+    }
+
+    private companion object {
+        val HUNDRED = BigDecimal(100)
     }
 }
