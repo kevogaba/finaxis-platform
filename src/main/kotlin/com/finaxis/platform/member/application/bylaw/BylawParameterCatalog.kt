@@ -61,6 +61,12 @@ enum class BylawParameterKey(
 
     /** What a member owes when their cheque bounces (ADR 0067 M12): money. Not stated is none. */
     CHEQUE_BOUNCE_FEE("cheque_bounce_fee", required = false),
+
+    /**
+     * The least a member pays into their non-withdrawable deposits each month (ADR 0068 N4):
+     * money. Not stated is none.
+     */
+    MINIMUM_MONTHLY_DEPOSIT("minimum_monthly_deposit", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -142,6 +148,7 @@ object BylawParameterCatalog {
             BylawParameterKey.ENTRANCE_FEE,
             BylawParameterKey.MINIMUM_SHARE_CAPITAL,
             BylawParameterKey.CHEQUE_BOUNCE_FEE,
+            BylawParameterKey.MINIMUM_MONTHLY_DEPOSIT,
             -> money(key, value, currencyCode)
 
             BylawParameterKey.DIVIDEND_BASIS,

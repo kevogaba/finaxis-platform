@@ -29,6 +29,7 @@
       "common::web-idempotency",
       "common::web-versioning",
       "member",
+      "member::policy",
       "regulatory::policy",
       "jooq"
     })

@@ -24,6 +24,10 @@ import com.finaxis.platform.lifecycle.application.OrganisationProvisioningServic
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
 import com.finaxis.platform.lifecycle.application.TenantSettingsService
 import com.finaxis.platform.lifecycle.withRequestContext
+import com.finaxis.platform.member.application.bylaw.BylawParameterInput
+import com.finaxis.platform.member.application.bylaw.BylawPolicyService
+import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
+import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.regulatory.application.catalog.ProposedParameter
 import com.finaxis.platform.regulatory.application.packs.PackVersionDecisionService
 import com.finaxis.platform.regulatory.application.packs.PackVersionProposalService
@@ -77,9 +81,10 @@ internal class DepositProductFixture(
     fun tenant(
         types: List<String>? = ALL_TYPES,
         receiptsOnly: Boolean = true,
+        memberTransfers: Boolean? = null,
     ): Tenant {
         val pack = packs.freshPack(MARKET)
-        publish(pack, FROM, types)
+        publish(pack, FROM, types, memberTransfers)
         val id = bindings.insertOrganisation(market = MARKET, status = "ACTIVE")
         bindings.insertBusinessDate(id, BUSINESS_DATE)
         bindings.insertBinding(id, pack.id, "ACTIVE", effectiveFrom = FROM)
@@ -152,6 +157,36 @@ internal class DepositProductFixture(
         }
     }
 
+    /** Approves by-laws of [tenant] from [from] that ask at least [monthly] a month, if any. */
+    fun approveBylaws(
+        tenant: Tenant,
+        monthly: String?,
+        from: LocalDate = BUSINESS_DATE,
+    ) {
+        val values =
+            mapOf(
+                "entrance_fee" to money("500"),
+                "minimum_share_capital" to money("1000"),
+                "exit_notice_days" to 60,
+                "dormancy_months" to 12,
+                "allowed_member_types" to listOf("INDIVIDUAL"),
+            ) + listOfNotNull(monthly?.let { "minimum_monthly_deposit" to money(it) })
+        val bylaws = bean<BylawPolicyService>()
+        val version =
+            withRequestContext {
+                bylaws.propose(
+                    ProposeBylawCommand(
+                        MemberActor(tenant.maker, tenant.id),
+                        from,
+                        values.map { (key, value) -> BylawParameterInput(key, value) },
+                    ),
+                )
+            }
+        withRequestContext { bylaws.approve(MemberActor(tenant.checker, tenant.id), version.id) }
+    }
+
+    private fun money(amount: String) = mapOf("amount" to amount, "currency" to "KES")
+
     /** Another account of [tenant], which is no control account. */
     fun plainLiability(tenant: Tenant): UUID = schema.insertAccount(tenant.id, "2999", "LIABILITY")
 
@@ -172,17 +207,23 @@ internal class DepositProductFixture(
         pack: QueryPack,
         from: LocalDate,
         types: List<String>?,
+        memberTransfers: Boolean? = null,
     ) {
         packs.approved(
             tenants.createPlatformOperator("deposit-pack-maker"),
             tenants.createPlatformOperator("deposit-pack-checker"),
             pack,
             from,
-            packs.parametersOf(pack).filterNot { it.parameterKey == TYPES_KEY } +
+            packs.parametersOf(pack).filterNot {
+                it.parameterKey == TYPES_KEY || it.parameterKey == TRANSFERS_KEY
+            } +
                 listOfNotNull(
                     types?.let { allowed ->
                         val list = allowed.joinToString(",", "[", "]") { "\"$it\"" }
                         ProposedParameter(TYPES_KEY, null, list, CITATION)
+                    },
+                    memberTransfers?.let {
+                        ProposedParameter(TRANSFERS_KEY, null, "$it", CITATION)
                     },
                 ),
         )
@@ -190,7 +231,8 @@ internal class DepositProductFixture(
 
     private fun accounts(organisation: UUID): Map<AccountRole, UUID> =
         mapOf(
-            AccountRole.CLEARING to schema.insertAccount(organisation, "1010", "ASSET"),
+            AccountRole.CLEARING to
+                clearing(organisation, "1010", "ASSET", "RECEIPTS_CLEARING"),
             AccountRole.PRINCIPAL to schema.insertAccount(organisation, "1020", "ASSET"),
             AccountRole.INTEREST_RECEIVABLE to
                 schema.insertAccount(organisation, "1030", "ASSET"),
@@ -198,7 +240,8 @@ internal class DepositProductFixture(
             AccountRole.MEMBER_PAYABLE to schema.insertAccount(organisation, "2010", "LIABILITY"),
             AccountRole.INTEREST_PAYABLE to
                 schema.insertAccount(organisation, "2020", "LIABILITY"),
-            AccountRole.PAYOUTS_CLEARING to payoutsClearing(organisation),
+            AccountRole.PAYOUTS_CLEARING to
+                clearing(organisation, "2090", "LIABILITY", "PAYOUTS_CLEARING"),
             AccountRole.FEES to schema.insertAccount(organisation, "4010", "INCOME"),
             AccountRole.INTEREST_EXPENSE to schema.insertAccount(organisation, "5010", "EXPENSE"),
             AccountRole.MEMBER_DEPOSITS to
@@ -213,11 +256,16 @@ internal class DepositProductFixture(
         kind: ControlSubledgerKind,
     ): UUID = schema.insertControlAccount(organisation, code, "LIABILITY", kind)
 
-    private fun payoutsClearing(organisation: UUID): UUID {
-        val account = schema.insertAccount(organisation, "2090", "LIABILITY")
+    private fun clearing(
+        organisation: UUID,
+        code: String,
+        accountClass: String,
+        designation: String,
+    ): UUID {
+        val account = schema.insertAccount(organisation, code, accountClass)
         dsl
             .update(GL_ACCOUNT)
-            .set(GL_ACCOUNT.DESIGNATION, "PAYOUTS_CLEARING")
+            .set(GL_ACCOUNT.DESIGNATION, designation)
             .set(GL_ACCOUNT.BALANCE_WATCH, "CLEARING")
             .where(GL_ACCOUNT.ID.eq(account))
             .execute()
@@ -260,7 +308,7 @@ internal class DepositProductFixture(
             }
         // What moves between two deposit accounts is stated once for each; the rest is one amount.
         val (debit, credit) =
-            if (event.debits == event.credits) "${FACT}_OUT" to "${FACT}_IN" else FACT to FACT
+            if (event in BETWEEN_ACCOUNTS) "${FACT}_OUT" to "${FACT}_IN" else FACT to FACT
         val legs =
             listOf(
                 roleLeg(1, PostingSide.DEBIT, event.debits.single()).copy(amountSource = debit),
@@ -289,7 +337,13 @@ internal class DepositProductFixture(
 
         private const val CITATION = "owner decision 23-12-2026"
         private const val TYPES_KEY = "deposit_product_types_allowed"
+        private const val TRANSFERS_KEY = "member_to_member_transfer_allowed"
         private const val SWITCH = "require_maker_checker_for_deposit_products"
+        private val BETWEEN_ACCOUNTS =
+            setOf(
+                DepositPostingEvent.SAVINGS_TRANSFER,
+                DepositPostingEvent.SAVINGS_TO_BOSA,
+            )
         private const val FACT = "DEPOSIT"
 
         /** Every type a product may have. */
@@ -297,6 +351,8 @@ internal class DepositProductFixture(
         private val NIL = UUID(0, 0)
         private val SETUP_PERMISSIONS =
             arrayOf(
+                "bylaw.propose",
+                "bylaw.approve",
                 "account_mapping.propose",
                 "account_mapping.approve",
                 "posting_rule.create",

@@ -286,6 +286,7 @@ object CatalogueSamples {
                 accepted = listOf("""["MEMBER_DEPOSIT"]""", """["MEMBER_DEPOSIT","FIXED"]"""),
                 refused = listOf("""["CURRENT"]""", "\"ORDINARY\"", "[]"),
             ),
+            flag(RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED, OWNER_DECISION),
             percent(
                 RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
                 citation = INSTRUMENT_NWDT,

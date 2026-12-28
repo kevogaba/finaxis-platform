@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application.dormancy
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.member.MemberActivity
+import com.finaxis.platform.member.application.policy.DatedSocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
 import com.finaxis.platform.member.application.policy.SocietyPolicySnapshot
@@ -105,6 +106,11 @@ class MemberDormancyClockTests {
                     organisationId: UUID,
                     policyVersionId: UUID,
                 ): SocietyPolicySnapshot = forTenant(organisationId, TODAY)
+
+                override fun minimumMonthlyDeposits(
+                    organisationId: UUID,
+                    until: LocalDate,
+                ): List<DatedSocietyMoney> = error("Dormancy asks for no deposit.")
             }
         val store =
             object : MemberDormancyStore {

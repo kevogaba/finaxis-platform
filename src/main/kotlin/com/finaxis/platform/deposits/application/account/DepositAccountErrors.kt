@@ -35,6 +35,36 @@ object DepositAccountErrors {
     /** The movement is already undone (409). */
     const val ALREADY_REVERSED = "deposits.movement_already_reversed"
 
+    /** The product does not take its money out of the receipts clearing account (409). */
+    const val NOT_CLEARED_BY_RECEIPTS = "deposits.not_cleared_by_receipts"
+
+    /** A monthly amount is below the least the by-laws ask (422). */
+    const val PLAN_BELOW_MINIMUM = "deposits.plan_below_minimum"
+
+    /** Money of this family is never moved to another account (409). */
+    const val TRANSFER_NOT_ALLOWED = "deposits.transfer_not_allowed"
+
+    /** The account the money should go to is unknown, or is the one it comes from (422). */
+    const val DESTINATION_INVALID = "deposits.destination_invalid"
+
+    /** The market does not let savings move to another member (409). */
+    const val MEMBER_TRANSFER_NOT_ALLOWED = "deposits.member_transfer_not_allowed"
+
+    /** Too few of the member's signatories signed, or someone who is none (422). */
+    const val SIGNATORIES_INSUFFICIENT = "deposits.signatories_insufficient"
+
+    /** The member may not take money out as they stand (409). */
+    const val MEMBER_RESTRICTED = "deposits.member_restricted"
+
+    /** The account is frozen, dormant or closed, so nothing leaves it (409). */
+    const val ACCOUNT_NOT_OPEN = "deposits.account_not_open"
+
+    /** A term deposit, or a holiday account outside its months, pays nothing out (409). */
+    const val NOT_WITHDRAWABLE_NOW = "deposits.not_withdrawable_now"
+
+    /** The account does not hold that much above what it must keep (409). */
+    const val BALANCE_INSUFFICIENT = "deposits.balance_insufficient"
+
     /** The account no longer holds what the movement added (409). */
     const val REVERSAL_EXCEEDS_BALANCE = "deposits.reversal_exceeds_balance"
 

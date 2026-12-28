@@ -394,6 +394,12 @@ internal object RegulatoryParameterEntries {
                 ),
         ).copy(owningEpic = "E5")
 
+    private val memberToMemberTransferAllowed =
+        shareSwitch(
+            key = RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED,
+            description = "Whether a member's savings may move to another member's account.",
+        ).copy(owningEpic = "E5")
+
     private val shareBuildupInitialPercent =
         percent(
             key = RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
@@ -491,6 +497,7 @@ internal object RegulatoryParameterEntries {
             reconciliationResolveDays,
             reconciliationEscalateDays,
             depositProductTypesAllowed,
+            memberToMemberTransferAllowed,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */

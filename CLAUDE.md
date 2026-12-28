@@ -567,7 +567,15 @@ package; a `DepositActor` is built by `DepositCaller` only, and an audit row by
 `PostingTransactions`; locks: the member, then the account), every movement a posted journal in the
 account's own branch. A repeated reference replays. Freezing and releasing an account is asked by
 one person and approved by a second while `require_maker_checker_for_deposit_accounts` is on. A
-child's name and birth date are sealed. `savings.transfer` has no route until #589.
+child's name and birth date are sealed.
+#589 built what comes in and moves inside, with no migration: `DepositObligations` (the
+`ObligationProvider` of type `DEPOSIT`; the only way money comes in) and `DepositDues`, which works
+out what is owed each month from the plans, the optional by-law `minimum_monthly_deposit` and the
+movements, never stored; `DepositPayouts` (the `PayoutSource`; #595 dispatches); and the transfers
+(`POST .../savings-accounts/{id}/transfers` and `.../bosa-contributions`,
+`DepositTransferService`, `savings.transfer` at the source branch, `SERIALIZABLE`, final):
+**nothing leaves BOSA** (`FamilyPolicy.transferTo`), and another member's savings are reached only
+where the pack's `member_to_member_transfer_allowed` (in no pack version yet) says so.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -585,7 +593,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 43 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 44 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and

@@ -32,7 +32,7 @@ class DepositFamilyRuleTests {
     fun `only a web adapter picks a policy`() {
         val offenders =
             others
-                .filterNot { it.packageName == WEB }
+                .filterNot { it.packageName.startsWith(WEB) }
                 .flatMap { owner ->
                     owner.fieldAccessesFromSelf
                         .filter { it.targetOwner.name in POLICIES }

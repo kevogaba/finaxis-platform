@@ -2529,7 +2529,9 @@ M5). `payment_allocation_priority` is a list of each of `FEE`, `LOAN`, `SHARES` 
 in the order they are paid; without it that is the order. `excess_money_route` is `SAVINGS` or
 `PAYABLE`, for what is left once nothing is due; without it, and while no product keeps savings, the
 society holds the money for the member. A third, `cheque_bounce_fee` (#580), is what a member owes
-when their cheque bounces; without it, or at zero, they owe nothing.
+when their cheque bounces; without it, or at zero, they owe nothing. A fourth,
+`minimum_monthly_deposit` (money; #589, ADR 0068 N4), is the least a member pays into their
+non-withdrawable deposits each month.
 
 A value may be stricter than the tenant's market allows, never looser: `exit_notice_days` may not
 pass the pack's `max_exit_notice_days`, nor `dormancy_months` fall below its `min_dormancy_months`,
@@ -3258,8 +3260,30 @@ branches, and an unknown or unseen id is one unnamed `403` to them (`404` only t
 holder). Mutations are idempotent tenant mutations checked at the account's branch, which is the
 member's home branch when it opens.
 
-**No route takes money in or out.** Money comes in through a receipt (#589) and leaves through a
-payout, a transfer or an offset, each by its own issue.
+**No route takes money in.** It comes through a receipt, whose obligations of type `DEPOSIT` (#589)
+are the member's open accounts, named by account id, and each BOSA product in force that they have
+no account of, named by product id: the first payment opens it. `due` is what is overdue from
+earlier months and `expected` adds this month's. Money nothing was due for goes to the member's
+oldest open `ORDINARY` savings account when the by-laws' `excess_money_route` is `SAVINGS`.
+
+Two routes move savings inside the society. Both are final, idempotent and `SERIALIZABLE`, ask for
+`savings.transfer` at the branch the money leaves (accounts of two branches also need
+`journal.post_inter_branch`), and answer `201`
+`{id, from_movement_id, to_movement_id, value_date}`:
+
+| Method and path | Body |
+| --- | --- |
+| `POST /api/v1/deposits/savings-accounts/{id}/transfers` | `{to_savings_account_id, amount, signed_by}` |
+| `POST /api/v1/deposits/savings-accounts/{id}/bosa-contributions` | `{to_bosa_account_id, amount}`, the same member's |
+
+Another member's savings are paid only where the pack's `member_to_member_transfer_allowed` says so,
+and `signed_by` then names enough of the signatories of a joint, group or company member. **BOSA
+deposits have no such route.** Refusals: `404` or an unnamed `403` for an account the caller cannot
+see; `409` `deposits.member_restricted`, `.member_not_eligible`, `.account_not_open`,
+`.not_withdrawable_now`, `.balance_insufficient`, `.product_not_in_force`, `.account_closed`,
+`.member_transfer_not_allowed`; `422` `deposits.amount_invalid`, `.destination_invalid`,
+`.signatories_insufficient`. A monthly amount below the by-laws' minimum is `422`
+`deposits.plan_below_minimum`.
 
 `{family}` is `bosa` or `savings`; the permissions are `bosa_deposit.*` or `savings.*`.
 

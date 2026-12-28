@@ -27,6 +27,19 @@ data class DepositPosting(
     override fun toString(): String = "DepositPosting(event=$event)"
 }
 
+/** An [amount] that moves between two accounts, posted once for [transferId]. */
+data class TransferPosting(
+    val transferId: UUID,
+    val from: DepositAccount,
+    val to: DepositAccount,
+    val event: DepositPostingEvent,
+    val amount: BigDecimal,
+    val mappingSetId: UUID,
+    val actorId: UUID,
+) {
+    override fun toString(): String = "TransferPosting(transferId=$transferId)"
+}
+
 /**
  * Posts deposit movements to the ledger: facts of a [DepositPostingEvent], whose rule the tenant
  * owns, through the mapping set of the product's terms, in the account's own branch. It names no
@@ -73,6 +86,44 @@ class DepositLedgerPosting(
         )
     }
 
+    /**
+     * Posts [posted] as one posting of the product the money leaves. What leaves and what arrives
+     * are two facts, each in its own account's branch, so accounts of two branches get a journal
+     * each.
+     */
+    fun transfer(posted: TransferPosting): PostingReceipt {
+        val from = posted.from
+        return posting.post(
+            PostFinancialFactsCommand(
+                context = AccountingContext(from.organisationId, from.branchId, posted.actorId),
+                source =
+                    AccountingSourceReference(
+                        sourceModule = SOURCE_MODULE,
+                        sourceType = "DEPOSIT_TRANSFER",
+                        sourceId = posted.transferId,
+                        idempotencyKey = "transfer:${posted.transferId}",
+                    ),
+                intent =
+                    PostingIntent.Facts(
+                        eventCode = posted.event.name,
+                        facts =
+                            listOf(OUT_FACT to from, IN_FACT to posted.to).map { (code, account) ->
+                                FinancialFact(
+                                    code,
+                                    MonetaryAmount(posted.amount, account.currencyCode),
+                                    positionReference = account.accountNumber,
+                                    branchId = account.branchId,
+                                )
+                            },
+                        productClass = from.productType.name,
+                        mappingSetId = posted.mappingSetId,
+                    ),
+                narrative =
+                    "Deposit transfer ${from.accountNumber} to ${posted.to.accountNumber}",
+            ),
+        )
+    }
+
     /** Reverses the journal of [movement] in the account's branch. */
     fun reversal(
         account: DepositAccount,
@@ -95,6 +146,12 @@ class DepositLedgerPosting(
 
         /** The fact a posting rule of a deposit event reads. */
         const val DEPOSIT_FACT = "DEPOSIT"
+
+        /** The fact of what leaves one account for another. */
+        const val OUT_FACT = "DEPOSIT_OUT"
+
+        /** The fact of what arrives from another account. */
+        const val IN_FACT = "DEPOSIT_IN"
     }
 }
 

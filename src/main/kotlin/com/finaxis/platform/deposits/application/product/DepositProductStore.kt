@@ -52,6 +52,12 @@ data class DepositProductVersion(
     val rowVersion: Long,
 )
 
+/** The terms of a product in force on a date, and since when it has had any. */
+data class ProductInForce(
+    val version: DepositProductVersion,
+    val firstTermsFrom: LocalDate,
+)
+
 /** One zero-based page and the total of all matches. */
 data class DepositPage<T>(
     val items: List<T>,
@@ -122,6 +128,12 @@ interface DepositProductVersionStore {
         productId: UUID,
         date: LocalDate,
     ): DepositProductVersion?
+
+    /** The products of both families whose terms are in force on [date], the oldest first. */
+    fun allInForce(
+        organisationId: UUID,
+        date: LocalDate,
+    ): List<ProductInForce>
 
     /** Moves the PENDING [version] to [to], recording [actorId] and [reason]. */
     fun decide(

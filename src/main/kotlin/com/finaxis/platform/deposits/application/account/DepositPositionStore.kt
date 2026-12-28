@@ -62,8 +62,11 @@ interface DepositPositionStore {
         sourceReference: String,
     ): DepositMovement?
 
-    /** The credit that journal [journalEntryId] posted, or null. */
-    fun creditBy(
+    /**
+     * The movement journal [journalEntryId] posted that can be undone, money received or paid out,
+     * or null.
+     */
+    fun undoableBy(
         organisationId: UUID,
         journalEntryId: UUID,
     ): DepositMovement?

@@ -5,6 +5,7 @@ import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
 import com.finaxis.platform.deposits.application.product.DepositProductVersionStore
 import com.finaxis.platform.deposits.application.product.FamilyScope
+import com.finaxis.platform.deposits.application.product.ProductInForce
 import com.finaxis.platform.deposits.domain.DayCount
 import com.finaxis.platform.deposits.domain.DepositFamily
 import com.finaxis.platform.deposits.domain.DepositProductType
@@ -101,20 +102,39 @@ class JooqDepositProductVersionStore(
     ): DepositProductVersion? =
         fetchOne(
             scope,
-            DEPOSIT_PRODUCT_VERSION.DEPOSIT_PRODUCT_ID
-                .eq(productId)
-                .and(
-                    DEPOSIT_PRODUCT_VERSION.STATUS.`in`(
-                        DepositVersionStatus.APPROVED.name,
-                        DepositVersionStatus.SUPERSEDED.name,
-                    ),
-                ).and(DEPOSIT_PRODUCT_VERSION.EFFECTIVE_FROM.le(date))
-                .and(
-                    DEPOSIT_PRODUCT_VERSION.EFFECTIVE_TO.isNull
-                        .or(DEPOSIT_PRODUCT_VERSION.EFFECTIVE_TO.ge(date)),
-                ),
+            DEPOSIT_PRODUCT_VERSION.DEPOSIT_PRODUCT_ID.eq(productId).and(governs(date)),
             forUpdate = false,
         )
+
+    override fun allInForce(
+        organisationId: UUID,
+        date: LocalDate,
+    ): List<ProductInForce> {
+        val earlier = DEPOSIT_PRODUCT_VERSION.`as`("earlier")
+        val first =
+            DSL
+                .select(DSL.min(earlier.EFFECTIVE_FROM))
+                .from(earlier)
+                .where(earlier.ORGANISATION_ID.eq(DEPOSIT_PRODUCT_VERSION.ORGANISATION_ID))
+                .and(earlier.DEPOSIT_PRODUCT_ID.eq(DEPOSIT_PRODUCT_VERSION.DEPOSIT_PRODUCT_ID))
+                .and(earlier.STATUS.`in`(APPLIED))
+                .asField<LocalDate>()
+        return dsl
+            .select(DEPOSIT_PRODUCT_VERSION, DEPOSIT_PRODUCT.CURRENCY_CODE, first)
+            .from(DEPOSIT_PRODUCT_VERSION)
+            .join(DEPOSIT_PRODUCT)
+            .on(DEPOSIT_PRODUCT.ORGANISATION_ID.eq(DEPOSIT_PRODUCT_VERSION.ORGANISATION_ID))
+            .and(DEPOSIT_PRODUCT.ID.eq(DEPOSIT_PRODUCT_VERSION.DEPOSIT_PRODUCT_ID))
+            .where(DEPOSIT_PRODUCT_VERSION.ORGANISATION_ID.eq(organisationId))
+            .and(governs(date))
+            .orderBy(DEPOSIT_PRODUCT.CREATED_AT, DEPOSIT_PRODUCT.ID)
+            .fetch {
+                ProductInForce(
+                    toVersion(it.value1(), checkNotNull(it.value2())),
+                    checkNotNull(it.value3()),
+                )
+            }
+    }
 
     override fun decide(
         version: DepositProductVersion,
@@ -192,6 +212,16 @@ class JooqDepositProductVersionStore(
                 .value1(),
         )
 
+    /** The version, in force or superseded, whose window holds [date]. */
+    private fun governs(date: LocalDate): Condition =
+        DEPOSIT_PRODUCT_VERSION.STATUS
+            .`in`(APPLIED)
+            .and(DEPOSIT_PRODUCT_VERSION.EFFECTIVE_FROM.le(date))
+            .and(
+                DEPOSIT_PRODUCT_VERSION.EFFECTIVE_TO.isNull
+                    .or(DEPOSIT_PRODUCT_VERSION.EFFECTIVE_TO.ge(date)),
+            )
+
     private fun within(scope: FamilyScope): Condition =
         DEPOSIT_PRODUCT_VERSION.ORGANISATION_ID
             .eq(scope.organisationId)
@@ -266,4 +296,9 @@ class JooqDepositProductVersionStore(
             callNoticeDays = row.callNoticeDays,
             earlyInterestPercent = row.earlyInterestPercent,
         )
+
+    private companion object {
+        val APPLIED =
+            listOf(DepositVersionStatus.APPROVED.name, DepositVersionStatus.SUPERSEDED.name)
+    }
 }

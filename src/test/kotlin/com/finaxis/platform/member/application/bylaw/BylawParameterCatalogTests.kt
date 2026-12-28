@@ -24,6 +24,7 @@ class BylawParameterCatalogTests {
             "payment_allocation_priority" to listOf("LOAN", "FEE", "DEPOSIT", "SHARES"),
             "excess_money_route" to "SAVINGS",
             "cheque_bounce_fee" to fee("25.00"),
+            "minimum_monthly_deposit" to fee("500.00"),
         )
 
     @Test
@@ -192,6 +193,15 @@ class BylawParameterCatalogTests {
             check(valid + (key to fee("25")))[BylawParameterKey.CHEQUE_BOUNCE_FEE],
         )
         listOf<Any?>("25", fee("-1"), 25, null).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
+        }
+    }
+
+    @Test
+    fun `the least monthly deposit is money, and may be left out`() {
+        val key = "minimum_monthly_deposit"
+        assertTrue(BylawParameterKey.MINIMUM_MONTHLY_DEPOSIT !in check(valid - key))
+        listOf<Any?>("500", fee("-1"), 500, null).forEach {
             assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
         }
     }

@@ -35,12 +35,28 @@ interface SocietyPolicy {
         organisationId: UUID,
         policyVersionId: UUID,
     ): SocietyPolicySnapshot
+
+    /**
+     * The least a member pays into their non-withdrawable deposits each month, as each version
+     * that applied on some day up to [until] stated it, the earliest first: what was asked in a
+     * month is what applied then. It is empty when no by-laws were in force yet.
+     */
+    fun minimumMonthlyDeposits(
+        organisationId: UUID,
+        until: LocalDate,
+    ): List<DatedSocietyMoney>
 }
 
 /** An amount of the tenant's functional currency. */
 data class SocietyMoney(
     val amount: BigDecimal,
     val currencyCode: String,
+)
+
+/** What the by-laws state from [from] on, until the next entry; null [money] when nothing. */
+data class DatedSocietyMoney(
+    val from: LocalDate,
+    val money: SocietyMoney?,
 )
 
 /** The stable refusal codes of [SocietyPolicy]. */
