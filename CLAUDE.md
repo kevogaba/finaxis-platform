@@ -545,11 +545,21 @@ and its direct entry route asks `ReceiptsOnly` first.**
 limits and go-live conditions; **not a go-live approval**), the set-up order in
 `docs/operations/payments-setup.md` and the month-end peak test, `./gradlew checkoffPeak`.
 
-**Designed, not built:** the `deposits` module (epic #585, E5: BOSA deposits and FOSA savings on one
+**Partly built:** the `deposits` module (epic #585, E5: BOSA deposits and FOSA savings on one
 engine). The design is `docs/adr/0068-member-deposits-and-savings.md` (proposed until merged) and
 `docs/database/deposits-erd.md`, which every E5 migration transcribes. BOSA money is never
-withdrawn, only refunded on leaving; only `FamilyPolicy` branches on the family; money comes in only
-through receipts and goes out only through payouts.
+withdrawn, only refunded on leaving; only `FamilyPolicy` branches on the family
+(`DepositFamilyRuleTests`); money comes in only through receipts and goes out only through payouts.
+#587 built the descriptor, `V126` and the products with their versioned terms
+(`/api/v1/tenant/bosa-products`, `/api/v1/tenant/savings-products` and their `-product-versions`;
+`DepositProductService`, `DepositProductVersionService`, one service for both families, each route
+handing in its own family's policy, so neither finds the other's rows): a proposer and a second
+approver while `require_maker_checker_for_deposit_products` is on, checked at proposal and at
+approval by `DepositTermsChecks` (the pack's `deposit_product_types_allowed`, in no pack version
+yet; receipts switched on; each family's own control account; the events of the terms mapped). The
+ports `DepositPermissionGuard` (`iam`) and `DepositTenantLookup` (`lifecycle`) are in its base
+package; a `DepositActor` is built by `DepositCaller` only, and an audit row by
+`DepositAuditCommands` only.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -567,7 +577,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 42 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 43 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -2209,6 +2219,18 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `superseded_by_rate_id` (its own tenant's rate, a `SUPERSEDED` row only), and
   `exchange_rate_tolerance.retirement_reason`. The application role may update the five. Revoking is
   `exchange_rate.approve`'s, and `POST /exchange-rates/{approve,reject}` decide up to 100 at once.
+- `V126__deposit_products.sql` — **two tables, one control class, version 2 of the four seeded
+  charts, six permissions, no trigger** (#587, ADR 0068 D3, N1, N2): `deposit_product` (code, name,
+  family, type and currency, none of which changes) and `deposit_product_version` (its terms;
+  `V101`'s states, one `PENDING` per product, an exclusion keeps windows apart, the family and type
+  copied under a key so the CHECKs can say what each type states). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` of the product's bookkeeping and the version's
+  decision columns. `chk_gl_account_control_kind` admits `MEMBER_DEPOSITS`. **No tenant's chart
+  changes** (`docs/operations/bosa-control-account.md`); version 1 of each chart is `RETIRED`.
+  `bosa_product.view` (`LOW`, `46000000-…-001`), `.propose` (`MEDIUM`, `…002`), `.approve` (`HIGH`,
+  `…003`) and the same three `savings_product.*` (`…004` to `…006`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 202 codes, 201 `ACTIVE`.
+  `DepositProductPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2345,6 +2367,7 @@ permissions).
 `V123` is the employers' payments for deductions (two tables, one column, one permission).
 `V124` is the end-of-day gate (two tables, one column, two permissions).
 `V125` is the revocation of a reference rate and the reason of a retired tolerance (five columns).
+`V126` is the deposit products and the BOSA control class (two tables, six permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

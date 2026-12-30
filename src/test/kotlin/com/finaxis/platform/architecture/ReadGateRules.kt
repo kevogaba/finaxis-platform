@@ -9,6 +9,8 @@ import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayHandler
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayResponse
+import com.finaxis.platform.deposits.adapter.inbound.web.DepositCaller
+import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.iam.application.context.ActiveOrganisationContextService
 import com.finaxis.platform.iam.application.profile.UserProfileService
 import com.finaxis.platform.iam.application.selection.AuthSelectionService
@@ -143,6 +145,7 @@ internal object ReadGateRules {
     private const val REGULATORY_QUERY_PACKAGE = "com.finaxis.platform.regulatory.application.query"
     private const val MEMBER_QUERY_PACKAGE = "com.finaxis.platform.member.application.query"
     private const val PAYMENTS_QUERY_PACKAGE = "com.finaxis.platform.payments.application.query"
+    private const val DEPOSITS_QUERY_PACKAGE = "com.finaxis.platform.deposits.application.query"
     private const val SHARES_QUERY_PACKAGE = "com.finaxis.platform.shares.application.query"
     private val BOOTSTRAP_SERVICE: String = InitialAdministratorBootstrapService::class.java.name
     private val SYSTEM_RUN_ENTRY_POINTS = setOf("inviteAsSystem", "approveAsSystem")
@@ -226,7 +229,9 @@ internal object ReadGateRules {
      * query (#532) likewise takes a [MemberActor] first, built by `MemberCaller` only
      * ([memberActorsAreBuiltOnlyByTheCaller]), and a share query (#553) a [ShareActor], built by
      * `ShareCaller` only ([shareActorsAreBuiltOnlyByTheCaller]), and a payment query (#568) a
-     * [PaymentActor], built by `PaymentCaller` only ([paymentActorsAreBuiltOnlyByTheCaller]).
+     * [PaymentActor], built by `PaymentCaller` only ([paymentActorsAreBuiltOnlyByTheCaller]), and a
+     * deposit query (#587) a [DepositActor], built by `DepositCaller` only
+     * ([depositActorsAreBuiltOnlyByTheCaller]).
      * Every other `..application.query..` service takes a `FoundationCaller`.
      * [gatedMethodsAuthoriseBeforeReading] still applies to both.
      */
@@ -254,6 +259,10 @@ internal object ReadGateRules {
 
                             isQueryOf(method, PAYMENTS_QUERY_PACKAGE) -> {
                                 takesFirst(method, PaymentActor::class.java)
+                            }
+
+                            isQueryOf(method, DEPOSITS_QUERY_PACKAGE) -> {
+                                takesFirst(method, DepositActor::class.java)
                             }
 
                             isQueryOf(method, SHARES_QUERY_PACKAGE) -> {
@@ -440,6 +449,25 @@ internal object ReadGateRules {
                         it.targetOwner.isEquivalentTo(ShareActor::class.java)
                 },
             ).because("a share operation's actor must come from the authenticated request only")
+
+    /** A [DepositActor] is built from the authenticated request by `DepositCaller` only (#587). */
+    fun depositActorsAreBuiltOnlyByTheCaller(): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT_PACKAGE..")
+            .and(
+                object : DescribedPredicate<JavaClass>("are not the caller or the actor") {
+                    override fun test(input: JavaClass): Boolean =
+                        !isOrNestedIn(input, DepositCaller::class.java.name) &&
+                            !isOrNestedIn(input, DepositActor::class.java.name)
+                },
+            ).should()
+            .accessTargetWhere(
+                access("a DepositActor constructor or copy") {
+                    (it.target.name == "<init>" || it.target.name.startsWith("copy")) &&
+                        it.targetOwner.isEquivalentTo(DepositActor::class.java)
+                },
+            ).because("a deposit operation's actor must come from the authenticated request only")
 
     /**
      * A [PaymentActor] is built from the authenticated request by `PaymentCaller` (#568), or by

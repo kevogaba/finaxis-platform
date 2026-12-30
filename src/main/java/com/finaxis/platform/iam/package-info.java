@@ -22,6 +22,7 @@
       "common::web-idempotency",
       "common::web-ratelimit",
       "common::web-versioning",
+      "deposits",
       "lifecycle",
       "lifecycle::application",
       "lifecycle::domain",

@@ -467,7 +467,7 @@ class ChartTemplateSeedPostingIntegrationTests(
             database.ownerJdbcTemplate.queryForObject(
                 "SELECT t.id FROM public.chart_template t " +
                     "JOIN public.regulatory_pack p ON p.id = t.pack_id " +
-                    "WHERE p.pack_code = ?",
+                    "WHERE t.status = 'ACTIVE' AND p.pack_code = ?",
                 UUID::class.java,
                 packCode,
             )!!

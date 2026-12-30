@@ -6,22 +6,24 @@ stays possible afterwards too.
 
 ## The seeded templates
 
-`V75` seeds one template per pack, `SACCO-GENERIC` version 1, "Generic SACCO chart (provisional)":
-190 accounts for `TZ-TCDC-TIER3A` and `TZ-TCDC-TIER3B` (languages `en` and `sw`; the `sw` names are
-unreviewed drafts), 154 for
+`V75` seeded one template per pack, `SACCO-GENERIC`, "Generic SACCO chart (provisional)". Version 2,
+from `V126`, is the one on offer: 191 accounts for `TZ-TCDC-TIER3A` and `TZ-TCDC-TIER3B` (languages `en` and `sw`; the `sw` names are
+unreviewed drafts), 155 for
 `KE-SASRA-DT` and `KE-SASRA-NWDT` (`en`). Its codes and its hierarchy are **provisional**: the
 Tanzanian codes come from an unofficial reference copy of the TCDC reporting codes, many are
 inferred, and the Kenyan codes are placeholders. `docs/database/accounting-erd.md`, "As built
 (#525)", says which is which.
 
-**Loan principal and member savings have one control account each**, on an inferred code (`100902`
-and `200901` in the Tanzanian chart), because a tenant has one control account per sub-ledger class
-and currency. The listed accounts by maturity or type beside them are not what a product posts
-to; a report by those codes needs the split from the sub-ledger.
+**Loan principal, withdrawable savings and non-withdrawable member deposits have one control account
+each**, on an inferred code (`100902`, `200901` and `200902` in the Tanzanian chart). A tenant that
+adopted version 1 adds the last one itself ([`bosa-control-account.md`](bosa-control-account.md)).
+A tenant has one control account per sub-ledger class and currency. The listed accounts by maturity
+or type beside them are not what a product posts to; a report by those codes needs the split from
+the sub-ledger.
 
 **Do not put an opening balance on `100010` to `100012`, `200016` to `200019` or `300006`** of the
 Tanzanian chart. The loans, savings or shares would be counted twice once products post to the
-control accounts `100902`, `200901` and `300005`. Nothing in code refuses it. If it happens, see
+control accounts `100902`, `200901`, `200902` and `300005`. Nothing in code refuses it. If it happens, see
 `docs/operations/opening-balances.md`.
 
 ## Before you start

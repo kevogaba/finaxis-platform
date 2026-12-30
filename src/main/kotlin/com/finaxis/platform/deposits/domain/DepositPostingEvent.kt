@@ -1,0 +1,81 @@
+package com.finaxis.platform.deposits.domain
+
+import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.AccountRole.CLEARING
+import com.finaxis.platform.accounting.domain.AccountRole.FEES
+import com.finaxis.platform.accounting.domain.AccountRole.FEES_RECEIVABLE
+import com.finaxis.platform.accounting.domain.AccountRole.INTEREST_EXPENSE
+import com.finaxis.platform.accounting.domain.AccountRole.INTEREST_PAYABLE
+import com.finaxis.platform.accounting.domain.AccountRole.INTEREST_RECEIVABLE
+import com.finaxis.platform.accounting.domain.AccountRole.MEMBER_DEPOSITS
+import com.finaxis.platform.accounting.domain.AccountRole.MEMBER_PAYABLE
+import com.finaxis.platform.accounting.domain.AccountRole.PAYOUTS_CLEARING
+import com.finaxis.platform.accounting.domain.AccountRole.PRINCIPAL
+import com.finaxis.platform.accounting.domain.AccountRole.SAVINGS_DEPOSITS
+
+/**
+ * The accounting events of deposits and the roles their posting rules debit and credit (ADR 0068
+ * N3). The rules themselves are tenant data, approved by each tenant. An act that is decided on
+ * its own, such as the yearly interest on BOSA deposits, checks its events when it is decided.
+ */
+enum class DepositPostingEvent(
+    val debits: Set<AccountRole>,
+    val credits: Set<AccountRole>,
+) {
+    /** A member pays into their BOSA deposits. */
+    BOSA_CONTRIBUTION(setOf(CLEARING), setOf(MEMBER_DEPOSITS)),
+
+    /** A leaving member's BOSA deposits are on their way to them. */
+    BOSA_REFUND(setOf(MEMBER_DEPOSITS), setOf(PAYOUTS_CLEARING)),
+
+    /** BOSA deposits are set off against the principal of the member's loan. */
+    BOSA_OFFSET_PRINCIPAL(setOf(MEMBER_DEPOSITS), setOf(PRINCIPAL)),
+
+    /** BOSA deposits are set off against the interest due on the member's loan. */
+    BOSA_OFFSET_INTEREST(setOf(MEMBER_DEPOSITS), setOf(INTEREST_RECEIVABLE)),
+
+    /** BOSA deposits are set off against the fees due on the member's loan. */
+    BOSA_OFFSET_FEES(setOf(MEMBER_DEPOSITS), setOf(FEES_RECEIVABLE)),
+
+    /** A member pays into their savings. */
+    SAVINGS_DEPOSIT(setOf(CLEARING), setOf(SAVINGS_DEPOSITS)),
+
+    /** A member's savings are on their way to them. */
+    SAVINGS_WITHDRAWAL(setOf(SAVINGS_DEPOSITS), setOf(PAYOUTS_CLEARING)),
+
+    /** Savings move to another savings account. */
+    SAVINGS_TRANSFER(setOf(SAVINGS_DEPOSITS), setOf(SAVINGS_DEPOSITS)),
+
+    /** Savings move to the member's BOSA deposits. */
+    SAVINGS_TO_BOSA(setOf(SAVINGS_DEPOSITS), setOf(MEMBER_DEPOSITS)),
+
+    /** Savings pay something the member owes. */
+    SAVINGS_TO_OBLIGATION(setOf(SAVINGS_DEPOSITS), setOf(CLEARING)),
+
+    /** Savings earned interest for a day. */
+    SAVINGS_INTEREST_ACCRUED(setOf(INTEREST_EXPENSE), setOf(INTEREST_PAYABLE)),
+
+    /** The interest of savings is added to them. */
+    SAVINGS_INTEREST_PAID(setOf(INTEREST_PAYABLE), setOf(SAVINGS_DEPOSITS)),
+
+    /** A term that ended early lost part of its interest. */
+    SAVINGS_INTEREST_FORFEITED(setOf(INTEREST_PAYABLE), setOf(INTEREST_EXPENSE)),
+
+    /** A savings account is charged. */
+    SAVINGS_CHARGE(setOf(SAVINGS_DEPOSITS), setOf(FEES)),
+
+    /** A leaving member's savings are on their way to them. */
+    SAVINGS_REFUND(setOf(SAVINGS_DEPOSITS), setOf(PAYOUTS_CLEARING)),
+
+    /** Savings are set off against the principal of the member's loan. */
+    SAVINGS_OFFSET_PRINCIPAL(setOf(SAVINGS_DEPOSITS), setOf(PRINCIPAL)),
+
+    /** Savings are set off against the interest due on the member's loan. */
+    SAVINGS_OFFSET_INTEREST(setOf(SAVINGS_DEPOSITS), setOf(INTEREST_RECEIVABLE)),
+
+    /** Savings are set off against the fees due on the member's loan. */
+    SAVINGS_OFFSET_FEES(setOf(SAVINGS_DEPOSITS), setOf(FEES_RECEIVABLE)),
+
+    /** A refund did not reach a member who has left, and is owed to them. */
+    REFUND_RETURNED(setOf(PAYOUTS_CLEARING), setOf(MEMBER_PAYABLE)),
+}

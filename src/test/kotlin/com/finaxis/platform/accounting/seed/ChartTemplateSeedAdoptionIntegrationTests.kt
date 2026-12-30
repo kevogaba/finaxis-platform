@@ -86,7 +86,7 @@ class ChartTemplateSeedAdoptionIntegrationTests(
 
         val approved = adopt(tenant, templateOf(pack.code), language)
 
-        val expected = ChartTemplateSeedV1.accountsOf(pack.market)
+        val expected = ChartTemplateSeedV2.accountsOf(pack.market)
         assertEquals(expected.size, approved.accountCount, where)
         val accounts =
             dsl
@@ -160,7 +160,7 @@ class ChartTemplateSeedAdoptionIntegrationTests(
     fun `the runbook's recipe moves accounts to a new line code and records each move`() {
         val tenant = tenantOfCopiedPack()
         adopt(tenant, tenant.templateId, "en")
-        val old = ChartTemplateSeedV1.accountsOf("KE").firstNotNullOf { it.cashFlow }
+        val old = ChartTemplateSeedV2.accountsOf("KE").firstNotNullOf { it.cashFlow }
         val moved = classifiedTo(tenant, old)
 
         repoint(tenant.packCode, old, "RENAMED_LINE")
@@ -306,7 +306,7 @@ class ChartTemplateSeedAdoptionIntegrationTests(
             "INSERT INTO public.chart_template (pack_id, code, version_number, name, status, " +
                 "effective_from, created_at, updated_at) SELECT ?, code, version_number, name, " +
                 "status, effective_from, now(), now() FROM public.chart_template " +
-                "WHERE pack_id = $SOURCE_PACK",
+                "WHERE status = 'ACTIVE' AND pack_id = $SOURCE_PACK",
             packId,
         )
         owner.update(
@@ -321,7 +321,7 @@ class ChartTemplateSeedAdoptionIntegrationTests(
                 "FROM public.chart_template_account a " +
                 "JOIN public.chart_template s ON s.id = a.chart_template_id " +
                 "JOIN public.chart_template c ON c.pack_id = ? AND c.code = s.code " +
-                "WHERE s.pack_id = $SOURCE_PACK",
+                "WHERE s.status = 'ACTIVE' AND s.pack_id = $SOURCE_PACK",
             packId,
         )
     }
@@ -336,7 +336,8 @@ class ChartTemplateSeedAdoptionIntegrationTests(
     private fun templateOf(packCode: String): UUID =
         database.ownerJdbcTemplate.queryForObject(
             "SELECT t.id FROM public.chart_template t " +
-                "JOIN public.regulatory_pack p ON p.id = t.pack_id WHERE p.pack_code = ?",
+                "JOIN public.regulatory_pack p ON p.id = t.pack_id " +
+                "WHERE t.status = 'ACTIVE' AND p.pack_code = ?",
             UUID::class.java,
             packCode,
         )!!

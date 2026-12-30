@@ -103,15 +103,15 @@ STD, TENANT, DECISION. Proposed whole and never edited.
 | `deposit_family`, `product_type` | `TEXT` | no | Copied, so that the checks below can be stated |
 | `version_number` | `INTEGER` | no | `> 0`, unique per product |
 | `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED` |
-| `rate_tiers` | `JSONB` | yes | `[{from, rate}]`, decimals as text, the first from `0`, ascending, at most 20; set for `FOSA` only |
+| `rate_tiers` | `JSONB` | yes | `[{from, rate}]`, decimals as text, the first from `0`, ascending, at most 20; set exactly for `FOSA` with interest |
 | `tier_method` | `TEXT` | yes | `WHOLE`, `SLICE`; set with the tiers |
 | `day_count` | `TEXT` | no | `ACTUAL_365`, `ACTUAL_360`, `ACTUAL_ACTUAL` |
 | `interest_payment` | `TEXT` | no | `NONE`, `MONTHLY`, `QUARTERLY`, `YEARLY`, `AT_MATURITY`; `YEARLY` for `BOSA`; the last for `FIXED` and `CALL` only |
 | `minimum_interest_balance` | Money | no | `>= 0` |
-| `minimum_balance` | Money | no | `>= 0`; what a withdrawal must leave |
-| `withdrawal_limit_count` | `INTEGER` | yes | Withdrawals a month, `> 0`; `FOSA` only |
+| `minimum_balance` | Money | no | `>= 0`; what a withdrawal must leave; `0` for `BOSA`, `FIXED` and `CALL` |
+| `withdrawal_limit_count` | `INTEGER` | yes | Withdrawals a month, `> 0`; not for `BOSA`, `FIXED` or `CALL` |
 | `withdrawals_from`, `withdrawals_to` | `SMALLINT` | yes | The months of a `HOLIDAY` product, 1-12, both or neither |
-| `charges` | `JSONB` | yes | `{withdrawal, monthly, below_minimum}`, each an amount as text; `FOSA` only |
+| `charges` | `JSONB` | yes | `{withdrawal, monthly, below_minimum}`, each an amount as text, at least one above zero; not for `BOSA`, `FIXED` or `CALL` |
 | `dormancy_months` | `INTEGER` | yes | 1-120; required for `FOSA` but `FIXED` and `CALL` |
 | `term_months_min`, `term_months_max` | `INTEGER` | yes | 1-120; set exactly for `FIXED` |
 | `call_notice_days` | `INTEGER` | yes | 1-365; set exactly for `CALL` |
@@ -128,12 +128,16 @@ Privileges: `SELECT, INSERT`, `UPDATE` of the decision columns and `effective_to
 
 The service checks what no `CHECK` can, at proposal and again at approval: the pack admits the type
 (N1); receipts are on (N3); the family's role in the mapping set resolves to the family's control
-account (N2); every role of the product's events is mapped; the amounts fit the minor unit; the
-pack's dormancy bounds `dormancy_months`; and the start, as for a share product. A product's name
+account (N2); every role of the product's events is mapped; the amounts fit the minor unit; and the start, as for a share product. A product's name
 and terms are recorded in the configuration change log.
 
 The migration also widens `chk_gl_account_control_kind` with `MEMBER_DEPOSITS` and seeds version 2
 of each `SACCO-GENERIC` template with the second control account.
+
+**As built** (`V126`, #587). `FamilyPolicy` states the terms each type admits, more tightly than the
+`CHECK`s, which hold only what one row can say. The pack bounds no `dormancy_months` yet:
+`savings_dormancy_months` arrives with #599, which adds the check. Version 1 of each chart template is
+`RETIRED`, and a waiting adoption request was moved to version 2.
 
 ## Accounts and movements (#588)
 

@@ -54,8 +54,11 @@ enum class AccountRole(
     /** Penalties for late payment. */
     PENALTY_INCOME(setOf(AccountClass.INCOME), admitsControlAccount = false),
 
-    /** Withdrawable or term deposits owed to members. */
+    /** Non-withdrawable deposits (BOSA) owed to members (ADR 0068 N2). */
     MEMBER_DEPOSITS(setOf(AccountClass.LIABILITY), admitsControlAccount = true),
+
+    /** Withdrawable savings and term deposits (FOSA) owed to members (ADR 0068 N2). */
+    SAVINGS_DEPOSITS(setOf(AccountClass.LIABILITY), admitsControlAccount = true),
 
     /**
      * Members' share capital. Admits a liability as well as equity, because redeemable member

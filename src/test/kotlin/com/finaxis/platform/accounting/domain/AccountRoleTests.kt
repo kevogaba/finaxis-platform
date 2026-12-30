@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
  */
 class AccountRoleTests {
     @Test
-    fun `the catalogue holds the eighteen roles of the ERD, in its order`() {
+    fun `the catalogue holds the roles of the ERD, in its order`() {
         assertEquals(
             listOf(
                 "CASH",
@@ -23,6 +23,7 @@ class AccountRoleTests {
                 "FEES_RECEIVABLE",
                 "PENALTY_INCOME",
                 "MEMBER_DEPOSITS",
+                "SAVINGS_DEPOSITS",
                 "SHARE_CAPITAL",
                 "INTEREST_EXPENSE",
                 "INTEREST_PAYABLE",
@@ -61,6 +62,7 @@ class AccountRoleTests {
                 AccountRole.FEES_RECEIVABLE to (setOf(asset) to true),
                 AccountRole.PENALTY_INCOME to (setOf(income) to false),
                 AccountRole.MEMBER_DEPOSITS to (setOf(liability) to true),
+                AccountRole.SAVINGS_DEPOSITS to (setOf(liability) to true),
                 AccountRole.SHARE_CAPITAL to (setOf(equity, liability) to true),
                 AccountRole.INTEREST_EXPENSE to (setOf(expense) to false),
                 AccountRole.INTEREST_PAYABLE to (setOf(liability) to true),

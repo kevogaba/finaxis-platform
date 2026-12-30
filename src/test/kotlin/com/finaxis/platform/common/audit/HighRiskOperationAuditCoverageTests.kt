@@ -451,6 +451,8 @@ class HighRiskOperationAuditCoverageTests(
                 "checkoff.approve" to "checkoff_remittance.approve",
                 "reconciliation_exception.resolve" to "reconciliation_exception.resolve",
                 "share_product.approve" to "share_product.approve",
+                "bosa_product.approve" to "deposit_product.approve",
+                "savings_product.approve" to "deposit_product.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
                 "share_transfer.approve" to "share_transfer.approve",

@@ -530,6 +530,8 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.reconciliation.reconciliationResolveDays() },
                 RegulatoryParameterCatalog.RECONCILIATION_ESCALATE_DAYS to
                     { s: PolicySnapshot -> s.reconciliation.reconciliationEscalateDays() },
+                RegulatoryParameterCatalog.DEPOSIT_PRODUCT_TYPES_ALLOWED to
+                    { s: PolicySnapshot -> s.deposits.depositProductTypesAllowed() },
             )
     }
 }

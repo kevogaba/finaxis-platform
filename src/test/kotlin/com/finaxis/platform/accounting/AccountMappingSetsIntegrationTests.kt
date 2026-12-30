@@ -30,6 +30,7 @@ import java.math.BigDecimal
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -166,6 +167,38 @@ class AccountMappingSetsIntegrationTests(
                 ),
             )
         covers(tenant, withSettlement.id, SAVINGS_DEPOSIT, PREMIUM)
+    }
+
+    @Test
+    fun `a set says whether it maps a role to the control account of a class`() {
+        val tenant = fixture.provisionTenant("control")
+        val savings =
+            schema.insertControlAccount(
+                tenant.organisationId,
+                "2100",
+                "LIABILITY",
+                ControlSubledgerKind.SAVINGS_DEPOSITS,
+            )
+        val set =
+            approvedSet(
+                tenant,
+                mapOf(
+                    AccountRole.SAVINGS_DEPOSITS to savings,
+                    AccountRole.MEMBER_DEPOSITS to tenant.liabilityAccountId,
+                ),
+            )
+        val maps = { role: AccountRole, kind: ControlSubledgerKind ->
+            withRequestContext {
+                postingTransactions.execute("The control account behind a role") {
+                    mappingSets.mapsControl(tenant.organisationId, set.id, role, kind)
+                }
+            }
+        }
+
+        assertTrue(maps(AccountRole.SAVINGS_DEPOSITS, ControlSubledgerKind.SAVINGS_DEPOSITS))
+        assertFalse(maps(AccountRole.SAVINGS_DEPOSITS, ControlSubledgerKind.MEMBER_DEPOSITS))
+        assertFalse(maps(AccountRole.MEMBER_DEPOSITS, ControlSubledgerKind.MEMBER_DEPOSITS))
+        assertFalse(maps(AccountRole.CLEARING, ControlSubledgerKind.SAVINGS_DEPOSITS))
     }
 
     private fun covers(

@@ -184,6 +184,9 @@ object RegulatoryParameterCatalog {
     /** The business days after which it is escalated (ADR 0067 M8). */
     const val RECONCILIATION_ESCALATE_DAYS = "reconciliation_escalate_days"
 
+    /** The types of deposit product a society may offer (ADR 0068 N1). */
+    const val DEPOSIT_PRODUCT_TYPES_ALLOWED = "deposit_product_types_allowed"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

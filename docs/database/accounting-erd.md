@@ -2215,7 +2215,7 @@ or over-100 percentage; a second residual leg for one fact; an unknown resolutio
 | Constraint | Kind | Purpose |
 | --- | --- | --- |
 | `chk_gl_account_control_kind_present` | `CHECK (is_control_account = (control_subledger_kind IS NOT NULL))` | The flag and the kind travel together |
-| `chk_gl_account_control_kind` | `CHECK (control_subledger_kind IS NULL OR control_subledger_kind IN (…))` | `SAVINGS_DEPOSITS`, `SHARE_CAPITAL`, `LOAN_PRINCIPAL`, `ACCRUED_INTEREST_RECEIVABLE`, `ACCRUED_INTEREST_PAYABLE`, `TELLER_CASH`, `SUSPENSE` — the classes `ControlSubledgerKind` declares |
+| `chk_gl_account_control_kind` | `CHECK (control_subledger_kind IS NULL OR control_subledger_kind IN (…))` | `SAVINGS_DEPOSITS`, `MEMBER_DEPOSITS` (`V126`), `SHARE_CAPITAL`, `LOAN_PRINCIPAL`, `ACCRUED_INTEREST_RECEIVABLE`, `ACCRUED_INTEREST_PAYABLE`, `TELLER_CASH`, `SUSPENSE` — the classes `ControlSubledgerKind` declares |
 | `chk_gl_account_control_postable` | `CHECK (NOT is_control_account OR account_usage = 'POSTABLE')` | A header cannot hold a position |
 | `chk_gl_account_control_no_manual_posting` | `CHECK (NOT is_control_account OR NOT manual_posting_allowed)` | A hand-written entry would break the reconciliation by definition |
 
@@ -3741,7 +3741,8 @@ marked as control.
 | `FEES` | Fee and commission income | INCOME | no |
 | `FEES_RECEIVABLE` | Fees charged and not yet received | ASSET | yes |
 | `PENALTY_INCOME` | Penalties for late payment | INCOME | no |
-| `MEMBER_DEPOSITS` | Withdrawable or term deposits owed to members | LIABILITY | yes |
+| `MEMBER_DEPOSITS` | Non-withdrawable (BOSA) deposits owed to members; the `MEMBER_DEPOSITS` control account (ADR 0068 N2) | LIABILITY | yes |
+| `SAVINGS_DEPOSITS` | Withdrawable savings and term deposits (FOSA) owed to members; the `SAVINGS_DEPOSITS` control account (ADR 0068 N2) | LIABILITY | yes |
 | `SHARE_CAPITAL` | Members' share capital | EQUITY, LIABILITY | yes |
 | `INTEREST_EXPENSE` | Interest payable on deposits, as a cost | EXPENSE | no |
 | `INTEREST_PAYABLE` | Interest accrued to depositors and not yet paid | LIABILITY | yes |
@@ -4246,6 +4247,12 @@ on lines `SELECT, INSERT, DELETE`; on the transition log `SELECT, INSERT`
 `V75` is data only. It seeds 20 reporting lines and one template, `SACCO-GENERIC` version 1
 ("Generic SACCO chart (provisional)", `ACTIVE`, from 2026-01-01), for each of the four packs.
 `ChartTemplateSeedDocumentationTests` holds the tables below to the seeded definition.
+
+**`V126` (#587) replaced version 1 with version 2 and retired it.** Version 2 is version 1 with two
+control accounts for members' money instead of one: `200901` / `2.1.1.1.01` becomes "Withdrawable
+savings" (`SAVINGS_DEPOSITS`), and `200902` / `2.1.1.1.02`, "Non-withdrawable member deposits", is
+added (`MEMBER_DEPOSITS`). Both codes are inferred. `ChartTemplateSeedV2` (test code) holds it. A
+chart already adopted is not changed (`docs/operations/bosa-control-account.md`).
 
 **Provenance.** The six-digit TCDC codes come from an UNOFFICIAL reference copy of Appendix 6 of
 "A Risk Based Supervision Manual for SACCOS" (April 2022), with paraphrased labels. It is a list of

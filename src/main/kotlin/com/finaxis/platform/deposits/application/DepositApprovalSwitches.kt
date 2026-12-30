@@ -1,0 +1,29 @@
+package com.finaxis.platform.deposits.application
+
+import com.finaxis.platform.common.makerchecker.MakerCheckerSwitch
+import org.springframework.stereotype.Component
+
+/**
+ * The declared switch (ADR 0066) of one deposit [act], on unless its tenant turned it off. It is
+ * not in the module's base package: Modulith proxies the beans there, and a proxy has no [key].
+ */
+open class DepositApprovalSwitch(
+    /** The act whose second person this switch keeps. */
+    val act: DepositApprovalAct,
+    key: String,
+    label: String,
+    description: String,
+) : MakerCheckerSwitch(key, label, description)
+
+/** The switch of the approval of a deposit product's terms, for both families. */
+@Component
+class DepositProductSwitch :
+    DepositApprovalSwitch(
+        act = DepositApprovalAct.PRODUCT_TERMS,
+        key = "require_maker_checker_for_deposit_products",
+        label = "Require maker-checker for deposit and savings products",
+        description =
+            "When on, the person who proposed a deposit or savings product's terms cannot " +
+                "approve them. Turning it off lets them, if they may approve; each such " +
+                "approval is audited as high severity, and SASRA expects a second person.",
+    )

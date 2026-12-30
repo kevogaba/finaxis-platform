@@ -1,6 +1,10 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
+import com.finaxis.platform.deposits.adapter.inbound.web.BosaProductController
+import com.finaxis.platform.deposits.adapter.inbound.web.BosaProductVersionController
+import com.finaxis.platform.deposits.adapter.inbound.web.SavingsProductController
+import com.finaxis.platform.deposits.adapter.inbound.web.SavingsProductVersionController
 import com.finaxis.platform.iam.adapter.inbound.web.RoleAssignmentController
 import com.finaxis.platform.lifecycle.adapter.inbound.web.BranchAssignmentController
 import com.finaxis.platform.lifecycle.adapter.inbound.web.BranchController
@@ -62,6 +66,10 @@ class TargetAwareReadGateRuleTests {
                 TillController::class.java to listOf("list", "get", "sessions"),
                 TillSessionController::class.java to listOf("get", "movements"),
                 CashTransferController::class.java to listOf("list", "get"),
+                BosaProductController::class.java to listOf("list", "get", "listVersions"),
+                BosaProductVersionController::class.java to listOf("get"),
+                SavingsProductController::class.java to listOf("list", "get", "listVersions"),
+                SavingsProductVersionController::class.java to listOf("get"),
                 ShareProductController::class.java to listOf("list", "get", "listVersions"),
                 ShareProductVersionController::class.java to listOf("get"),
                 ShareAccountController::class.java to listOf("list", "get", "movements"),

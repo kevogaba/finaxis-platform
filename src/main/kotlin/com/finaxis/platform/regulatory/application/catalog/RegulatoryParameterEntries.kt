@@ -378,6 +378,22 @@ internal object RegulatoryParameterEntries {
             allowedValues = listOf("YEAR_END_BALANCE", "WEIGHTED_AVERAGE"),
         ).copy(owningEpic = "E3")
 
+    private val depositProductTypesAllowed =
+        memberList(
+            key = RegulatoryParameterCatalog.DEPOSIT_PRODUCT_TYPES_ALLOWED,
+            description = "The types of deposit product a society may offer.",
+            allowedValues =
+                listOf(
+                    "MEMBER_DEPOSIT",
+                    "ORDINARY",
+                    "TARGET",
+                    "CHILDREN",
+                    "HOLIDAY",
+                    "FIXED",
+                    "CALL",
+                ),
+        ).copy(owningEpic = "E5")
+
     private val shareBuildupInitialPercent =
         percent(
             key = RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
@@ -474,6 +490,7 @@ internal object RegulatoryParameterEntries {
             dividendWithholdingTaxPercent,
             reconciliationResolveDays,
             reconciliationEscalateDays,
+            depositProductTypesAllowed,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */
