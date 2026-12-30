@@ -29,6 +29,10 @@ class DocumentSchemaIntegrationTests(
         refused("chk_stored_object_sha256") { insert(hash = ByteArray(31)) }
         refused("chk_stored_object_status") { insert(status = "DELETED") }
         insert(size = 5_242_880)
+        refused(
+            "chk_stored_object_size",
+        ) { insert(size = 10_485_761, type = "application/octet-stream") }
+        insert(size = 10_485_760, type = "application/octet-stream")
     }
 
     @Test
@@ -61,12 +65,13 @@ class DocumentSchemaIntegrationTests(
         size: Long = 10,
         hash: ByteArray = ByteArray(32),
         status: String = "PENDING",
+        type: String = "application/pdf",
     ): UUID =
         dsl
             .insertInto(STORED_OBJECT)
             .set(STORED_OBJECT.ORGANISATION_ID, organisation)
             .set(STORED_OBJECT.STORAGE_KEY, UUID.randomUUID().toString())
-            .set(STORED_OBJECT.CONTENT_TYPE, "application/pdf")
+            .set(STORED_OBJECT.CONTENT_TYPE, type)
             .set(STORED_OBJECT.SIZE_BYTES, size)
             .set(STORED_OBJECT.SHA256, hash)
             .set(STORED_OBJECT.OBJECT_KEY_ENC, "fdk1.1.x")

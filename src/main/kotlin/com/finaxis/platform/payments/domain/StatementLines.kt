@@ -8,8 +8,8 @@ import java.time.LocalDate
 
 /** What every statement reader shares: decoding, limits, and how a line's parts are kept. */
 internal object StatementLines {
-    /** The most transactions one file may hold. */
-    const val MAX_LINES = 50_000
+    /** The most transactions, or people of one employer, that one file may hold. */
+    const val MAX_LINES = 150_000
 
     private const val MAX_TEXT = 1_000
     private const val MAX_MEMBER_NUMBER = 50

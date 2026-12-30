@@ -18,6 +18,7 @@ import com.finaxis.platform.payments.domain.CheckoffFileLine
 import com.finaxis.platform.payments.domain.CheckoffFileWriter
 import com.finaxis.platform.payments.domain.CheckoffLine
 import com.finaxis.platform.payments.domain.OpenObligation
+import com.finaxis.platform.payments.domain.StatementLines
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -118,8 +119,8 @@ class CheckoffPlanner(
     private companion object {
         const val PAGE = 500
 
-        /** What fits one file of the document store. */
-        const val MAX_PEOPLE = 20_000
+        /** As many as the file the employer sends back may name. */
+        const val MAX_PEOPLE = StatementLines.MAX_LINES
     }
 }
 
@@ -211,6 +212,6 @@ class CheckoffScheduleBuilding(
         )
 
     private companion object {
-        const val MAX_BYTES = DocumentContentType.MAXIMUM_SIZE_BYTES
+        val MAX_BYTES = DocumentContentType.DATA_FILE.maximumSizeBytes
     }
 }

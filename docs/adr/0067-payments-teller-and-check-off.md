@@ -7,7 +7,7 @@ workflows W1-W6 and the epic's seven open decisions (option A each) were signed 
 2026-12-17. They are recorded here unchanged, except where a design point below amends one and says
 so. The [owner decisions](#owner-decisions) O1-O10 were made on 2026-12-26.
 
-It is built by #568 to #583 (`V113` to `V124`). The column-level design is [the payment
+It is built by #568 to #583 (`V113` to `V124`, and `V137`). The column-level design is [the payment
 schema](../database/payments-erd.md), which every E4 migration implements.
 
 Date: 2026-12-26
@@ -266,7 +266,8 @@ position. It is the one liability `payments` keeps itself.
 - A statement profile states the delimiter, encoding, header, columns, date and number formats, how
   a direction is told (two columns, a sign, or a code), which statuses count, and which column holds
   the member number.
-- A file is stored encrypted first and parsed by a job, at most 5 MiB and 50,000 lines. A bad line
+- A file is stored encrypted first and parsed by a job, at most 10 MiB and 150,000 lines (5 MiB and
+  50,000 until `V137`), so one employer may have 98,000 people. A bad line
   refuses the file and is reported by line number and code, never by its text. XML is read with
   external entities and document types off.
 - **Two lines may be the same.** A provider gives a payment and its charge one receipt number, and a

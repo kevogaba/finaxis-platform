@@ -17,7 +17,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
-private const val MAX_BATCH = 500
+private const val MAX_BATCH = 2_000
 
 /** Where to pay a member. Personal data: [toString] shows none of it. */
 data class ProposePayoutAccountRequest(
@@ -81,7 +81,7 @@ data class PreparePayoutBatchRequest(
     @field:Schema(description = "An approved bank account or mobile-money float.")
     val settlementAccountId: UUID?,
     @field:Size(min = 1, max = MAX_BATCH)
-    @field:Schema(description = "Omit for the oldest 500 that can be paid.")
+    @field:Schema(description = "Omit for the oldest 2,000 that can be paid.")
     val payoutIds: Set<UUID>?,
 )
 

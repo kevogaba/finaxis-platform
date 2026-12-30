@@ -100,7 +100,7 @@ class PayoutBatchController(
         summary = "Prepare a payout batch",
         description =
             "Puts waiting payouts of the way the settlement account pays, whose members have " +
-                "an approved account, in one batch: those stated, or the oldest 500. The " +
+                "an approved account, in one batch: those stated, or the oldest 2,000. The " +
                 "business day must be open and the posting rule of PAYOUT_ISSUED in force. " +
                 "Requires `payout.prepare` tenant-wide.",
         parameters = [

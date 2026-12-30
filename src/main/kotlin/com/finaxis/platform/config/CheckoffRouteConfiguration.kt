@@ -15,6 +15,6 @@ class CheckoffRouteConfiguration {
         RawBodyRoute(
             method = "POST",
             pathPattern = "/api/{version}${ApiPaths.Routes.CHECKOFF_REMITTANCES}",
-            maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
+            maxBytes = DocumentContentType.DATA_FILE.maximumSizeBytes,
         )
 }

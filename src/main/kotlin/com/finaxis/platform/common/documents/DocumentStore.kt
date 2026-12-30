@@ -27,9 +27,9 @@ data class StoredDocumentFacts(
  */
 interface DocumentStore {
     /**
-     * Stores [content] for [organisationId] and returns the document id: 1 byte to 5 MiB, of one
-     * of the [accepted] types, JPEG, PNG and PDF unless the caller says otherwise, and the bytes
-     * must be of their declared [contentType].
+     * Stores [content] for [organisationId] and returns the document id: 1 byte to 5 MiB (10 MiB
+     * for a data file), of one of the [accepted] types, JPEG, PNG and PDF unless the caller says
+     * otherwise, and the bytes must be of their declared [contentType].
      *
      * **Call it first in the caller's transaction, before any row lock.** It requires a
      * transaction. The row is committed `PENDING` on a second connection, the bytes are written to
@@ -89,10 +89,15 @@ interface DocumentStore {
     )
 }
 
+/** 10 MiB: the deduction list of one employer with 98,000 people (#584). */
+private const val MAXIMUM_DATA_FILE_BYTES = 10 * 1024 * 1024
+
 /** The closed list of content types a document may have, with what the bytes of each must be. */
 enum class DocumentContentType(
     val mediaType: String,
     magic: String?,
+    /** The largest one, in plaintext bytes; also a `CHECK` of `V137`. */
+    val maximumSizeBytes: Int = MAXIMUM_SIZE_BYTES,
 ) {
     JPEG("image/jpeg", "\u00FF\u00D8\u00FF"),
     PNG("image/png", "\u0089PNG\r\n\u001A\n"),
@@ -105,7 +110,7 @@ enum class DocumentContentType(
      * Text of any encoding, which holds no NUL byte: a statement (#571), and the payout and
      * check-off files the platform writes (#572, #575). No upload of a document takes it.
      */
-    DATA_FILE("application/octet-stream", null),
+    DATA_FILE("application/octet-stream", null, MAXIMUM_DATA_FILE_BYTES),
     ;
 
     /** The leading bytes, one per character of [magic]; none for a text type. */
@@ -122,7 +127,7 @@ enum class DocumentContentType(
 
     /** The types by media type, and the size bounds every document keeps. */
     companion object {
-        /** The largest document, in plaintext bytes (5 MiB), also a `CHECK` of `V78`. */
+        /** The largest document that is no data file, in plaintext bytes (5 MiB). */
         const val MAXIMUM_SIZE_BYTES = 5 * 1024 * 1024
 
         /** What an uploaded document may be: a picture or a PDF. */

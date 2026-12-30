@@ -9,9 +9,21 @@ for each completion criterion what the evidence proves and where it stops. It mi
 
 ## Decision
 
-**Not decided yet.** The owner decides once the stack is merged and the gate has passed on
-`main`. The peak test has passed. A GO is for product work (E5 and E6), **not a go-live
-approval**: the go-live conditions are listed below and open.
+**GO for product work** (E5 and E6), since 2026-12-27. E4 is built and matches its design, and both
+conditions hold:
+
+1. The stack is merged, and the quality gate passed on it
+   ([criterion 9](#9-gradlew-qualitygate-passes-on-main)).
+2. The owner signed the epic off on 2026-12-27, with the waivers and limits below.
+
+**It is not a go-live approval.** The go-live conditions are listed below and stay open.
+
+| Verified at | |
+| --- | --- |
+| Date | 2026-12-27 |
+| Migrations | `V113` to `V124`, and `V137` |
+| Base | `main` at `b87e23a3`, which has #567 to #584, and `V137` on top of it |
+| Owner sign-off | 2026-12-27 |
 
 ## Verification matrix
 
@@ -94,9 +106,9 @@ Cash paid by mistake is not undone.
 | Remittance and differences | `CheckoffRemittanceApiIntegrationTests`, "a payment that is short waits for a second person, who sees who stays unpaid" |
 | Twice the average volume | `CheckoffPeakTest`; [the recorded result](../development/checkoff-peak-test.md) |
 
-**Status: MET WITH CONDITION.** 5,000 members, twice an assumed average of 2,500, were credited in
-4 min 22 s on a small shared machine. No society's own volume is known yet, so go-live condition 5
-stays.
+**Status: MET WITH CONDITION.** 5,000 members, twice an average of 2,500, were credited in
+4 min 22 s on a small shared machine, and one employer's file of 98,000 people, nearly all of a
+large society, in 46 min 38 s. Production hardware was not measured, so go-live condition 5 stays.
 
 ### 8. The day does not end while a till, the vault or a channel is open, unless overridden
 
@@ -111,12 +123,16 @@ stays.
 
 | Item | Evidence |
 | --- | --- |
-| The gate | To be recorded once the stack is merged |
+| The gate | CI, 2026-12-27, on `main` at `b87e23a3` with `V137` on top: every job of the gate passed |
 
-**Status: OPEN.**
+**Status: MET.**
 
 ## Known limits
 
+- One employer file or statement holds at most 150,000 lines and 10 MiB, and one payout batch 2,000
+  payouts. The people an employer did not pay for are at most about 14,000 in one submission.
+- Members are credited one after another: about 47 minutes for 98,000 people. The day cannot end
+  before that is done.
 - A bounced-cheque fee that is unpaid does not keep a member from leaving.
 - A cheque the bank takes back after it cleared is undone as a receipt, by a second person.
 - A deposit equal to a transfer under way waits for that transfer.
@@ -139,11 +155,11 @@ stays.
 3. Each society is set up in the order of [the runbook](../operations/payments-setup.md), authority
    limits included, before its first teller day.
 4. Its real statement, payout and payroll files are read and written once in a test tenant.
-5. The peak test is run at the society's own volume.
+5. The peak test is run at the society's own volume, on hardware like that of production.
 6. How long statements and employer files are kept is decided. Today a file that was read stays.
 
 ## Acceptance criteria of #584
 
-- [ ] Every completion criterion has its evidence and its limits.
-- [ ] `./gradlew qualityGate` passes on `main`.
-- [ ] The owner signs off the epic.
+- [x] Every completion criterion has its evidence and its limits.
+- [x] `./gradlew qualityGate` passes on `main` (in CI, with `V137` on top).
+- [x] The owner signs off the epic (2026-12-27).

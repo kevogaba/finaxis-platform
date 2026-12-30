@@ -969,9 +969,10 @@ fun registerPeak(
     }
 }
 
-// `./gradlew checkoffPeak` (#584): one employer's month at twice the average volume,
-// `-Ppeak.average-members=N`. See docs/development/checkoff-peak-test.md.
-registerPeak("checkoffPeak", "peak", "a month-end check-off at twice the average volume")
+// `./gradlew checkoffPeak` (#584): one employer's month at twice the average volume
+// (`-Ppeak.average-members=N`, or `-Ppeak.members=N` for the exact number) and the largest payout
+// batch. See docs/development/checkoff-peak-test.md.
+registerPeak("checkoffPeak", "peak", "a month-end check-off and the largest payout batch")
 
 // `./gradlew savingsInterestPeak` (#602): a large society's savings interest,
 // `-Ppeak.accounts=N`. See docs/development/savings-interest-peak-test.md.

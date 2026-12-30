@@ -5,6 +5,7 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.jooq.tables.references.RECEIPT
 import com.finaxis.platform.payments.PayoutSourceTestConfiguration
+import com.finaxis.platform.payments.application.dayend.PaymentsDayEndChecks
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.Tag
@@ -41,13 +42,16 @@ class CheckoffPeakTest(
     codec: ApiJsonCodec,
     context: ApplicationContext,
     private val dsl: DSLContext,
+    private val dayEnd: PaymentsDayEndChecks,
 ) {
     private val requests = PaymentRequests(mockMvc, codec)
     private val checkoff = CheckoffRequests(requests, context, dsl)
 
     @Test
     fun `twice the average month is credited to the last member, once`() {
-        val members = 2 * Integer.getInteger("peak.average-members", AVERAGE_MEMBERS)
+        val members =
+            Integer.getInteger("peak.members")
+                ?: (2 * Integer.getInteger("peak.average-members", AVERAGE_MEMBERS))
         val at = checkoff.month()
         repeat(members) { checkoff.employee(at, payroll(it), OWED) }
 
@@ -56,13 +60,17 @@ class CheckoffPeakTest(
         val file = timed("file", members) { checkoff.remitted(at, *lines) }.id()
         val total = OWED.toBigDecimal() * members.toBigDecimal()
         val payment = checkoff.pay(at, total.toPlainString())
-        with(requests) { checkoff.submit(at, file, payment).expect(200) }
+        timed("submitting", members) {
+            with(requests) { checkoff.submit(at, file, payment).expect(200) }
+        }
         val credited = timed("crediting", members) { checkoff.credit(at, file) }
 
         assertEquals("CREDITED", credited.text("status"))
         assertCredited(members, total, payment)
         checkoff.credit(at, file)
         assertCredited(members, total, payment)
+        val open = timed("day-end", members) { dayEnd.of(at.receiver.tenant.id, at.today) }
+        assertEquals(emptyList(), open.filter { it.blocking && it.open > 0 })
     }
 
     private fun assertCredited(

@@ -65,7 +65,8 @@ class CheckoffRemittanceController(
     @Operation(
         summary = "Upload what an employer deducted",
         description =
-            "The body is the employer's file, at most 5 MiB, laid out as the file profile says: " +
+            "The body is the employer's file, at most 10 MiB and 150,000 lines, laid out as the " +
+                "file profile says: " +
                 "a payroll number and an amount on each line. It is read after the answer: read " +
                 "the remittance until it is no longer UPLOADED. It is then READ, with what " +
                 "differs from the schedule by person, or REFUSED with what is wrong by line, and " +

@@ -2807,11 +2807,11 @@ it until it is no longer `UPLOADED`.
 | `GET /api/v1/tenant/statement-imports/{statement_import_id}` | `statement.view` | `200` |
 | `GET /api/v1/tenant/statement-imports/{statement_import_id}/lines?match_status&page&size` | `statement.view` | `200` page, in the order of the file |
 
-The body of the upload is the file itself (`application/octet-stream`, at most 5 MiB), laid out as
+The body of the upload is the file itself (`application/octet-stream`, at most 10 MiB), laid out as
 the account's statement profile says. `period_from` and `period_to` (`dd-MM-yyyy`, 1 to 366 days) are
 the days it covers. A file is kept whole or not at all: when anything in it cannot be read the import
 is `REFUSED`, its `findings` give up to 100 line numbers and codes (`FILE_UNREADABLE`,
-`TOO_MANY_LINES` above 50,000, `COLUMN_MISSING`, `LINE_TOO_SHORT`, `DATE_INVALID`, `AMOUNT_INVALID`,
+`TOO_MANY_LINES` above 150,000, `COLUMN_MISSING`, `LINE_TOO_SHORT`, `DATE_INVALID`, `AMOUNT_INVALID`,
 `DIRECTION_INVALID`, `REFERENCE_TOO_LONG`, `CURRENCY_OTHER`, `ACCOUNTS_MIXED`,
 `OUTSIDE_PERIOD`), and the file is destroyed. It may be uploaded again once it is put right.
 
@@ -2871,7 +2871,8 @@ An approval replaces the member's account of the same channel. Until then the ol
 | `GET .../{payout_batch_id}/file` | `payout.prepare` | `200` the file, the same one every time; audited |
 | `POST .../{payout_batch_id}/settle` | `payout.prepare` | `200` `SETTLED`; confirms every payout still open |
 
-The file is made once, so that nobody is paid twice. Cancelling and failing also need what
+A batch takes the oldest payouts that wait, at most 2,000, or the `payout_ids` it is given. The file is
+made once, so that nobody is paid twice. Cancelling and failing also need what
 accounting asks of a reversal: `journal.reverse`, a person other than the one whose posting it is,
 and `journal.post_inter_branch` across branches.
 
@@ -3228,7 +3229,8 @@ checked tenant-wide.
 | `POST .../{checkoff_remittance_id}/withdraw` | `checkoff.prepare`; who submitted it, or anyone while no payment is named | `200` `WITHDRAWN` |
 | `POST .../{checkoff_remittance_id}/credit` | `checkoff.prepare` | `200`; goes on with a crediting that stopped |
 
-The body of the upload is the file itself (`application/octet-stream`), laid out as an active
+The body of the upload is the file itself (`application/octet-stream`, at most 10 MiB and 150,000
+lines), laid out as an active
 `CHECKOFF_REMITTANCE` profile says: a payroll number and an amount on each line. It is read after
 the answer: it is then `READ`, or `REFUSED` with its `findings`, as a statement is. Each line has a
 `variance`: `NONE`, `SHORT`, `EXCESS`, `STOPPED` (on the schedule and not in the file),
@@ -3243,6 +3245,9 @@ full, except whom `unpaid` names. What the file says less what stays unpaid is e
 A refusal of one entry names it in `violations`, such as `unpaid[3]`. Members are credited after the answer,
 each with a receipt whose `parent_receipt_id` is the payment, and the remittance is then `CREDITED`
 and the cycle `RECONCILED`. What stayed unpaid is still owed and is asked for again as overdue.
+A request body holds at most 1 MiB, about 14,000 entries of `unpaid`: when more people than that were
+not paid, the employer sends a corrected file. Crediting a large file takes long (about 47 minutes for
+98,000 people) and goes on where it stopped; the business day cannot end before it is done.
 
 | Status | Code | When |
 | --- | --- | --- |

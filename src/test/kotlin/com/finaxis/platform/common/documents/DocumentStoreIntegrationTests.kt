@@ -107,6 +107,25 @@ class DocumentStoreIntegrationTests(
     }
 
     @Test
+    fun `a data file may be larger than a document, up to a bound of its own`() {
+        val org = tenant()
+        val type = DocumentContentType.DATA_FILE
+
+        fun keep(size: Int) =
+            within(org) {
+                transaction.execute {
+                    val content = ByteArray(size) { 'a'.code.toByte() }
+                    store.store(org, content, type.mediaType, person, setOf(type))
+                }
+            }
+
+        val id = checkNotNull(keep(type.maximumSizeBytes))
+        assertThat(within(org) { store.read(org, id) }.content).hasSize(10 * 1024 * 1024)
+        assertThatThrownBy { keep(type.maximumSizeBytes + 1) }
+            .isInstanceOf(RequestTooLargeException::class.java)
+    }
+
+    @Test
     fun `text is kept only where the caller asks for it, and only as UTF-8 without a NUL`() {
         val org = tenant()
         val csv = "a,b\n".toByteArray()
