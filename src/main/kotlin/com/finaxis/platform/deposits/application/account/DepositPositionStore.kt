@@ -38,9 +38,9 @@ data class NewDepositMovement(
 }
 
 /**
- * The write port of the deposit sub-ledger (`V127`). **Only [DepositMovementService] may use it**
- * (`DepositLedgerRuleTests`), so no balance moves without a movement and a journal. Every method
- * is scoped to one tenant and joins the caller's transaction.
+ * The write port of the deposit sub-ledger (`V127`). **Only [DepositMovementService] and
+ * [DepositRemovals] may use it** (`DepositLedgerRuleTests`), so no balance moves without a movement
+ * and a journal. Every method is scoped to one tenant and joins the caller's transaction.
  */
 interface DepositPositionStore {
     /** The account [accountId] of either family, locked with its balance, or null. */

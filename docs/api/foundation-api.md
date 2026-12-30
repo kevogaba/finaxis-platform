@@ -3481,6 +3481,43 @@ message. Another amount or target is another instruction.
 | `422` | `deposits.instruction_schedule_invalid` | It starts today or before, ends before it starts, or states more than 5 retries |
 | `409` | `deposits.instruction_state_invalid` | It has ended, is not in the state the act needs, or has no due date left |
 
+### Dormant and unclaimed savings (#599)
+
+**Savings a member no longer uses go dormant, and in the end where the law sends them** (ADR 0068
+N10). The nightly job `deposit-dormancy-daily` turns an account `DORMANT` after the product's
+`dormancy_months` and opens a case after the months the regulatory pack states; no route does. A
+member who comes back gets the account with the request `REACTIVATE` (#588), before the end of the
+case or, for money in the reserve, after it.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/unclaimed-savings?status&page&size` | `savings.view` | `200` page, newest first |
+| `GET /api/v1/deposits/unclaimed-savings/{unclaimed_asset_case_id}` | `savings.view` | `200` |
+| `POST .../{unclaimed_asset_case_id}/notices` `{member_told_on, kin_told_on}` | `unclaimed_asset.manage` | `200`, `NOTIFIED` |
+| `POST .../{unclaimed_asset_case_id}/meeting-minute` (the file as the body) | `unclaimed_asset.manage` | `200` |
+| `GET .../{unclaimed_asset_case_id}/meeting-minute` | `savings.view` | `200`, the file |
+| `POST .../{unclaimed_asset_case_id}/propose`, `/withdraw` | `unclaimed_asset.manage` | `200`, `PENDING` or `NOTIFIED` |
+| `POST .../{unclaimed_asset_case_id}/reject` `{reason}` | `unclaimed_asset.approve` | `200`, `NOTIFIED` |
+| `POST .../{unclaimed_asset_case_id}/approve` | `unclaimed_asset.approve`, the account's branch selected | `200`, `REMITTED` or `RESERVED` |
+| `POST .../{unclaimed_asset_case_id}/reclaim` `{external_reference}` | `unclaimed_asset.manage` | `200`, `RECLAIMED` |
+
+An act answers `{id, status, row_version}`; only the reads show typed text. A case states the rule it
+was opened under: `destination` (`AUTHORITY`, `SOCIETY_RESERVE`), `notice_days` and
+`needs_general_meeting`. The notice runs from the latest day stated. The approval adds the interest
+the account earned, moves the whole balance and closes the account.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `deposits.unclaimed_self_decision` | The caller proposed it, and a second person decides |
+| `403` | `deposits.unclaimed_not_proposer` | Only the person who proposed withdraws |
+| `409` | `deposits.unclaimed_state_invalid` | The case is not in the state the act needs |
+| `409` | `deposits.unclaimed_notice_running` | The notice is not over |
+| `409` | `deposits.unclaimed_minute_required` | The law asks for the general meeting's minute |
+| `409` | `deposits.unclaimed_member_returned` | The member used the account since |
+| `409` | `deposits.unclaimed_account_not_ready` | The account is frozen or empty, or money of it is held |
+| `422` | `deposits.unclaimed_notice_invalid` | No day is stated, or one is before the case or after today |
+| `422` | `deposits.unclaimed_reference_invalid` | The authority's reference is missing or over 200 characters |
+
 ### Deposit and savings openings (#591)
 
 **What members' accounts held when the society moved to Finaxis** (ADR 0068 N14), stated behind a

@@ -107,6 +107,7 @@ class JooqDepositChargeStore(
                 .and(DEPOSIT_ACCOUNT.STATUS.`in`(IN_USE))
                 .and(DEPOSIT_ACCOUNT.OPENED_ON.le(charge.month.atDay(1)))
                 .and(run.lastAccountId?.let(DEPOSIT_ACCOUNT.ID::gt) ?: DSL.noCondition())
+                .and(DSL.not(unclaimedCaseOpen()))
                 .orderBy(DEPOSIT_ACCOUNT.ID)
                 .limit(limit)
                 .forUpdate()

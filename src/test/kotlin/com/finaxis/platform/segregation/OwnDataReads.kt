@@ -135,6 +135,7 @@ internal object OwnDataReads {
                 "/standing-instructions/{standing_instruction_id}/runs" to
                 ResourceKind.STANDING_INSTRUCTION_RUN,
             "GET /api/{version}/deposits/savings-withdrawals" to ResourceKind.SAVINGS_WITHDRAWAL,
+            "GET /api/{version}/deposits/unclaimed-savings" to ResourceKind.UNCLAIMED_CASE,
             "GET /api/{version}/deposits/savings-account-requests" to
                 ResourceKind.SAVINGS_ACCOUNT_REQUEST,
             "GET /api/{version}/share-accounts" to ResourceKind.SHARE_ACCOUNT,

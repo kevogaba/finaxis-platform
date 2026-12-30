@@ -18,6 +18,7 @@ import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.deposits.application.declaration.InterestPaymentService
+import com.finaxis.platform.deposits.application.unclaimed.UnclaimedCaseService
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
 import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
@@ -152,6 +153,7 @@ data class SeedingServices(
     val templates: NotificationTemplateService,
     val dividends: DividendApprovalService,
     val interestPayments: InterestPaymentService,
+    val unclaimedCases: UnclaimedCaseService,
     val payoutAccounts: MemberPayoutAccountService,
     val files: DocumentStore,
 ) {
@@ -199,6 +201,7 @@ data class SeedingServices(
                 templates = context.getBean(NotificationTemplateService::class.java),
                 dividends = context.getBean(DividendApprovalService::class.java),
                 interestPayments = context.getBean(InterestPaymentService::class.java),
+                unclaimedCases = context.getBean(UnclaimedCaseService::class.java),
                 payoutAccounts = context.getBean(MemberPayoutAccountService::class.java),
                 files = context.getBean(DocumentStore::class.java),
             )
@@ -254,6 +257,7 @@ class SegregationSeeder(
             dsl,
             services.dividends,
             services.interestPayments,
+            services.unclaimedCases,
             services.businessDates,
         )
 

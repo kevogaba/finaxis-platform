@@ -16,6 +16,9 @@ enum class DepositApprovalAct {
 
     /** The interest declared on BOSA deposits. */
     INTEREST,
+
+    /** Unclaimed savings that leave their account. */
+    UNCLAIMED,
     ;
 
     /** The acts of the account requests. */

@@ -119,10 +119,30 @@ class JooqDepositAccountStore(
         account: DepositAccount,
         status: DepositAccountStatus,
         actorId: UUID,
+        on: LocalDate?,
     ) = update(account, actorId) {
         it
             .set(DEPOSIT_ACCOUNT.STATUS, status.name)
-            .setNull(DEPOSIT_ACCOUNT.DORMANT_SINCE)
+            .set(
+                DEPOSIT_ACCOUNT.DORMANT_SINCE,
+                on.takeIf { status == DepositAccountStatus.DORMANT },
+            ).set(DEPOSIT_ACCOUNT.CLOSED_ON, on.takeIf { status == DepositAccountStatus.CLOSED })
+    }
+
+    override fun seen(
+        account: DepositAccount,
+        on: LocalDate,
+        actorId: UUID,
+    ) {
+        dsl
+            .update(DEPOSIT_BALANCE)
+            .set(DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON, on)
+            .set(DEPOSIT_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
+            .set(DEPOSIT_BALANCE.UPDATED_BY, actorId)
+            .set(DEPOSIT_BALANCE.ROW_VERSION, DEPOSIT_BALANCE.ROW_VERSION.plus(1))
+            .where(DEPOSIT_BALANCE.ORGANISATION_ID.eq(account.organisationId))
+            .and(DEPOSIT_BALANCE.DEPOSIT_ACCOUNT_ID.eq(account.id))
+            .execute()
     }
 
     override fun addPlan(

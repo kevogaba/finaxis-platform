@@ -4,15 +4,10 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.deposits.DepositTenantLookup
 import com.finaxis.platform.deposits.application.DepositAuditCommands
 import com.finaxis.platform.deposits.application.account.DepositAccount
-import com.finaxis.platform.deposits.application.account.DepositAccountErrors
 import com.finaxis.platform.deposits.application.account.EarlyTermEnding
 import com.finaxis.platform.deposits.application.conflict
-import com.finaxis.platform.deposits.application.interest.InterestPayments
-import com.finaxis.platform.deposits.application.interest.InterestPayout
-import com.finaxis.platform.deposits.application.interest.InterestRunStore
+import com.finaxis.platform.deposits.application.interest.EarnedInterestSettlement
 import com.finaxis.platform.deposits.application.product.DepositProductErrors
-import com.finaxis.platform.deposits.application.product.DepositProductVersionStore
-import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAmounts
 import com.finaxis.platform.deposits.domain.DepositAuditActions
 import com.finaxis.platform.deposits.domain.DepositTermStatus
@@ -29,12 +24,9 @@ import java.util.UUID
  * where the money stays free.
  */
 @Component
-@Suppress("LongParameterList") // What an ending reads, pays and records.
 class TermEndings(
     private val terms: DepositTermStore,
-    private val runs: InterestRunStore,
-    private val versions: DepositProductVersionStore,
-    private val payments: InterestPayments,
+    private val interest: EarnedInterestSettlement,
     private val tenants: DepositTenantLookup,
     private val auditService: AuditService,
 ) : EarlyTermEnding {
@@ -62,16 +54,11 @@ class TermEndings(
                     DepositProductErrors.BUSINESS_DATE_MISSING,
                     "The organisation has no business date.",
                 )
-        if (runs.nextDay(account.interestScope())?.isBefore(today) == true) {
-            conflict(
-                DepositTermErrors.INTEREST_BEHIND,
-                "The interest up to yesterday is not worked out yet; try again shortly.",
-            )
-        }
+        interest.requireWorkedOut(account, today)
         val isOver = term.maturesOn?.let { it <= today } == true
         val forfeited =
             if (keepsAll || isOver) BigDecimal.ZERO else forfeited(account, term, today)
-        pay(account, term, today, forfeited, actorId)
+        interest.settle(account, term.id, today, actorId, forfeited)
         val ended =
             terms.end(term, TermEnding(DepositTermStatus.ENDED_EARLY, today, forfeited), actorId)
         auditService.record(
@@ -91,43 +78,6 @@ class TermEndings(
         return DepositAmounts.postable(
             lost.min(account.accruedInterest),
             account.currencyCode,
-        )
-    }
-
-    private fun pay(
-        account: DepositAccount,
-        term: DepositTerm,
-        today: LocalDate,
-        forfeited: BigDecimal,
-        actorId: UUID,
-    ) {
-        if (account.accruedInterest < DepositAmounts.minorUnit(account.currencyCode)) return
-        val taxPercent =
-            payments.taxPercent(account.organisationId, today)
-                ?: conflict(
-                    DepositTermErrors.TAX_NOT_STATED,
-                    "The regulatory pack states no withholding tax on interest.",
-                )
-        val version =
-            versions.inForce(
-                FamilyScope(account.organisationId, account.family),
-                account.depositProductId,
-                today,
-            ) ?: conflict(
-                DepositAccountErrors.PRODUCT_NOT_IN_FORCE,
-                "No approved terms of the product are in force.",
-            )
-        val run =
-            runs.newestFinished(account.interestScope())
-                ?: conflict(
-                    DepositTermErrors.INTEREST_BEHIND,
-                    "The interest of the account has not been worked out yet.",
-                )
-        payments.payTerm(
-            InterestPayout(run, version.terms.mappingSetId, term.id, today, actorId),
-            account,
-            taxPercent,
-            forfeited,
         )
     }
 

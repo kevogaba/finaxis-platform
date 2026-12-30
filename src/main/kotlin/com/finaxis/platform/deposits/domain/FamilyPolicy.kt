@@ -81,6 +81,9 @@ sealed interface FamilyPolicy {
     /** Whether the family's interest is declared for a whole year (ADR 0068 N6). */
     val declaresInterest: Boolean
 
+    /** Whether an account nobody uses turns dormant, and its money unclaimed (ADR 0068 N10). */
+    val goesUnclaimed: Boolean
+
     /** What the accounts are called where all that a member holds is listed. */
     val holdingKind: String
 
@@ -110,6 +113,10 @@ sealed interface FamilyPolicy {
         /** Every policy. */
         val all: List<FamilyPolicy>
             get() = DepositFamily.entries.map(::of)
+
+        /** The one family whose money can go unclaimed. */
+        val unclaimed: FamilyPolicy
+            get() = all.single { it.goesUnclaimed }
 
         /** The policy of [family]. */
         fun of(family: DepositFamily): FamilyPolicy =
@@ -144,6 +151,7 @@ data object BosaPolicy : FamilyPolicy {
     override val askedMonthly = true
     override val accruingTypes = emptySet<DepositProductType>()
     override val declaresInterest = true
+    override val goesUnclaimed = false
     override val holdingKind = "MEMBER_DEPOSITS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent? = null
@@ -222,6 +230,7 @@ data object SavingsPolicy : FamilyPolicy {
     override val askedMonthly = false
     override val accruingTypes = productTypes
     override val declaresInterest = false
+    override val goesUnclaimed = true
     override val holdingKind = "SAVINGS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent =

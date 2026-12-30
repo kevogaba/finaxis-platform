@@ -33,6 +33,7 @@ internal object RegulatoryParameterEntries {
     private val MAXIMUM_HOLDING_MONTHS = BigDecimal("1200")
     private val MAXIMUM_OFFSET_NOTICE_DAYS = BigDecimal("3650")
     private val MAXIMUM_RESPONSE_DAYS = BigDecimal("3650")
+    private val MAXIMUM_UNCLAIMED_NOTICE_DAYS = BigDecimal("3650")
 
     // Business days, each of them asked of the calendar.
     private val MAXIMUM_RESOLVE_DAYS = BigDecimal("30")
@@ -408,6 +409,49 @@ internal object RegulatoryParameterEntries {
             owningEpic = "E5",
         )
 
+    private val savingsDormancyMonths =
+        savingsMonths(
+            key = RegulatoryParameterCatalog.SAVINGS_DORMANCY_MONTHS,
+            description = "The most months of silence before savings are dormant.",
+        )
+
+    private val unclaimedAfterMonths =
+        savingsMonths(
+            key = RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS,
+            description = "The months after which savings nobody claims are presumed unclaimed.",
+        )
+
+    private val unclaimedAfterMonthsRenewingTerm =
+        savingsMonths(
+            key = RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS_RENEWING_TERM,
+            description = "The same for a fixed deposit that renewed itself, from its first end.",
+        )
+
+    private val unclaimedDestination =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.UNCLAIMED_DESTINATION,
+            valueType = RegulatoryParameterValueType.ENUM,
+            unit = "",
+            owningEpic = "E5",
+            description = "Where unclaimed savings go.",
+            citationForms = setOf(INSTRUMENT, DECISION),
+            allowedValues = listOf("AUTHORITY", "SOCIETY_RESERVE"),
+        )
+
+    private val unclaimedNoticeDays =
+        period(
+            key = RegulatoryParameterCatalog.UNCLAIMED_NOTICE_DAYS,
+            unit = "days",
+            description = "The days of notice before unclaimed savings go to their destination.",
+            maximum = MAXIMUM_UNCLAIMED_NOTICE_DAYS,
+        ).copy(owningEpic = "E5")
+
+    private val unclaimedNeedsGeneralMeeting =
+        shareSwitch(
+            key = RegulatoryParameterCatalog.UNCLAIMED_NEEDS_GENERAL_MEETING,
+            description = "Whether the general meeting agrees before unclaimed savings go.",
+        ).copy(owningEpic = "E5")
+
     private val shareBuildupInitialPercent =
         percent(
             key = RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
@@ -507,7 +551,20 @@ internal object RegulatoryParameterEntries {
             depositProductTypesAllowed,
             memberToMemberTransferAllowed,
             interestWithholdingTaxPercent,
+            savingsDormancyMonths,
+            unclaimedAfterMonths,
+            unclaimedAfterMonthsRenewingTerm,
+            unclaimedDestination,
+            unclaimedNoticeDays,
+            unclaimedNeedsGeneralMeeting,
         )
+
+    /** A number of months that the law on dormant and unclaimed savings states (#599). */
+    private fun savingsMonths(
+        key: String,
+        description: String,
+    ) = period(key, unit = "months", description = description, maximum = MAXIMUM_HOLDING_MONTHS)
+        .copy(owningEpic = "E5")
 
     /** A non-empty set of members that E2 asks of a member's application. */
     private fun memberList(

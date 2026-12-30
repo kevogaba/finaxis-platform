@@ -2,6 +2,7 @@ package com.finaxis.platform.deposits.application.account
 
 import com.finaxis.platform.deposits.application.conflict
 import com.finaxis.platform.deposits.application.invalid
+import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
 import com.finaxis.platform.deposits.domain.DepositAmounts
 import com.finaxis.platform.deposits.domain.DepositHoldKind
@@ -49,7 +50,17 @@ class DepositRequestActs(
     private val accounts: DepositAccountStore,
     private val holds: DepositHoldStore,
     private val terms: EarlyTermEnding,
+    private val dormant: DormantAccounts,
 ) {
+    /** Holds what an act of [kind] needs held before the account [accountId] is. */
+    fun hold(
+        scope: FamilyScope,
+        accountId: UUID,
+        kind: DepositRequestKind,
+    ) {
+        if (kind == DepositRequestKind.REACTIVATE) dormant.holdMember(scope, accountId)
+    }
+
     /** Refuses [act] when the locked [account] does not allow it now. */
     fun requirePossible(
         account: DepositAccount,
@@ -74,6 +85,10 @@ class DepositRequestActs(
                         "The account has no term that runs.",
                     )
                 }
+            }
+
+            DepositRequestKind.REACTIVATE -> {
+                dormant.requireCanReturn(account)
             }
 
             else -> {
@@ -114,6 +129,11 @@ class DepositRequestActs(
 
             DepositRequestKind.END_TERM -> {
                 terms.end(account, actorId)
+                null
+            }
+
+            DepositRequestKind.REACTIVATE -> {
+                dormant.reactivate(account, actorId)
                 null
             }
 

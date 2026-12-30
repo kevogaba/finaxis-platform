@@ -16,9 +16,20 @@ object DepositReferences {
     private const val DIVIDEND = "dividend:"
     private const val WITHDRAWAL = "withdrawal:"
     private const val CHARGE = "charge:"
+    private const val UNCLAIMED = "unclaimed:"
 
     private val RESERVED =
-        listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED, DIVIDEND, WITHDRAWAL, CHARGE)
+        listOf(
+            REVERSAL,
+            TRANSFER,
+            OPENING,
+            INTEREST,
+            DECLARED,
+            DIVIDEND,
+            WITHDRAWAL,
+            CHARGE,
+            UNCLAIMED,
+        )
 
     /** Whether [reference] looks like one of these. */
     fun isReserved(reference: String): Boolean = RESERVED.any(reference::startsWith)
@@ -61,6 +72,12 @@ object DepositReferences {
         kind: MonthChargeKind,
         month: YearMonth,
     ): String = "$CHARGE${kind.name.lowercase()}:$month"
+
+    /** What the unclaimed asset case [caseId] took from its account. */
+    fun unclaimed(caseId: UUID): String = "$UNCLAIMED$caseId"
+
+    /** What the case [caseId] gave back to a member who returned. */
+    fun unclaimedRestored(caseId: UUID): String = "${UNCLAIMED}restored:$caseId"
 
     /** The withdrawal that [reference], made by [withdrawal], names, or null for another one. */
     fun withdrawalOf(reference: String): UUID? =

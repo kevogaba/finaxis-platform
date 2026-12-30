@@ -932,6 +932,9 @@ finaxis:
   deposits:
     contributions:
       schedule: ${FINAXIS_DEPOSITS_CONTRIBUTIONS_SCHEDULE:0 0 5 * * *}
+    # The nightly look for savings accounts nobody uses, and for unclaimed savings (#599).
+    dormancy:
+      schedule: ${FINAXIS_DEPOSITS_DORMANCY_SCHEDULE:0 15 5 * * *}
 
   # The nightly escalation of money that waits too long to be recognised (#577).
   payments:

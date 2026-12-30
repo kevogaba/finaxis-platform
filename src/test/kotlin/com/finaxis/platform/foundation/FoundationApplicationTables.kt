@@ -184,6 +184,7 @@ val APPLICATION_TABLES =
         "till",
         "till_movement",
         "till_session",
+        "unclaimed_asset_case",
         "user_account",
         "user_account_transition_log",
         "user_branch_assignment",

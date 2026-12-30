@@ -13,7 +13,9 @@ import com.finaxis.platform.accounting.domain.AccountRole.MEMBER_PAYABLE
 import com.finaxis.platform.accounting.domain.AccountRole.PAYOUTS_CLEARING
 import com.finaxis.platform.accounting.domain.AccountRole.PRINCIPAL
 import com.finaxis.platform.accounting.domain.AccountRole.SAVINGS_DEPOSITS
+import com.finaxis.platform.accounting.domain.AccountRole.SETTLEMENT
 import com.finaxis.platform.accounting.domain.AccountRole.TAX_PAYABLE
+import com.finaxis.platform.accounting.domain.AccountRole.UNCLAIMED_RESERVE
 
 /**
  * The accounting events of deposits and the roles their posting rules debit and credit (ADR 0068
@@ -104,4 +106,13 @@ enum class DepositPostingEvent(
 
     /** A refund did not reach a member who has left, and is owed to them. */
     REFUND_RETURNED(setOf(PAYOUTS_CLEARING), setOf(MEMBER_PAYABLE)),
+
+    /** Unclaimed savings are paid to the authority. */
+    UNCLAIMED_REMITTED(setOf(SAVINGS_DEPOSITS), setOf(SETTLEMENT)),
+
+    /** Unclaimed savings go to the society's reserve. */
+    UNCLAIMED_TO_RESERVE(setOf(SAVINGS_DEPOSITS), setOf(UNCLAIMED_RESERVE)),
+
+    /** A member came back for savings that had gone to the reserve. */
+    UNCLAIMED_RESTORED(setOf(UNCLAIMED_RESERVE), setOf(SAVINGS_DEPOSITS)),
 }

@@ -324,7 +324,8 @@ there is nothing to take it from.
 
 - The daily run makes a savings account `DORMANT` when its member has done nothing on it for the
   product's `dormancy_months`, never more than the pack's `savings_dormancy_months`. Interest,
-  charges and postings of the society are not activity. BOSA follows the member and has none.
+  charges and postings of the society are not activity; placing or calling a term, or giving
+  instructions for one, is. BOSA follows the member and has none.
 - A dormant account takes credits, which do not wake it. Reactivation is asked with the member
   present, needs current KYC, and is approved by a second person.
 - The pack describes what follows with plain keys, so another country's rule is data:
@@ -411,6 +412,9 @@ description says so.
 3. The accounts' balances, in ascending account id.
 4. The holds.
 5. The business date and the posting's own locks.
+
+A case of unclaimed money (N10) is the one exception to 2: the nightly run locks the accounts it
+finds before it opens their cases, so every act on a case locks the account first, then the case.
 
 A run of N5 takes no member lock: it locks the balances of a batch in ascending id. A payment brings
 the session and receipt before the product's locks (ADR 0067 M19), which keeps this order.

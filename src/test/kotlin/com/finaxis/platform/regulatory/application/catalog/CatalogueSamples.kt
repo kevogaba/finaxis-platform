@@ -17,6 +17,7 @@ data class KeySample(
 object CatalogueSamples {
     private const val INSTRUMENT_TZ = "GN 675 of 2019, reg 46(1)"
     private const val INSTRUMENT_NWDT = "LN 82 of 2020, reg 14(3)"
+    private const val INSTRUMENT_UNCLAIMED = "GN 496 of 2014, reg 62(3)"
     private const val DECISION = "ADR 0060 W7"
     private const val SCHEMES_DECISION = "ADR 0061 A5"
     private const val OWNER_DECISION = "owner decision 17-12-2026"
@@ -50,6 +51,32 @@ object CatalogueSamples {
         accepted = listOf("true", "false"),
         refused = listOf("\"true\"", "1", "null"),
     )
+
+    /** The rules on dormant and unclaimed savings (#599), cited as `V135` cites them. */
+    private fun unclaimedSavings(): List<KeySample> =
+        listOf(
+            RegulatoryParameterCatalog.SAVINGS_DORMANCY_MONTHS to 1200,
+            RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS to 1200,
+            RegulatoryParameterCatalog.UNCLAIMED_AFTER_MONTHS_RENEWING_TERM to 1200,
+            RegulatoryParameterCatalog.UNCLAIMED_NOTICE_DAYS to 3650,
+        ).map { (key, most) ->
+            KeySample(
+                key,
+                INSTRUMENT_UNCLAIMED,
+                accepted = listOf("60", "1", "$most"),
+                refused = listOf("0", "${most + 1}", "\"60\"", "1.5"),
+            )
+        } +
+            KeySample(
+                RegulatoryParameterCatalog.UNCLAIMED_DESTINATION,
+                INSTRUMENT_UNCLAIMED,
+                accepted = listOf("\"AUTHORITY\"", "\"SOCIETY_RESERVE\""),
+                refused = listOf("\"BANK\"", """["AUTHORITY"]""", "1"),
+            ) +
+            flag(
+                RegulatoryParameterCatalog.UNCLAIMED_NEEDS_GENERAL_MEETING,
+                INSTRUMENT_UNCLAIMED,
+            )
 
     /** One sample per catalogue key, in the order of the ERD's table. */
     val samples: List<KeySample> =
@@ -291,6 +318,7 @@ object CatalogueSamples {
                 RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT,
                 sample = "15",
             ),
+            *unclaimedSavings().toTypedArray(),
             percent(
                 RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
                 citation = INSTRUMENT_NWDT,

@@ -107,7 +107,8 @@ class SavingsAccountRequestController(
         summary = "Approve a request about a savings account",
         description =
             "Does what the request asks. Ending a term pays the member the part of its interest " +
-                "the product lets them keep, with the account's branch selected. The person " +
+                "the product lets them keep, and `REACTIVATE` gives back savings that went to " +
+                "the reserve as unclaimed; both need the account's branch selected. The person " +
                 "who asked may approve only while the setting " +
                 "`require_maker_checker_for_deposit_accounts` is off. Requires " +
                 "`savings.approve` at the account's branch.",

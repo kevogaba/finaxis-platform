@@ -36,6 +36,8 @@ import com.finaxis.platform.iam.application.authorization.PermissionCacheInvalid
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
@@ -59,7 +61,7 @@ import java.util.UUID
 internal class DepositAccountFixture(
     private val context: ApplicationContext,
     private val dsl: DSLContext,
-    database: IsolatedPostgresDatabase,
+    private val database: IsolatedPostgresDatabase,
 ) {
     /** The products, packs and settings of the tenant. */
     val products = DepositProductFixture(context, dsl, database)
@@ -84,9 +86,14 @@ internal class DepositAccountFixture(
     fun society(
         memberTransfers: Boolean? = null,
         interestTax: String? = null,
+        unclaimed: Map<String, String> = emptyMap(),
     ): Society {
         val tenant =
-            products.tenant(memberTransfers = memberTransfers, interestTax = interestTax)
+            products.tenant(
+                memberTransfers = memberTransfers,
+                interestTax = interestTax,
+                unclaimed = unclaimed,
+            )
         val branch = branch(tenant.id, "HQ")
         openBooks(tenant)
         bean<TenantDataKeyService>().createInitialKey(tenant.id, SystemActor.ID)
@@ -331,6 +338,23 @@ internal class DepositAccountFixture(
             .update(BUSINESS_DATE)
             .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
             .where(BUSINESS_DATE.ORGANISATION_ID.eq(society.id))
+            .execute()
+    }
+
+    /** Makes [account] one whose member was last seen on [date]. */
+    fun silentSince(
+        account: UUID,
+        date: LocalDate,
+    ) {
+        database.ownerDsl
+            .update(DEPOSIT_ACCOUNT)
+            .set(DEPOSIT_ACCOUNT.OPENED_ON, date)
+            .where(DEPOSIT_ACCOUNT.ID.eq(account))
+            .execute()
+        dsl
+            .update(DEPOSIT_BALANCE)
+            .set(DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON, date)
+            .where(DEPOSIT_BALANCE.DEPOSIT_ACCOUNT_ID.eq(account))
             .execute()
     }
 

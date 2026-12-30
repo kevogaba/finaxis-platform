@@ -3,6 +3,7 @@ package com.finaxis.platform.segregation
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.deposits.application.declaration.InterestPaymentService
 import com.finaxis.platform.deposits.application.query.DepositActor
+import com.finaxis.platform.deposits.application.unclaimed.UnclaimedCaseService
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.shares.application.dividend.DividendApprovalService
 import com.finaxis.platform.shares.application.query.ShareActor
@@ -15,6 +16,7 @@ internal class SocietySharesSeeder(
     private val dsl: DSLContext,
     private val dividends: DividendApprovalService,
     private val interest: InterestPaymentService,
+    private val unclaimed: UnclaimedCaseService,
     private val businessDates: MemberBusinessDateLookup,
 ) {
     /** A share product of the tenant, and an account of it with a movement and a reversal. */
@@ -66,10 +68,10 @@ internal class SocietySharesSeeder(
                 deposits + seeded.filterKeys { it == ResourceKind.FISCAL_YEAR },
             )
         attachEvidence(
-            organisation,
-            admin,
+            DepositActor(admin, organisation),
             dividend,
             depositAccounts.getValue(ResourceKind.BOSA_INTEREST_DECLARATION),
+            depositAccounts.getValue(ResourceKind.UNCLAIMED_CASE),
         )
         return products + deposits + depositAccounts + shares +
             mapOf(
@@ -98,25 +100,31 @@ internal class SocietySharesSeeder(
     )
 
     /**
-     * The evidence of [dividend] and the minute of [declaration] are real files, so that a tenant
-     * reads its own.
+     * The evidence of [dividend] and the minutes of [declaration] and [case] are real files,
+     * so that a tenant reads its own.
      */
     private fun attachEvidence(
-        organisation: UUID,
-        admin: UUID,
+        admin: DepositActor,
         dividend: UUID,
         declaration: UUID,
+        case: UUID,
     ) {
-        TenantDataScope.within(organisation) {
+        TenantDataScope.within(admin.organisationId) {
             dividends.attachEvidence(
-                ShareActor(admin, organisation),
+                ShareActor(admin.actorId, admin.organisationId),
                 dividend,
                 "%PDF-1.7 segregation".toByteArray(),
                 "application/pdf",
             )
             interest.attachMinute(
-                DepositActor(admin, organisation),
+                admin,
                 declaration,
+                "%PDF-1.7 segregation".toByteArray(),
+                "application/pdf",
+            )
+            unclaimed.attachMinute(
+                admin,
+                case,
                 "%PDF-1.7 segregation".toByteArray(),
                 "application/pdf",
             )

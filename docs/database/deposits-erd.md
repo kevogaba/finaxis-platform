@@ -178,7 +178,7 @@ The sub-ledger position. Key `(deposit_account_id)`, so no `id`; it has `guid`, 
 | `ledger_balance` | Money | no | `>= 0`; the sum of the movements |
 | `accrued_interest` | Money | no | `>= 0`; earned, not paid |
 | `accrued_to` | `DATE` | yes | The last day accrued |
-| `last_member_activity_on` | `DATE` | yes | The member's own last act |
+| `last_member_activity_on` | `DATE` | yes | The member's own last act: a movement they made, or what they said about a term (#599) |
 | `last_movement_id` | `UUID` | yes | FK(deposit_movement) |
 
 The epic's `held_amount` is **not stored**: it is the sum of the active holds, read under the
@@ -585,14 +585,35 @@ STD, TENANT, DECISION (for its end).
 | `presumed_on` | `DATE` | no | When the pack's months were over |
 | `pack_version_id` | `UUID` | no | Whose rule applied |
 | `destination` | `TEXT` | no | `AUTHORITY`, `SOCIETY_RESERVE` |
+| `notice_days` | `INTEGER` | no | 1-3650 |
+| `needs_general_meeting` | `BOOLEAN` | no | |
 | `member_told_on`, `kin_told_on` | `DATE` | yes | |
-| `notice_ends_on` | `DATE` | yes | |
+| `notice_ends_on` | `DATE` | yes | Set once somebody was told: the latest day plus `notice_days` |
 | `status` | `TEXT` | no | `OPEN`, `NOTIFIED`, `PENDING`, `REMITTED`, `RESERVED`, `RETURNED`, `RESTORED`, `RECLAIMED` |
 | `amount` | Money | yes | What was paid or moved |
-| `movement_id`, `meeting_document_id` | `UUID` | yes | |
-| `external_reference` | `TEXT` | yes | 1-200; the authority's |
+| `movement_id`, `restored_movement_id` | `UUID` | yes | What left the account; what came back from the reserve |
+| `meeting_document_id` | `UUID` | yes | FK(stored_object); the general meeting's minute |
+| `return_reason` | `TEXT` | yes | 1-500; reason: why the last proposal was sent back |
+| `external_reference` | `TEXT` | yes | 1-200; the authority's; set exactly when `RECLAIMED` |
 
 Privileges: `SELECT, INSERT`, `UPDATE` of the progress and decision columns.
+
+**As built** (`V135`, #599). Beside what the table above lists:
+
+- `destination`, `notice_days` and `needs_general_meeting` are copied from the pack version that
+  opened the case, so a later version changes no open case.
+- A case is `OPEN` until somebody is told (`NOTIFIED`), `PENDING` while its end awaits a second
+  person, and then `REMITTED` (paid to the authority) or `RESERVED` (moved to the reserve). A
+  proposal sent back or withdrawn is `NOTIFIED` again. `RETURNED` is a member who came back while the
+  money was still there, `RESTORED` one whose money came back out of the reserve, and `RECLAIMED`
+  one who got it from the authority.
+- A dormant account may be paid into, so a case may find that the member used the account since. The
+  approval then refuses, and staff ask to reactivate the account instead.
+- The approval adds the interest the account earned first. A term that still renews itself ends
+  without loss on the way. The account is `CLOSED`, and a restored one is `OPEN` again.
+- The events are `UNCLAIMED_REMITTED` (credited to the settlement account's role),
+  `UNCLAIMED_TO_RESERVE` and `UNCLAIMED_RESTORED` (the role `UNCLAIMED_RESERVE`).
+- Erasing a member overwrites `return_reason` and `external_reference`.
 
 ## Offsets (#600)
 

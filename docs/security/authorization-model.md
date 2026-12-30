@@ -305,6 +305,11 @@ requiring `savings.view` and checked at the account's branch, all held by the ad
 Paying the cash is the teller's own act (`till_session.operate`), within their `TELLER_PAYOUT`
 limit; with none, a second person approves each one. The catalogue is now 212 codes, 211 `ACTIVE`.
 
+`V135__unclaimed_savings.sql` (#599) adds `unclaimed_asset.manage` (`…017`, `MUTATION`, `MEDIUM`) and
+`.approve` (`…018`, `MUTATION`, `HIGH`), requiring `savings.view`, checked at the account's branch and
+held by the administrators only. The person who proposed the end of a case approves it only while
+`require_maker_checker_for_unclaimed_assets` is off. The catalogue is now 214 codes, 213 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

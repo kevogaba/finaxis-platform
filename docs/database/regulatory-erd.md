@@ -50,6 +50,7 @@ migration per sub-issue (epic rule).
 | readiness follow-up 3 | `V66` (built) | Data only: version 2 of each of the four packs (`weekend_days` Saturday and Sunday, effective 2027-01-01), version 1 superseded (Q16). Fail-safe: skips with a `WARNING` and writes nothing when a pack holds another version or a bound tenant has reached 2027-01-01 (review F1) |
 | readiness follow-up 11 | `V68` (built) | The schema `regulatory_lifecycle` with two `SECURITY DEFINER` functions, and the application role's narrowed `UPDATE` and `EXECUTE` (Q18). No table, no trigger |
 | ADR 0060 Q19 | `V100` (built) | Data only: the next version of `KE-SASRA-DT` and `KE-SASRA-NWDT`, with the limits on by-laws and the permission document. The start date is worked out when it runs |
+| #599 (ADR 0068 N10) | `V135` (built) | Data only here: the next version of `TZ-TCDC-TIER3A` and `TZ-TCDC-TIER3B`, with when savings are dormant and unclaimed. The start date is worked out when it runs |
 | #506, #509, #510, #513, #514, #515 | none | Code only |
 
 ## Entity relationships
@@ -1524,6 +1525,18 @@ definition byte for byte and names no figure.
   Not published yet
 - `interest_withholding_tax_percent`: GAP
   Not published yet
+- `savings_dormancy_months`: GAP
+  Not published yet
+- `unclaimed_after_months`: GAP
+  Not published yet
+- `unclaimed_after_months_renewing_term`: GAP
+  Not published yet
+- `unclaimed_destination`: GAP
+  Not published yet
+- `unclaimed_notice_days`: GAP
+  Not published yet
+- `unclaimed_needs_general_meeting`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1595,6 +1608,18 @@ definition byte for byte and names no figure.
   Not published yet
 - `interest_withholding_tax_percent`: GAP
   Not published yet
+- `savings_dormancy_months`: GAP
+  Not published yet
+- `unclaimed_after_months`: GAP
+  Not published yet
+- `unclaimed_after_months_renewing_term`: GAP
+  Not published yet
+- `unclaimed_destination`: GAP
+  Not published yet
+- `unclaimed_notice_days`: GAP
+  Not published yet
+- `unclaimed_needs_general_meeting`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1665,6 +1690,18 @@ definition byte for byte and names no figure.
 - `member_to_member_transfer_allowed`: GAP
   Not published yet
 - `interest_withholding_tax_percent`: GAP
+  Not published yet
+- `savings_dormancy_months`: GAP
+  Not published yet
+- `unclaimed_after_months`: GAP
+  Not published yet
+- `unclaimed_after_months_renewing_term`: GAP
+  Not published yet
+- `unclaimed_destination`: GAP
+  Not published yet
+- `unclaimed_notice_days`: GAP
+  Not published yet
+- `unclaimed_needs_general_meeting`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
@@ -1750,6 +1787,18 @@ definition byte for byte and names no figure.
 - `member_to_member_transfer_allowed`: GAP
   Not published yet
 - `interest_withholding_tax_percent`: GAP
+  Not published yet
+- `savings_dormancy_months`: GAP
+  Not published yet
+- `unclaimed_after_months`: GAP
+  Not published yet
+- `unclaimed_after_months_renewing_term`: GAP
+  Not published yet
+- `unclaimed_destination`: GAP
+  Not published yet
+- `unclaimed_notice_days`: GAP
+  Not published yet
+- `unclaimed_needs_general_meeting`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
@@ -2622,6 +2671,25 @@ number, and inserts the next one, in one transaction under `lock_timeout` 5 s.
   is refused; propose a later date.
 - Sentinels, transition log and change rows have `V66`'s shape. There is no `audit_event` row.
 
+### The Tanzanian unclaimed savings values (`V135`, ADR 0068 N10)
+
+One section of `V135` gives each Tanzanian pack its next version, in `V100`'s way: the values already
+there stay, the start date and the digest are worked out when it runs, a pack whose digest cannot be
+reproduced is left with a `WARNING`, and a pack that states all six keys is left alone.
+
+| Key | Value | Citation |
+| --- | --- | --- |
+| `savings_dormancy_months` | `12` | `GN 496 of 2014, reg 62(1)` |
+| `unclaimed_after_months` | `60` | `GN 496 of 2014, reg 62(2)` |
+| `unclaimed_after_months_renewing_term` | `60` | `GN 496 of 2014, reg 62(2)` |
+| `unclaimed_destination` | `SOCIETY_RESERVE` | `GN 496 of 2014, reg 62(3)` |
+| `unclaimed_notice_days` | `90` | `GN 496 of 2014, reg 62(3)` |
+| `unclaimed_needs_general_meeting` | `true` | `GN 496 of 2014, reg 62(5)` |
+
+The owner turned the rule on (O7). **Whether the 2014 regulations still apply is a go-live
+condition** for a lawyer. A platform pair publishes the Kenyan values
+([`publish-deposit-keys.md`](../operations/publish-deposit-keys.md)).
+
 ### The bootstrap tenant's binding (`V67`, Q17)
 
 `V67` writes one `ACTIVE` initial binding of `FINAXIS-LOCAL` (`V3`, `KE`) to `KE-SASRA-NWDT`.
@@ -2882,6 +2950,12 @@ after those, which are E3's (#553 to #562), and the last two, which are E4's (#5
 | `deposit_product_types_allowed` | `ENUM` list | | GAP | GAP | GAP | GAP |
 | `member_to_member_transfer_allowed` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
 | `interest_withholding_tax_percent` | `PERCENT` | % | GAP | GAP | GAP | GAP |
+| `savings_dormancy_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
+| `unclaimed_after_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
+| `unclaimed_after_months_renewing_term` | `INTEGER` | months | GAP | GAP | GAP | GAP |
+| `unclaimed_destination` | `ENUM` |  | GAP | GAP | GAP | GAP |
+| `unclaimed_notice_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
+| `unclaimed_needs_general_meeting` | `BOOLEAN` |  | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -2960,6 +3034,14 @@ only.
 
 `interest_withholding_tax_percent` is #592's (ADR 0068 N5): the tax withheld from the interest on
 deposits. Until a version carries it, interest is earned and none is paid; zero is a rate.
+
+`savings_dormancy_months` and the five `unclaimed_…` keys are #599's (ADR 0068 N10): when savings
+nobody touches are dormant, when they are presumed unclaimed, where they then go
+(`AUTHORITY` or `SOCIETY_RESERVE`), after what notice and whether the general meeting agrees first.
+A version that states less than the months, the notice and the destination opens no case. `V135`
+publishes the Tanzanian values, cited to GN 496 of 2014, reg 62, by the owner's decision of
+27-12-2026; a lawyer's confirmation that those regulations still apply is a go-live condition. The
+Kenyan values are a platform pair's (`docs/operations/publish-deposit-keys.md`).
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the
