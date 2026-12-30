@@ -12,6 +12,7 @@ import com.finaxis.platform.payments.adapter.inbound.web.dto.ReceiveCashTransfer
 import com.finaxis.platform.payments.adapter.inbound.web.dto.RequestCashTransferRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toTransfer
+import com.finaxis.platform.payments.application.till.CashTransferFilter
 import com.finaxis.platform.payments.application.till.CashTransferReceiving
 import com.finaxis.platform.payments.application.till.CashTransferService
 import com.finaxis.platform.payments.application.till.TillQueryService
@@ -57,7 +58,7 @@ class CashTransferController(
     @Operation(
         summary = "List cash transfers",
         description =
-            "Lists transfers, latest first, of one status when given. Requires " +
+            "Lists transfers, latest first, of one status or one till when given. Requires " +
                 "`till.view`; a branch-scoped caller sees those with an end in their " +
                 "branches.",
     )
@@ -67,10 +68,12 @@ class CashTransferController(
     )
     fun list(
         @RequestParam(required = false) status: CashTransferStatus?,
+        @RequestParam("till_id", required = false) tillId: UUID?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<CashTransferResponse> {
-        val result = reads.transfers(PaymentCaller.tenant(), status, page, size)
+        val filter = CashTransferFilter(status, tillId)
+        val result = reads.transfers(PaymentCaller.tenant(), filter, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,

@@ -72,6 +72,8 @@ data class PayoutFilter(
     val memberId: UUID? = null,
     val batchId: UUID? = null,
     val branchId: UUID? = null,
+    /** A whole payout number, so at most one payout. */
+    val number: String? = null,
 )
 
 /** Stores the payouts of a tenant. */

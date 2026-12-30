@@ -57,6 +57,13 @@ data class CashTransfer(
     val rowVersion: Long,
 )
 
+/** Which transfers to list. */
+data class CashTransferFilter(
+    val status: CashTransferStatus? = null,
+    /** The till at either end. */
+    val tillId: UUID? = null,
+)
+
 /** The cash transfers between tills of a tenant. */
 interface CashTransferStore {
     /** Inserts a `PENDING` transfer. */
@@ -81,7 +88,7 @@ interface CashTransferStore {
     /** A page, latest first, with an end in [visibleBranchIds] or of every branch when null. */
     fun list(
         organisationId: UUID,
-        status: CashTransferStatus?,
+        filter: CashTransferFilter,
         visibleBranchIds: Set<UUID>?,
         page: Int,
         size: Int,

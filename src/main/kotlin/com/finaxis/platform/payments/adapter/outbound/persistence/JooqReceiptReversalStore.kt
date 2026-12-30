@@ -6,6 +6,7 @@ import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.receipt.Receipt
 import com.finaxis.platform.payments.application.receipt.ReceiptReversal
 import com.finaxis.platform.payments.application.receipt.ReceiptReversalStore
+import com.finaxis.platform.payments.application.receipt.ReversalFilter
 import com.finaxis.platform.payments.domain.ReceiptReversalOutcome
 import com.finaxis.platform.payments.domain.ReceiptReversalStatus
 import org.jooq.Condition
@@ -58,7 +59,7 @@ class JooqReceiptReversalStore(
 
     override fun list(
         organisationId: UUID,
-        status: ReceiptReversalStatus?,
+        filter: ReversalFilter,
         visibleBranchIds: Set<UUID>?,
         page: Int,
         size: Int,
@@ -66,7 +67,8 @@ class JooqReceiptReversalStore(
         val condition =
             listOfNotNull(
                 RECEIPT_REVERSAL.ORGANISATION_ID.eq(organisationId),
-                status?.let { RECEIPT_REVERSAL.STATUS.eq(it.name) },
+                filter.status?.let { RECEIPT_REVERSAL.STATUS.eq(it.name) },
+                filter.receiptId?.let { RECEIPT_REVERSAL.RECEIPT_ID.eq(it) },
                 visibleBranchIds?.let { branches ->
                     ofReceipts(RECEIPT.BRANCH_ID.`in`(branches))
                 },

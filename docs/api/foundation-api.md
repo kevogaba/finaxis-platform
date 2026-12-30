@@ -2691,8 +2691,9 @@ tenant-wide or there.
 | `PUT /api/v1/tills/{till_id}` | `till.manage` | `200`; the name and the limit |
 | `POST /api/v1/tills/{till_id}/close` | `till.manage` | `200`; empty and in no session, for good |
 | `POST /api/v1/tills/{till_id}/sessions` | `till_session.operate` | `201`, `OPEN` on the current business date |
+| `GET /api/v1/till-sessions/mine` | `till.view` | `200`; the till the caller holds |
 | `GET /api/v1/till-sessions/{till_session_id}` | `till.view` | `200` |
-| `GET /api/v1/till-sessions/{till_session_id}/movements?page&size` | `till.view` | `200` page of the cash in and out |
+| `GET /api/v1/till-sessions/{till_session_id}/movements?newest_first&page&size` | `till.view` | `200` page of the cash in and out, in order unless `newest_first=true` |
 | `POST /api/v1/till-sessions/{till_session_id}/count` | `till_session.operate`; the holder | `200`, `BALANCING` |
 | `POST /api/v1/till-sessions/{till_session_id}/resume` | `till_session.operate`; the holder | `200`, `OPEN` again, its count dropped |
 | `POST /api/v1/till-sessions/{till_session_id}/variance/approve` | `till_session.supervise`; not the holder, unless the tenant switched `require_maker_checker_for_till_variances` off | `200`, the difference `APPROVED` and posted |
@@ -2702,6 +2703,14 @@ tenant-wide or there.
 A till is `{branch_id, code, name, kind, cash_limit}`, in the tenant's functional currency; an update
 is `{row_version, name, cash_limit}`. Amounts are decimal strings. The branch, code, kind and
 currency never change.
+
+`mine` is a teller's own page: `{business_date, denominations, till, session, totals}`. The session
+is the one the caller still has to close, whatever its date, or else theirs of the current business
+date; `till` and `session` are `null` when they have neither. `denominations` are the notes and coins
+a count may name, and `totals` holds `{type, count, amount}` for each type of movement of the
+session, signed as the movements are. A movement's `origin` is `{type, id, number, member_id}`, the
+`RECEIPT`, `PAYOUT`, `CASH_TRANSFER` or `TREASURY_TRANSFER` it was made for, and `null` for an
+opening or a difference; only a receipt and a payout have a number and a member.
 
 A count is `{denominations: [{value, count}], variance_reason}`: at most 50 values, each once, and
 each one of the tenant's `cash_denominations` when it states them. An empty list says that there is
@@ -2749,7 +2758,7 @@ at the destination's.
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
-| `GET /api/v1/cash-transfers?status&page&size` | `till.view` | `200` page, newest first, with an end in a branch the caller may see |
+| `GET /api/v1/cash-transfers?status&till_id&page&size` | `till.view` | `200` page, newest first, with an end in a branch the caller may see; `till_id` keeps those from or to one till |
 | `GET /api/v1/cash-transfers/{cash_transfer_id}` | `till.view` | `200` |
 | `POST /api/v1/cash-transfers` | `cash_transfer.request`; who holds the source | `201`, `PENDING` |
 | `POST /api/v1/cash-transfers/{cash_transfer_id}/approve` | `cash_transfer.approve`; not the requester, unless the tenant switched `require_maker_checker_for_cash_transfers` off | `200` |
@@ -2843,7 +2852,7 @@ An approval replaces the member's account of the same channel. Until then the ol
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
-| `GET /api/v1/payouts?status&channel&member_id&payout_batch_id&branch_id&page&size` | `payout.view` | `200` page, latest first |
+| `GET /api/v1/payouts?status&channel&member_id&payout_batch_id&branch_id&payout_number&page&size` | `payout.view` | `200` page, latest first; a payout number is matched whole |
 | `GET /api/v1/payouts/{payout_id}` | `payout.view` | `200` |
 | `POST /api/v1/payouts/{payout_id}/channel` | `payout.prepare` | `200`; needs the `row_version` that was read |
 | `POST /api/v1/payouts/{payout_id}/cancel` | `payout.approve` | `200` `CANCELLED`; the product takes the money back |
@@ -2888,13 +2897,14 @@ money, tenant-wide or there. The reads show a branch-scoped caller its own branc
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
-| `GET /api/v1/receipts?from&to&branch_id&member_id&settlement_account_id&channel&status&page&size` | `receipt.view` | `200` page, latest first |
+| `GET /api/v1/receipts?from&to&branch_id&member_id&employer_id&settlement_account_id&channel&status&receipt_number&page&size` | `receipt.view` | `200` page, latest first; a receipt number is matched whole |
 | `GET /api/v1/receipts/{receipt_id}` | `receipt.view` | `200` the receipt, its parts and what the payer typed |
 | `POST /api/v1/receipts` | `receipt.record` | `201` the receipt and what it paid |
 | `POST /api/v1/receipts/{receipt_id}/reversals` | `receipt.request_reversal` | `201` `PENDING`; takes a `reason` |
-| `GET /api/v1/receipt-reversals?status&page&size` | `receipt.view` | `200` page, latest first |
+| `GET /api/v1/receipt-reversals?status&receipt_id&page&size` | `receipt.view` | `200` page, latest first; `receipt_id` keeps those of one receipt |
 | `POST /api/v1/receipt-reversals/{reversal_id}/approve`, `/reject` | `receipt.approve_reversal` | `200`; a rejection takes a `reason` |
 | `POST /api/v1/receipt-reversals/{reversal_id}/withdraw` | `receipt.request_reversal` | `200`; the person who asked only |
+| `GET /api/v1/members/{member_id}/obligations?amount` | `receipt.record`, in some branch | `200` what the member can pay and what is due, and what `amount` would pay and hold under the by-laws |
 | `GET /api/v1/members/{member_id}/held-money` | `receipt.view` | `200` what is held, for each branch |
 | `POST /api/v1/members/{member_id}/held-money/applications` | `receipt.record` | `201` a receipt with channel `INTERNAL` |
 | `POST /api/v1/members/{member_id}/held-money/payouts` | `payout.prepare` | `201` a payout, `PENDING` |
@@ -2902,7 +2912,8 @@ money, tenant-wide or there. The reads show a branch-scoped caller its own branc
 A receipt names an approved bank or mobile-money account, the member, the amount and the bank's or
 provider's `reference`. Without a `split` the by-laws' order decides what it pays; with one, every
 part is stated and one that a product cannot take refuses the receipt. What nothing takes is held for
-the member. **Repeating a reference with the same facts answers with the first receipt**, and with
+the member. `GET .../obligations` answers the same before anything is recorded: it locks nothing, so the
+receipt decides again. **Repeating a reference with the same facts answers with the first receipt**, and with
 other facts is refused, whatever `Idempotency-Key` it carries.
 
 Approving a reversal undoes everything the receipt paid, or nothing. Accounting also asks for
@@ -3048,6 +3059,38 @@ The answer of a change leaves the reason out (`null`); the reads show it.
 | `409` | `payments.receipt_cash_session_over`, `payments.receipt_reference_conflict` | Undoing cash after its session; a reference used with other facts |
 | `422` | `payments.teller_approval_invalid`, `payments.teller_approval_unknown` | The request lacks what its operation needs or has more; no approval has the id |
 
+### What waits for a decision in payments
+
+**One list of every request in payments that the caller may decide**, instead of one list for each
+kind. The decision itself stays on the record's own route.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/payment-approvals?type&branch_id&own&page&size` | any one of the approve permissions below | `200` page: what holds up a teller first, then the oldest request first |
+| `GET /api/v1/payment-approvals/pending-count?own` | the same | `200` `total` and `by_type` |
+
+| Type | Permission | `parent_record_id` |
+| --- | --- | --- |
+| `TELLER_APPROVAL` | `teller_transaction.approve` | |
+| `TILL_VARIANCE` (`record_id` is the session) | `till_session.supervise` | the till |
+| `CASH_TRANSFER`, `TREASURY_TRANSFER` | `cash_transfer.approve` | |
+| `RECEIPT_REVERSAL` | `receipt.approve_reversal` | the receipt |
+| `SUSPENSE_RESOLUTION` | `suspense.approve` | the suspense item |
+| `PAYOUT` (by cheque, or in cash without `teller_decides`) | `payout.approve` | |
+| `PAYOUT_BATCH` | `payout.approve`, tenant-wide | |
+| `CHECKOFF_REMITTANCE` | `checkoff.approve`, tenant-wide | the cycle |
+| `MEMBER_PAYOUT_ACCOUNT` | `member_payout_account.approve` | |
+| `SETTLEMENT_ACCOUNT` | `settlement_account.approve`, tenant-wide | |
+
+A branch-scoped caller sees the requests of their branches; a transfer is of the branch it leaves,
+and a member's payout account of the member's home branch.
+`branch_id` leaves out what has no branch: a batch and a remittance.
+The caller's own requests are left out, and `own=true` lists only those, for a tenant that switched
+a second person off. A reversal of a receipt the caller recorded is never listed. An amount limit,
+or a part the caller had in the money, may still refuse the decision. `label` is a name or number of
+the institution's own and never names a member: `member_id` and `employer_id` do. A caller who may
+decide none of the types gets `403`, and so does a `type` the caller may not decide.
+
 ### Statement matching and exceptions (#579)
 
 **What the statements and the books do not agree on** (ADR 0067 M8, M9, M13). Every route is checked
@@ -3176,9 +3219,10 @@ checked tenant-wide.
 | --- | --- | --- |
 | `GET /api/v1/checkoff-remittances?checkoff_cycle_id&page&size` | `checkoff.view` | `200` page, newest first |
 | `GET /api/v1/checkoff-remittances/{checkoff_remittance_id}` | `checkoff.view` | `200` |
-| `GET /api/v1/checkoff-remittances/{checkoff_remittance_id}/lines?variance&page&size` | `checkoff.view` | `200` page |
+| `GET /api/v1/checkoff-remittances/{checkoff_remittance_id}/lines?variance&member_id&unpaid&page&size` | `checkoff.view` | `200` page |
+| `GET /api/v1/checkoff-remittances/{checkoff_remittance_id}/summary` | `checkoff.view` | `200`; people and money for each `variance`, and `to_credit_count` and `credited_count` |
 | `POST /api/v1/checkoff-remittances?checkoff_cycle_id&file_profile_id` | `checkoff.prepare` | `201` `UPLOADED` |
-| `POST .../{checkoff_remittance_id}/submit` `{receipt_id, unpaid}` | `checkoff.prepare` | `200` `APPROVED`, or `PENDING` when somebody stays unpaid |
+| `POST .../{checkoff_remittance_id}/submit` `{receipt_id, unpaid, unpaid_variances}` | `checkoff.prepare` | `200` `APPROVED`, or `PENDING` when somebody stays unpaid |
 | `POST .../{checkoff_remittance_id}/approve` | `checkoff.approve`; not who submitted it, unless the tenant switched `require_maker_checker_for_checkoff_shortfalls` off | `200` `APPROVED` |
 | `POST .../{checkoff_remittance_id}/reject` `{reason}` | `checkoff.approve`; not who submitted it | `200` `REJECTED` |
 | `POST .../{checkoff_remittance_id}/withdraw` | `checkoff.prepare`; who submitted it, or anyone while no payment is named | `200` `WITHDRAWN` |
@@ -3192,8 +3236,11 @@ the answer: it is then `READ`, or `REFUSED` with its `findings`, as a statement 
 
 The employer's payment is a receipt with an `employer_id`, recorded or found on a statement, or
 money in suspense that a resolution of the kind `EMPLOYER` says is the employer's. `submit` joins it
-to the file. `unpaid` is a list of `{line_id, amount}`, without `amount` for the whole line; what
-the file says less what stays unpaid is exactly the payment. Members are credited after the answer,
+to the file. `unpaid` is a list of `{line_id, amount}` or `{payroll_number, amount}`, without
+`amount` for the whole line. A payroll number is of whoever the file was read for, also when it was
+given to somebody else since. `unpaid_variances` leaves everybody of those differences unpaid in
+full, except whom `unpaid` names. What the file says less what stays unpaid is exactly the payment.
+A refusal of one entry names it in `violations`, such as `unpaid[3]`. Members are credited after the answer,
 each with a receipt whose `parent_receipt_id` is the payment, and the remittance is then `CREDITED`
 and the cycle `RECONCILED`. What stayed unpaid is still owed and is asked for again as overdue.
 

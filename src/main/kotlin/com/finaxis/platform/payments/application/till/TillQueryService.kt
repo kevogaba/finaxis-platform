@@ -5,14 +5,26 @@ import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.payments.PaymentBranchVisibility
 import com.finaxis.platform.payments.PaymentPermissionGuard
+import com.finaxis.platform.payments.PaymentTenantLookup
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.query.PaymentActor
 import com.finaxis.platform.payments.application.unseen
-import com.finaxis.platform.payments.domain.CashTransferStatus
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
+
+/** What a teller's own page shows of their day. */
+data class MyTill(
+    /** Null for a society that has no business date yet. */
+    val businessDate: LocalDate?,
+    /** The notes and coins the society counts; empty when it states none. */
+    val denominations: List<BigDecimal>,
+    val held: HeldTill?,
+    val totals: List<TillMovementTotal>,
+)
 
 /**
  * The reads of tills, their sessions and movements and the transfers between them (#570), in the
@@ -22,7 +34,9 @@ import java.util.UUID
 @Transactional(readOnly = true)
 class TillQueryService(
     private val guard: PaymentPermissionGuard,
+    private val tenants: PaymentTenantLookup,
     private val tills: TillStore,
+    private val movements: TillMovementReader,
     private val sessions: TillSessionStore,
     private val transfers: CashTransferStore,
 ) {
@@ -64,6 +78,30 @@ class TillQueryService(
         return sessions.list(actor.organisationId, tillId, page, size)
     }
 
+    /**
+     * The till [actor] holds: the session they still have to close, or else theirs of the current
+     * business date. Null when they have neither, or may no longer read that till.
+     */
+    @GatedRead
+    fun mine(actor: PaymentActor): MyTill {
+        val visibility = visibility(actor)
+        val organisation = actor.organisationId
+        val today = tenants.currentBusinessDate(organisation)
+        val held =
+            sessions.current(organisation, actor.actorId, today)?.let { session ->
+                tills
+                    .find(organisation, session.tillId)
+                    ?.takeIf { visibility.covers(it.branchId) }
+                    ?.let { HeldTill(it, session) }
+            }
+        return MyTill(
+            businessDate = today,
+            denominations = tenants.cashDenominations(organisation),
+            held = held,
+            totals = held?.let { movements.totals(organisation, it.session.id) }.orEmpty(),
+        )
+    }
+
     /** One session. */
     @GatedRead
     fun session(
@@ -74,31 +112,32 @@ class TillQueryService(
         return visibleSession(actor, sessionId, visibility)
     }
 
-    /** A page of a session's movements, in the order they were made. */
+    /** A page of a session's movements, in the order they were made, or [newestFirst]. */
     @GatedRead
     fun movements(
         actor: PaymentActor,
         sessionId: UUID,
+        newestFirst: Boolean,
         page: Int,
         size: Int,
     ): PaymentPage<TillMovement> {
         val visibility = visibility(actor)
         visibleSession(actor, sessionId, visibility)
         requireValidPage(page, size)
-        return tills.movements(actor.organisationId, sessionId, page, size)
+        return movements.movements(actor.organisationId, sessionId, newestFirst, page, size)
     }
 
     /** A page of cash transfers, latest first. */
     @GatedRead
     fun transfers(
         actor: PaymentActor,
-        status: CashTransferStatus?,
+        filter: CashTransferFilter,
         page: Int,
         size: Int,
     ): PaymentPage<CashTransfer> {
         val visibility = visibility(actor)
         requireValidPage(page, size)
-        return transfers.list(actor.organisationId, status, visibility.restriction, page, size)
+        return transfers.list(actor.organisationId, filter, visibility.restriction, page, size)
     }
 
     /** One cash transfer. */

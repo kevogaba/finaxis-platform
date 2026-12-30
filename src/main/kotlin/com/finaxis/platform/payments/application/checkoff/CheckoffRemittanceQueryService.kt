@@ -6,7 +6,6 @@ import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.payments.PaymentPermissionGuard
 import com.finaxis.platform.payments.application.PaymentPage
 import com.finaxis.platform.payments.application.query.PaymentActor
-import com.finaxis.platform.payments.domain.CheckoffVariance
 import com.finaxis.platform.payments.domain.PaymentPermissions
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -16,6 +15,12 @@ import java.util.UUID
 data class CheckoffRemittanceLines(
     val currencyCode: String,
     val page: PaymentPage<CheckoffRemittanceLine>,
+)
+
+/** What a remittance comes to, and the currency of its amounts. */
+data class CheckoffRemittanceTotals(
+    val currencyCode: String,
+    val summary: RemittanceSummary,
 )
 
 /** A remittance and the currency of its amounts. */
@@ -65,7 +70,7 @@ class CheckoffRemittanceQueryService(
     fun lines(
         actor: PaymentActor,
         remittanceId: UUID,
-        variance: CheckoffVariance?,
+        filter: RemittanceLineFilter,
         page: Int,
         size: Int,
     ): CheckoffRemittanceLines {
@@ -74,7 +79,21 @@ class CheckoffRemittanceQueryService(
         val view = viewOf(actor, remittanceId)
         return CheckoffRemittanceLines(
             view.currencyCode,
-            remittances.lines(view.remittance, variance, page, size),
+            remittances.lines(view.remittance, filter, page, size),
+        )
+    }
+
+    /** What it comes to for each difference, and how far its crediting is. */
+    @GatedRead
+    fun summary(
+        actor: PaymentActor,
+        remittanceId: UUID,
+    ): CheckoffRemittanceTotals {
+        require(actor)
+        val view = viewOf(actor, remittanceId)
+        return CheckoffRemittanceTotals(
+            view.currencyCode,
+            remittances.summary(view.remittance),
         )
     }
 

@@ -18,6 +18,7 @@ import com.finaxis.platform.payments.domain.CheckoffCreditingRequested
 import com.finaxis.platform.payments.domain.CheckoffCycleStatus
 import com.finaxis.platform.payments.domain.CheckoffRemittanceStatus
 import com.finaxis.platform.payments.domain.CheckoffRemittanceUploaded
+import com.finaxis.platform.payments.domain.CheckoffVariance
 import com.finaxis.platform.payments.domain.FileKind
 import com.finaxis.platform.payments.domain.PaymentAuditActions
 import com.finaxis.platform.payments.domain.PaymentPermissions
@@ -42,6 +43,8 @@ class UploadRemittanceCommand(
 data class SubmitRemittance(
     val receiptId: UUID,
     val unpaid: List<UnpaidLine>,
+    /** Everybody of these differences stays unpaid in full, unless [unpaid] names them. */
+    val unpaidVariances: Set<CheckoffVariance> = emptySet(),
 )
 
 /** Keeps the file of a remittance, and asks for the work that follows an act. */

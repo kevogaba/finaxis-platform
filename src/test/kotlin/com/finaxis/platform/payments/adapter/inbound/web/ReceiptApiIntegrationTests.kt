@@ -345,6 +345,15 @@ class ReceiptApiIntegrationTests
                         "${ApiPaths.RECEIPT_REVERSALS}?status=APPROVED",
                     ).expect(200)
                 assertEquals(listOf(third), list.required("items").toList().map { it.id() })
+                val asked = { receipt: UUID ->
+                    get(at.maker, "${ApiPaths.RECEIPT_REVERSALS}?receipt_id=$receipt")
+                        .expect(200)
+                        .required("items")
+                        .toList()
+                        .map { it.id() }
+                }
+                assertEquals(third, asked(id).first())
+                assertEquals(emptyList(), asked(UUID.randomUUID()))
             }
 
         @Test

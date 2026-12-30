@@ -12,7 +12,7 @@ class SubmitRemittanceRequestTests {
     fun `as many people stay unpaid as a file has lines, and no more`() {
         Validation.buildDefaultValidatorFactory().use { factory ->
             fun refused(people: Int): Int {
-                val unpaid = List(people) { UnpaidLineRequest(uuidV7(), null) }
+                val unpaid = List(people) { UnpaidLineRequest(uuidV7()) }
                 return factory.validator.validate(SubmitRemittanceRequest(uuidV7(), unpaid)).size
             }
             assertEquals(0, refused(StatementLines.MAX_LINES))

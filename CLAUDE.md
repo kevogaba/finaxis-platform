@@ -408,7 +408,9 @@ transfer is asked by who holds the source, approved by a second person (while
 posts once, on receipt (`CASH_TRANSFERRED`, the setting `payments_mapping_set_id`; the receive route
 is `SERIALIZABLE`). **`TillCash` is the one writer of `till_movement` and `till.cash_balance`**
 (beside `TillOpeningDetail`, for an opening), in the posting transaction; locks: the transfer, the
-sessions, the tills, the business date.
+sessions, the tills, the business date. `GET /api/v1/till-sessions/mine` is a teller's own till with
+the day's totals, and a movement names what it was made for by reading its reference
+(`TillMovementOriginType`): **a new kind of till movement a person can open joins that enum**.
 #574 built the balancing, with no migration: `POST /api/v1/till-sessions/{id}/variance/approve`
 (`TillVarianceService`, `till_session.supervise`, `SERIALIZABLE`; not the holder while
 `require_maker_checker_for_till_variances` is on) posts a counted difference (`CASH_OVER`,
@@ -449,7 +451,9 @@ stated it. Held money later pays what is owed (a receipt with channel `INTERNAL`
 a payout (`HeldMoneyService`), and is never negative. A second person undoes a receipt with
 everything it paid (`ReceiptReversalService`, the switch
 `require_maker_checker_for_receipt_reversals`), never whoever recorded it, and not once a statement
-line names it. Every set that maps `CLEARING` for a receipt maps the account designated
+line names it. `GET /api/v1/members/{member_id}/obligations`
+(`MemberObligationQueryService`, `receipt.record` in some branch) asks the same planner first, with
+nothing locked or stored. Every set that maps `CLEARING` for a receipt maps the account designated
 `RECEIPTS_CLEARING`. The daily sweep proves both clearing accounts through accounting's port
 `ModuleLedgerProof` (**a module whose use of the ledger no control account reconciles implements
 it**; `docs/operations/sql/payments-clearing.sql`). Money held and a waiting reversal hold a member's
@@ -523,7 +527,11 @@ person (`checkoff.approve`, `require_maker_checker_for_checkoff_shortfalls`). `C
 member, each in its own posting transaction, and goes on where it stopped. A number nobody has goes to
 suspense, and what a product refuses is held for the member. A closed month takes no more. The port
 `DeductionVariances` (`common::payments`) tells a product which of its members an employer did not
-pay for.
+pay for. Whoever is unpaid is named by line, by the employer's payroll number or by a whole kind of
+difference (`unpaid_variances`), and `GET .../{id}/summary` adds a file up and says how far crediting
+is. `GET /api/v1/payment-approvals` (`PaymentApprovalQueryService`) is the one list of what waits for
+a decision in payments, of the kinds the caller may decide: **a new maker-checker act in payments
+joins `PaymentApprovalType` and its store**.
 #582 built the end-of-day gate (`V124`; `EndOfDayGate`, `lifecycle`): `cob/start` and a manual
 advance are refused while a `BLOCKING` readiness check fails (`lifecycle.end_of_day_blocked`),
 unless a second person authorised an override of that day and those checks

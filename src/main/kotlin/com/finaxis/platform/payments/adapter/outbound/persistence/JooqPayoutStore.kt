@@ -106,6 +106,7 @@ class JooqPayoutStore(
                 filter.memberId?.let { PAYOUT_INSTRUCTION.MEMBER_ID.eq(it) },
                 filter.batchId?.let { PAYOUT_INSTRUCTION.PAYOUT_BATCH_ID.eq(it) },
                 filter.branchId?.let { PAYOUT_INSTRUCTION.BRANCH_ID.eq(it) },
+                filter.number?.let { PAYOUT_INSTRUCTION.PAYOUT_NUMBER.eq(it) },
                 visibleBranchIds?.let { PAYOUT_INSTRUCTION.BRANCH_ID.`in`(it) },
             ).reduce(Condition::and)
         return PaymentPage(

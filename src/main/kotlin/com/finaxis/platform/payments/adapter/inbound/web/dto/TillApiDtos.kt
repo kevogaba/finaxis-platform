@@ -2,6 +2,7 @@ package com.finaxis.platform.payments.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.payments.application.till.CashTransfer
+import com.finaxis.platform.payments.application.till.MyTill
 import com.finaxis.platform.payments.application.till.NewCashTransfer
 import com.finaxis.platform.payments.application.till.NewTill
 import com.finaxis.platform.payments.application.till.Till
@@ -10,6 +11,7 @@ import com.finaxis.platform.payments.application.till.TillSession
 import com.finaxis.platform.payments.domain.CashCount
 import com.finaxis.platform.payments.domain.CashTransferStatus
 import com.finaxis.platform.payments.domain.TillKind
+import com.finaxis.platform.payments.domain.TillMovementOriginType
 import com.finaxis.platform.payments.domain.TillMovementType
 import com.finaxis.platform.payments.domain.TillSessionStatus
 import com.finaxis.platform.payments.domain.TillStatus
@@ -153,6 +155,40 @@ data class TillSessionResponse(
     val rowVersion: Long,
 )
 
+/** The record a movement was made for. */
+data class TillMovementOriginResponse(
+    val type: TillMovementOriginType,
+    val id: UUID,
+    @field:Schema(example = "R00000042", description = "Set for a receipt and a payout.")
+    val number: String?,
+    @field:Schema(description = "Set for a receipt of a known member and a payout.")
+    val memberId: UUID?,
+)
+
+/** What the movements of one type add up to in a session. */
+data class TillMovementTotalResponse(
+    val type: TillMovementType,
+    @field:Schema(example = "21")
+    val count: Int,
+    @field:Schema(example = "-30000.00", description = "Negative when cash left.")
+    val amount: String,
+)
+
+/** The till the caller holds and their day at it; no till and session when they hold none. */
+data class MyTillResponse(
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val businessDate: LocalDate?,
+    @field:Schema(
+        example = "[\"1000\", \"500\"]",
+        description = "The notes and coins a count may name; empty when the tenant states none.",
+    )
+    val denominations: List<String>,
+    val till: TillResponse?,
+    val session: TillSessionResponse?,
+    @field:Schema(description = "One entry for each type of movement the session has.")
+    val totals: List<TillMovementTotalResponse>,
+)
+
 /** One change of a till's cash. */
 data class TillMovementResponse(
     val id: UUID,
@@ -164,6 +200,8 @@ data class TillMovementResponse(
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     val businessDate: LocalDate,
     val sourceReference: String,
+    @field:Schema(description = "What it was made for; null for an opening or a difference.")
+    val origin: TillMovementOriginResponse?,
     val journalEntryId: UUID,
     val createdBy: UUID?,
     val createdAt: OffsetDateTime,
@@ -274,9 +312,25 @@ internal fun TillMovement.toResponse(currencyCode: String) =
         amount = amount.inCurrency(currencyCode),
         businessDate = businessDate,
         sourceReference = sourceReference,
+        origin = origin?.run { TillMovementOriginResponse(type, id, number, memberId) },
         journalEntryId = journalEntryId,
         createdBy = createdBy,
         createdAt = createdAt.atOffset(ZoneOffset.UTC),
+    )
+
+/** The response of the caller's own till. */
+internal fun MyTill.toResponse() =
+    MyTillResponse(
+        businessDate = businessDate,
+        denominations = denominations.map { it.toPlainString() },
+        till = held?.till?.toResponse(),
+        session = held?.run { session.toResponse(till.currencyCode) },
+        totals =
+            held?.till?.currencyCode.orEmpty().let { currency ->
+                totals.map {
+                    TillMovementTotalResponse(it.type, it.count, it.amount.inCurrency(currency))
+                }
+            },
     )
 
 /** The response of one cash transfer. */

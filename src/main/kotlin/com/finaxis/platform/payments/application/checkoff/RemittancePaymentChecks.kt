@@ -6,16 +6,23 @@ import com.finaxis.platform.payments.application.invalid
 import com.finaxis.platform.payments.application.receipt.ReceiptReversalStore
 import com.finaxis.platform.payments.application.receipt.ReceiptStore
 import com.finaxis.platform.payments.domain.PaymentAmounts
+import com.finaxis.platform.payments.domain.PayrollNumbers
 import com.finaxis.platform.payments.domain.ReceiptStatus
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.util.UUID
 
-/** Somebody the employer's payment does not cover; a null [amount] is all of their line. */
+/**
+ * Somebody the employer's payment does not cover, by their line or by what the employer calls
+ * them; a null [amount] is all of their line. [toString] shows nobody and no amount.
+ */
 data class UnpaidLine(
-    val lineId: UUID,
+    val lineId: UUID?,
+    val payrollNumber: String?,
     val amount: BigDecimal?,
-)
+) {
+    override fun toString(): String = "UnpaidLine(lineId=$lineId)"
+}
 
 /** Judges whether an employer's payment and its file say the same (#581, ADR 0067 M15). */
 @Component
@@ -23,6 +30,7 @@ class RemittancePaymentChecks(
     private val remittances: CheckoffRemittanceStore,
     private val receipts: ReceiptStore,
     private val reversals: ReceiptReversalStore,
+    private val files: CheckoffRemittanceFileReader,
 ) {
     /**
      * Holds the payment and returns what stays unpaid, by line. The file less that is exactly the
@@ -33,7 +41,7 @@ class RemittancePaymentChecks(
         remittance: CheckoffRemittance,
         command: SubmitRemittance,
     ): Map<CheckoffRemittanceLine, BigDecimal> {
-        val unpaid = unpaidOf(cycle, remittance, command.unpaid)
+        val unpaid = unpaidOf(cycle, remittance, command)
         val paid = holdPayment(cycle, command.receiptId)
         val stated = checkNotNull(remittance.total) { "The file was not read." }.amount
         val covered = stated - unpaid.values.fold(BigDecimal.ZERO, BigDecimal::add)
@@ -72,25 +80,68 @@ class RemittancePaymentChecks(
     private fun unpaidOf(
         cycle: CheckoffCycle,
         remittance: CheckoffRemittance,
-        stated: List<UnpaidLine>,
+        command: SubmitRemittance,
     ): Map<CheckoffRemittanceLine, BigDecimal> {
-        val lines = remittances.payable(remittance, stated.map { it.lineId })
-        val unpaid =
-            stated.mapNotNull { entry ->
-                lines[entry.lineId]?.let { it to (entry.amount ?: it.amount) }
+        if (command.unpaid.isEmpty() && command.unpaidVariances.isEmpty()) return emptyMap()
+        val payable = remittances.payable(remittance)
+        val lineOf = finder(cycle, remittance, payable, command.unpaid)
+        val unpaid = LinkedHashMap<CheckoffRemittanceLine, BigDecimal>()
+        command.unpaid.forEachIndexed { index, entry ->
+            val line =
+                lineOf(entry)?.takeIf {
+                    isPartOf(it, entry.amount ?: it.amount, cycle.currencyCode)
+                }
+            if (line == null || unpaid.put(line, entry.amount ?: line.amount) != null) {
+                invalid(
+                    PaymentErrors.REMITTANCE_UNPAID_INVALID,
+                    "An unpaid person is one of the file, named once and in one way, for at most " +
+                        "what it says.",
+                    field = "unpaid[$index]",
+                )
             }
-        val fits =
-            unpaid.all { (line, amount) ->
-                amount.signum() > 0 &&
-                    amount <= line.amount &&
-                    PaymentAmounts.fits(amount, cycle.currencyCode)
-            }
-        if (!fits || unpaid.size != stated.size || lines.size != stated.size) {
-            invalid(
-                PaymentErrors.REMITTANCE_UNPAID_INVALID,
-                "Each unpaid line is one of the file, named once, for at most its amount.",
-            )
         }
-        return unpaid.toMap()
+        payable
+            .filter { it.variance in command.unpaidVariances }
+            .forEach { unpaid.putIfAbsent(it, it.amount) }
+        return unpaid
     }
+
+    /**
+     * Finds the line an entry names. A payroll number is looked up in the file itself, never in the
+     * register: it may have been given to somebody else since the file was read.
+     */
+    private fun finder(
+        cycle: CheckoffCycle,
+        remittance: CheckoffRemittance,
+        payable: List<CheckoffRemittanceLine>,
+        stated: List<UnpaidLine>,
+    ): (UnpaidLine) -> CheckoffRemittanceLine? {
+        val byId = payable.associateBy { it.id }
+        if (stated.all { it.payrollNumber == null }) return { byId[it.lineId] }
+        val byLineNumber = payable.filter { it.lineNumber != null }.associateBy { it.lineNumber }
+        // A line stands for all the rows of its payroll number, under the number of the first.
+        val firstRows =
+            files
+                .read(remittance, cycle.currencyCode)
+                .lines
+                .distinctBy { it.payrollNumber }
+                .associate { it.payrollNumber to it.line }
+        return { entry ->
+            val number = entry.payrollNumber?.let(PayrollNumbers::asRegistered)
+            when {
+                number == null -> byId[entry.lineId]
+                entry.lineId != null -> null
+                else -> firstRows[number]?.let(byLineNumber::get)
+            }
+        }
+    }
+
+    private fun isPartOf(
+        line: CheckoffRemittanceLine,
+        amount: BigDecimal,
+        currencyCode: String,
+    ): Boolean =
+        amount.signum() > 0 &&
+            amount <= line.amount &&
+            PaymentAmounts.fits(amount, currencyCode)
 }

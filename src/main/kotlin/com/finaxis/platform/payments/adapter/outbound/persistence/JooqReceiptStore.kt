@@ -378,10 +378,12 @@ class JooqReceiptStore(
             filter.status?.let { RECEIPT.STATUS.eq(it.name) },
             filter.channel?.let { RECEIPT.CHANNEL.eq(it.name) },
             filter.memberId?.let { RECEIPT.MEMBER_ID.eq(it) },
+            filter.employerId?.let { RECEIPT.EMPLOYER_ID.eq(it) },
             filter.settlementAccountId?.let { RECEIPT.SETTLEMENT_ACCOUNT_ID.eq(it) },
             filter.branchId?.let { RECEIPT.BRANCH_ID.eq(it) },
             filter.from?.let { RECEIPT.BUSINESS_DATE.ge(it) },
             filter.to?.let { RECEIPT.BUSINESS_DATE.le(it) },
+            filter.number?.let { RECEIPT.RECEIPT_NUMBER.eq(it) },
         )
 
     private fun Result<Record2<UUID?, BigDecimal?>>.byBranch(): Map<UUID, BigDecimal> =

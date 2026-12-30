@@ -82,12 +82,23 @@ data class CheckoffRemittanceReading(
     val findings: List<StatementFinding>,
 )
 
+/** How payroll numbers are compared. */
+object PayrollNumbers {
+    /** As the member register keeps one: in upper case, and spaces do not count. */
+    fun asRegistered(number: String): String =
+        Normalizer
+            .normalize(number, Normalizer.Form.NFKC)
+            .filterNot(Char::isWhitespace)
+            .uppercase(Locale.ROOT)
+}
+
 /**
  * Reads what an employer deducted (ADR 0067 M9, M15). The file is whole or refused: one bad line,
  * and no line of it is used. An empty amount says that nothing was deducted.
  */
 object CheckoffRemittanceReader {
-    private const val MAX_PAYROLL_NUMBER = 100
+    /** The longest payroll number a file or a person may state. */
+    const val MAX_PAYROLL_NUMBER = 100
 
     /** What [content] says, laid out as [layout]. */
     fun read(
@@ -123,7 +134,7 @@ object CheckoffRemittanceReader {
     ): RemittedLine {
         val payrollNumber =
             row[ColumnMeaning.PAYROLL_NUMBER]
-                ?.let(::asRegistered)
+                ?.let(PayrollNumbers::asRegistered)
                 ?.takeIf { it.length <= MAX_PAYROLL_NUMBER }
                 ?: StatementLines.refuse(row.line, StatementFindingCode.PAYROLL_NUMBER_INVALID)
         val stated = row[ColumnMeaning.AMOUNT]
@@ -137,13 +148,6 @@ object CheckoffRemittanceReader {
             PaymentAmounts.atMinorUnit(amount, currencyCode),
         )
     }
-
-    /** As the member register keeps one: in upper case, and spaces do not count. */
-    private fun asRegistered(cell: String): String =
-        Normalizer
-            .normalize(cell, Normalizer.Form.NFKC)
-            .filterNot(Char::isWhitespace)
-            .uppercase(Locale.ROOT)
 
     private fun RemittedLine.isEmpty(): Boolean = amount.signum() == 0
 }

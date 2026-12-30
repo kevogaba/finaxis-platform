@@ -2,9 +2,11 @@ package com.finaxis.platform.payments.adapter.inbound.web.dto
 
 import com.finaxis.platform.payments.application.checkoff.CheckoffRemittance
 import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceLine
+import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceTotals
 import com.finaxis.platform.payments.application.checkoff.CheckoffRemittanceView
 import com.finaxis.platform.payments.application.checkoff.SubmitRemittance
 import com.finaxis.platform.payments.application.checkoff.UnpaidLine
+import com.finaxis.platform.payments.domain.CheckoffRemittanceReader
 import com.finaxis.platform.payments.domain.CheckoffRemittanceStatus
 import com.finaxis.platform.payments.domain.CheckoffVariance
 import com.finaxis.platform.payments.domain.StatementLines
@@ -20,13 +22,17 @@ import java.util.UUID
 
 /** Somebody the employer's payment does not cover, in full or in part. */
 data class UnpaidLineRequest(
-    @field:NotNull
-    @field:Schema(description = "A line of the remittance.")
-    val lineId: UUID?,
+    @field:Schema(description = "A line of the remittance; or `payroll_number`, not both.")
+    val lineId: UUID? = null,
+    @field:Size(min = 1, max = CheckoffRemittanceReader.MAX_PAYROLL_NUMBER)
+    @field:Schema(description = "What the employer calls the person; or `line_id`, not both.")
+    val payrollNumber: String? = null,
     @field:Pattern(regexp = PAYMENT_AMOUNT_PATTERN)
     @field:Schema(example = "500.00", description = "All of the line's amount if omitted.")
-    val amount: String?,
-)
+    val amount: String? = null,
+) {
+    override fun toString(): String = "UnpaidLineRequest(lineId=$lineId)"
+}
 
 /** The employer's payment, and who it leaves unpaid. */
 data class SubmitRemittanceRequest(
@@ -36,6 +42,12 @@ data class SubmitRemittanceRequest(
     @field:Size(max = StatementLines.MAX_LINES)
     @field:Schema(description = "Who stays unpaid; omit it when the payment covers the file.")
     val unpaid: List<@Valid UnpaidLineRequest>?,
+    @field:Schema(
+        description =
+            "Everybody of these differences stays unpaid in full, except whom `unpaid` names " +
+                "with an amount of their own.",
+    )
+    val unpaidVariances: Set<CheckoffVariance>? = null,
 )
 
 /** Why who stays unpaid is refused. */
@@ -93,14 +105,36 @@ data class CheckoffRemittanceLineResponse(
     val receiptId: UUID?,
 )
 
+/** What the people of one difference from the schedule come to. */
+data class RemittanceVarianceTotalResponse(
+    val variance: CheckoffVariance,
+    val people: Int,
+    @field:Schema(example = "12500.00")
+    val expectedAmount: String,
+    val amount: String,
+    val unpaidAmount: String,
+)
+
+/** What a remittance comes to; the amounts are decimal strings of [currencyCode]. */
+data class CheckoffRemittanceSummaryResponse(
+    val currencyCode: String,
+    @field:Schema(description = "One for each difference somebody has; empty until it was read.")
+    val totals: List<RemittanceVarianceTotalResponse>,
+    @field:Schema(description = "The people the payment covers, in full or in part.")
+    val toCreditCount: Int,
+    @field:Schema(description = "Those of them who have their receipt.")
+    val creditedCount: Int,
+)
+
 /** The command of the request. */
 internal fun SubmitRemittanceRequest.toCommand() =
     SubmitRemittance(
         receiptId = checkNotNull(receiptId),
         unpaid =
             unpaid.orEmpty().map { entry ->
-                UnpaidLine(checkNotNull(entry.lineId), entry.amount?.let(::BigDecimal))
+                UnpaidLine(entry.lineId, entry.payrollNumber, entry.amount?.let(::BigDecimal))
             },
+        unpaidVariances = unpaidVariances.orEmpty(),
     )
 
 /** The remittance as the API shows it. */
@@ -143,4 +177,22 @@ internal fun CheckoffRemittanceLine.toResponse(currencyCode: String) =
         unpaidAmount = unpaid.inCurrency(currencyCode),
         variance = variance,
         receiptId = receiptId,
+    )
+
+/** The summary as the API shows it. */
+internal fun CheckoffRemittanceTotals.toResponse() =
+    CheckoffRemittanceSummaryResponse(
+        currencyCode = currencyCode,
+        totals =
+            summary.totals.map {
+                RemittanceVarianceTotalResponse(
+                    variance = it.variance,
+                    people = it.people,
+                    expectedAmount = it.expected.inCurrency(currencyCode),
+                    amount = it.amount.inCurrency(currencyCode),
+                    unpaidAmount = it.unpaid.inCurrency(currencyCode),
+                )
+            },
+        toCreditCount = summary.toCredit,
+        creditedCount = summary.credited,
     )

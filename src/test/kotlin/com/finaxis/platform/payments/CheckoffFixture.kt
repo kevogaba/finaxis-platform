@@ -123,9 +123,14 @@ internal class CheckoffFixture(
             .set(MEMBER_TRANSITION_LOG.CREATED_AT, now)
             .set(MEMBER_TRANSITION_LOG.UPDATED_AT, now)
             .execute()
+        endWork(member)
+    }
+
+    /** Removes the employments of [member], as a change that replaces them does. */
+    fun endWork(member: UUID) {
         dsl
             .update(MEMBER_EMPLOYMENT)
-            .set(MEMBER_EMPLOYMENT.ENDED_AT, now)
+            .set(MEMBER_EMPLOYMENT.ENDED_AT, OffsetDateTime.now())
             .where(MEMBER_EMPLOYMENT.MEMBER_ID.eq(member))
             .and(MEMBER_EMPLOYMENT.ENDED_AT.isNull)
             .execute()

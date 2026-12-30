@@ -8,6 +8,7 @@ import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.payments.adapter.inbound.web.dto.CashReasonRequest
 import com.finaxis.platform.payments.adapter.inbound.web.dto.CountTillRequest
+import com.finaxis.platform.payments.adapter.inbound.web.dto.MyTillResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.TillMovementResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.TillSessionResponse
 import com.finaxis.platform.payments.adapter.inbound.web.dto.toCounts
@@ -52,6 +53,19 @@ class TillSessionController(
     private val sessions: TillSessionService,
     private val variances: TillVarianceService,
 ) {
+    /** Reads the caller's own till. */
+    @GetMapping("/mine")
+    @Operation(
+        summary = "Read my till",
+        description =
+            "Returns the till the caller holds, their session at it and what its movements add " +
+                "up to: the session they still have to close, or else theirs of the current " +
+                "business date. `till` and `session` are null when they hold none. Requires " +
+                "`till.view`.",
+    )
+    @ApiResponses(ApiResponse(responseCode = "200", description = "The caller's till"))
+    fun mine(): MyTillResponse = reads.mine(PaymentCaller.tenant()).toResponse()
+
     /** Reads one session. */
     @GetMapping("/{till_session_id}")
     @Operation(
@@ -76,8 +90,9 @@ class TillSessionController(
     @Operation(
         summary = "List a session's movements",
         description =
-            "Lists what changed the cash of the till in the session, in order. Requires " +
-                "`till.view` at the branch.",
+            "Lists what changed the cash of the till in the session, in order or, with " +
+                "`newest_first`, latest first, and the receipt, payout or transfer behind " +
+                "each. Requires `till.view` at the branch.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Till movement page"),
@@ -89,13 +104,14 @@ class TillSessionController(
     )
     fun movements(
         @PathVariable("till_session_id") sessionId: UUID,
+        @RequestParam("newest_first", defaultValue = "false") newestFirst: Boolean,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<TillMovementResponse> {
         val caller = PaymentCaller.tenant()
         val tillId = reads.session(caller, sessionId).tillId
         val currency = reads.till(caller, tillId).currencyCode
-        val result = reads.movements(caller, sessionId, page, size)
+        val result = reads.movements(caller, sessionId, newestFirst, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse(currency) },
             number = page,
