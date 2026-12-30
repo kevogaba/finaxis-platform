@@ -110,6 +110,9 @@ internal object OwnDataReads {
             "GET /api/{version}/tenant/loan-approval-policies" to
                 ResourceKind.LOAN_APPROVAL_POLICY,
             "GET /api/{version}/loan-insiders" to ResourceKind.LOAN_INSIDER,
+            "GET /api/{version}/loan-applications" to ResourceKind.LOAN_APPLICATION,
+            "GET /api/{version}/loan-applications/{loan_application_id}/documents" to
+                ResourceKind.LOAN_DOCUMENT,
             "GET /api/{version}/tenant/loan-products" to ResourceKind.LOAN_PRODUCT,
             "GET /api/{version}/tenant/loan-products/{loan_product_id}/versions" to
                 ResourceKind.LOAN_PRODUCT_VERSION,

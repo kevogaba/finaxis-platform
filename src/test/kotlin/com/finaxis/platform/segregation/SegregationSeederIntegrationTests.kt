@@ -291,6 +291,10 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.LOAN_PRODUCT_VERSION to
                     Locator("loan_product_version", "id", "organisation_id"),
                 ResourceKind.LOAN_INSIDER to Locator("loan_insider", "id", "organisation_id"),
+                ResourceKind.LOAN_APPLICATION to
+                    Locator("loan_application", "id", "organisation_id"),
+                ResourceKind.LOAN_DOCUMENT to
+                    Locator("loan_document", "id", "organisation_id"),
                 ResourceKind.CORE_CAPITAL_FIGURE to
                     Locator("core_capital_figure", "id", "organisation_id"),
                 ResourceKind.BOSA_HOLD to Locator("deposit_hold", "id", "organisation_id"),

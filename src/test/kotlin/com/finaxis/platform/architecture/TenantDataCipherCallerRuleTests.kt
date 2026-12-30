@@ -7,6 +7,9 @@ import com.finaxis.platform.common.documents.DocumentStoreService
 import com.finaxis.platform.common.documents.adapter.outbound.persistence.StoredObjectCiphertextSource
 import com.finaxis.platform.deposits.adapter.outbound.persistence.DepositAccountCiphertextSource
 import com.finaxis.platform.deposits.adapter.outbound.persistence.JooqDepositAccountStore
+import com.finaxis.platform.lending.adapter.outbound.persistence.JooqLoanApplicationPersonalData
+import com.finaxis.platform.lending.adapter.outbound.persistence.JooqLoanApplicationStore
+import com.finaxis.platform.lending.adapter.outbound.persistence.LoanApplicationCiphertextSource
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqCheckOffPayroll
@@ -193,6 +196,10 @@ class TenantDataCipherCallerRuleTests {
                 // The child a savings account is for (#588).
                 JooqDepositAccountStore::class.java.name,
                 DepositAccountCiphertextSource::class.java.name,
+                // What an applicant for a loan earns and owes, kept, exported and erased (#608).
+                JooqLoanApplicationStore::class.java.name,
+                JooqLoanApplicationPersonalData::class.java.name,
+                LoanApplicationCiphertextSource::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;
                 // the source re-seals them on a rotation (#535).
                 DocumentStoreService::class.java.name,

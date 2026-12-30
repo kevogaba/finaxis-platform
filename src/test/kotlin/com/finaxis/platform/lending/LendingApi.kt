@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -43,6 +44,38 @@ internal class LendingApi(
             },
         )
 
+    /** `PUT` [path] as [person] of [organisation]. */
+    fun put(
+        organisation: UUID,
+        person: UUID,
+        path: String,
+        body: Map<String, Any?>,
+    ): Answer =
+        Answer(
+            mockMvc.put(path) {
+                with(authentication(token(organisation, person)))
+                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                contentType = MediaType.APPLICATION_JSON
+                content = codec.mapper.writeValueAsString(body)
+            },
+        )
+
+    /** `POST` the file [content] itself to [path] as [person] of [organisation]. */
+    fun upload(
+        organisation: UUID,
+        person: UUID,
+        path: String,
+        content: ByteArray,
+    ): Answer =
+        Answer(
+            mockMvc.post(path) {
+                with(authentication(token(organisation, person)))
+                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                contentType = MediaType.APPLICATION_PDF
+                this.content = content
+            },
+        )
+
     /** `GET` [path] as [person] of [organisation]. */
     fun get(
         organisation: UUID,
@@ -58,6 +91,12 @@ internal class LendingApi(
 
         /** The status alone, for a race. */
         val status: Int = response.status
+
+        /** The body as it is, for a file. */
+        val bytes: ByteArray get() = response.contentAsByteArray
+
+        /** The header [name], or null. */
+        fun header(name: String): String? = response.getHeader(name)
 
         /** The body, once the status is [status]. */
         fun expect(status: Int): JsonNode {

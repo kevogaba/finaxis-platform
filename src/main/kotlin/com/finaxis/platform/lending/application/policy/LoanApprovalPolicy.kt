@@ -83,6 +83,12 @@ interface LoanApprovalPolicyStore {
         date: LocalDate,
     ): LoanApprovalPolicy?
 
+    /** The row of each stage of a version, which an application's route names. */
+    fun stageIds(
+        organisationId: UUID,
+        policyId: UUID,
+    ): Map<PolicyStage, UUID>
+
     /** Moves a `PENDING` version to [to]; false when it was not pending. */
     fun decide(
         policy: LoanApprovalPolicy,

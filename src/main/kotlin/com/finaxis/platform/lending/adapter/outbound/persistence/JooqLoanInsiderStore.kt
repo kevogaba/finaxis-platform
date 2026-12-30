@@ -5,6 +5,7 @@ import com.finaxis.platform.jooq.tables.references.LOAN_INSIDER
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.application.insider.InsiderEnd
 import com.finaxis.platform.lending.application.insider.InsiderFilter
+import com.finaxis.platform.lending.application.insider.InsiderLookup
 import com.finaxis.platform.lending.application.insider.InsiderTerms
 import com.finaxis.platform.lending.application.insider.LoanInsider
 import com.finaxis.platform.lending.application.insider.LoanInsiderStore
@@ -24,7 +25,8 @@ import java.util.UUID
 @Component
 class JooqLoanInsiderStore(
     private val dsl: DSLContext,
-) : LoanInsiderStore {
+) : LoanInsiderStore,
+    InsiderLookup {
     override fun insert(
         organisationId: UUID,
         terms: InsiderTerms,
@@ -78,6 +80,21 @@ class JooqLoanInsiderStore(
                 .and(LOAN_INSIDER.MEMBER_ID.ne(memberId))
                 .and(LOAN_INSIDER.STATUS.`in`(LIVE))
                 .and(LOAN_INSIDER.ENDED_BY.isNull.or(LOAN_INSIDER.ENDS_ON.ge(today))),
+        )
+
+    override fun isCurrent(
+        organisationId: UUID,
+        memberId: UUID,
+        date: LocalDate,
+    ): Boolean =
+        dsl.fetchExists(
+            LOAN_INSIDER,
+            LOAN_INSIDER.ORGANISATION_ID
+                .eq(organisationId)
+                .and(LOAN_INSIDER.MEMBER_ID.eq(memberId))
+                .and(LOAN_INSIDER.STATUS.eq(DecisionStatus.APPROVED.name))
+                .and(LOAN_INSIDER.EFFECTIVE_FROM.le(date))
+                .and(LOAN_INSIDER.ENDED_BY.isNull.or(LOAN_INSIDER.ENDS_ON.ge(date))),
         )
 
     override fun decide(

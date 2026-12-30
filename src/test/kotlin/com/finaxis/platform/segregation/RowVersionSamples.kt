@@ -44,6 +44,9 @@ internal object RowVersionSamples {
             "ImportOpeningCsvRequest" to "opening_batch_row_version",
             "UpdateSettlementAccountRequest" to "settlement_account_row_version",
             "ChoosePayoutChannelRequest" to "payout_row_version",
+            "AmendLoanApplicationRequest" to "loan_application_row_version",
+            "LoanApplicationVersionRequest" to "loan_application_row_version",
+            "WithdrawLoanApplicationRequest" to "loan_application_row_version",
             "UpdateTillRequest" to "till_row_version",
             "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
         )

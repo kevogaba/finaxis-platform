@@ -241,6 +241,12 @@ object RegulatoryParameterCatalog {
     /** The days in arrears after which a loan is delinquent (ADR 0069 N7). */
     const val LOAN_DELINQUENT_AFTER_DAYS = "loan_delinquent_after_days"
 
+    /** What a loan application has to state (ADR 0069 N4). */
+    const val LOAN_APPLICATION_REQUIRED_FIELDS = "loan_application_required_fields"
+
+    /** The days within which a loan application has to be decided (ADR 0069 N4). */
+    const val LOAN_DECISION_DAYS = "loan_decision_days"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

@@ -123,3 +123,13 @@ interface LoanInsiderStore {
         size: Int,
     ): LendingPage<LoanInsider>
 }
+
+/** What a decision on a loan asks of the register, always within one tenant. */
+interface InsiderLookup {
+    /** Whether [memberId] is an insider on [date]. */
+    fun isCurrent(
+        organisationId: UUID,
+        memberId: UUID,
+        date: LocalDate,
+    ): Boolean
+}

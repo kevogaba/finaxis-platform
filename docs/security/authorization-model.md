@@ -330,6 +330,12 @@ its risk and views. The catalogue is now 233 codes, 232 `ACTIVE`.
 (`MEDIUM`, `…019`) and `.approve` (`HIGH`, `…020`), `TENANT` scope, checked tenant-wide and held by
 the administrators only. The catalogue is now 236 codes, 235 `ACTIVE`.
 
+`V140__loan_applications.sql` (#608) adds `loan_application.capture` (`MEDIUM`,
+`47000000-…-021`), requiring `loan.view` and `member.view`, `TENANT` scope, checked tenant-wide or
+at the application's branch and held by the administrators only. The same issue uses `loan.view`
+and `loan_finances.view` for the first time, both target-aware; whoever wrote a draft down reads its
+finances and files without the second. The catalogue is now 237 codes, 236 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

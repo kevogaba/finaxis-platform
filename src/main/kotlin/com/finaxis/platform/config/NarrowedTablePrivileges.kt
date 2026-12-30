@@ -1046,6 +1046,70 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "approval_policy_stage" to appendOnly,
+            // V140 (#608): whose application it is, its number and who wrote it down never change.
+            "loan_application" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "loan_product_version_id",
+                            "approval_policy_id",
+                            "requested_amount",
+                            "approved_amount",
+                            "instalments",
+                            "purpose",
+                            "economic_sector",
+                            "insider_declared",
+                            "credit_consent",
+                            "finances_enc",
+                            "flags",
+                            "appraisal",
+                            "appraisal_facts_enc",
+                            "round",
+                            "status",
+                            "submitted_by",
+                            "appraised_by",
+                            "submitted_on",
+                            "decide_by",
+                            "decided_on",
+                            "refusal_code",
+                            "status_reason",
+                            "offer",
+                            "offer_digest",
+                            "offer_expires_on",
+                            "acceptance_method",
+                            "accepted_at",
+                            "acceptance_recorded_by",
+                            "signed_by_member_ids",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "loan_application_stage" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "opened_at",
+                            "closed_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // Only erasure changes a decision, and only its reason.
+            "loan_decision" to appendOnly.copy(updatableColumns = setOf("reason")),
+            "loan_document" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "loan_application_transition_log" to appendOnly,
             "loan_insider" to
                 appendOnly.copy(
                     updatableColumns =

@@ -1,11 +1,18 @@
 package com.finaxis.platform.segregation
 
+import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.jooq.tables.references.APPROVAL_POLICY
 import com.finaxis.platform.jooq.tables.references.APPROVAL_POLICY_STAGE
 import com.finaxis.platform.jooq.tables.references.CORE_CAPITAL_FIGURE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
+import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION
 import com.finaxis.platform.jooq.tables.references.LOAN_INSIDER
 import com.finaxis.platform.lending.LoanProductRows
+import com.finaxis.platform.lending.application.applications.LoanApplicationTarget
+import com.finaxis.platform.lending.application.applications.LoanDocumentService
+import com.finaxis.platform.lending.application.applications.LoanFile
+import com.finaxis.platform.lending.application.query.LendingActor
+import com.finaxis.platform.lending.domain.LoanDocumentType
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -18,6 +25,7 @@ import java.util.UUID
  */
 internal class LendingResourceSeeder(
     private val dsl: DSLContext,
+    private val documents: LoanDocumentService,
 ) {
     /** A policy, an entry of the insider register and a figure, all proposed by the admin. */
     fun seed(holder: ShareAccountSeeder.Holder): Map<ResourceKind, UUID> {
@@ -31,11 +39,14 @@ internal class LendingResourceSeeder(
                 amountMax = BigDecimal("1000")
             }
         rows.charge(version)
+        val application = application(holder, version.id!!)
         return mapOf(
             ResourceKind.LOAN_APPROVAL_POLICY to policy,
             ResourceKind.LOAN_PRODUCT to product.id!!,
             ResourceKind.LOAN_PRODUCT_VERSION to version.id!!,
             ResourceKind.LOAN_INSIDER to insider(holder),
+            ResourceKind.LOAN_APPLICATION to application,
+            ResourceKind.LOAN_DOCUMENT to file(holder, application),
             ResourceKind.CORE_CAPITAL_FIGURE to figure(holder),
         )
     }
@@ -113,6 +124,48 @@ internal class LendingResourceSeeder(
             .fetchSingle()
             .id!!
     }
+
+    /** A draft that the admin wrote down for the holder's member. */
+    private fun application(
+        holder: ShareAccountSeeder.Holder,
+        version: UUID,
+    ): UUID {
+        val record = dsl.newRecord(LOAN_APPLICATION)
+        val now = OffsetDateTime.now()
+        record.organisationId = holder.organisation
+        record.applicationNumber = 1
+        record.origin = "STAFF"
+        record.kind = "NEW"
+        record.memberId = holder.member
+        record.branchId = holder.branch
+        record.capturedBy = holder.admin
+        record.loanProductVersionId = version
+        record.requestedAmount = BigDecimal("100")
+        record.instalments = 6
+        record.purpose = holder.marker
+        record.status = "DRAFT"
+        record.createdAt = now
+        record.createdBy = holder.admin
+        record.updatedAt = now
+        record.updatedBy = holder.admin
+        record.insert()
+        return record.id!!
+    }
+
+    /** A real file, so that a tenant reads its own. */
+    private fun file(
+        holder: ShareAccountSeeder.Holder,
+        application: UUID,
+    ): UUID =
+        TenantDataScope.within(holder.organisation) {
+            documents
+                .add(
+                    LendingActor(holder.admin, holder.organisation),
+                    LoanApplicationTarget(application, 0),
+                    LoanDocumentType.OTHER,
+                    LoanFile("%PDF-1.7 segregation".toByteArray(), "application/pdf"),
+                ).documentId
+        }
 
     private fun figure(holder: ShareAccountSeeder.Holder): UUID {
         val now = OffsetDateTime.now()

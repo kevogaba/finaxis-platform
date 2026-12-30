@@ -566,6 +566,10 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.lending.delinquentInterestCapped() },
                 RegulatoryParameterCatalog.LOAN_DELINQUENT_AFTER_DAYS to
                     { s: PolicySnapshot -> s.lending.loanDelinquentAfterDays() },
+                RegulatoryParameterCatalog.LOAN_APPLICATION_REQUIRED_FIELDS to
+                    { s: PolicySnapshot -> s.lending.loanApplicationRequiredFields() },
+                RegulatoryParameterCatalog.LOAN_DECISION_DAYS to
+                    { s: PolicySnapshot -> s.lending.loanDecisionDays() },
             )
     }
 }

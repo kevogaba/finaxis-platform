@@ -774,6 +774,10 @@ finaxis:
         - method: GET
           path: /api/v1/dividend-declarations/*/capital-evidence
           policy: member-document-content
+        # A file of a loan application (#608).
+        - method: GET
+          path: /api/v1/loan-applications/*/documents/*/content
+          policy: member-document-content
         - method: GET
           path: /api/v1/**
           policy: tenant-read

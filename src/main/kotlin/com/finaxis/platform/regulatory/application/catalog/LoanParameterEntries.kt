@@ -2,6 +2,7 @@ package com.finaxis.platform.regulatory.application.catalog
 
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.DECISION
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.INSTRUMENT
+import com.finaxis.platform.regulatory.application.policy.LoanApplicationField
 import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
 import java.math.BigDecimal
 
@@ -64,6 +65,27 @@ internal object LoanParameterEntries {
             maximum = MAXIMUM_NOTICE_DAYS,
         )
 
+    private val loanApplicationRequiredFields =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.LOAN_APPLICATION_REQUIRED_FIELDS,
+            valueType = RegulatoryParameterValueType.ENUM,
+            unit = "",
+            owningEpic = EPIC,
+            description = "What a loan application has to state.",
+            citationForms = setOf(INSTRUMENT, DECISION),
+            list = true,
+            maximumItems = LoanApplicationField.entries.size,
+            allowedValues = LoanApplicationField.entries.map { it.name },
+        )
+
+    private val loanDecisionDays =
+        period(
+            key = RegulatoryParameterCatalog.LOAN_DECISION_DAYS,
+            unit = "days",
+            description = "The days within which a loan application has to be decided.",
+            maximum = MAXIMUM_NOTICE_DAYS,
+        )
+
     /** Every definition, in the ERD's order. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -74,6 +96,8 @@ internal object LoanParameterEntries {
             loanProductNeedsAuthority,
             delinquentInterestCapped,
             loanDelinquentAfterDays,
+            loanApplicationRequiredFields,
+            loanDecisionDays,
         )
 
     /** A whole number of months or days, from 1 to [maximum]. */

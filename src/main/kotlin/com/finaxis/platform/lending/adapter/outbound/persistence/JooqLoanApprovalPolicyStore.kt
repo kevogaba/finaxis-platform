@@ -98,6 +98,17 @@ class JooqLoanApprovalPolicyStore(
             forUpdate = false,
         )
 
+    override fun stageIds(
+        organisationId: UUID,
+        policyId: UUID,
+    ): Map<PolicyStage, UUID> =
+        dsl
+            .selectFrom(APPROVAL_POLICY_STAGE)
+            .where(APPROVAL_POLICY_STAGE.ORGANISATION_ID.eq(organisationId))
+            .and(APPROVAL_POLICY_STAGE.APPROVAL_POLICY_ID.eq(policyId))
+            .fetch()
+            .associate { toStage(it) to checkNotNull(it.id) }
+
     override fun decide(
         policy: LoanApprovalPolicy,
         to: DecisionStatus,

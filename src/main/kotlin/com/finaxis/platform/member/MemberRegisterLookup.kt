@@ -6,6 +6,8 @@ import java.util.UUID
 data class RegisteredMember(
     val memberNumber: String,
     val homeBranchId: UUID,
+    /** Whether their personal data was erased: nothing personal is written down for them again. */
+    val erased: Boolean = false,
 )
 
 /** Reads the register for a product. It asks no permission; the product authorises its own act. */

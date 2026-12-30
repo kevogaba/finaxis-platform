@@ -110,26 +110,16 @@ internal class LoanProductFixture(
         accountClass: String,
     ): UUID = schema.insertAccount(society.tenant.id, code, accountClass)
 
-    /** An approved policy [code], in force from [from], under which one person decides. */
+    /** An approved policy [code], in force from [from]; one person of the board decides. */
     fun approvedPolicy(
         tenant: Tenant,
         from: LocalDate,
         code: String = "STANDARD",
+        stages: List<PolicyStage> = listOf(BOARD),
     ): UUID {
         val policies = bean<LoanApprovalPolicyService>()
-        val stage =
-            PolicyStage(
-                sequence = 1,
-                type = LoanStageType.BOARD,
-                band = AmountBand(BigDecimal.ZERO, null),
-                flags = emptySet(),
-                scope = StageScope.TENANT,
-                quorum = 1,
-                rejectionRule = StageRejectionRule.ANY_REJECTS,
-                mayOverrideAppraisal = false,
-            )
         return withRequestContext {
-            val terms = LoanPolicyTerms(code, "Standard", from, listOf(stage))
+            val terms = LoanPolicyTerms(code, "Standard", from, stages)
             val id = policies.propose(LendingActor(tenant.maker, tenant.id), terms).id
             policies.approve(LendingActor(tenant.checker, tenant.id), id).id
         }
@@ -271,9 +261,21 @@ internal class LoanProductFixture(
 
     private inline fun <reified T : Any> bean(): T = context.getBean(T::class.java)
 
-    private companion object {
-        val NIL = UUID(0, 0)
-        val LEDGER =
+    companion object {
+        /** The stage of the board, for every loan. */
+        val BOARD =
+            PolicyStage(
+                sequence = 1,
+                type = LoanStageType.BOARD,
+                band = AmountBand(BigDecimal.ZERO, null),
+                flags = emptySet(),
+                scope = StageScope.TENANT,
+                quorum = 1,
+                rejectionRule = StageRejectionRule.ANY_REJECTS,
+                mayOverrideAppraisal = false,
+            )
+        private val NIL = UUID(0, 0)
+        private val LEDGER =
             listOf(
                 "bylaw.propose",
                 "bylaw.approve",

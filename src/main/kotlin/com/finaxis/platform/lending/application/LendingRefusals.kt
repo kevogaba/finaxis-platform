@@ -1,7 +1,10 @@
 package com.finaxis.platform.lending.application
 
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.lending.LendingBranchVisibility
 import com.finaxis.platform.lending.LendingTenantLookup
 import java.time.LocalDate
 import java.util.UUID
@@ -15,6 +18,16 @@ internal fun invalid(
     detail: String,
     field: String? = null,
 ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail, field = field)
+
+/**
+ * What a caller is told about a record they cannot have: a holder of the whole tenant learns that
+ * it does not exist, anybody else only that they may not.
+ */
+internal fun unseen(visibility: LendingBranchVisibility): RuntimeException =
+    when (visibility) {
+        is LendingBranchVisibility.TenantWide -> ResourceNotFoundException()
+        is LendingBranchVisibility.Branches -> ForbiddenOperationException()
+    }
 
 internal fun conflict(
     code: String,

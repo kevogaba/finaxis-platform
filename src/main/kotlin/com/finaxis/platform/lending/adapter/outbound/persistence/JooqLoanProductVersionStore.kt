@@ -79,6 +79,26 @@ class JooqLoanProductVersionStore(
             forUpdate,
         )
 
+    override fun inForce(
+        organisationId: UUID,
+        productId: UUID,
+        date: LocalDate,
+    ): LoanProductVersion? =
+        fetchOne(
+            organisationId,
+            DSL.and(
+                LOAN_PRODUCT_VERSION.LOAN_PRODUCT_ID.eq(productId),
+                LOAN_PRODUCT_VERSION.STATUS.`in`(
+                    DecisionStatus.APPROVED.name,
+                    DecisionStatus.SUPERSEDED.name,
+                ),
+                LOAN_PRODUCT_VERSION.EFFECTIVE_FROM.le(date),
+                LOAN_PRODUCT_VERSION.EFFECTIVE_TO.isNull
+                    .or(LOAN_PRODUCT_VERSION.EFFECTIVE_TO.ge(date)),
+            ),
+            forUpdate = false,
+        )
+
     override fun decide(
         version: LoanProductVersion,
         to: DecisionStatus,

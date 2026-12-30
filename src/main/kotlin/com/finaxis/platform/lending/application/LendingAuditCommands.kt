@@ -40,11 +40,29 @@ object LendingAuditCommands {
                 },
         )
 
-    /** The creation of [resource], something nobody has to decide on. */
+    /** The creation of [resource], an act nobody has to decide on; [more] adds its facts. */
     fun created(
         action: String,
         actorId: UUID,
         resource: CreatedRecord,
+        more: Map<String, Any> = emptyMap(),
+    ): AuditCommand = on(action, actorId, resource, more, AuditOutcome.SUCCESS)
+
+    /** An act on [resource] that was refused with [refusalCode]. */
+    fun denied(
+        action: String,
+        actorId: UUID,
+        resource: CreatedRecord,
+        refusalCode: String,
+    ): AuditCommand =
+        on(action, actorId, resource, mapOf("refusalCode" to refusalCode), AuditOutcome.DENIED)
+
+    private fun on(
+        action: String,
+        actorId: UUID,
+        resource: CreatedRecord,
+        more: Map<String, Any>,
+        outcome: AuditOutcome,
     ): AuditCommand =
         AuditCommand(
             actorType = ACTOR_TYPE_USER,
@@ -53,9 +71,9 @@ object LendingAuditCommands {
             action = action,
             resourceType = resource.resourceType,
             resourceId = resource.id.toString(),
-            outcome = AuditOutcome.SUCCESS,
+            outcome = outcome,
             severity = AuditSeverity.HIGH,
-            metadata = resource.auditFacts(),
+            metadata = resource.auditFacts() + more,
         )
 
     private const val ACTOR_TYPE_USER = "USER"

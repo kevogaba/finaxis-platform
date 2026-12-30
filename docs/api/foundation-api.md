@@ -3344,6 +3344,48 @@ It doesn't say whether a member may have the loan. A loan the product does not h
 too small for its charges or for so many instalments, is `422` `lending.quote_invalid` with the
 `field`.
 
+### Loan applications (#608)
+
+**A member asks for a loan, and an officer writes it down** (ADR 0069 N4). Whoever wrote a draft
+down is the only one who changes it and its files; anyone who may write one down at that branch
+submits it or takes it back. Submitting it fixes who looks at it: a stage for each part of the product's route and of the approval policy, for
+that amount and that applicant. Reads and writes hold tenant-wide or at the application's branch,
+which is the member's home branch. A mutation answers `{id, status, row_version}` only.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/loan-applications?status&member_id&branch_id&overdue&page&size` | `loan.view` | `200` page, newest first; `overdue` keeps those past the day the law wants a decision |
+| `GET /api/v1/loan-applications/{loan_application_id}` | `loan.view` | `200` with the stages of every round |
+| `GET .../{loan_application_id}/finances` | `loan_finances.view`, or the writer of a draft | `200`; each reading is audited |
+| `POST /api/v1/loan-applications` `{member_id, loan_product_id, answers}` | `loan_application.capture` | `201` a draft |
+| `PUT .../{loan_application_id}` `{row_version, answers}` | as above; the writer only | `200` |
+| `POST .../{loan_application_id}/submit` `{row_version}` | `loan_application.capture` | `200` |
+| `POST .../{loan_application_id}/withdraw` `{row_version, reason}` | `loan_application.capture`; while it is a draft or in review | `200` |
+| `GET .../{loan_application_id}/documents` | `loan.view` | `200` the files, and whether you may open them |
+| `POST .../documents/{document_type}?row_version` (the file as the body) | `loan_application.capture`; the writer only while it is a draft | `201` with the application's new `row_version` |
+| `POST .../documents/{loan_document_id}/remove` `{row_version}` | the writer of a draft | `200` |
+| `GET .../documents/{loan_document_id}/content` | `loan_finances.view`, or the writer of a draft | `200` the file; each opening is audited |
+
+`answers` is `{amount, instalments, purpose, economic_sector, insider_declared, credit_consent,
+finances}`, and `finances` is `{marital_status, dependants, monthly_income, monthly_deductions,
+monthly_expenses, assets_value, other_loans}`, stored encrypted. Finances left out of a change stay
+as they were; an empty `other_loans` says that there are none. Files are JPEG, PNG or PDF of at most
+5 MiB, at most 20 for an application; an `AGREEMENT` comes with the acceptance of the offer.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `lending.application_not_captor` | Somebody else wrote the draft down |
+| `409` | `lending.application_stale`, `lending.application_wrong_state` | It changed since it was read, or its state does not allow the act |
+| `409` | `lending.member_not_eligible` | The member's standing does not allow a loan |
+| `409` | `lending.document_limit_reached` | The application holds 20 files |
+| `409` | `regulatory.parameter_missing` | The pack does not state the application keys ([publishing them](../operations/publish-loan-keys.md)) |
+| `422` | `lending.application_incomplete` | Submission asks for more; each `field` that is missing is named |
+| `422` | `lending.application_invalid` | An answer is out of range or beyond the product's terms |
+| `409` | `lending.product_not_in_force`, `lending.policy_not_in_force` | The product has no terms in force, or its approval policy no version |
+| `422` | `lending.product_not_found`, `lending.member_not_found` | The society has no such product, or no such admitted member |
+| `422` | `lending.document_type_not_allowed` | This kind of file is not added here |
+| `503` | `document_store.unavailable` | The document store cannot be used; try again |
+
 ### Lending set-up (#606)
 
 **Who decides on which loans, who is an insider, and the society's core capital** (ADR 0069 N2, N3,

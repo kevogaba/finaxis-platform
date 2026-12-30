@@ -27,6 +27,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
+import com.finaxis.platform.lending.application.applications.LoanDocumentService
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.TenantMarket
 import com.finaxis.platform.lifecycle.application.BranchProvisioningService
@@ -154,6 +155,7 @@ data class SeedingServices(
     val dividends: DividendApprovalService,
     val interestPayments: InterestPaymentService,
     val unclaimedCases: UnclaimedCaseService,
+    val loanDocuments: LoanDocumentService,
     val payoutAccounts: MemberPayoutAccountService,
     val files: DocumentStore,
 ) {
@@ -202,6 +204,7 @@ data class SeedingServices(
                 dividends = context.getBean(DividendApprovalService::class.java),
                 interestPayments = context.getBean(InterestPaymentService::class.java),
                 unclaimedCases = context.getBean(UnclaimedCaseService::class.java),
+                loanDocuments = context.getBean(LoanDocumentService::class.java),
                 payoutAccounts = context.getBean(MemberPayoutAccountService::class.java),
                 files = context.getBean(DocumentStore::class.java),
             )
@@ -258,6 +261,7 @@ class SegregationSeeder(
             services.dividends,
             services.interestPayments,
             services.unclaimedCases,
+            services.loanDocuments,
             services.businessDates,
         )
 
@@ -355,6 +359,8 @@ class SegregationSeeder(
             "till_row_version" to "0",
             "payout_row_version" to "0",
             "document_type" to MemberDocumentType.ID_SCAN.name,
+            "loan_document_type" to "OTHER",
+            "loan_application_row_version" to "1",
         )
 
     /**
