@@ -1,5 +1,6 @@
 package com.finaxis.platform.deposits.domain
 
+import java.time.YearMonth
 import java.util.UUID
 
 /** The source references that deposits gives its own movements; no payment may use one. */
@@ -14,9 +15,10 @@ object DepositReferences {
     private const val DECLARED = "bosa-interest:"
     private const val DIVIDEND = "dividend:"
     private const val WITHDRAWAL = "withdrawal:"
+    private const val CHARGE = "charge:"
 
     private val RESERVED =
-        listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED, DIVIDEND, WITHDRAWAL)
+        listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED, DIVIDEND, WITHDRAWAL, CHARGE)
 
     /** Whether [reference] looks like one of these. */
     fun isReserved(reference: String): Boolean = RESERVED.any(reference::startsWith)
@@ -50,6 +52,15 @@ object DepositReferences {
 
     /** The withdrawal [withdrawalId] and its payout. */
     fun withdrawal(withdrawalId: UUID): String = "$WITHDRAWAL$withdrawalId"
+
+    /** The charge for the withdrawal [withdrawalId]. */
+    fun withdrawalCharge(withdrawalId: UUID): String = "$CHARGE$WITHDRAWAL$withdrawalId"
+
+    /** The charge of [kind] for [month], once for each account. */
+    fun monthCharge(
+        kind: MonthChargeKind,
+        month: YearMonth,
+    ): String = "$CHARGE${kind.name.lowercase()}:$month"
 
     /** The withdrawal that [reference], made by [withdrawal], names, or null for another one. */
     fun withdrawalOf(reference: String): UUID? =

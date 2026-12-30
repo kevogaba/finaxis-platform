@@ -41,6 +41,20 @@ class DepositClearing(
         version: DepositProductVersion,
         event: DepositPostingEvent,
         date: LocalDate,
+    ): Boolean = creditsOnly(version, event, date, GlAccountDesignation.PAYOUTS_CLEARING)
+
+    /** Whether [event] under [version] on [date] credits the receipts clearing account only. */
+    fun givesToReceipts(
+        version: DepositProductVersion,
+        event: DepositPostingEvent,
+        date: LocalDate,
+    ): Boolean = creditsOnly(version, event, date, GlAccountDesignation.RECEIPTS_CLEARING)
+
+    private fun creditsOnly(
+        version: DepositProductVersion,
+        event: DepositPostingEvent,
+        date: LocalDate,
+        account: GlAccountDesignation,
     ): Boolean =
         mappingSets.postsOnly(
             version.organisationId,
@@ -51,6 +65,6 @@ class DepositClearing(
                 side = PostingSide.CREDIT,
             ),
             date,
-            GlAccountDesignation.PAYOUTS_CLEARING,
+            account,
         )
 }

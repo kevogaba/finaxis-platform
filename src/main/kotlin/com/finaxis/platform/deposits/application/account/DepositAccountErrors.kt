@@ -89,6 +89,9 @@ object DepositAccountErrors {
     /** The product does not send its money to the payouts clearing account (409). */
     const val NOT_CLEARED_BY_PAYOUTS = "deposits.not_cleared_by_payouts"
 
+    /** The product does not send its money to the receipts clearing account (409). */
+    const val NOT_CLEARED_TO_RECEIPTS = "deposits.not_cleared_to_receipts"
+
     /** The account no longer holds what the movement added (409). */
     const val REVERSAL_EXCEEDS_BALANCE = "deposits.reversal_exceeds_balance"
 

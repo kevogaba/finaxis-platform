@@ -7,10 +7,11 @@
  * the products and their versioned terms, #588 the accounts and the one writer of a balance, #591
  * the opening balances and the proof of both control accounts, #592 the daily interest on savings
  * and #593 the yearly interest on member deposits, which is declared, approved, posted and paid.
- * The base package is what other modules may use: {@code iam} implements {@code
- * DepositPermissionGuard} and {@code lifecycle} implements {@code DepositTenantLookup} there, and
- * this module depends on neither. It depends on {@code shares} for one thing: it pays a dividend
- * into savings (#594).
+ * #595 pays savings out, #596 holds the fixed and call deposits, and #597 the charges and the
+ * standing instructions. The base package is what other modules may use: {@code iam} implements
+ * {@code DepositPermissionGuard} and {@code lifecycle} implements {@code DepositTenantLookup}
+ * there, and this module depends on neither. It depends on {@code shares} for one thing: it pays a
+ * dividend into savings (#594).
  *
  * <p>BIAN: Savings Account (adapted), Term Deposit (adapted). See
  * docs/architecture/bian-service-landscape.md.

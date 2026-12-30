@@ -20,6 +20,15 @@ data class DepositCharges(
     fun stated(): List<BigDecimal> = listOfNotNull(withdrawal, monthly, belowMinimum)
 }
 
+/** What is charged once a month is over (ADR 0068 N8). */
+enum class MonthChargeKind {
+    /** For keeping the account. */
+    MONTHLY,
+
+    /** For ending the month below the least the account should hold. */
+    BELOW_MINIMUM,
+}
+
 /**
  * The terms a version states, from [effectiveFrom] until a successor starts. Which of them a
  * product may state is its family's and its type's: [FamilyPolicy.problemWith].

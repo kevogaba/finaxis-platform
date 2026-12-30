@@ -17,6 +17,7 @@ import com.finaxis.platform.deposits.DepositPledge
 import com.finaxis.platform.deposits.PledgeKind
 import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.deposits.domain.BosaPolicy
+import com.finaxis.platform.deposits.domain.DepositCharges
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.DepositTerms
@@ -251,6 +252,28 @@ class DepositWithdrawalServiceIntegrationTests(
         assertEquals("RETURNED", statusOf(paid.id))
         assertFailsWith<IllegalStateException> { giveBack(at, paid) }
         assertAmount("1000", balanceOf(at.savings))
+    }
+
+    @Test
+    fun `a withdrawal costs its charge, which comes back when the money did not arrive`() {
+        val at = Setting()
+        val charged =
+            at.product { it.copy(charges = DepositCharges(withdrawal = BigDecimal("50"))) }
+        val account = at.funded(product = charged)
+
+        val paid = at.withdraw("400", account)
+        assertAmount("550", balanceOf(account))
+        val rest = at.withdraw("530", account)
+        // What is missing of a charge is not owed.
+        assertAmount("0", balanceOf(account))
+        val payout =
+            dsl.fetchSingle(PAYOUT_INSTRUCTION, PAYOUT_INSTRUCTION.ID.eq(paid.payment?.payoutId))
+        assertAmount("400", payout.amount!!)
+
+        giveBack(at, rest)
+        assertAmount("550", balanceOf(account))
+        giveBack(at, paid)
+        assertAmount("1000", balanceOf(account))
     }
 
     @Test

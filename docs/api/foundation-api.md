@@ -3433,6 +3433,37 @@ gets a message. Ending early costs the part of the interest the product states
 | `409` | `deposits.interest_behind` | An early ending waits until yesterday's interest is worked out |
 | `422` | `deposits.term_length_invalid`, `deposits.term_instruction_invalid`, `deposits.signatories_insufficient` | |
 
+### Paying from savings and standing instructions (#597)
+
+**What a member owes may be paid with their savings, and a member may have money moved out of an
+account again and again** (ADR 0068 N8).
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/deposits/savings-accounts/{id}/obligation-payments` `{obligation, amount}` | `savings.transfer` | `201` `{movement_id, value_date}` |
+| `POST /api/v1/deposits/savings-accounts/{id}/standing-instructions` `{kind, amount, target, frequency, starts_on, ends_on, retries}` | `savings.maintain`, and what moving the money takes: `savings.transfer`, or `savings.withdraw` for `PAYOUT` | `201`, `ACTIVE` |
+| `GET /api/v1/deposits/savings-accounts/{id}/standing-instructions?page&size` | `savings.view` | `200` page, newest first |
+| `GET .../standing-instructions/{standing_instruction_id}/runs?page&size` | `savings.view` | `200` page, latest due date first |
+| `POST .../standing-instructions/{standing_instruction_id}/pause`, `/resume`, `/end` | `savings.maintain` | `200` |
+
+`obligation` is `FEE`, `LOAN` or `SHARES`; without it the by-laws' order decides. No more than is owed
+is taken, and never into a deposit.
+
+`FIXED_AMOUNT` moves `amount` and `SWEEP_ABOVE` all that is above it. `target`
+`{type, account_id, obligation, signed_by}` is another account of the member (`DEPOSIT_ACCOUNT`), what
+they owe (`OBLIGATION`) or the member (`PAYOUT`, `signed_by` as for a withdrawal). The first due date
+is after today; `frequency` is `WEEKLY`, `MONTHLY`, `QUARTERLY` or `YEARLY`. Each due date is carried
+out once, when the business date has reached it. One that is refused is tried again on up to `retries`
+(0 to 5) more days, then its run is `FAILED` with the code of the refusal and the member gets a
+message. Another amount or target is another instruction.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `409` | `deposits.instruction_account_invalid` | A fixed or call deposit takes no instruction |
+| `422` | `deposits.instruction_target_invalid` | The target is not the member's, is the account itself, or cannot take the money |
+| `422` | `deposits.instruction_schedule_invalid` | It starts today or before, ends before it starts, or states more than 5 retries |
+| `409` | `deposits.instruction_state_invalid` | It has ended, is not in the state the act needs, or has no due date left |
+
 ### Deposit and savings openings (#591)
 
 **What members' accounts held when the society moved to Finaxis** (ADR 0068 N14), stated behind a

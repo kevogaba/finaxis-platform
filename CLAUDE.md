@@ -631,6 +631,17 @@ terms that are over (`TermMaturities`, `TermSettlement`, no permission check): i
 and rolls, moves or pays the money; one whose instruction cannot be followed becomes `MATURED` and
 the member is told. Ending one early is the account request `END_TERM` (`TermEndings`): the member
 keeps the product's `early_interest_percent` of the interest, never less than the principal.
+#597 built the charges and standing instructions (`V134`): the terms state a charge for a withdrawal
+(posted with it, and returned with it), for a month and for a month that ended below the minimum
+(`MonthCharges`, no permission check, one caller, once an account and month); a charge takes no more
+than is available and what is missing is not owed. `StandingInstructionService` (`savings.maintain`;
+`.../savings-accounts/{id}/standing-instructions`) records what a member wants moved again and again,
+a fixed amount or all above one, to another account of theirs, to what they owe or to themselves;
+`StandingInstructionExecution` (no permission check, one caller) carries out each due date once when
+a day ends, tries a refused one again for `retries` days and then tells the member. **Savings pay
+what a member owes through the port `MemberObligationPayments`** (`common::payments`, implemented by
+`payments`), in one posting (`SAVINGS_TO_OBLIGATION`), by staff at
+`POST .../savings-accounts/{id}/obligation-payments` or by an instruction, and never a deposit.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2350,6 +2361,13 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `ENDED_EARLY`; one running per account; a rollover is a new row), `deposit_opening_line.term_*`
   and the messages of `member.deposit.matured`. The application role holds `SELECT, INSERT` and a
   column-level `UPDATE` of the calling, the instruction and the ending, never the principal or rate.
+- `V134__standing_instructions.sql` — **three tables, default templates, no permission, no trigger**
+  (#597, ADR 0068 N8): `standing_instruction` (`ACTIVE`, `PAUSED`, `ENDED`) and
+  `standing_instruction_run` (one row a due date), `deposit_charge_run` (how far a month's charges
+  are, so nobody is charged a past month again), and the messages of
+  `member.standing_instruction.failed` and `member.deposits.behind` (#598). The application role
+  holds `SELECT, INSERT` and a column-level `UPDATE` of an instruction's next date and status and of
+  what the two runs came to.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2494,6 +2512,7 @@ permissions).
 `V131` is the yearly BOSA interest (three tables, two permissions).
 `V132` is the withdrawals of savings (one table, one column, one permission).
 `V133` is the fixed and call deposits (one table, five columns, default messages).
+`V134` is the standing instructions and month-end charges of savings (three tables, default messages).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

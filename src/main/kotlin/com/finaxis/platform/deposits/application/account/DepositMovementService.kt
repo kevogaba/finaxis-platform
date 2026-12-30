@@ -83,6 +83,31 @@ data class WithdrawDepositCommand(
     override fun toString(): String = "WithdrawDepositCommand(withdrawalId=$withdrawalId)"
 }
 
+/** Money to pay what a member owes, whom the caller has judged and holds. */
+data class PayOwedCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val transferId: UUID,
+    val accountId: UUID,
+    val amount: BigDecimal,
+    /** The business date the caller holds. */
+    val today: LocalDate,
+) {
+    override fun toString(): String = "PayOwedCommand(transferId=$transferId)"
+}
+
+/** What the product charges an account for one act, named for good by [reference]. */
+data class ChargeDepositCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val accountId: UUID,
+    val charge: BigDecimal,
+    val reference: String,
+    val mappingSetId: UUID,
+) {
+    override fun toString(): String = "ChargeDepositCommand(reference=$reference)"
+}
+
 /** Money of the member's own that arrives from elsewhere in the module, named for good. */
 data class ReceiveDepositCommand(
     val organisationId: UUID,
@@ -115,7 +140,7 @@ data class DepositTransfer(
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-@Suppress("LongParameterList") // What one movement reads and writes.
+@Suppress("LongParameterList", "TooManyFunctions") // What a movement needs, one method a kind.
 class DepositMovementService(
     private val members: DepositMembers,
     private val products: DepositProductStore,
@@ -188,20 +213,7 @@ class DepositMovementService(
                 "The account no longer has the money this movement added, or it is pledged.",
             )
         }
-        val receipt = ledger.reversal(account, movement, actorId)
-        return record(
-            DepositAuditActions.MOVEMENT_REVERSE,
-            account,
-            NewDepositMovement(
-                type = DepositMovementType.REVERSAL,
-                amount = movement.amount.negate(),
-                valueDate = receipt.businessDate,
-                sourceReference = reversalReference(movement),
-                journalEntryId = receipt.journalEntryId,
-                actorId = actorId,
-                reversesMovementId = movement.id,
-            ),
-        )
+        return takeBack(account, movement, actorId)
     }
 
     /**
@@ -212,40 +224,102 @@ class DepositMovementService(
     fun withdraw(command: WithdrawDepositCommand): DepositMovement {
         val account =
             checkNotNull(positions.lockAccount(command.organisationId, command.accountId))
-        val reference = DepositReferences.withdrawal(command.withdrawalId)
-        positions.movementBySource(account, reference)?.let { return it }
         val event =
             FamilyPolicy.of(account.family).withdrawalEvent
                 ?: conflict(
                     DepositAccountErrors.WITHDRAWAL_NOT_ALLOWED,
                     "These deposits are not paid out before the member leaves.",
                 )
-        val terms = checks.requirePaysOut(account, command.amount, command.today)
+        return takeOut(
+            account,
+            Outgoing(
+                action = DepositAuditActions.MOVEMENT_WITHDRAW,
+                type = DepositMovementType.WITHDRAWAL,
+                event = event,
+                amount = command.amount,
+                reference = DepositReferences.withdrawal(command.withdrawalId),
+                actorId = command.actorId,
+                today = command.today,
+                signedBy = command.signedBy,
+            ),
+        )
+    }
+
+    /**
+     * Takes money out of an account into receipts clearing, where what the member owes takes it
+     * from in the same transaction (N8).
+     */
+    fun payOwed(command: PayOwedCommand): DepositMovement {
+        val account =
+            checkNotNull(positions.lockAccount(command.organisationId, command.accountId))
+        val event =
+            FamilyPolicy.of(account.family).obligationEvent
+                ?: conflict(
+                    DepositAccountErrors.TRANSFER_NOT_ALLOWED,
+                    "Money does not leave these deposits before the member does.",
+                )
+        return takeOut(
+            account,
+            Outgoing(
+                action = DepositAuditActions.MOVEMENT_TRANSFER,
+                type = DepositMovementType.TRANSFER_OUT,
+                event = event,
+                amount = command.amount,
+                reference = DepositReferences.transfer(command.transferId),
+                actorId = command.actorId,
+                today = command.today,
+            ),
+        )
+    }
+
+    /**
+     * Charges an account, once for each reference, as much of the charge as it has available, or
+     * answers null when it has nothing: what is missing is not owed (N8).
+     */
+    fun charge(command: ChargeDepositCommand): DepositMovement? {
+        val account =
+            checkNotNull(positions.lockAccount(command.organisationId, command.accountId))
+        positions.movementBySource(account, command.reference)?.let { return it }
+        val amount = command.charge.min(account.available)
+        if (amount.signum() <= 0) return null
         val receipt =
             ledger.post(
                 DepositPosting(
                     account = account,
-                    event = event,
-                    amount = command.amount,
-                    reference = reference,
-                    mappingSetId = terms.mappingSetId,
+                    event = DepositPostingEvent.SAVINGS_CHARGE,
+                    amount = amount,
+                    reference = command.reference,
+                    mappingSetId = command.mappingSetId,
                     actorId = command.actorId,
                 ),
             )
-        check(!receipt.replayed) { "The ledger holds a withdrawal that has no movement." }
+        check(!receipt.replayed) { "The ledger holds a charge that has no movement." }
         return record(
-            DepositAuditActions.MOVEMENT_WITHDRAW,
+            DepositAuditActions.MOVEMENT_CHARGE,
             account,
             NewDepositMovement(
-                type = DepositMovementType.WITHDRAWAL,
-                amount = command.amount.negate(),
+                type = DepositMovementType.CHARGE,
+                amount = amount.negate(),
                 valueDate = receipt.businessDate,
-                sourceReference = reference,
+                sourceReference = command.reference,
                 journalEntryId = receipt.journalEntryId,
                 actorId = command.actorId,
             ),
-            command.signedBy,
         )
+    }
+
+    /** Gives back what [charge] named, if anything was taken and is not given back yet. */
+    fun returnCharge(
+        organisationId: UUID,
+        actorId: UUID,
+        accountId: UUID,
+        reference: String,
+    ) {
+        val account = checkNotNull(positions.lockAccount(organisationId, accountId))
+        val charge = positions.movementBySource(account, reference) ?: return
+        if (positions.movementBySource(account, reversalReference(charge)) == null) {
+            takeBack(account, charge, actorId)
+        }
     }
 
     /**
@@ -328,6 +402,60 @@ class DepositMovementService(
                 ),
             )
         return ReceivedDeposit(movement, receipt)
+    }
+
+    private fun takeOut(
+        account: DepositAccount,
+        out: Outgoing,
+    ): DepositMovement {
+        positions.movementBySource(account, out.reference)?.let { return it }
+        val terms = checks.requirePaysOut(account, out.amount, out.today)
+        val receipt =
+            ledger.post(
+                DepositPosting(
+                    account = account,
+                    event = out.event,
+                    amount = out.amount,
+                    reference = out.reference,
+                    mappingSetId = terms.mappingSetId,
+                    actorId = out.actorId,
+                ),
+            )
+        check(!receipt.replayed) { "The ledger holds a withdrawal that has no movement." }
+        return record(
+            out.action,
+            account,
+            NewDepositMovement(
+                type = out.type,
+                amount = out.amount.negate(),
+                valueDate = receipt.businessDate,
+                sourceReference = out.reference,
+                journalEntryId = receipt.journalEntryId,
+                actorId = out.actorId,
+            ),
+            out.signedBy,
+        )
+    }
+
+    private fun takeBack(
+        account: DepositAccount,
+        movement: DepositMovement,
+        actorId: UUID,
+    ): DepositMovement {
+        val receipt = ledger.reversal(account, movement, actorId)
+        return record(
+            DepositAuditActions.MOVEMENT_REVERSE,
+            account,
+            NewDepositMovement(
+                type = DepositMovementType.REVERSAL,
+                amount = movement.amount.negate(),
+                valueDate = receipt.businessDate,
+                sourceReference = reversalReference(movement),
+                journalEntryId = receipt.journalEntryId,
+                actorId = actorId,
+                reversesMovementId = movement.id,
+            ),
+        )
     }
 
     private fun lockBoth(command: TransferDepositCommand): Pair<DepositAccount, DepositAccount> {
@@ -467,6 +595,18 @@ class DepositMovementService(
     private data class ReadyCredit(
         val toOpen: DepositProduct?,
         val mappingSetId: UUID,
+    )
+
+    /** Money that leaves an account, and what it is called. */
+    private data class Outgoing(
+        val action: String,
+        val type: DepositMovementType,
+        val event: DepositPostingEvent,
+        val amount: BigDecimal,
+        val reference: String,
+        val actorId: UUID,
+        val today: LocalDate,
+        val signedBy: Set<UUID> = emptySet(),
     )
 
     private companion object {

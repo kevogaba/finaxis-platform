@@ -396,6 +396,7 @@ class ApplicationRolePrivilegesTests(
                 "deposit_account",
                 "deposit_account_request",
                 "deposit_balance",
+                "deposit_charge_run",
                 "deposit_hold",
                 "deposit_opening_line",
                 "deposit_product",
@@ -409,6 +410,8 @@ class ApplicationRolePrivilegesTests(
                 "share_product_version",
                 "share_reversal",
                 "share_transfer",
+                "standing_instruction",
+                "standing_instruction_run",
             )
 
         /** Every table the application may only append to or delete from, never `UPDATE`. */

@@ -8,6 +8,7 @@ import com.finaxis.platform.deposits.application.invalid
 import com.finaxis.platform.deposits.application.product.DepositProductVersionStore
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositReferences
+import com.finaxis.platform.deposits.domain.DepositTerms
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -48,7 +49,7 @@ class WithdrawalPayments(
     fun pay(order: WithdrawalOrder): WithdrawalPayment {
         val account = order.account
         requireMember(order)
-        requireProduct(account, order.member.businessDate)
+        val terms = requireProduct(account, order.member.businessDate)
         val movement =
             movements.withdraw(
                 WithdrawDepositCommand(
@@ -78,6 +79,18 @@ class WithdrawalPayments(
                     tellerDecides = true,
                 ),
             )
+        terms.charges?.withdrawal?.let { charge ->
+            movements.charge(
+                ChargeDepositCommand(
+                    organisationId = account.organisationId,
+                    actorId = order.actorId,
+                    accountId = account.id,
+                    charge = charge,
+                    reference = DepositReferences.withdrawalCharge(order.withdrawalId),
+                    mappingSetId = terms.mappingSetId,
+                ),
+            )
+        }
         return WithdrawalPayment(movement.id, ticket.payoutId, ticket.channel, order.signedBy)
     }
 
@@ -96,11 +109,11 @@ class WithdrawalPayments(
         }
     }
 
-    /** Requires a withdrawal left this month, and that payouts find the money. */
+    /** Requires a withdrawal left this month and that payouts find the money; answers the terms. */
     private fun requireProduct(
         account: DepositAccount,
         today: LocalDate,
-    ) {
+    ): DepositTerms {
         val version =
             versions.inForce(
                 FamilyScope(account.organisationId, account.family),
@@ -124,5 +137,6 @@ class WithdrawalPayments(
                 "The product must send withdrawals to the payouts clearing account.",
             )
         }
+        return version.terms
     }
 }
