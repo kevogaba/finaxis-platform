@@ -1,10 +1,6 @@
 package com.finaxis.platform.lending.application.accounts
 
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.lending.domain.LoanMovementType
-import com.finaxis.platform.lending.domain.LoanParts
-import com.finaxis.platform.lending.domain.LoanPostingEvent
-import com.finaxis.platform.lending.domain.LoanReferences
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -24,11 +20,11 @@ data class LoanBatch(
 }
 
 /**
- * Keeps loans up to date (ADR 0069 N7, N8): the interest of every day that is over and the charges
- * that fell due. An act on a loan locks it here first, so it never waits for the daily run, which
- * does the same for many loans at once. Both start from how far a loan is, so nothing is earned or
- * charged twice. What a loan earns by itself needs no audit row: the balance and the movement say
- * it, and nobody decided it.
+ * Keeps loans up to date (ADR 0069 N7, N8): the interest of every day that is over, the charges
+ * that fell due and the penalties. An act on a loan locks it here first, so it never waits for the
+ * daily run, which does the same for many loans at once. Both start from how far a loan is, so
+ * nothing is earned or charged twice. What a loan earns by itself needs no audit row: the balance
+ * and the movement say it, and nobody decided it.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -61,20 +57,19 @@ class LoanUpkeep(
     ): LoanAccount {
         val now = today.of(loan)
         if (now.earned !== loan) earnings.keep(listOf(now.earned), actorId)
-        if (now.charges.isEmpty()) return now.earned
+        if (now.charges.isEmpty() && now.penalties.isEmpty()) return now.earned
         val mappingSetId =
             today
                 .rulesOf(loan.organisationId, loan.productVersionId, now.today)
                 .version.terms.mappingSetId
-        now.charges.forEach {
-            val event = LoanPostingEvent.of(it.charge)
+        (now.charges + now.penalties).forEach {
             val receipt =
                 ledger.post(
                     LoanPosting(
                         loan = loan,
-                        event = event,
-                        parts = LoanParts(fees = it.amount),
-                        reference = LoanReferences.due(it.dueOn, it.charge.code),
+                        event = it.event,
+                        parts = it.parts,
+                        reference = it.reference,
                         mappingSetId = mappingSetId,
                         // Accounting posts for whoever acts, and for nobody else.
                         actorId = actorId,
@@ -160,47 +155,78 @@ class LoanUpkeep(
                         requested.getValue(loan.id),
                         dueOn,
                     ).map { loan to it }
-            }.groupBy { (_, due) -> LoanPostingEvent.of(due.charge) }
-            .forEach { (event, due) ->
-                val receipt =
-                    ledger.accrue(
-                        LoanBatchPosting(
-                            organisationId = batch.organisationId,
-                            branchId = batch.branchId,
-                            event = event,
-                            amount = due.sumOf { (_, charge) -> charge.amount },
-                            currencyCode = batch.currencyCode,
-                            mappingSetId = batch.rules.version.terms.mappingSetId,
-                            on = dueOn,
-                            // Its first loan is charged once for the day, so it names the batch.
-                            sourceId = due.first().first.id,
-                            reference = "$dueOn:${due.first().first.id}",
-                        ),
-                    )
-                due.forEach { (loan, charge) ->
-                    val posted = PostedLoanMovement(receipt.journalEntryId, dueOn)
-                    record(loan, charge, posted, SystemActor.ID)
-                }
+            }.groupBy { (_, due) -> due.event }
+            .values
+            .forEach { postOnce(batch, dueOn, it) }
+    }
+
+    /**
+     * Charges the late loans of [batch] the penalties they cost up to and with [today]: one
+     * journal for each day that brought some, dated on it, and a movement for each penalty.
+     */
+    fun penalise(
+        batch: LoanBatch,
+        today: LocalDate,
+    ) {
+        val held = earnings.lockAll(batch.organisationId, batch.loanIds)
+        val schedules = earnings.schedulesOf(held)
+        val charged = earnings.penalised(batch.organisationId, batch.loanIds.toSet())
+        val seen =
+            held.map {
+                val schedule = schedules[it.id].orEmpty()
+                batch.rules.penalise(it, schedule, charged[it.id].orEmpty(), today)
             }
+        earnings.keep(seen.map { (loan, _) -> loan }, SystemActor.ID)
+        seen
+            .flatMap { (loan, penalties) -> penalties.map { loan to it } }
+            .groupBy { (_, penalty) -> penalty.on }
+            .toSortedMap()
+            .forEach { (on, due) -> postOnce(batch, on, due) }
+    }
+
+    /** Posts [due], all of one event, as one journal on [on], and records it on each loan. */
+    private fun postOnce(
+        batch: LoanBatch,
+        on: LocalDate,
+        due: List<Pair<LoanAccount, FallenDue>>,
+    ) {
+        val (first, what) = due.first()
+        val receipt =
+            ledger.accrue(
+                LoanBatchPosting(
+                    organisationId = batch.organisationId,
+                    branchId = batch.branchId,
+                    event = what.event,
+                    amount = due.sumOf { (_, each) -> each.parts.total },
+                    currencyCode = batch.currencyCode,
+                    mappingSetId = batch.rules.version.terms.mappingSetId,
+                    on = on,
+                    // Its first loan is charged once for the day, so it names the batch.
+                    sourceId = first.id,
+                    reference = "$on:${first.id}",
+                ),
+            )
+        val posted = PostedLoanMovement(receipt.journalEntryId, on)
+        due.forEach { (loan, each) -> record(loan, each, posted, SystemActor.ID) }
     }
 
     private fun record(
         loan: LoanAccount,
-        due: DueLoanCharge,
+        due: FallenDue,
         posted: PostedLoanMovement,
         actorId: UUID,
     ) {
         positions.apply(
             loan,
             NewLoanMovement(
-                type = LoanMovementType.FEE,
-                parts = LoanParts(fees = due.amount),
+                type = checkNotNull(due.event.movement),
+                parts = due.parts,
                 valueDate = posted.on,
-                sourceReference = LoanReferences.due(due.dueOn, due.charge.code),
+                sourceReference = due.reference,
                 journalEntryId = posted.journalEntryId,
                 actorId = actorId,
             ),
         )
-        earnings.chargedTo(loan, due.dueOn, actorId)
+        if (due is DueLoanCharge) earnings.chargedTo(loan, due.dueOn, actorId)
     }
 }

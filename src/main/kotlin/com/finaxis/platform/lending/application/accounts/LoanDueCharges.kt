@@ -3,7 +3,10 @@ package com.finaxis.platform.lending.application.accounts
 import com.finaxis.platform.lending.domain.ChargeTiming
 import com.finaxis.platform.lending.domain.LoanAmounts
 import com.finaxis.platform.lending.domain.LoanCharge
+import com.finaxis.platform.lending.domain.LoanParts
+import com.finaxis.platform.lending.domain.LoanPostingEvent
 import com.finaxis.platform.lending.domain.LoanQuotes
+import com.finaxis.platform.lending.domain.LoanReferences
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -12,7 +15,13 @@ data class DueLoanCharge(
     val charge: LoanCharge,
     val dueOn: LocalDate,
     val amount: BigDecimal,
-) {
+) : FallenDue {
+    override val event get() = LoanPostingEvent.of(charge)
+
+    override val parts get() = LoanParts(fees = amount)
+
+    override val reference get() = LoanReferences.due(dueOn, charge.code)
+
     override fun toString(): String = "DueLoanCharge(dueOn=$dueOn)"
 }
 

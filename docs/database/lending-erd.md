@@ -487,6 +487,13 @@ STD, TENANT, DECISION.
 One `PENDING` for each loan and kind. Privileges: `SELECT, INSERT`, `UPDATE` of the decision
 columns, `loan_movement_id` and the reason.
 
+**As built (`V145`).** `self_approved` says when a tenant that turned the switch
+`require_maker_checker_for_loan_waivers` off let the requester approve; a `CHECK` holds it to the two
+people. `chk_loan_movement_clears` now lets a `WAIVER` clear a loan, as a `REPAYMENT` does.
+`loan_balance` gains `penalised_to` (`DATE`, null before the first look), the day up to which the
+penalties of the loan are worked out. A penalty is an ordinary movement of type `PENALTY`, named after
+the due date of its instalment and the day it was charged for.
+
 ## Changes to a loan (#615)
 
 The migration widens `loan_application`'s `kind` and adds `changes_loan_id` (FK(loan_account), set

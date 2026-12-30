@@ -116,6 +116,18 @@ object LendingAuditActions {
     /** Somebody asked to pay a loan from the member's own accounts, or approved it. */
     const val LOAN_OFFSET = "loan.offset"
 
+    /** Somebody asked to waive part of a loan. */
+    const val LOAN_WAIVER_REQUEST = "loan_waiver.request"
+
+    /** A waiver was approved and taken off the loan. */
+    const val LOAN_WAIVER_APPROVE = "loan_waiver.approve"
+
+    /** A waiver was rejected. */
+    const val LOAN_WAIVER_REJECT = "loan_waiver.reject"
+
+    /** Whoever asked for a waiver took it back. */
+    const val LOAN_WAIVER_WITHDRAW = "loan_waiver.withdraw"
+
     /** A loan account was opened. */
     const val LOAN_OPEN = "loan_account.open"
 

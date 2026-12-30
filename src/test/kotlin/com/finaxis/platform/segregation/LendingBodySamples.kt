@@ -1,5 +1,22 @@
 package com.finaxis.platform.segregation
 
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT
+import com.finaxis.platform.lending.adapter.inbound.web.dto.AmendLoanApplicationRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.AskLoanOffsetRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.CreateLoanProductRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.DecideLoanRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.EndLoanInsiderRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LendingReasonRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanApplicationVersionRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanTermsDto
+import com.finaxis.platform.lending.adapter.inbound.web.dto.PayOutLoanRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.ProposeCoreCapitalRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.ProposeLoanApprovalPolicyRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.ProposeLoanInsiderRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.RequestLoanWaiverRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.StartLoanApplicationRequest
+import com.finaxis.platform.lending.adapter.inbound.web.dto.WithdrawLoanApplicationRequest
+
 /** The lending request bodies of the segregation suite (#606), added to the main map. */
 object LendingBodySamples {
     /** Request schema name to its JSON sample. */
@@ -78,6 +95,8 @@ object LendingBodySamples {
                   "reason": "Segregation"
                 }
                 """.trimIndent(),
+            "RequestLoanWaiverRequest" to
+                """{"kind": "FEE_WAIVER", "amount": "1.00", "reason": "Segregation"}""",
             "WithdrawLoanApplicationRequest" to
                 """{"row_version": 0, "reason": "Segregation"}""",
             "EndLoanInsiderRequest" to """{"ends_on": "{{TODAY}}"}""",

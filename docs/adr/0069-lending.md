@@ -363,9 +363,17 @@ of #619.
   an instalment is so many days late, and again each month while it is, if the product says so. It
   has an optional most for each instalment. There is no penalty by the day: it would post for every
   late loan every night and is hard to explain to a member.
+  As built (#614): the share is of what is late of the instalment that day, rounded half to even.
+  Whoever locks a loan charges what fell due first, so a payment never misses a penalty of the days
+  before it. The most for an instalment counts waived penalties too, or a waiver would only be
+  charged again. On a loan that the law caps (N7), a penalty takes no more than the law leaves.
 - **A waiver** (#614) of a penalty, a fee or interest is asked and approved, up to the approver's
   `LOAN_WAIVE` limit. Insurance is not waived: it is not the society's money. Nobody can change a
-  charge at payout.
+  charge at payout. As built: an approver without a limit approves nothing, and nobody approves a
+  waiver for a loan they have an interest in (N2), whatever the switch says. What the member paid
+  counts towards the insurance first. Interest is waived in whole minor units. How much there is to
+  waive is checked when asked and again when approved; a waiver that leaves nothing owed closes the
+  loan. An approved waiver is not undone: the society would charge again.
 
 ### N9. The write path (#609; settles D9)
 
@@ -530,7 +538,7 @@ departs from SASRA's draft 12.a, and the setting says so.
 - `DayEndChecks`: interest that is behind warns and does not stop the day.
 - `DeductionVariances` is shown with a loan, so that staff see an employer's stopped deduction.
 - For E6B the base package holds `LoanSecurity`, `LoanAccrualSuspension` and `LoanPositions` (what
-  is owed, the days past due, how often it was changed).
+  is owed and the days past due since #614; how often it was changed comes with #615).
 
 `lending` depends on `accounting`, `member`, `regulatory::policy`, `shares`, `deposits` and
 `common`, never on `payments`. BIAN 14.0.0 publishes **Consumer Loan** and **Loan** (checked

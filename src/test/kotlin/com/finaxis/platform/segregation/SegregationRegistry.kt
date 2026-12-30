@@ -1,5 +1,97 @@
 package com.finaxis.platform.segregation
 
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.ReplaceClassificationsRequest
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.RequestChartTemplateAdoptionRequest
+import com.finaxis.platform.deposits.adapter.inbound.web.BosaInterestApiIntegrationTests
+import com.finaxis.platform.deposits.adapter.inbound.web.DepositHoldApiIntegrationTests
+import com.finaxis.platform.deposits.adapter.inbound.web.DepositProductApiIntegrationTests
+import com.finaxis.platform.deposits.adapter.inbound.web.DepositTermApiIntegrationTests
+import com.finaxis.platform.deposits.adapter.inbound.web.StandingInstructionApiIntegrationTests
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.CreateStandingInstructionRequest
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.PayWithdrawalNoticeRequest
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.PlaceTermRequest
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.TermMaturityRequest
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.TransferSavingsRequest
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.WithdrawSavingsRequest
+import com.finaxis.platform.deposits.application.account.DepositTransferServiceIntegrationTests
+import com.finaxis.platform.deposits.application.declaration.DeclaredInterestIntegrationTests
+import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.AUTHORITY_LIMIT
+import com.finaxis.platform.jooq.tables.references.BALANCE_WATCH_THRESHOLD
+import com.finaxis.platform.jooq.tables.references.BRANCH
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_OVERRIDE
+import com.finaxis.platform.jooq.tables.references.CASH_TRANSFER
+import com.finaxis.platform.jooq.tables.references.CHART_TEMPLATE_ADOPTION
+import com.finaxis.platform.jooq.tables.references.CHECKOFF_CYCLE
+import com.finaxis.platform.jooq.tables.references.CHECKOFF_REMITTANCE
+import com.finaxis.platform.jooq.tables.references.CHECKOFF_REMITTANCE_LINE
+import com.finaxis.platform.jooq.tables.references.CHEQUE
+import com.finaxis.platform.jooq.tables.references.CORE_CAPITAL_FIGURE
+import com.finaxis.platform.jooq.tables.references.DATA_SUBJECT_REQUEST
+import com.finaxis.platform.jooq.tables.references.DAY_END_CARRY_FORWARD
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
+import com.finaxis.platform.jooq.tables.references.DIVIDEND_DECLARATION
+import com.finaxis.platform.jooq.tables.references.EMPLOYER
+import com.finaxis.platform.jooq.tables.references.EXCHANGE_RATE
+import com.finaxis.platform.jooq.tables.references.EXCHANGE_RATE_TOLERANCE
+import com.finaxis.platform.jooq.tables.references.FILE_PROFILE
+import com.finaxis.platform.jooq.tables.references.FX_REVALUATION_RUN
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION
+import com.finaxis.platform.jooq.tables.references.LOAN_DISBURSEMENT
+import com.finaxis.platform.jooq.tables.references.LOAN_DOCUMENT
+import com.finaxis.platform.jooq.tables.references.LOAN_INSIDER
+import com.finaxis.platform.jooq.tables.references.LOAN_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT_VERSION
+import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
+import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.MEMBER_ACKNOWLEDGEMENT
+import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
+import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
+import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
+import com.finaxis.platform.jooq.tables.references.MEMBER_PAYOUT_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
+import com.finaxis.platform.jooq.tables.references.NOTIFICATION_TEMPLATE
+import com.finaxis.platform.jooq.tables.references.ORGANISATION
+import com.finaxis.platform.jooq.tables.references.PAYOUT_BATCH
+import com.finaxis.platform.jooq.tables.references.POSTING_RULE
+import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
+import com.finaxis.platform.jooq.tables.references.RECEIPT
+import com.finaxis.platform.jooq.tables.references.RECEIPT_REVERSAL
+import com.finaxis.platform.jooq.tables.references.RECONCILIATION_EXCEPTION
+import com.finaxis.platform.jooq.tables.references.ROLE
+import com.finaxis.platform.jooq.tables.references.ROLE_PERMISSION
+import com.finaxis.platform.jooq.tables.references.SAVINGS_WITHDRAWAL
+import com.finaxis.platform.jooq.tables.references.SETTLEMENT_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.SHARE_OFFSET
+import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
+import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT_VERSION
+import com.finaxis.platform.jooq.tables.references.SHARE_REVERSAL
+import com.finaxis.platform.jooq.tables.references.SHARE_TRANSFER
+import com.finaxis.platform.jooq.tables.references.STANDING_INSTRUCTION
+import com.finaxis.platform.jooq.tables.references.STANDING_INSTRUCTION_RUN
+import com.finaxis.platform.jooq.tables.references.STATEMENT_IMPORT
+import com.finaxis.platform.jooq.tables.references.STATEMENT_LINE
+import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION
+import com.finaxis.platform.jooq.tables.references.SUSPENSE_ITEM
+import com.finaxis.platform.jooq.tables.references.SUSPENSE_RESOLUTION
+import com.finaxis.platform.jooq.tables.references.TELLER_APPROVAL
+import com.finaxis.platform.jooq.tables.references.TILL
+import com.finaxis.platform.jooq.tables.references.TILL_SESSION
+import com.finaxis.platform.lending.adapter.inbound.web.LoanAcceptanceApiIntegrationTests
+import com.finaxis.platform.lending.adapter.inbound.web.LoanOffsetApiIntegrationTests
+import com.finaxis.platform.lending.adapter.inbound.web.LoanProductApiIntegrationTests
+import com.finaxis.platform.lending.adapter.inbound.web.dto.AskLoanOffsetRequest
+import com.finaxis.platform.member.adapter.inbound.web.MemberChangeReplacementApiIntegrationTests
+import com.finaxis.platform.member.adapter.inbound.web.dto.ProposeMemberChangeRequest
+import com.finaxis.platform.payments.adapter.inbound.web.CheckoffRemittanceApiIntegrationTests
+import com.finaxis.platform.payments.adapter.inbound.web.PayoutApiIntegrationTests
+import com.finaxis.platform.payments.adapter.inbound.web.ReceiptApiIntegrationTests
+import com.finaxis.platform.payments.adapter.inbound.web.TreasuryTransferApiIntegrationTests
+
 /** A raw request body: what `Content-Type` names and the text sent. */
 data class RawBodySample(
     val contentType: String,
@@ -221,6 +313,9 @@ enum class ResourceKind {
 
     /** How the money of [LOAN] left (#610). */
     LOAN_DISBURSEMENT,
+
+    /** A PENDING request to waive a penalty of [LOAN] (#614). */
+    LOAN_WAIVER,
 
     /** A PENDING core capital figure (#606). */
     CORE_CAPITAL_FIGURE,
@@ -489,6 +584,7 @@ object SegregationRegistry {
             "{loan_application_id}" to resource(ResourceKind.LOAN_APPLICATION),
             "{loan_document_id}" to resource(ResourceKind.LOAN_DOCUMENT),
             "{loan_id}" to resource(ResourceKind.LOAN),
+            "{loan_waiver_id}" to resource(ResourceKind.LOAN_WAIVER),
             "{offset_id}" to resource(ResourceKind.SAVINGS_OFFSET),
             "{core_capital_figure_id}" to resource(ResourceKind.CORE_CAPITAL_FIGURE),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -584,6 +680,7 @@ object SegregationRegistry {
             // And the seeded loan application (#608).
             "GET /api/{version}/loan-applications|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/loans|member_id" to ResourceKind.CHANGED_MEMBER,
+            "GET /api/{version}/loan-waivers|loan_id" to ResourceKind.LOAN,
             // Who signs for that member's loan is a member too (#610).
             "POST /api/{version}/loan-applications/{loan_application_id}/acceptance|signed_by" to
                 ResourceKind.CHANGED_MEMBER,

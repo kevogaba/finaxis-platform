@@ -800,6 +800,13 @@ the one caller of `DepositHolds`: it pledges the borrower's own deposits when th
 repaid, and the close or giving an accepted loan up (`WITHDRAW_ACCEPTED`) frees them. Undoing a
 repayment pledges again what there still is and never fails for want of it. `GET
 .../{id}/security` tells where each kind stands.
+#614 built the penalties and waivers (`V145`): `LoanPenalties` is the one formula of what a late
+instalment costs, charged by `LoanUpkeep` before any act on the loan and by the day's end. `POST
+/api/v1/loans/{loan_id}/waivers` asks (`loan_waiver.request`) and `/api/v1/loan-waivers` lists,
+approves, rejects and withdraws (`LoanWaiverService`, `LoanWaiverApprovalService`, `SERIALIZABLE`):
+a penalty, a fee or interest, never insurance or principal, up to the approver's `LOAN_WAIVE` limit
+(no limit approves nothing) and never by somebody with an interest in the loan. The port
+`LoanPositions` (base package, no permission check) tells what a running loan owes and how late it is.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2599,6 +2606,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   N7, N8): `loan_accrual_run` (one day of one product version in one branch; one `RUNNING` at a
   time), `loan_balance.accrued_ahead` and `.fees_charged_to`. The application role holds
   `SELECT, INSERT` on the run and a column-level `UPDATE` of what it changes, never its day.
+- `V145__loan_waivers.sql` — **one table, one column, one widened CHECK, two permissions, no trigger**
+  (#614, ADR 0069 N8, N10): `loan_adjustment` (a request to waive part of a loan and its decision; one
+  `PENDING` for each loan and kind; the decision rules are CHECKs), `loan_balance.penalised_to`, and a
+  `WAIVER` movement may clear a loan. The application role holds `SELECT, INSERT` and a column-level
+  `UPDATE` on the decision and `request_reason`, which erasure overwrites. `loan_waiver.request`
+  (`MEDIUM`, `47000000-…-023`) and `.approve` (`HIGH`, `…024`), requiring `loan.view`, `TENANT` scope,
+  held by the administrators only. The catalogue is now 240 codes, 239 `ACTIVE`.
+  `LoanWaiverPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2754,6 +2769,7 @@ permissions).
 `V142` is the payouts of loans (one table).
 `V143` is the repayments of loans (one column, one permission).
 `V144` is the daily interest of loans (one table, two columns).
+`V145` is the waivers and penalties of loans (one table, one column, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

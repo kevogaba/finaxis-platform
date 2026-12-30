@@ -50,6 +50,7 @@ internal class LoanAccountSeeder(
         return mapOf(
             ResourceKind.LOAN to loan.id!!,
             ResourceKind.LOAN_MOVEMENT to movement,
+            ResourceKind.LOAN_WAIVER to dsl.seedLoanWaiver(holder, loan.id!!),
             ResourceKind.LOAN_DISBURSEMENT to disbursement(holder, loan.id!!, now),
         )
     }

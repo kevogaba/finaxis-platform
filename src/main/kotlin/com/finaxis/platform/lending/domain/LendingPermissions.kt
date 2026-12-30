@@ -67,4 +67,10 @@ object LendingPermissions {
 
     /** Ask to pay a loan from the member's deposits or shares, and approve another's request. */
     const val LOAN_OFFSET = "loan.offset"
+
+    /** Ask to waive a penalty, a charge or interest of a loan (#614). */
+    const val LOAN_WAIVER_REQUEST = "loan_waiver.request"
+
+    /** Decide on what another person asked to waive, up to one's own limit. */
+    const val LOAN_WAIVER_APPROVE = "loan_waiver.approve"
 }

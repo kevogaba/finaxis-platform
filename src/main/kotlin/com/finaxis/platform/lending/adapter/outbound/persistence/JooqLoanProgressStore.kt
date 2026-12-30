@@ -93,6 +93,7 @@ class JooqLoanProgressStore(
         changeBalance(loan, actorId) {
             val from = DSL.`val`(accruedTo, LOAN_BALANCE.ACCRUED_TO)
             set(LOAN_BALANCE.ACCRUED_TO, DSL.greatest(LOAN_BALANCE.ACCRUED_TO, from))
+                .set(LOAN_BALANCE.PENALISED_TO, accruedTo.plusDays(1))
         }
     }
 

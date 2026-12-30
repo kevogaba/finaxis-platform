@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.domain
 
+import com.finaxis.platform.jooq.tables.references.RECEIPT
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -143,7 +144,13 @@ object LoanReferences {
     private const val PAYOUT = "payout:"
     private const val PAYMENT = "payment:"
     private const val OFFSET = "offset:"
-    private const val DUE = "due:"
+    private const val PENALTY = "penalty:"
+
+    /** What the name of every charge of an instalment starts with, before a colon. */
+    const val DUE = "due"
+
+    /** What the name of every waiver starts with, before a colon. */
+    const val WAIVER = "waiver"
 
     /** What the name of every charge for clearing a loan early starts with, before a colon. */
     const val PAYOFF = "payoff"
@@ -182,10 +189,23 @@ object LoanReferences {
     fun due(
         dueOn: LocalDate,
         chargeCode: String,
-    ): String = "$DUE$dueOn:$chargeCode"
+    ): String = "$DUE:$dueOn:$chargeCode"
 
-    /** Whether [reference] is a charge that fell due with an instalment. */
-    fun isOfInstalment(reference: String): Boolean = reference.startsWith(DUE)
+    /** What the instalment that was due on [dueOn] cost for being late on [on]. */
+    fun penalty(
+        dueOn: LocalDate,
+        on: LocalDate,
+    ): String = "$PENALTY$dueOn:$on"
+
+    /** The due date of the instalment that the [penalty] of this name is for. */
+    fun penalisedInstalment(penalty: String): LocalDate = LocalDate.parse(penalty.split(':')[1])
+
+    /** What the waiver [waiverId] took off a loan. */
+    fun waiver(waiverId: UUID): String = "$WAIVER:$waiverId"
+
+    /** Whether [reference] is a charge that fell due with an instalment, or a penalty for one. */
+    fun isOfInstalment(reference: String): Boolean =
+        reference.startsWith("$DUE:") || reference.startsWith(PENALTY)
 
     /** The payout that [reference], made by [payout], names. */
     fun payoutOf(reference: String): UUID {

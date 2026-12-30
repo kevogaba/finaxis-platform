@@ -83,6 +83,43 @@ class LoanDuesTests {
         assertEquals(3, on(whole, schedule[1].dueOn.plusDays(3)).daysPastDue)
     }
 
+    /**
+     * Worked out by hand: instalments of 1,120 (1,000 and 120) on the 15th of February, March and
+     * April 2027, seen on 20 April.
+     */
+    @Test
+    fun `days past due match the hand-computed cases`() {
+        val even =
+            schedule.map {
+                it.copy(principalDue = BigDecimal("1000"), interestDue = BigDecimal("120"))
+            }
+        val day = LocalDate.of(2027, 4, 20)
+        val cases =
+            listOf(
+                // Principal and interest that were paid, the days, and what is late.
+                Triple("0" to "0", 64, "3360"),
+                Triple("999.99" to "120", 64, "2240.01"),
+                Triple("1000" to "120", 36, "2240"),
+                Triple("1000" to "121", 36, "2239"),
+                Triple("2000" to "239.99", 36, "1120.01"),
+                Triple("2000" to "240", 5, "1120"),
+                Triple("2500" to "360", 5, "500"),
+                Triple("3000" to "360", 0, "0"),
+                Triple("3700" to "360", 0, "0"),
+            )
+        cases.forEach { (paid, days, late) ->
+            val (principal, interest) = paid
+            val left = BigDecimal("60000") - BigDecimal(principal)
+            val due = on(loan(parts("$left", "5000"), principal, interest), day, even)
+            assertEquals(days, due.daysPastDue, "$paid")
+            assertEquals(
+                0,
+                BigDecimal(late).compareTo(due.parts.principal + due.parts.interest),
+                "$paid leaves ${due.parts.principal} and ${due.parts.interest}",
+            )
+        }
+    }
+
     @Test
     fun `a later day counts the interest and the charges that fall due until then`() {
         val charged = schedule.map { it.copy(feesDue = BigDecimal("50")) }

@@ -4,7 +4,6 @@ import com.finaxis.platform.lending.LendingTenantLookup
 import com.finaxis.platform.lending.application.product.LoanProductVersion
 import com.finaxis.platform.lending.application.product.LoanProductVersionStore
 import com.finaxis.platform.lending.application.requireBusinessDate
-import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.LoanStatus
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import org.springframework.stereotype.Component
@@ -14,18 +13,21 @@ import java.util.UUID
 
 /** A loan as it is on the business date, whether or not the daily run has reached it. */
 data class LoanAsOfToday(
-    /** The loan with the interest of every day before today. */
+    /** The loan with the interest of every day before today, and its penalties looked at. */
     val earned: LoanAccount,
     /** The charges that fell due and are not on it yet. */
     val charges: List<DueLoanCharge>,
+    /** The penalties that it costs and are not on it yet. */
+    val penalties: List<LoanPenalty>,
     val today: LocalDate,
 ) {
-    /** The loan with those charges too: what the member owes. */
+    /** The loan with those too: what the member owes. */
     val loan: LoanAccount
         get() {
-            val fees = LoanParts(fees = charges.sumOf { it.amount })
             val position = earned.position
-            return earned.copy(position = position.copy(owed = position.owed + fees))
+            val owed =
+                (charges + penalties).fold(position.owed) { owed, due -> owed + due.parts }
+            return earned.copy(position = position.copy(owed = owed))
         }
 }
 
@@ -39,6 +41,30 @@ data class LoanEarningRules(
         schedule: List<LoanInstalment>,
         pending: List<DueLoanCharge>,
     ) = AccrualBasis(schedule, version.terms.interest, delinquency, pending)
+
+    /**
+     * What [loan] costs for being late up to and with [today], and the loan as having been looked
+     * at until then. [charged] is what each instalment already cost, by its due date.
+     */
+    fun penalise(
+        loan: LoanAccount,
+        schedule: List<LoanInstalment>,
+        charged: Map<LocalDate, BigDecimal>,
+        today: LocalDate,
+    ): Pair<LoanAccount, List<LoanPenalty>> {
+        val rule = version.terms.penalty
+        val earnings = loan.position.earnings
+        if (rule == null || earnings.penalisedTo == today) return loan to emptyList()
+        val limit = earnings.delinquency?.takeIf { delinquency.value.capped }
+        val penalties =
+            LoanPenalties.of(loan, PenaltyBasis(schedule, rule, charged, limit), today)
+        val after =
+            earnings.copy(
+                penalisedTo = today,
+                delinquency = earnings.delinquency?.with(penalties),
+            )
+        return loan.copy(position = loan.position.copy(earnings = after)) to penalties
+    }
 }
 
 /** Works out what loans are today; it writes nothing. */
@@ -53,16 +79,28 @@ class LoanToday(
     /** [loan] as it is today. */
     fun of(loan: LoanAccount): LoanAsOfToday {
         val today = tenants.requireBusinessDate(loan.organisationId)
-        if (loan.status != LoanStatus.ACTIVE) return LoanAsOfToday(loan, emptyList(), today)
+        if (loan.status != LoanStatus.ACTIVE) return asItIs(loan, today)
         val rules = rulesOf(loan.organisationId, loan.productVersionId, today)
         val schedule = loans.runningSchedule(loan)
         val charges = chargesOf(loan, rules, schedule, today)
-        return LoanAsOfToday(
-            LoanAccrual.through(loan, rules.basisOf(schedule, charges), today.minusDays(1)),
-            charges,
-            today,
-        )
+        val basis = rules.basisOf(schedule, charges)
+        val earned = LoanAccrual.through(loan, basis, today.minusDays(1))
+        val charged =
+            if (rules.version.terms.penalty
+                    ?.maximum == null
+            ) {
+                emptyMap()
+            } else {
+                earnings.penalised(loan.organisationId, setOf(loan.id))[loan.id].orEmpty()
+            }
+        val (seen, penalties) = rules.penalise(earned, schedule, charged, today)
+        return LoanAsOfToday(seen, charges, penalties, today)
     }
+
+    private fun asItIs(
+        loan: LoanAccount,
+        today: LocalDate,
+    ) = LoanAsOfToday(loan, emptyList(), emptyList(), today)
 
     /** The rules of the product version [versionId], with the law in force on [day]. */
     fun rulesOf(
@@ -111,6 +149,12 @@ interface LoanEarningsStore {
         organisationId: UUID,
         loanIds: Set<UUID>,
     ): Map<UUID, BigDecimal>
+
+    /** The penalties that each of [loanIds] was ever charged, by the due date they are for. */
+    fun penalised(
+        organisationId: UUID,
+        loanIds: Set<UUID>,
+    ): Map<UUID, Map<LocalDate, BigDecimal>>
 
     /** Keeps the interest, the earnings and what is due of [loans] as they are given. */
     fun keep(

@@ -341,6 +341,12 @@ finances and files without the second. The catalogue is now 237 codes, 236 `ACTI
 asks to pay a loan from a member's deposits or shares, or approves it, also needs the code of the
 account that pays. The catalogue is now 238 codes, 237 `ACTIVE`.
 
+`V145__loan_waivers.sql` (#614) adds `loan_waiver.request` (`MEDIUM`, `47000000-…-023`) and
+`loan_waiver.approve` (`HIGH`, `…024`), requiring `loan.view`, `TENANT` scope, checked at the loan's
+branch and held by the administrators only. An approver also needs a `LOAN_WAIVE` authority limit
+that covers the amount; without one they approve nothing. The catalogue is now 240 codes, 239
+`ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

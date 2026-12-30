@@ -180,6 +180,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_loan_insiders` | Approving an entry of the insider register, or its end (#606) |
 | `require_maker_checker_for_core_capital` | Approving a core capital figure (#606) |
 | `require_maker_checker_for_loan_products` | Approving the terms of a loan product (#605) |
+| `require_maker_checker_for_loan_waivers` | Approving that a member need not pay a penalty, a charge or interest (#614) |
 | `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
 | `require_maker_checker_for_share_reversals` | Approving the reversal of a share movement (#554); off, the reversal is one step |
 | `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
@@ -243,10 +244,11 @@ way. The request and its approval stay two steps. `require_maker_checker_for_dep
 same for a legal hold and its release.
 
 `require_maker_checker_for_loan_policies`, `require_maker_checker_for_loan_insiders`,
-`require_maker_checker_for_core_capital` and `require_maker_checker_for_loan_products`: off, the person who proposed may approve if they hold the
+`require_maker_checker_for_core_capital`, `require_maker_checker_for_loan_products` and
+`require_maker_checker_for_loan_waivers`: off, the person who proposed may approve if they hold the
 matching approve permission, marked `selfApproved` and audited `HIGH`. **They cover the set-up of
-lending only: a decision on a loan and its payout always take another person, and no setting changes
-that** (ADR 0069 N14).
+lending and what is waived: a decision on a loan and its payout always take another person, and no
+setting changes that** (ADR 0069 N14).
 
 `require_maker_checker_for_settlement_accounts`: off, the person who proposed a settlement account
 may approve it if they hold `settlement_account.approve`, marked `selfApproved` and audited `HIGH`

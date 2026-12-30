@@ -1,6 +1,9 @@
 package com.finaxis.platform.common.audit
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
+import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.lending.application.LendingChangeRecorder
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
@@ -478,6 +481,7 @@ class HighRiskOperationAuditCoverageTests(
                 "loan.board_approve" to "loan.board_approve",
                 "loan.disburse" to "loan.disburse",
                 "loan.offset" to "loan.offset",
+                "loan_waiver.approve" to "loan_waiver.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
                 "share_transfer.approve" to "share_transfer.approve",

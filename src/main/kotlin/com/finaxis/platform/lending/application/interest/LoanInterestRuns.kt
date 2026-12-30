@@ -70,7 +70,7 @@ interface LoanInterestRunStore {
     )
 }
 
-/** Which loans have charges that fell due and are not on them yet, always within one tenant. */
+/** Which loans have charges or penalties that are not on them yet, always within one tenant. */
 interface LoanChargeQueue {
     /** The oldest date up to [day] on which charges of [scope] fell due and are not charged. */
     fun nextChargeDate(
@@ -82,6 +82,13 @@ interface LoanChargeQueue {
     fun nextToCharge(
         scope: LoanInterestScope,
         dueOn: LocalDate,
+        limit: Int,
+    ): List<UUID>
+
+    /** The next [limit] late loans of [scope] by id not looked at for penalties until [day]. */
+    fun nextToPenalise(
+        scope: LoanInterestScope,
+        day: LocalDate,
         limit: Int,
     ): List<UUID>
 }

@@ -13,9 +13,9 @@ import java.util.UUID
 
 /**
  * Works out and posts what loans earned on every day that is over, what is due of them now, and
- * the charges that fell due by today (#612, ADR 0069 N7, N8). It covers calendar days, so a
- * business date that jumped over a weekend leaves none out, and starts from what is stored, so
- * running it again changes nothing.
+ * the charges and penalties of the days up to today (#612, #614, ADR 0069 N7, N8). It covers
+ * calendar days, so a business date that jumped over a weekend leaves none out, and starts from
+ * what is stored, so running it again changes nothing.
  */
 @Component
 class LoanInterestTask(
@@ -39,6 +39,7 @@ class LoanInterestTask(
                 runCatching {
                     accrueUntil(scope, maxOf(businessDate, current.minusDays(1)))
                     chargeUntil(scope, current)
+                    penaliseUntil(scope, current)
                 }.onFailure {
                     logger.warn(
                         "lending.interest_failed organisation={} product_version={} branch={} " +
@@ -85,6 +86,19 @@ class LoanInterestTask(
         }
     }
 
+    private fun penaliseUntil(
+        scope: LoanInterestScope,
+        through: LocalDate,
+    ) {
+        val rules = rulesOf(scope, through)
+        do {
+            var more = false
+            transactions.run("Charging penalties") {
+                more = days.penaliseBatch(scope, rules, through)
+            }
+        } while (more)
+    }
+
     private fun rulesOf(
         scope: LoanInterestScope,
         day: LocalDate,
@@ -95,7 +109,7 @@ class LoanInterestTask(
     }
 }
 
-/** A period waits for the interest of its last day and the charges that fell due in it. */
+/** A period waits for the interest of its last day and the charges and penalties of its days. */
 @Component
 class LoanInterestCloseCheck(
     private val runs: LoanInterestRunStore,
@@ -109,7 +123,8 @@ class LoanInterestCloseCheck(
         "The interest and charges of loans are not posted for every day of the period yet.".takeIf {
             runs.scopes(organisationId).any { scope ->
                 runs.nextDay(scope)?.let { it <= endDate } ?: false ||
-                    queue.nextChargeDate(scope, endDate) != null
+                    queue.nextChargeDate(scope, endDate) != null ||
+                    queue.nextToPenalise(scope, endDate, 1).isNotEmpty()
             }
         }
 }
