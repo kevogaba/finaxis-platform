@@ -825,6 +825,14 @@ purpose: lending alone would make every member who only saves dormant.**
 within three days, once, and for a late loan, once a month. **What a text says of its subject (a
 refusal's reason from a closed list, a due date) comes from a `MessageWords` bean of the module that
 owns it (`common::messaging`), asked when the message is sent; no amount and nothing typed.**
+#618 built the opening (`V148`; `/api/v1/loan-openings`, `docs/operations/opening-loans.md`):
+`LoanOpeningDetail` answers an opening batch's `LOAN_PRINCIPAL` and `ACCRUED_INTEREST_RECEIVABLE`
+lines and opens each stated loan with its own rate, number and first schedule (`OpeningSchedules`;
+all that is overdue is its first line), pledges included, or cancels them when the batch is reversed
+before anything happened to them. `LoanOpeningService` (the batch's maker, 500 at a time) and
+`LoanOpeningImportService` (a CSV, all or nothing, no approval of its own) share the rules of
+`LoanOpeningJudge`. `GET /api/v1/loans/{id}/statement` states the principal (`LoanStatements`). **A
+loan's number is unique among those not cancelled.**
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2639,6 +2647,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   loan of an application.
 - `V147__loan_messages.sql` — **data only, no permission, no trigger** (#617): the default templates
   of the six `member.loan.*` events, SMS and email, in `en` and `sw`. They name no amount.
+- `V148__loan_opening_lines.sql` — **one table, one unique constraint replaced by a partial index, no
+  permission, no trigger** (#618, ADR 0069 N17): `loan_opening_line`, what each running loan was as one
+  opening batch states it (a loan gets the id of its line), and `uq_loan_account_number`, which now
+  leaves out cancelled loans. The application role holds `SELECT, INSERT, DELETE` and a column-level
+  `UPDATE` of the stamps.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2797,6 +2810,7 @@ permissions).
 `V145` is the waivers and penalties of loans (one table, one column, two permissions).
 `V146` is the changes to running loans (one table, one column).
 `V147` is the messages to members about their loans (data only).
+`V148` is the opening detail of the members' loans (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

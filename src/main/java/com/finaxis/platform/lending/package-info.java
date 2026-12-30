@@ -14,9 +14,10 @@
  * those modules. #612 works out and posts what every loan earned each day and charges what falls
  * due with an instalment. #613 asks whether the security a loan needs is there and pledges the
  * borrower's own deposits for it. #617 tells the member of all that, through {@code
- * common::messaging}. The base package is what other modules may use: {@code iam} implements {@code
- * LendingPermissionGuard} and {@code lifecycle} implements {@code LendingTenantLookup} there, and
- * this module depends on neither.
+ * common::messaging}. #618 brings in the loans that ran in the old books, as the detail of an
+ * opening batch, and states a loan under accounting's statement contract. The base package is what
+ * other modules may use: {@code iam} implements {@code LendingPermissionGuard} and {@code
+ * lifecycle} implements {@code LendingTenantLookup} there, and this module depends on neither.
  *
  * <p>BIAN: Consumer Loan (adapted), Loan (adapted). See
  * docs/architecture/bian-service-landscape.md.
@@ -27,6 +28,7 @@
       "accounting",
       "accounting::domain",
       "accounting::posting",
+      "accounting::statements",
       "common::application",
       "common::audit",
       "common::authority",

@@ -33,6 +33,11 @@ data class ScheduleBasis(
     val roundingStep: BigDecimal,
     /** The decimals of the currency. */
     val scale: Int,
+    /**
+     * What the flat interest is worked out on, each period by its own days, for a loan that was
+     * already partly paid back; null for the [principal], in equal parts.
+     */
+    val flatOn: BigDecimal? = null,
 ) {
     override fun toString(): String = "ScheduleBasis(instalments=${periods.size})"
 }
@@ -106,6 +111,7 @@ object LoanSchedule {
                 .partOfYear(period.from, period.dueOn)
                 .interestOn(left, interest.annualRate, basis.scale)
         }
+        if (basis.flatOn != null) return flatOf(basis, basis.flatOn, period)
         val whole = flatInterest(basis)
         val equal = whole.divide(BigDecimal(basis.periods.size), basis.scale, RoundingMode.DOWN)
         return if (index == basis.periods.lastIndex) {
@@ -116,9 +122,21 @@ object LoanSchedule {
     }
 
     private fun flatInterest(basis: ScheduleBasis): BigDecimal =
+        if (basis.flatOn == null) {
+            val whole = LoanPeriod(basis.periods.first().from, basis.periods.last().dueOn)
+            flatOf(basis, basis.principal, whole)
+        } else {
+            basis.periods.sumOf { flatOf(basis, basis.flatOn, it) }
+        }
+
+    private fun flatOf(
+        basis: ScheduleBasis,
+        on: BigDecimal,
+        period: LoanPeriod,
+    ): BigDecimal =
         basis.interest.dayCount
-            .partOfYear(basis.periods.first().from, basis.periods.last().dueOn)
-            .interestOn(basis.principal, basis.interest.annualRate, basis.scale)
+            .partOfYear(period.from, period.dueOn)
+            .interestOn(on, basis.interest.annualRate, basis.scale)
 
     /** The equal instalment of a method that has one, else the equal part of the principal. */
     private fun equalPart(

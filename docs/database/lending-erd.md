@@ -550,7 +550,9 @@ STD, TENANT.
 | `times_restructured` | `SMALLINT` | no | `>= 0` |
 | `pledged_amount` | Money | no | `>= 0`; of the member's deposits |
 
-Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps.
+Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps. As built (`V148`): a loan has the id of
+its line, so the line needs no reference to it. `uq_loan_account_number` leaves out cancelled loans:
+a reversed batch cancels what it opened, and the corrected one brings the same numbers in again.
 
 ## Permissions
 

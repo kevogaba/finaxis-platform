@@ -5,9 +5,11 @@ import com.finaxis.platform.jooq.tables.records.LoanAccrualRunRecord
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCRUAL_RUN
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
+import com.finaxis.platform.jooq.tables.references.LOAN_MOVEMENT
 import com.finaxis.platform.lending.application.interest.LoanInterestRun
 import com.finaxis.platform.lending.application.interest.LoanInterestRunStore
 import com.finaxis.platform.lending.application.interest.LoanInterestScope
+import com.finaxis.platform.lending.domain.LoanMovementType
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -72,11 +74,24 @@ class JooqLoanInterestRunStore(
                 .fetchSingle()
                 .value1()
 
-    /** An act may have worked out days of a loan that no run counted. */
+    /**
+     * An act may have worked out days of a loan that no run counted: from its payout on or, for a
+     * loan of the old books, from the day after its opening on.
+     */
     private fun firstDayOfLoan() =
         DSL
-            .`when`(notCounted(), LOAN_ACCOUNT.DISBURSED_ON)
+            .`when`(notCounted(), DSL.coalesce(dayAfterOpening(), LOAN_ACCOUNT.DISBURSED_ON))
             .otherwise(DSL.coalesce(LOAN_BALANCE.ACCRUED_TO.plus(1), LOAN_ACCOUNT.DISBURSED_ON))
+
+    private fun dayAfterOpening() =
+        DSL.field(
+            dsl
+                .select(LOAN_MOVEMENT.VALUE_DATE.plus(1))
+                .from(LOAN_MOVEMENT)
+                .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(LOAN_ACCOUNT.ORGANISATION_ID))
+                .and(LOAN_MOVEMENT.LOAN_ACCOUNT_ID.eq(LOAN_ACCOUNT.ID))
+                .and(LOAN_MOVEMENT.MOVEMENT_TYPE.eq(LoanMovementType.OPENING.name)),
+        )
 
     override fun start(
         scope: LoanInterestScope,

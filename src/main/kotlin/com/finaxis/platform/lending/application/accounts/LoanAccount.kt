@@ -198,12 +198,12 @@ interface LoanPositionStore {
     ): LoanAccount?
 
     /**
-     * How many loans the member ever had whose number starts with [stem]. The caller holds the
-     * member, so two loans never count the same.
+     * The highest counter that follows [stem] in the number of a loan, or zero. The caller holds
+     * the member, so two loans never get the same. A loan of the old books, whoever's it is, may
+     * have such a number too.
      */
-    fun countNumbered(
+    fun lastNumbered(
         organisationId: UUID,
-        memberId: UUID,
         stem: String,
     ): Int
 

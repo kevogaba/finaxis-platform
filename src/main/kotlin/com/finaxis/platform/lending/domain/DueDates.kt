@@ -44,5 +44,34 @@ object DueDates {
         }
     }
 
+    /**
+     * The [instalments] periods that are left of a loan paid out on [paidOutOn], the first of them
+     * from [from] until [next]. Later dates keep the loan's day of the month, or the day of [next]
+     * where that is another.
+     */
+    fun following(
+        repayment: RepaymentTerms,
+        paidOutOn: LocalDate,
+        from: LocalDate,
+        next: LocalDate,
+        instalments: Int,
+    ): List<LoanPeriod> {
+        val months = repayment.frequency.months
+        val agreed = repayment.dueDay ?: paidOutOn.dayOfMonth
+        val month = YearMonth.from(next)
+        val day = if (month.onDay(agreed) == next) agreed else next.dayOfMonth
+        val dates =
+            List(instalments) {
+                if (months == null) {
+                    next.plusDays(it.toLong() * checkNotNull(repayment.frequency.days))
+                } else {
+                    month.plusMonths(it.toLong() * months).onDay(day)
+                }
+            }
+        return dates.mapIndexed { index, due ->
+            LoanPeriod(if (index == 0) from else dates[index - 1], due)
+        }
+    }
+
     private fun YearMonth.onDay(day: Int): LocalDate = atDay(minOf(day, lengthOfMonth()))
 }

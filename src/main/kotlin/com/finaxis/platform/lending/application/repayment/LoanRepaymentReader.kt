@@ -45,8 +45,11 @@ class LoanRepaymentReader(
         val now = today.of(loan)
         return RepayableLoan(
             loan = now.loan,
+            // A loan of the old books may have another rate than its product.
             terms =
-                checkNotNull(versions.find(loan.organisationId, loan.productVersionId)).terms,
+                checkNotNull(versions.find(loan.organisationId, loan.productVersionId))
+                    .terms
+                    .at(loan.terms.annualRate),
             schedule = loans.runningSchedule(loan),
             chargesTaken =
                 loans

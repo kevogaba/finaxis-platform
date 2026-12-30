@@ -107,6 +107,26 @@ object LendingBodySamples {
                 """
                 {"as_of": "{{TODAY}}", "amount": "1000.00", "source_note": "Segregation"}
                 """.trimIndent(),
+            "StateLoanOpeningLinesRequest" to
+                """
+                {
+                  "lines": [
+                    {
+                      "member_id": "{{CHANGED_MEMBER}}",
+                      "loan_product_id": "{{LOAN_PRODUCT}}",
+                      "old_loan_number": "OLD-1",
+                      "paid_out_on": "01-01-2020",
+                      "original_principal": "100.00",
+                      "principal": "50.00",
+                      "annual_rate": "12",
+                      "instalments_left": 1,
+                      "next_due_on": "01-01-2099"
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            // It names members by number, so it carries no id to probe with.
+            "ImportLoanOpeningsRequest" to """{"check_only": true, "csv": "SEG-UNKNOWN\n"}""",
             "LendingReasonRequest" to """{"reason": "Segregation"}""",
         )
 }

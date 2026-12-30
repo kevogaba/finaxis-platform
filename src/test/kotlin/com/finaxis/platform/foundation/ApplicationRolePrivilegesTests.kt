@@ -408,6 +408,7 @@ class ApplicationRolePrivilegesTests(
                 "deposit_term",
                 "approval_policy",
                 "loan_account",
+                "loan_opening_line",
                 "loan_accrual_run",
                 "loan_application",
                 "loan_application_stage",

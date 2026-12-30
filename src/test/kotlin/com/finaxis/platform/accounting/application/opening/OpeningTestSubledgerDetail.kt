@@ -13,12 +13,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * A test sub-ledger that reports, per batch, whatever totals a test sets for it (#520). It
  * stands in for a product's own detail, so a control line can be approved against a matching
- * position and refused against a changed one. It answers for a class no product module owns yet.
+ * position and refused against a changed one. It answers for the suspense account, of
+ * which no module states an opening (ADR 0067).
  */
 class OpeningTestSubledgerDetail : OpeningSubledgerDetail {
     val totalsByBatch = ConcurrentHashMap<UUID, List<OpeningDetailTotal>>()
 
-    override val kind: ControlSubledgerKind = ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE
+    override val kind: ControlSubledgerKind = ControlSubledgerKind.SUSPENSE
 
     override fun totals(
         organisationId: UUID,

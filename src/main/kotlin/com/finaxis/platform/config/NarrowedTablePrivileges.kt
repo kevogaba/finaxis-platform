@@ -1349,6 +1349,12 @@ object NarrowedTablePrivileges {
                     setOf("SELECT", "INSERT", "DELETE"),
                     setOf("updated_at", "updated_by", "row_version"),
                 ),
+            // V148 (#618): the same for the loans of the old books.
+            "loan_opening_line" to
+                Narrowed(
+                    setOf("SELECT", "INSERT", "DELETE"),
+                    setOf("updated_at", "updated_by", "row_version"),
+                ),
             // V104 (#557): a draft's opening lines are replaced whole, never rewritten in place.
             "share_opening_line" to
                 Narrowed(

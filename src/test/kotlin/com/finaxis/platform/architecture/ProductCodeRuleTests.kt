@@ -36,6 +36,8 @@ class ProductCodeRuleTests {
                 // A loan's number names its product.
                 "com.finaxis.platform.lending.application.accounts.LoanMovementService",
                 "com.finaxis.platform.lending.application.product.LoanProductService",
+                // A file of old loans names the product of each by its code (#618).
+                "com.finaxis.platform.lending.adapter.outbound.persistence.JooqLoanProductStore",
                 "com.finaxis.platform.lending.adapter.inbound.web.dto.LoanProductApiDtosKt",
             )
     }

@@ -321,4 +321,8 @@ data class LoanTerms(
                 appraisal.copy(route = appraisal.route - ProductStage.SECURITY_CONFIRMATION),
             charges = charges.filter { it.timing == ChargeTiming.PERIODIC },
         )
+
+    /** These terms at [annualRate], the rate a loan keeps whatever its product says. */
+    fun at(annualRate: BigDecimal): LoanTerms =
+        copy(interest = interest.copy(annualRate = annualRate))
 }
