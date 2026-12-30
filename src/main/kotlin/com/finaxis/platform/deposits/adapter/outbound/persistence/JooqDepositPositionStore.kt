@@ -52,7 +52,7 @@ class JooqDepositPositionStore(
                 .and(DEPOSIT_MOVEMENT.SOURCE_REFERENCE.eq(sourceReference)),
         )
 
-    override fun creditBy(
+    override fun undoableBy(
         organisationId: UUID,
         journalEntryId: UUID,
     ): DepositMovement? =
@@ -60,7 +60,7 @@ class JooqDepositPositionStore(
             organisationId,
             DEPOSIT_MOVEMENT.JOURNAL_ENTRY_ID
                 .eq(journalEntryId)
-                .and(DEPOSIT_MOVEMENT.MOVEMENT_TYPE.eq(DepositMovementType.CREDIT.name)),
+                .and(DEPOSIT_MOVEMENT.MOVEMENT_TYPE.`in`(UNDOABLE)),
         )
 
     override fun memberOf(
@@ -126,4 +126,8 @@ class JooqDepositPositionStore(
         dsl
             .selectDepositMovements(organisationId, condition)
             .fetchOne { toDepositMovement(it.value1(), it.value2()) }
+
+    private companion object {
+        val UNDOABLE = listOf(DepositMovementType.CREDIT.name, DepositMovementType.WITHDRAWAL.name)
+    }
 }

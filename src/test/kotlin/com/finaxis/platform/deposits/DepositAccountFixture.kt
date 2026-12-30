@@ -13,9 +13,12 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.payments.ObligationOutcome
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.deposits.DepositProductFixture.Tenant
+import com.finaxis.platform.deposits.application.account.AccountOpening
 import com.finaxis.platform.deposits.application.account.CreditDepositCommand
 import com.finaxis.platform.deposits.application.account.CreditTarget
+import com.finaxis.platform.deposits.application.account.DepositAccountService
 import com.finaxis.platform.deposits.application.account.DepositMovementService
+import com.finaxis.platform.deposits.application.account.OpenDepositAccountCommand
 import com.finaxis.platform.deposits.application.product.CreateDepositProductCommand
 import com.finaxis.platform.deposits.application.product.DepositProductService
 import com.finaxis.platform.deposits.application.product.DepositProductVersionService
@@ -31,7 +34,9 @@ import com.finaxis.platform.deposits.domain.SavingsPolicy
 import com.finaxis.platform.deposits.domain.TierMethod
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
@@ -73,8 +78,8 @@ internal class DepositAccountFixture(
     }
 
     /** A society with the products `DEP` and `SAV`. */
-    fun society(): Society {
-        val tenant = products.tenant()
+    fun society(memberTransfers: Boolean? = null): Society {
+        val tenant = products.tenant(memberTransfers = memberTransfers)
         val branch = branch(tenant.id, "HQ")
         openBooks(tenant)
         bean<TenantDataKeyService>().createInitialKey(tenant.id, SystemActor.ID)
@@ -99,6 +104,7 @@ internal class DepositAccountFixture(
         policy: FamilyPolicy,
         type: DepositProductType,
         code: String,
+        change: (DepositTerms) -> DepositTerms = { it },
     ): UUID =
         withRequestContext {
             val maker = DepositActor(tenant.maker, tenant.id)
@@ -109,7 +115,7 @@ internal class DepositAccountFixture(
                     CreateDepositProductCommand(code, "Product $code", type),
                 )
             val versions = bean<DepositProductVersionService>()
-            val terms = terms(tenant, policy)
+            val terms = change(terms(tenant, policy))
             val version = versions.propose(maker, policy, created.id, terms)
             versions.approve(DepositActor(tenant.checker, tenant.id), policy, version.id)
             created.id
@@ -157,6 +163,7 @@ internal class DepositAccountFixture(
         number: String?,
         status: String = "ACTIVE",
         branch: UUID = society.branch,
+        admittedOn: LocalDate = LocalDate.parse("2027-01-01"),
     ): UUID =
         members.member(
             society.id,
@@ -164,7 +171,7 @@ internal class DepositAccountFixture(
             MemberSchemaFixture.Row(
                 number,
                 status,
-                admittedOn = number?.let { LocalDate.parse("2027-01-01") },
+                admittedOn = number?.let { admittedOn },
             ),
         )
 
@@ -229,6 +236,91 @@ internal class DepositAccountFixture(
         reference,
     )
 
+    /** A group [number] any two of [signatories] sign for. */
+    fun group(
+        society: Society,
+        number: String,
+        signatories: List<UUID>,
+    ): UUID {
+        val group =
+            members.member(
+                society.id,
+                society.branch,
+                MemberSchemaFixture.Row(number, type = "GROUP"),
+            )
+        dsl
+            .update(MEMBER)
+            .set(MEMBER.MANDATE_RULE, "ANY_TWO")
+            .where(MEMBER.ID.eq(group))
+            .execute()
+        val now = OffsetDateTime.now()
+        signatories.forEach {
+            dsl
+                .insertInto(MEMBER_SIGNATORY)
+                .set(MEMBER_SIGNATORY.ORGANISATION_ID, society.id)
+                .set(MEMBER_SIGNATORY.MEMBER_ID, group)
+                .set(MEMBER_SIGNATORY.SIGNATORY_MEMBER_ID, it)
+                .set(MEMBER_SIGNATORY.ROLE, "Official")
+                .set(MEMBER_SIGNATORY.CREATED_AT, now)
+                .set(MEMBER_SIGNATORY.UPDATED_AT, now)
+                .execute()
+        }
+        return group
+    }
+
+    /** An empty account of [product] for [member], of the ordinary savings product by default. */
+    fun openSavings(
+        society: Society,
+        member: UUID,
+        product: UUID = society.savings,
+    ): UUID = open(society, member, SavingsPolicy, product)
+
+    /** An empty account of [product], a product of [policy]'s family, for [member]. */
+    fun open(
+        society: Society,
+        member: UUID,
+        policy: FamilyPolicy,
+        product: UUID,
+        monthly: String? = null,
+    ): UUID {
+        val officer = officer(society.id, policy.accountMaintain)
+        return asOfficer(society, officer, society.branch) {
+            bean<DepositAccountService>()
+                .open(
+                    DepositActor(officer, society.id),
+                    policy,
+                    OpenDepositAccountCommand(
+                        member,
+                        product,
+                        AccountOpening(),
+                        monthly?.let(::BigDecimal),
+                    ),
+                ).id
+        }
+    }
+
+    /** Gives [society] the account that links the journals of two branches. */
+    fun linkBranches(society: Society) {
+        val account = journals.insertAccount(society.id, "1900", "ASSET")
+        dsl
+            .update(GL_ACCOUNT)
+            .set(GL_ACCOUNT.DESIGNATION, "INTER_BRANCH")
+            .where(GL_ACCOUNT.ID.eq(account))
+            .execute()
+    }
+
+    /** Puts [member] in [status], as the register's own acts would. */
+    fun setMemberStatus(
+        member: UUID,
+        status: String,
+    ) {
+        dsl
+            .update(MEMBER)
+            .set(MEMBER.STATUS, status)
+            .where(MEMBER.ID.eq(member))
+            .execute()
+    }
+
     /** Undoes the credit that [journal] posted, as [by] in [branch]. */
     fun reverse(
         society: Society,
@@ -236,7 +328,7 @@ internal class DepositAccountFixture(
         by: UUID,
         branch: UUID = society.branch,
     ) = posting(society, branch, by) {
-        bean<DepositMovementService>().reverseCredit(society.id, by, journal)
+        bean<DepositMovementService>().undo(society.id, by, journal)
     }
 
     /** Runs [block] in a posting transaction of [person] in [branch], as a receipt does. */

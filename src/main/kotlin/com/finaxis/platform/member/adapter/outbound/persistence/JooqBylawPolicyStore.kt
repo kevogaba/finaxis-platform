@@ -99,6 +99,24 @@ class JooqBylawPolicyStore(
             false,
         )
 
+    override fun appliedUntil(
+        organisationId: UUID,
+        until: LocalDate,
+    ): List<BylawPolicyVersion> {
+        val rows =
+            dsl
+                .selectFrom(BYLAW_POLICY_VERSION)
+                .where(BYLAW_POLICY_VERSION.ORGANISATION_ID.eq(organisationId))
+                .and(
+                    BYLAW_POLICY_VERSION.STATUS
+                        .`in`(BylawStatus.APPROVED.name, BylawStatus.SUPERSEDED.name),
+                ).and(BYLAW_POLICY_VERSION.EFFECTIVE_FROM.le(until))
+                .orderBy(BYLAW_POLICY_VERSION.EFFECTIVE_FROM)
+                .fetch()
+        val parameters = parametersOf(organisationId, rows.mapNotNull { it.id })
+        return rows.map { toVersion(it, parameters[it.id].orEmpty()) }
+    }
+
     override fun decide(
         organisationId: UUID,
         id: UUID,

@@ -838,9 +838,9 @@ The terms go to the change log (module `deposits`, entity types `deposit_product
   `DEPOSIT_ACCOUNT_REQUEST`, severity `HIGH`, with `depositAccountId`, `kind` and `status`, and
   `selfApproved` where the person who asked approved. A self-decision or a withdrawal by another
   person is one `DENIED` row with `refusalCode`, written independently.
-- `deposit_movement.credit` and `.reverse`, resource type `DEPOSIT_MOVEMENT`, severity `HIGH`, with
-  `family`, `depositAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`, never
-  the amount.
+- `deposit_movement.credit`, `.reverse` and `.transfer` (one row for each account), resource type `DEPOSIT_MOVEMENT`, severity `HIGH`, with
+  `family`, `depositAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`, and
+  `signedBy`, the member ids of the signatories, where some had to sign; never the amount.
 
 ## Share products (#553)
 

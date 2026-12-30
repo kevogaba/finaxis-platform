@@ -9,6 +9,8 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.DepositAccountFixture
 import com.finaxis.platform.deposits.DepositAccountFixture.Society
 import com.finaxis.platform.deposits.adapter.outbound.persistence.JooqDepositPersonalData
+import com.finaxis.platform.deposits.application.account.CreditTarget
+import com.finaxis.platform.deposits.domain.BosaPolicy
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.SavingsPolicy
@@ -366,6 +368,36 @@ class DepositAccountApiIntegrationTests
         }
 
         @Test
+        fun `savings are moved by their own code, once for each key`() {
+            val society = fixture.society()
+            val member = fixture.member(society, "M-0001")
+            val from = fixture.openSavings(society, member)
+            val to = fixture.openSavings(society, member)
+            val bosa = fixture.open(society, member, BosaPolicy, society.bosa)
+            fixture.credit(society, member, CreditTarget.Account(from), "1000")
+            val officer = society.officer(DepositPermissions.SAVINGS_TRANSFER)
+            val move = mapOf("to_savings_account_id" to to, "amount" to "250.00")
+
+            send(society.officer(SAVINGS_MAINTAIN), "$SAVINGS/$from/transfers", move).expect(403)
+            val moved = send(officer, "$SAVINGS/$from/transfers", move).expect(201)
+            assertEquals(format(society.today), moved.text("value_date"))
+            val pay = mapOf("to_bosa_account_id" to bosa, "amount" to "50.00")
+            send(officer, "$SAVINGS/$from/bosa-contributions", pay).expect(201)
+
+            val rows = get(officer, "$SAVINGS/$from/movements").expect(200).items()
+            assertEquals(
+                listOf("-50.00", "-250.00", "1000.00"),
+                rows.map { it.text("amount") },
+            )
+            assertEquals(moved.text("from_movement_id"), rows[1].text("id"))
+            // No route of the other family moves money, by any path.
+            send(officer, "$BOSA/$bosa/transfers", move).expect(404)
+            refused(422, "deposits.destination_invalid") {
+                send(officer, "$SAVINGS/$from/transfers", move + ("to_savings_account_id" to bosa))
+            }
+        }
+
+        @Test
         fun `an export holds the member's deposits and an erasure leaves only the figures`() {
             val society = fixture.society()
             val member = fixture.member(society, "M-0001")
@@ -529,6 +561,7 @@ class DepositAccountApiIntegrationTests
                             DepositPermissions.BOSA_DEPOSIT_APPROVE,
                             SAVINGS_MAINTAIN,
                             DepositPermissions.SAVINGS_APPROVE,
+                            DepositPermissions.SAVINGS_TRANSFER,
                         ),
                 ),
             )

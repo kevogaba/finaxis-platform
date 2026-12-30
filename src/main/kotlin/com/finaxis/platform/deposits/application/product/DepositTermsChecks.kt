@@ -62,7 +62,8 @@ class DepositTermsChecks(
      * Requires [terms] of [product] to be what its family and type allow, to follow
      * [predecessor], the approved version, and to be admitted by the pack on their start date;
      * the tenant to take its money through receipts; and the mapping set to post the balances to
-     * the family's own control account and to have an account for every role of the events.
+     * the family's own control account, and to the other family's where money moves there, and to
+     * have an account for every role of the events.
      */
     fun requireAdmissible(
         product: DepositProduct,
@@ -104,26 +105,30 @@ class DepositTermsChecks(
         terms: DepositTerms,
         policy: FamilyPolicy,
     ) {
+        val events = policy.events(product.type, terms)
         mappingSets.requireCovers(
             organisationId = product.organisationId,
             mappingSetId = terms.mappingSetId,
-            eventCodes = policy.events(product.type, terms).map { it.name }.toSet(),
+            eventCodes = events.map { it.name }.toSet(),
             productClass = product.type.name,
             date = terms.effectiveFrom,
         )
-        val controlled =
-            mappingSets.mapsControl(
-                product.organisationId,
-                terms.mappingSetId,
-                policy.controlRole,
-                policy.controlKind,
-            )
-        if (!controlled) {
-            invalid(
-                DepositProductErrors.CONTROL_ACCOUNT_WRONG,
-                "The mapping set must map ${policy.controlRole.name} to the " +
-                    "${policy.controlKind.name} control account.",
-            )
+        val roles = events.flatMap { it.debits + it.credits }.toSet() + policy.controlRole
+        FamilyPolicy.all.filter { it.controlRole in roles }.forEach {
+            val controlled =
+                mappingSets.mapsControl(
+                    product.organisationId,
+                    terms.mappingSetId,
+                    it.controlRole,
+                    it.controlKind,
+                )
+            if (!controlled) {
+                invalid(
+                    DepositProductErrors.CONTROL_ACCOUNT_WRONG,
+                    "The mapping set must map ${it.controlRole.name} to the " +
+                        "${it.controlKind.name} control account.",
+                )
+            }
         }
     }
 }

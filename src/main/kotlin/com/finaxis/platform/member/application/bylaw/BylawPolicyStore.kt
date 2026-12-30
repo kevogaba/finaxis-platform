@@ -63,7 +63,14 @@ data class BylawPolicyPage(
  * `ex_bylaw_policy_version_no_overlap` is not deferrable, so an approval supersedes the
  * predecessor before it approves the successor.
  */
+@Suppress("TooManyFunctions") // One table and its parameters: each act and each read is one method.
 interface BylawPolicyStore {
+    /** Every version that applied on some day up to [until], in force or superseded, in order. */
+    fun appliedUntil(
+        organisationId: UUID,
+        until: LocalDate,
+    ): List<BylawPolicyVersion>
+
     /** Inserts a PENDING version and its parameters. */
     fun insert(version: NewBylawPolicyVersion): BylawPolicyVersion
 

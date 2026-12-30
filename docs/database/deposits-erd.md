@@ -201,6 +201,13 @@ APP, TENANT.
 the balance at the end of a day. Privileges: `SELECT, INSERT`. It holds no reason: one is kept by
 the request or the receipt that caused it.
 
+### What a posting rule reads
+
+Each event of `DepositPostingEvent` states one amount as the fact `DEPOSIT`. An event that may
+arrive in an account of another branch states two, each in its own branch: `DEPOSIT_OUT`, which the
+rule debits, and `DEPOSIT_IN`, which it credits. Those events are `SAVINGS_TRANSFER` and
+`SAVINGS_TO_BOSA`.
+
 ### `deposit_contribution_plan`
 
 APP, TENANT. What a member agreed to pay each month (O4).
@@ -228,7 +235,12 @@ One `PENDING` per account. Privileges: `SELECT, INSERT`, `UPDATE` of the decisio
 reason. #596 uses `END_TERM` and #599 `REACTIVATE`; both are refused until then.
 
 **As built** (`V127`, #588). A balance row is written with its account, at zero, so an account always
-has one to lock. No route credits or undoes money yet: #589 calls `DepositMovementService`.
+has one to lock.
+
+**As built** (#589, no migration). Money comes in through receipts (`DepositObligations`). What a
+member owes is worked out from `deposit_contribution_plan`, the by-laws' history and the
+movements, and stored nowhere. A transfer is two movements of one reference, `transfer:<id>`, and
+has no table of its own; it is final. A withdrawal whose payout comes back is undone like a credit.
 
 ## Holds (#590)
 

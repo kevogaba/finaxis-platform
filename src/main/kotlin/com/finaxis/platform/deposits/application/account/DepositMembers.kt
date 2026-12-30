@@ -5,6 +5,7 @@ import com.finaxis.platform.deposits.DepositTenantLookup
 import com.finaxis.platform.deposits.application.conflict
 import com.finaxis.platform.deposits.application.product.DepositProductErrors
 import com.finaxis.platform.deposits.application.unseen
+import com.finaxis.platform.member.MemberMandate
 import com.finaxis.platform.member.MemberRegisterLookup
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberStandings
@@ -21,12 +22,24 @@ data class LockedDepositor(
     val status: MemberStandingStatus,
     val restrictions: Set<StandingReason>,
     val businessDate: LocalDate,
+    /** Who signs for a joint, group or company member; null for an individual. */
+    val mandate: MemberMandate?,
 ) {
+    /** Whether money may leave an account of theirs: not while they are suspended or leave. */
+    val mayTakeOut: Boolean =
+        (status == MemberStandingStatus.ACTIVE || status == MemberStandingStatus.DORMANT) &&
+            restrictions.none { it in NOTHING_LEAVES }
+
     /** Whether money may still be added for them: not while they leave, nor after. */
     val mayPayIn: Boolean =
         status == MemberStandingStatus.ACTIVE ||
             status == MemberStandingStatus.DORMANT ||
             status == MemberStandingStatus.SUSPENDED
+
+    private companion object {
+        val NOTHING_LEAVES =
+            setOf(StandingReason.KYC_EXPIRED, StandingReason.SIGNATORIES_INSUFFICIENT)
+    }
 }
 
 /** What a deposit act needs of the member and the tenant. */
@@ -58,6 +71,7 @@ class DepositMembers(
             standing.status,
             standing.restrictions,
             businessDate,
+            standing.mandate,
         )
     }
 

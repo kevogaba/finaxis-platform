@@ -595,6 +595,7 @@ object SegregationRegistry {
             "ProposeMemberChangeRequest|amended_employments[].employment_id" to KEPT_ENTRY,
             "ProposeMemberChangeRequest|amended_employments[].employment.employer_id" to
                 "looked up as employments[].employer_id is, which the sample probes",
+            "TransferSavingsRequest|signed_by[]" to SIGNED_BY,
         )
 
     /**
@@ -609,6 +610,14 @@ object SegregationRegistry {
         "the mapping set is read after the pack's product types and the switch to receipts, " +
             "which the suite does not set up; " +
             "DepositProductApiIntegrationTests refuses another tenant's mapping set"
+
+    private const val DEPOSIT_DESTINATION =
+        "an unknown account is refused as one the money may not go to; " +
+            "DepositTransferServiceIntegrationTests refuses another tenant's account"
+
+    private const val SIGNED_BY =
+        "an individual's account takes no signatory; the ids named are compared with the " +
+            "member's own mandate and nothing is read by them"
 
     /**
      * Route key to the reason a probe pair is not exercised (decision L). Every other probe pair
@@ -646,6 +655,10 @@ object SegregationRegistry {
                 DEPOSIT_TERMS_WAIT,
             "POST /api/{version}/tenant/savings-products/{savings_product_id}/versions" to
                 DEPOSIT_TERMS_WAIT,
+            "POST /api/{version}/deposits/savings-accounts/{savings_account_id}" +
+                "/bosa-contributions" to DEPOSIT_DESTINATION,
+            "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/transfers" to
+                DEPOSIT_DESTINATION,
         )
 
     /**

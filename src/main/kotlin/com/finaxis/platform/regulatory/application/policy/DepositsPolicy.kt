@@ -13,4 +13,8 @@ class DepositsPolicy internal constructor(
     /** The names of the deposit product types a society of the pack may offer. */
     fun depositProductTypesAllowed(): List<String> =
         values.required(RegulatoryParameterCatalog.DEPOSIT_PRODUCT_TYPES_ALLOWED)
+
+    /** Whether a member's savings may move to another member's account. */
+    fun memberToMemberTransferAllowed(): Boolean =
+        values.required(RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED)
 }

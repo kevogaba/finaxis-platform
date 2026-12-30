@@ -47,6 +47,9 @@ object DepositAuditActions {
     /** Money received was credited to an account. */
     const val MOVEMENT_CREDIT = "deposit_movement.credit"
 
+    /** Money moved from one account to another; each account has its own row. */
+    const val MOVEMENT_TRANSFER = "deposit_movement.transfer"
+
     /** A movement was undone. */
     const val MOVEMENT_REVERSE = "deposit_movement.reverse"
 }

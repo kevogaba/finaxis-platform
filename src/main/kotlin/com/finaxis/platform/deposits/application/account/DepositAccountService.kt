@@ -20,6 +20,7 @@ import com.finaxis.platform.deposits.domain.DepositAuditActions
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import com.finaxis.platform.deposits.domain.InterestRoute
+import com.finaxis.platform.member.application.policy.SocietyPolicy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -52,6 +53,7 @@ class DepositAccountService(
     private val versions: DepositProductVersionStore,
     private val opening: DepositAccountOpening,
     private val accounts: DepositAccountStore,
+    private val society: SocietyPolicy,
     private val auditService: AuditService,
 ) {
     /** Opens an account in the member's home branch, once the product's terms are in force. */
@@ -150,6 +152,19 @@ class DepositAccountService(
         monthlyAmount: BigDecimal,
         effectiveFrom: LocalDate,
     ): ContributionPlan {
+        val applies = maxOf(effectiveFrom, today(actor.organisationId))
+        val least =
+            society
+                .minimumMonthlyDeposits(actor.organisationId, applies)
+                .lastOrNull()
+                ?.money
+                ?.amount
+        if (least != null && monthlyAmount < least) {
+            invalid(
+                DepositAccountErrors.PLAN_BELOW_MINIMUM,
+                "The monthly amount is below the least the by-laws ask.",
+            )
+        }
         val plan = accounts.addPlan(account, monthlyAmount, effectiveFrom, actor.actorId)
         auditService.record(DepositAuditCommands.plan(actor.actorId, account, plan))
         return plan

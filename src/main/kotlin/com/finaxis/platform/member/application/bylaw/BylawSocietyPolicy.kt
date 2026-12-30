@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application.bylaw
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.payments.ObligationType
 import com.finaxis.platform.member.MemberType
+import com.finaxis.platform.member.application.policy.DatedSocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
@@ -46,6 +47,18 @@ class BylawSocietyPolicy(
                 ?: missing("The by-law version is not one that applied.")
         return snapshot(version)
     }
+
+    @Transactional(readOnly = true)
+    override fun minimumMonthlyDeposits(
+        organisationId: UUID,
+        until: LocalDate,
+    ): List<DatedSocietyMoney> =
+        store.appliedUntil(organisationId, until).map {
+            DatedSocietyMoney(
+                from = it.effectiveFrom,
+                money = money(it.parameters[BylawParameterKey.MINIMUM_MONTHLY_DEPOSIT]),
+            )
+        }
 
     private fun snapshot(version: BylawPolicyVersion): SocietyPolicySnapshot {
         val stated = version.parameters

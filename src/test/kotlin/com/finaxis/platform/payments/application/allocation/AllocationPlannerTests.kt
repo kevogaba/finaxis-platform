@@ -4,6 +4,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.payments.ObligationProvider
 import com.finaxis.platform.common.payments.ObligationQuery
 import com.finaxis.platform.common.payments.ObligationType
+import com.finaxis.platform.member.application.policy.DatedSocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicySnapshot
 import com.finaxis.platform.member.application.policy.SocietyPolicyValues
@@ -119,6 +120,11 @@ class AllocationPlannerTests {
                 organisationId: UUID,
                 policyVersionId: UUID,
             ): SocietyPolicySnapshot = error("The planner reads the by-laws of a date.")
+
+            override fun minimumMonthlyDeposits(
+                organisationId: UUID,
+                until: LocalDate,
+            ): List<DatedSocietyMoney> = error("The planner reads the by-laws of a date.")
         }
 
     private fun values() = SocietyPolicyValues(null, null, null, null, null)

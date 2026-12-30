@@ -47,6 +47,10 @@ object DepositBodySamples {
             "BosaInterestRouteRequest" to """{"interest_route": "PAYABLE"}""",
             "AgreeContributionRequest" to
                 """{"monthly_amount": "500.00", "effective_from": "01-01-2027"}""",
+            "TransferSavingsRequest" to
+                """{"to_savings_account_id": "{{SAVINGS_ACCOUNT}}", "amount": "1.00"}""",
+            "ContributeFromSavingsRequest" to
+                """{"to_bosa_account_id": "{{BOSA_ACCOUNT}}", "amount": "1.00"}""",
             "SavingsAccountDetailsRequest" to """{"name": "Segregation"}""",
             "RequestDepositAccountActRequest" to
                 """{"kind": "FREEZE", "reason": "Segregation"}""",

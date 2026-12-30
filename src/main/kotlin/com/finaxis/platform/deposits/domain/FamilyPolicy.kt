@@ -50,6 +50,19 @@ sealed interface FamilyPolicy {
     /** What posts money received for an account. */
     val creditEvent: DepositPostingEvent
 
+    /** Whether members are asked to pay into an account each month (ADR 0068 N4). */
+    val askedMonthly: Boolean
+
+    /** What posts money that moves to an account of [other], or null when none may. */
+    fun transferTo(other: FamilyPolicy): DepositPostingEvent?
+
+    /** Whether money may leave an account of [type] with [terms] on [date] while it runs. */
+    fun paysOut(
+        type: DepositProductType,
+        terms: DepositTerms,
+        date: LocalDate,
+    ): Boolean
+
     /** What the accounts are called where all that a member holds is listed. */
     val holdingKind: String
 
@@ -76,6 +89,10 @@ sealed interface FamilyPolicy {
 
     /** Finds the policy of a family. */
     companion object {
+        /** Every policy. */
+        val all: List<FamilyPolicy>
+            get() = DepositFamily.entries.map(::of)
+
         /** The policy of [family]. */
         fun of(family: DepositFamily): FamilyPolicy =
             when (family) {
@@ -103,7 +120,16 @@ data object BosaPolicy : FamilyPolicy {
     override val numberPrefix = "D-"
     override val oneAccountEach = true
     override val creditEvent = DepositPostingEvent.BOSA_CONTRIBUTION
+    override val askedMonthly = true
     override val holdingKind = "MEMBER_DEPOSITS"
+
+    override fun transferTo(other: FamilyPolicy): DepositPostingEvent? = null
+
+    override fun paysOut(
+        type: DepositProductType,
+        terms: DepositTerms,
+        date: LocalDate,
+    ): Boolean = false
 
     override fun problemWithDetails(
         type: DepositProductType,
@@ -166,7 +192,32 @@ data object SavingsPolicy : FamilyPolicy {
     override val numberPrefix = "S-"
     override val oneAccountEach = false
     override val creditEvent = DepositPostingEvent.SAVINGS_DEPOSIT
+    override val askedMonthly = false
     override val holdingKind = "SAVINGS"
+
+    override fun transferTo(other: FamilyPolicy): DepositPostingEvent =
+        if (other == BosaPolicy) {
+            DepositPostingEvent.SAVINGS_TO_BOSA
+        } else {
+            DepositPostingEvent.SAVINGS_TRANSFER
+        }
+
+    /** Not from a term deposit, nor from a holiday account outside its months. */
+    override fun paysOut(
+        type: DepositProductType,
+        terms: DepositTerms,
+        date: LocalDate,
+    ): Boolean {
+        val from = terms.withdrawalsFrom
+        val to = terms.withdrawalsTo
+        val month = date.monthValue
+        return type !in TERM_TYPES &&
+            when {
+                from == null || to == null -> true
+                from <= to -> month in from..to
+                else -> month >= from || month <= to
+            }
+    }
 
     override fun problemWithDetails(
         type: DepositProductType,

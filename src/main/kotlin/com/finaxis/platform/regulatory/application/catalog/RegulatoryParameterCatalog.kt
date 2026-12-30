@@ -187,6 +187,9 @@ object RegulatoryParameterCatalog {
     /** The types of deposit product a society may offer (ADR 0068 N1). */
     const val DEPOSIT_PRODUCT_TYPES_ALLOWED = "deposit_product_types_allowed"
 
+    /** Whether a member's savings may move to another member's account (ADR 0068 N8). */
+    const val MEMBER_TO_MEMBER_TRANSFER_ALLOWED = "member_to_member_transfer_allowed"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

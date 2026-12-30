@@ -90,12 +90,16 @@ object DepositAuditCommands {
             mapOf("effectiveFrom" to plan.effectiveFrom.toString()),
         )
 
-    /** A [movement] of [account]; it says what moved and when, never how much. */
+    /**
+     * A [movement] of [account]; it says what moved and when, never how much. [signedBy] are the
+     * members who signed for a joint, group or company member.
+     */
     fun moved(
         action: String,
         actorId: UUID,
         account: DepositAccount,
         movement: DepositMovement,
+        signedBy: Set<UUID> = emptySet(),
     ): AuditCommand =
         AuditCommand(
             actorType = ACTOR_TYPE_USER,
@@ -108,14 +112,17 @@ object DepositAuditCommands {
             severity = AuditSeverity.HIGH,
             branchId = account.branchId.toString(),
             metadata =
-                mapOf(
-                    "family" to account.family.name,
-                    "depositAccountId" to account.id.toString(),
-                    "memberId" to account.memberId.toString(),
-                    "movementType" to movement.type.name,
-                    "valueDate" to movement.valueDate.toString(),
-                    "journalEntryId" to movement.journalEntryId.toString(),
-                ),
+                buildMap {
+                    put("family", account.family.name)
+                    put("depositAccountId", account.id.toString())
+                    put("memberId", account.memberId.toString())
+                    put("movementType", movement.type.name)
+                    put("valueDate", movement.valueDate.toString())
+                    put("journalEntryId", movement.journalEntryId.toString())
+                    if (signedBy.isNotEmpty()) {
+                        put("signedBy", signedBy.sorted().joinToString(","))
+                    }
+                },
         )
 
     /**
