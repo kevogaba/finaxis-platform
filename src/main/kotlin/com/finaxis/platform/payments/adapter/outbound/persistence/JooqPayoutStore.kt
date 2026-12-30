@@ -46,6 +46,7 @@ class JooqPayoutStore(
             .set(PAYOUT_INSTRUCTION.SOURCE_REFERENCE, request.sourceReference)
             .set(PAYOUT_INSTRUCTION.SOURCE_JOURNAL_ID, request.sourceJournalId)
             .set(PAYOUT_INSTRUCTION.MEMBER_ID, request.memberId)
+            .set(PAYOUT_INSTRUCTION.MEMBER_RELATED_PARTY_ID, request.nomineeId)
             .set(PAYOUT_INSTRUCTION.BRANCH_ID, request.branchId)
             .set(PAYOUT_INSTRUCTION.AMOUNT, request.amount)
             .set(PAYOUT_INSTRUCTION.CURRENCY_CODE, request.currencyCode)

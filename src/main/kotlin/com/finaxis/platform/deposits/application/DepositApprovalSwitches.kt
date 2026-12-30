@@ -82,3 +82,17 @@ class UnclaimedAssetSwitch :
                 "each such approval is audited as high severity, and SASRA expects a second " +
                 "person.",
     )
+
+/** The switch of paying a member's loan from their deposits, for both families. */
+@Component
+class DepositOffsetSwitch :
+    DepositApprovalSwitch(
+        act = DepositApprovalAct.OFFSET,
+        key = "require_maker_checker_for_deposit_offsets",
+        label = "Require maker-checker for paying loans from deposits",
+        description =
+            "When on, the person who asked for a loan to be paid from a member's deposits or " +
+                "savings cannot approve it. Turning it off lets them, if they may approve; each " +
+                "such approval is audited as high severity, and departs from SASRA circular " +
+                "2.d, which asks for the officers who approved each offset.",
+    )

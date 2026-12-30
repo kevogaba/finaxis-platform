@@ -1,5 +1,6 @@
 package com.finaxis.platform.payments.application.payout
 
+import com.finaxis.platform.common.payments.NOMINEE_CHANNELS
 import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.common.payments.PayoutDispatcher
 import com.finaxis.platform.common.payments.PayoutRequest
@@ -51,16 +52,26 @@ class PayoutDispatching(
         checkNotNull(standings.of(organisation, request.memberId)) {
             "A payout is for a member of this tenant."
         }
-        val channel =
-            request.channel
-                ?: accounts.preferredChannel(organisation, request.memberId)
-                ?: PayoutChannel.CASH
-        return payouts.insert(request, channel).ticket()
+        return payouts.insert(request, channelOf(request)).ticket()
+    }
+
+    private fun channelOf(request: PayoutRequest): PayoutChannel {
+        val asked = request.channel
+        if (request.nomineeId != null) {
+            check(asked == null || asked in NOMINEE_CHANNELS) {
+                "A nominee is paid in cash or by cheque."
+            }
+            return asked ?: PayoutChannel.CASH
+        }
+        return asked
+            ?: accounts.preferredChannel(request.organisationId, request.memberId)
+            ?: PayoutChannel.CASH
     }
 
     /** Its channel is left out, because staff may have chosen another since. */
     private fun Payout.isFor(request: PayoutRequest): Boolean =
         memberId == request.memberId &&
+            nominee?.relatedPartyId == request.nomineeId &&
             branchId == request.branchId &&
             amount.compareTo(request.amount) == 0 &&
             currencyCode == request.currencyCode &&

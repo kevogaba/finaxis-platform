@@ -222,6 +222,7 @@ class IssuedChequeApiIntegrationTests
                     homeBranchId = at.tenant.branch,
                     kind = MemberExitKind.VOLUNTARY,
                     effectiveOn = at.payer.society.today,
+                    noticeGivenOn = at.payer.society.today,
                 ),
             )
 

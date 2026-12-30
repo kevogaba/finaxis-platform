@@ -32,6 +32,7 @@ internal object RegulatoryParameterEntries {
     private val MAXIMUM_REFRESH_MONTHS = BigDecimal("1200")
     private val MAXIMUM_HOLDING_MONTHS = BigDecimal("1200")
     private val MAXIMUM_OFFSET_NOTICE_DAYS = BigDecimal("3650")
+    private val MAXIMUM_REFUND_DAYS = BigDecimal("3650")
     private val MAXIMUM_RESPONSE_DAYS = BigDecimal("3650")
     private val MAXIMUM_UNCLAIMED_NOTICE_DAYS = BigDecimal("3650")
 
@@ -452,6 +453,22 @@ internal object RegulatoryParameterEntries {
             description = "Whether the general meeting agrees before unclaimed savings go.",
         ).copy(owningEpic = "E5")
 
+    private val depositRefundMaxDays =
+        period(
+            key = RegulatoryParameterCatalog.DEPOSIT_REFUND_MAX_DAYS,
+            unit = "days",
+            description = "The days within which a member who leaves gets their deposits back.",
+            maximum = MAXIMUM_REFUND_DAYS,
+        ).copy(owningEpic = "E5")
+
+    private val depositOffsetNoticeDays =
+        period(
+            key = RegulatoryParameterCatalog.DEPOSIT_OFFSET_NOTICE_DAYS,
+            unit = "days",
+            description = "The days of notice before a member's deposits pay their loan.",
+            maximum = MAXIMUM_OFFSET_NOTICE_DAYS,
+        ).copy(owningEpic = "E5", minimum = BigDecimal.ZERO)
+
     private val shareBuildupInitialPercent =
         percent(
             key = RegulatoryParameterCatalog.SHARE_BUILDUP_INITIAL_PERCENT,
@@ -557,6 +574,8 @@ internal object RegulatoryParameterEntries {
             unclaimedDestination,
             unclaimedNoticeDays,
             unclaimedNeedsGeneralMeeting,
+            depositRefundMaxDays,
+            depositOffsetNoticeDays,
         )
 
     /** A number of months that the law on dormant and unclaimed savings states (#599). */

@@ -11,6 +11,8 @@ data class MemberExitFacts(
     val homeBranchId: UUID,
     val kind: MemberExitKind,
     val effectiveOn: LocalDate,
+    /** When the member gave notice, or the society was told. */
+    val noticeGivenOn: LocalDate,
 )
 
 /**
@@ -28,6 +30,12 @@ interface MemberExitClearance {
      * writes nothing.
      */
     fun blockers(exit: MemberExitFacts): Set<String>
+
+    /**
+     * The day by which the law wants what the product holds back with the member, or null when it
+     * holds nothing or no law says. A late exit still completes; the day is only shown.
+     */
+    fun dueOn(exit: MemberExitFacts): LocalDate? = null
 
     /**
      * Settles what the product still holds (a refund, a closure), inside the completion's

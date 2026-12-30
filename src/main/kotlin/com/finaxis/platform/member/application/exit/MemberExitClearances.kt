@@ -5,6 +5,7 @@ import com.finaxis.platform.member.MemberExitFacts
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 import java.util.UUID
 
 /** What one product says of an exit: its code and its reason codes. */
@@ -42,6 +43,10 @@ class MemberExitClearances(
             }
             ProductClearance(provider.product, reasons)
         }
+
+    /** The first day by which a product has to pay the member of [exit], or null. */
+    fun dueOn(exit: MemberExitFacts): LocalDate? =
+        providers.mapNotNull { it.dueOn(exit) }.minOrNull()
 
     /** Has every product settle, in the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)

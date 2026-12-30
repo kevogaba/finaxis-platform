@@ -220,9 +220,19 @@ interface InterestAllocationStore {
         on: LocalDate,
     )
 
+    /** Whether a share was paid or taxed already, as a member who left had theirs. */
+    fun anyPaid(declaration: InterestDeclaration): Boolean
+
     /** The journals that posted the declaration. */
     fun journals(declaration: InterestDeclaration): List<BranchJournal>
 }
+
+/** A share of a year's interest the account is still owed; [untaxed] until the tax is withheld. */
+data class DeclaredShare(
+    val declarationId: UUID,
+    val allocationId: UUID,
+    val untaxed: Boolean,
+)
 
 /**
  * A share that is posted and not paid. [split] is known when a payment of it came back; [route] is

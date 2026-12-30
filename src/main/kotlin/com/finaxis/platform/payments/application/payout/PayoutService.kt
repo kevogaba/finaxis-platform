@@ -1,6 +1,7 @@
 package com.finaxis.platform.payments.application.payout
 
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.payments.NOMINEE_CHANNELS
 import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.payments.PaymentPermissionGuard
 import com.finaxis.platform.payments.application.PaymentErrors
@@ -47,6 +48,12 @@ class PayoutService(
         val waiting = lockWaiting(actor, payoutId)
         if (waiting.rowVersion != rowVersion) {
             conflict(PaymentErrors.PAYOUT_STALE, "The payout changed since it was read.")
+        }
+        if (waiting.nominee != null && channel !in NOMINEE_CHANNELS) {
+            conflict(
+                PaymentErrors.PAYOUT_NOMINEE_CHANNEL,
+                "A nominee is paid in cash or by cheque.",
+            )
         }
         val after = payouts.chooseChannel(waiting, channel, actor.actorId)
         audit(PaymentAuditActions.PAYOUT_CHANNEL, actor, after)

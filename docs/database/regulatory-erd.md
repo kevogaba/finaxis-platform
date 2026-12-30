@@ -1537,6 +1537,10 @@ definition byte for byte and names no figure.
   Not published yet
 - `unclaimed_needs_general_meeting`: GAP
   Not published yet
+- `deposit_refund_max_days`: GAP
+  Not published yet
+- `deposit_offset_notice_days`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1620,6 +1624,10 @@ definition byte for byte and names no figure.
   Not published yet
 - `unclaimed_needs_general_meeting`: GAP
   Not published yet
+- `deposit_refund_max_days`: GAP
+  Not published yet
+- `deposit_offset_notice_days`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1702,6 +1710,10 @@ definition byte for byte and names no figure.
 - `unclaimed_notice_days`: GAP
   Not published yet
 - `unclaimed_needs_general_meeting`: GAP
+  Not published yet
+- `deposit_refund_max_days`: GAP
+  Not published yet
+- `deposit_offset_notice_days`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
@@ -1799,6 +1811,10 @@ definition byte for byte and names no figure.
 - `unclaimed_notice_days`: GAP
   Not published yet
 - `unclaimed_needs_general_meeting`: GAP
+  Not published yet
+- `deposit_refund_max_days`: GAP
+  Not published yet
+- `deposit_offset_notice_days`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
@@ -2956,6 +2972,8 @@ after those, which are E3's (#553 to #562), and the last two, which are E4's (#5
 | `unclaimed_destination` | `ENUM` |  | GAP | GAP | GAP | GAP |
 | `unclaimed_notice_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 | `unclaimed_needs_general_meeting` | `BOOLEAN` |  | GAP | GAP | GAP | GAP |
+| `deposit_refund_max_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
+| `deposit_offset_notice_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -3042,6 +3060,11 @@ A version that states less than the months, the notice and the destination opens
 publishes the Tanzanian values, cited to GN 496 of 2014, reg 62, by the owner's decision of
 27-12-2026; a lawyer's confirmation that those regulations still apply is a go-live condition. The
 Kenyan values are a platform pair's (`docs/operations/publish-deposit-keys.md`).
+
+`deposit_refund_max_days` and `deposit_offset_notice_days` are #600's (ADR 0068 N11): the days a
+society has to refund a member who left, counted from their notice, and the days of notice before a
+loan is paid from a member's deposits. Without the first, the exit shows no due day and the refund
+is made all the same; without the second, no offset is approved. Zero days is a decision.
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the

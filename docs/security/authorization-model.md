@@ -310,6 +310,13 @@ limit; with none, a second person approves each one. The catalogue is now 212 co
 held by the administrators only. The person who proposed the end of a case approves it only while
 `require_maker_checker_for_unclaimed_assets` is off. The catalogue is now 214 codes, 213 `ACTIVE`.
 
+`V136__deposit_refunds_and_offsets.sql` (#600) adds `bosa_deposit.offset` (`…019`) and
+`savings.offset` (`…020`), both `MUTATION` and `HIGH`, requiring the family's view, checked at the
+account's branch and held by the administrators only. A module that lends asks and approves in their
+holder's name; the person who asked approves only while
+`require_maker_checker_for_deposit_offsets` is off. Paying a returned refund again takes the
+family's `approve` code. The catalogue is now 216 codes, 215 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

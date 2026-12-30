@@ -1,6 +1,7 @@
 package com.finaxis.platform.deposits.application.account
 
 import com.finaxis.platform.accounting.application.posting.AccountMappingSets
+import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.deposits.application.DepositAuditCommands
 import com.finaxis.platform.deposits.application.conflict
@@ -34,8 +35,9 @@ data class DecidedMovement(
 
 /**
  * Moves what a second person decided on, not the member (#599): the balance of unclaimed savings,
- * and what a member who came back gets again. The caller holds the account and has judged the act;
- * the mapping set of the product's terms in force posts it, once it is seen to map the event.
+ * what a member who came back gets again, the refund of one who leaves and what pays a loan (#600).
+ * The caller holds the account and has judged the act; the mapping set of the product's terms in
+ * force posts it, once it is seen to map the event.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -50,31 +52,44 @@ class DepositRemovals(
     fun remove(
         account: DepositAccount,
         movement: DecidedMovement,
-    ): DepositMovement = move(account, movement, movement.amount.negate())
+    ): DepositMovement = move(account, movement, movement.amount.negate(), post(account, movement))
+
+    /** Takes [movement] out of the locked [account] for a loan kept in [loanBranchId]. */
+    fun payLoan(
+        account: DepositAccount,
+        movement: DecidedMovement,
+        loanBranchId: UUID,
+    ): PostingReceipt {
+        val receipt = ledger.payLoan(posting(account, movement), loanBranchId)
+        move(account, movement, movement.amount.negate(), receipt)
+        return receipt
+    }
 
     /** Puts [movement] into the locked [account]. */
     fun putBack(
         account: DepositAccount,
         movement: DecidedMovement,
-    ): DepositMovement = move(account, movement, movement.amount)
+    ): DepositMovement = move(account, movement, movement.amount, post(account, movement))
+
+    /**
+     * Posts [movement] for [account], which may be closed: the money is no longer in it, so nothing
+     * moves there.
+     */
+    fun postOnly(
+        account: DepositAccount,
+        movement: DecidedMovement,
+    ): PostingReceipt {
+        val receipt = post(account, movement)
+        check(!receipt.replayed) { "The ledger holds a decision that was not recorded." }
+        return receipt
+    }
 
     private fun move(
         account: DepositAccount,
         movement: DecidedMovement,
         signed: BigDecimal,
+        receipt: PostingReceipt,
     ): DepositMovement {
-        check(movement.amount.signum() > 0) { "Nothing is moved." }
-        val receipt =
-            ledger.post(
-                DepositPosting(
-                    account = account,
-                    event = movement.event,
-                    amount = movement.amount,
-                    reference = movement.reference,
-                    mappingSetId = mappingSetFor(account, movement),
-                    actorId = movement.actorId,
-                ),
-            )
         check(!receipt.replayed) { "The ledger holds a decision that has no movement." }
         val applied =
             positions.apply(
@@ -97,6 +112,26 @@ class DepositRemovals(
             ),
         )
         return applied
+    }
+
+    private fun post(
+        account: DepositAccount,
+        movement: DecidedMovement,
+    ): PostingReceipt = ledger.post(posting(account, movement))
+
+    private fun posting(
+        account: DepositAccount,
+        movement: DecidedMovement,
+    ): DepositPosting {
+        check(movement.amount.signum() > 0) { "Nothing is moved." }
+        return DepositPosting(
+            account = account,
+            event = movement.event,
+            amount = movement.amount,
+            reference = movement.reference,
+            mappingSetId = mappingSetFor(account, movement),
+            actorId = movement.actorId,
+        )
     }
 
     /** These events are not asked for when terms are approved: most societies never need them. */

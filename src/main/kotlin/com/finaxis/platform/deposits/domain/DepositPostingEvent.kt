@@ -107,6 +107,9 @@ enum class DepositPostingEvent(
     /** A refund did not reach a member who has left, and is owed to them. */
     REFUND_RETURNED(setOf(PAYOUTS_CLEARING), setOf(MEMBER_PAYABLE)),
 
+    /** What is owed to a member who has left is on its way to them again. */
+    REFUND_PAYOUT(setOf(MEMBER_PAYABLE), setOf(PAYOUTS_CLEARING)),
+
     /** Unclaimed savings are paid to the authority. */
     UNCLAIMED_REMITTED(setOf(SAVINGS_DEPOSITS), setOf(SETTLEMENT)),
 

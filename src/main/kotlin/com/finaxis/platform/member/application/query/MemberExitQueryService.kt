@@ -41,6 +41,8 @@ data class MemberExitView(
     val clearance: List<ProductClearance>,
     /** True when nothing stops a second person completing it today. */
     val readyToComplete: Boolean,
+    /** The day by which the law wants the member's money back with them; null when over. */
+    val refundDueOn: LocalDate?,
     /** Nominees of a completed death exit whom no message can reach. */
     val nomineesToCall: List<NomineeToCall>,
     /** Who had a hand in an open exit, so may not complete it while its switch is on. */
@@ -178,6 +180,7 @@ class MemberExitQueryService(
             emptyList(),
             clearance,
             due && settled && nothingPending(exit),
+            if (open) readiness.dueOn(exit, homeBranchId) else null,
             nominees.of(actor, exit, homeBranchId, today),
             if (open) readiness.makers(exit).sorted() else emptyList(),
         )

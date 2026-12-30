@@ -176,6 +176,13 @@ data class MemberExitResponse(
     val clearance: List<MemberExitClearanceResponse>,
     @field:Schema(description = "Nothing stops a second person completing the exit today.")
     val readyToComplete: Boolean,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(
+        description =
+            "The day by which the regulatory pack wants the member's deposits refunded. Null " +
+                "when it states none, there are none or the exit is over. A late one completes.",
+    )
+    val refundDueOn: LocalDate?,
     @field:Schema(
         description =
             "Nominees of a completed death exit whom no SMS or email can reach, for staff to call.",
@@ -256,6 +263,7 @@ fun MemberExitView.toResponse() =
         missingEvidence = missingEvidence,
         clearance = clearance.map { MemberExitClearanceResponse(it.product, it.reasons) },
         readyToComplete = readyToComplete,
+        refundDueOn = refundDueOn,
         nomineesToCall =
             nomineesToCall.map {
                 NomineeToCallResponse(it.relatedPartyId, it.fullName, it.contact)

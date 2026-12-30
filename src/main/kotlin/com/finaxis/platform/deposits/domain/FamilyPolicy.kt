@@ -59,6 +59,15 @@ sealed interface FamilyPolicy {
     /** What posts money that pays what the member owes, or null when none may. */
     val obligationEvent: DepositPostingEvent?
 
+    /** What posts the balance that goes back to a member who leaves. */
+    val refundEvent: DepositPostingEvent
+
+    /** What posts each part of a loan that money of the family pays (ADR 0068 N11). */
+    val offsetEvents: Map<OffsetPart, DepositPostingEvent>
+
+    /** The code that lets a person ask for, and decide on, paying a loan from an account. */
+    val offsetManage: String
+
     /** Whether members are asked to pay into an account each month (ADR 0068 N4). */
     val askedMonthly: Boolean
 
@@ -148,6 +157,14 @@ data object BosaPolicy : FamilyPolicy {
     override val creditEvent = DepositPostingEvent.BOSA_CONTRIBUTION
     override val withdrawalEvent: DepositPostingEvent? = null
     override val obligationEvent: DepositPostingEvent? = null
+    override val refundEvent = DepositPostingEvent.BOSA_REFUND
+    override val offsetEvents =
+        mapOf(
+            OffsetPart.PRINCIPAL to DepositPostingEvent.BOSA_OFFSET_PRINCIPAL,
+            OffsetPart.INTEREST to DepositPostingEvent.BOSA_OFFSET_INTEREST,
+            OffsetPart.FEES to DepositPostingEvent.BOSA_OFFSET_FEES,
+        )
+    override val offsetManage = DepositPermissions.BOSA_DEPOSIT_OFFSET
     override val askedMonthly = true
     override val accruingTypes = emptySet<DepositProductType>()
     override val declaresInterest = true
@@ -179,10 +196,8 @@ data object BosaPolicy : FamilyPolicy {
             DepositPostingEvent.BOSA_CONTRIBUTION,
             DepositPostingEvent.BOSA_REFUND,
             DepositPostingEvent.REFUND_RETURNED,
-            DepositPostingEvent.BOSA_OFFSET_PRINCIPAL,
-            DepositPostingEvent.BOSA_OFFSET_INTEREST,
-            DepositPostingEvent.BOSA_OFFSET_FEES,
-        )
+            DepositPostingEvent.REFUND_PAYOUT,
+        ) + offsetEvents.values
 
     override fun problemWith(
         type: DepositProductType,
@@ -203,13 +218,6 @@ data object BosaPolicy : FamilyPolicy {
 
 /** Withdrawable savings, and term deposits, which are withdrawn when their term ends. */
 data object SavingsPolicy : FamilyPolicy {
-    private val OFFSETS =
-        setOf(
-            DepositPostingEvent.SAVINGS_OFFSET_PRINCIPAL,
-            DepositPostingEvent.SAVINGS_OFFSET_INTEREST,
-            DepositPostingEvent.SAVINGS_OFFSET_FEES,
-        )
-
     override val family = DepositFamily.FOSA
     override val productTypes = DepositProductType.entries.toSet() - BosaPolicy.productTypes
     override val controlRole = AccountRole.SAVINGS_DEPOSITS
@@ -227,6 +235,14 @@ data object SavingsPolicy : FamilyPolicy {
     override val creditEvent = DepositPostingEvent.SAVINGS_DEPOSIT
     override val withdrawalEvent = DepositPostingEvent.SAVINGS_WITHDRAWAL
     override val obligationEvent = DepositPostingEvent.SAVINGS_TO_OBLIGATION
+    override val refundEvent = DepositPostingEvent.SAVINGS_REFUND
+    override val offsetEvents =
+        mapOf(
+            OffsetPart.PRINCIPAL to DepositPostingEvent.SAVINGS_OFFSET_PRINCIPAL,
+            OffsetPart.INTEREST to DepositPostingEvent.SAVINGS_OFFSET_INTEREST,
+            OffsetPart.FEES to DepositPostingEvent.SAVINGS_OFFSET_FEES,
+        )
+    override val offsetManage = DepositPermissions.SAVINGS_OFFSET
     override val askedMonthly = false
     override val accruingTypes = productTypes
     override val declaresInterest = false
@@ -273,7 +289,8 @@ data object SavingsPolicy : FamilyPolicy {
             add(DepositPostingEvent.SAVINGS_TRANSFER)
             add(DepositPostingEvent.SAVINGS_REFUND)
             add(DepositPostingEvent.REFUND_RETURNED)
-            addAll(OFFSETS)
+            add(DepositPostingEvent.REFUND_PAYOUT)
+            addAll(offsetEvents.values)
             // Also without interest: an account may still be owed some, from earlier terms or the
             // books it was brought in from.
             add(DepositPostingEvent.SAVINGS_INTEREST_ACCRUED)

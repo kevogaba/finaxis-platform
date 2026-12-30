@@ -211,6 +211,12 @@ object RegulatoryParameterCatalog {
     /** Whether the general meeting has to agree first (ADR 0068 N10). */
     const val UNCLAIMED_NEEDS_GENERAL_MEETING = "unclaimed_needs_general_meeting"
 
+    /** The days within which a member who leaves gets their deposits back (ADR 0068 N11). */
+    const val DEPOSIT_REFUND_MAX_DAYS = "deposit_refund_max_days"
+
+    /** The days of notice before a member's deposits pay their loan (ADR 0068 N11). */
+    const val DEPOSIT_OFFSET_NOTICE_DAYS = "deposit_offset_notice_days"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

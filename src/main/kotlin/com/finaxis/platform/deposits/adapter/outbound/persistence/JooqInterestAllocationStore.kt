@@ -199,15 +199,21 @@ class JooqInterestAllocationStore(
             .orderBy(REBATE_ALLOCATION.POSTING_JOURNAL_ID)
             .fetch { BranchJournal(checkNotNull(it.value1()), checkNotNull(it.value2())) }
 
-    /** A movement that is no reversal and was not reversed. */
-    private fun standing(): Condition {
-        val reversal = DEPOSIT_MOVEMENT.`as`("reversal")
-        return DEPOSIT_MOVEMENT.REVERSES_MOVEMENT_ID.isNull.andNotExists(
-            dsl
-                .selectOne()
-                .from(reversal)
-                .where(reversal.ORGANISATION_ID.eq(DEPOSIT_MOVEMENT.ORGANISATION_ID))
-                .and(reversal.REVERSES_MOVEMENT_ID.eq(DEPOSIT_MOVEMENT.ID)),
+    override fun anyPaid(declaration: InterestDeclaration): Boolean =
+        dsl.fetchExists(
+            REBATE_ALLOCATION,
+            sharesOf(declaration).and(REBATE_ALLOCATION.NET.isNotNull),
         )
-    }
+}
+
+/** A movement that is no reversal and was not reversed. */
+internal fun standing(): Condition {
+    val reversal = DEPOSIT_MOVEMENT.`as`("reversal")
+    return DEPOSIT_MOVEMENT.REVERSES_MOVEMENT_ID.isNull.andNotExists(
+        DSL
+            .selectOne()
+            .from(reversal)
+            .where(reversal.ORGANISATION_ID.eq(DEPOSIT_MOVEMENT.ORGANISATION_ID))
+            .and(reversal.REVERSES_MOVEMENT_ID.eq(DEPOSIT_MOVEMENT.ID)),
+    )
 }

@@ -134,6 +134,7 @@ object DepositBodySamples {
                 """{"kind": "FREEZE", "reason": "Segregation"}""",
             "UnclaimedNoticeRequest" to """{"member_told_on": "{{TODAY}}"}""",
             "UnclaimedReasonRequest" to """{"reason": "Segregation"}""",
+            "RejectDepositOffsetRequest" to """{"reason": "Segregation"}""",
             "UnclaimedReclaimRequest" to """{"external_reference": "SEG-1"}""",
             "DepositRequestReasonRequest" to """{"reason": "Segregation"}""",
             "DepositVersionReasonRequest" to """{"reason": "Segregation"}""",

@@ -462,6 +462,8 @@ class HighRiskOperationAuditCoverageTests(
                 "savings.transfer" to "deposit_movement.transfer",
                 "savings.withdraw" to "deposit_movement.withdraw",
                 "unclaimed_asset.approve" to "unclaimed_asset_case.approve",
+                "bosa_deposit.offset" to "deposit_offset.approve",
+                "savings.offset" to "deposit_offset.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
                 "share_transfer.approve" to "share_transfer.approve",

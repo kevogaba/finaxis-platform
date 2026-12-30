@@ -177,6 +177,49 @@ class DepositLedgerPosting(
         )
     }
 
+    /**
+     * Posts [posted], which pays a loan kept in [loanBranchId]: what leaves the account and what
+     * the loan receives are two facts, each in its own branch, as [transfer] does.
+     */
+    fun payLoan(
+        posted: DepositPosting,
+        loanBranchId: UUID,
+    ): PostingReceipt {
+        val account = posted.account
+        val amount = MonetaryAmount(posted.amount, account.currencyCode)
+        return posting.post(
+            PostFinancialFactsCommand(
+                context =
+                    AccountingContext(account.organisationId, account.branchId, posted.actorId),
+                source =
+                    AccountingSourceReference(
+                        sourceModule = SOURCE_MODULE,
+                        sourceType = posted.event.name,
+                        sourceId = account.id,
+                        idempotencyKey =
+                            "${posted.event.name.lowercase()}:${account.id}:${posted.reference}",
+                    ),
+                intent =
+                    PostingIntent.Facts(
+                        eventCode = posted.event.name,
+                        facts =
+                            listOf(
+                                FinancialFact(
+                                    OUT_FACT,
+                                    amount,
+                                    positionReference = account.accountNumber,
+                                    branchId = account.branchId,
+                                ),
+                                FinancialFact(IN_FACT, amount, branchId = loanBranchId),
+                            ),
+                        productClass = account.productType.name,
+                        mappingSetId = posted.mappingSetId,
+                    ),
+                narrative = "Loan paid from deposit account ${account.accountNumber}",
+            ),
+        )
+    }
+
     /** Reverses the journal of [movement] in the account's branch. */
     fun reversal(
         account: DepositAccount,

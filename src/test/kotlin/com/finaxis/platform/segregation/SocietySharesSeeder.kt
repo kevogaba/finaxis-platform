@@ -65,7 +65,10 @@ internal class SocietySharesSeeder(
         val depositAccounts =
             DepositAccountSeeder(dsl).seed(
                 holder,
-                deposits + seeded.filterKeys { it == ResourceKind.FISCAL_YEAR },
+                deposits +
+                    seeded.filterKeys {
+                        it == ResourceKind.FISCAL_YEAR || it == ResourceKind.MEMBER_EXIT
+                    },
             )
         attachEvidence(
             DepositActor(admin, organisation),

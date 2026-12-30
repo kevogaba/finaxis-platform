@@ -1,4 +1,4 @@
-# Publishing the deposit settings of a market (#587, #589, #592, #593, #599)
+# Publishing the deposit settings of a market (#587, #589, #592, #593, #599, #600)
 
 The terms of a deposit or savings product are proposed and approved only where the tenant's bound
 pack states the keys of [ADR 0068](../adr/0068-member-deposits-and-savings.md). **No seeded pack
@@ -20,6 +20,8 @@ acts answer `409 regulatory.parameter_missing`. Publishing is a platform act by 
    | `unclaimed_destination` | to be confirmed | not needed | `SOCIETY_RESERVE`, published by `V135` |
    | `unclaimed_notice_days` | to be confirmed | not needed | `90`, published by `V135` |
    | `unclaimed_needs_general_meeting` | to be confirmed | not needed | `true`, published by `V135` |
+   | `deposit_refund_max_days` | `60` (LN 95 of 2010, reg 22), to be confirmed | `60` (LN 82 of 2020, reg 23), to be confirmed | to be confirmed |
+   | `deposit_offset_notice_days` | to be confirmed | to be confirmed | to be confirmed |
 
    The seven are `MEMBER_DEPOSIT`, `ORDINARY`, `TARGET`, `CHILDREN`, `HOLIDAY`, `FIXED` and `CALL`.
    **Confirm each value with the law's current text or a lawyer before approving it.** What ADR 0068
@@ -34,6 +36,9 @@ acts answer `409 regulatory.parameter_missing`. Publishing is a platform act by 
    (the money is paid to the State's authority) or `SOCIETY_RESERVE`. **The Tanzanian values cite
    regulation 62 of GN 496 of 2014; a lawyer confirms that it still applies before go-live.** If it
    does not, publish a version without the five keys: open cases stay, and no new one is opened.
+   Without `deposit_refund_max_days` a member's exit shows no day by which their deposits are due.
+   Without `deposit_offset_notice_days` no loan is paid from a member's deposits; if the law asks for
+   no notice, publish `0`.
 2. **Choose the effective date**: after the start of the pack's latest version and after the business
    date of every tenant bound to the pack.
 3. **Submit** it (the maker), then **approve** it as a second platform person.

@@ -49,10 +49,11 @@ class InterestReversalService(
         )
         val stated = requireDepositReason(reason)
         val posted = access.find(actor, id, forUpdate = true)
-        if (posted.status != DeclarationStatus.POSTED) {
+        if (posted.status != DeclarationStatus.POSTED || allocations.anyPaid(posted)) {
             conflict(
                 InterestDeclarationErrors.NOT_REVERSIBLE,
-                "Only posted interest whose payment was not asked for can be reversed.",
+                "Only posted interest that nobody was paid, a member who left included, can be " +
+                    "reversed.",
             )
         }
         if (posted.declaredBy == actor.actorId &&

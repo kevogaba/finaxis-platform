@@ -7,7 +7,10 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.DepositAccountFixture
 import com.finaxis.platform.deposits.DepositAccountFixture.Society
+import com.finaxis.platform.deposits.DepositOffsetRequest
+import com.finaxis.platform.deposits.DepositOffsets
 import com.finaxis.platform.deposits.adapter.outbound.persistence.JooqDepositPersonalData
+import com.finaxis.platform.deposits.application.account.CreditTarget
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.SavingsPolicy
@@ -21,13 +24,14 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
 import java.util.UUID
 import kotlin.test.assertEquals
 
 /**
  * The deposit part of [MemberPrivacySweepIntegrationTests]: in a society of its own, a child's
- * savings account, a refused request to freeze it and a legal hold on it, each with what a person
- * typed about it.
+ * savings account, a refused request to freeze it, a legal hold on it and a refused offset, each
+ * with what a person typed about it.
  */
 internal class PrivacySweepDeposits(
     private val context: ApplicationContext,
@@ -74,7 +78,37 @@ internal class PrivacySweepDeposits(
                 expected = 201,
             )
         send(officer(society), "${ApiPaths.SAVINGS_ACCOUNT_REQUESTS}/$order/approve", "")
+        refusedOffset(society, member, UUID.fromString(account))
         return { erase(society, member) }
+    }
+
+    /** A loan that was to be paid from the account, asked for and refused. */
+    private fun refusedOffset(
+        society: Society,
+        member: UUID,
+        account: UUID,
+    ) {
+        fixture.credit(society, member, CreditTarget.Account(account), "100")
+        val asker = fixture.officer(society.id, DepositPermissions.SAVINGS_OFFSET)
+        val offset =
+            fixture.posting(society, person = asker) {
+                context.getBean(DepositOffsets::class.java).request(
+                    DepositOffsetRequest(
+                        organisationId = society.id,
+                        actorId = asker,
+                        depositAccountId = account,
+                        obligationReference = "loan-1",
+                        amount = BigDecimal.ONE,
+                        noticeGivenOn = society.today,
+                        reason = OFFSET_REASON,
+                    ),
+                )
+            }
+        send(
+            officer(society),
+            "${ApiPaths.SAVINGS_OFFSETS}/$offset/reject",
+            """{"reason":"$OFFSET_REFUSAL"}""",
+        )
     }
 
     private fun erase(
@@ -90,7 +124,11 @@ internal class PrivacySweepDeposits(
 
     private fun officer(society: Society): AppPrincipalAuthenticationToken {
         val codes =
-            arrayOf(DepositPermissions.SAVINGS_MAINTAIN, DepositPermissions.SAVINGS_APPROVE)
+            arrayOf(
+                DepositPermissions.SAVINGS_MAINTAIN,
+                DepositPermissions.SAVINGS_APPROVE,
+                DepositPermissions.SAVINGS_OFFSET,
+            )
         val person = fixture.officer(society.id, *codes)
         return AppPrincipalAuthenticationToken(
             AppPrincipal(
@@ -136,5 +174,7 @@ internal class PrivacySweepDeposits(
         const val REQUEST_REASON = "Qzdepositorder"
         const val LEGAL_ORDER = "Qzdepositcourt"
         const val REQUEST_REFUSAL = "Qzdepositnoorder"
+        const val OFFSET_REASON = "Qzdepositarrears"
+        const val OFFSET_REFUSAL = "Qzdepositnooffset"
     }
 }

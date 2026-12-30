@@ -26,12 +26,19 @@ class EarnedInterestSettlement(
     private val versions: DepositProductVersionStore,
     private val payments: InterestPayments,
 ) {
+    /** Whether a day before [today] is not worked out for [account]. */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    fun isBehind(
+        account: DepositAccount,
+        today: LocalDate,
+    ): Boolean = runs.nextDay(account.interestScope())?.isBefore(today) == true
+
     /** Refuses while the interest of [account] up to yesterday is not worked out. */
     fun requireWorkedOut(
         account: DepositAccount,
         today: LocalDate,
     ) {
-        if (runs.nextDay(account.interestScope())?.isBefore(today) == true) {
+        if (isBehind(account, today)) {
             conflict(
                 DepositTermErrors.INTEREST_BEHIND,
                 "The interest up to yesterday is not worked out yet; try again shortly.",

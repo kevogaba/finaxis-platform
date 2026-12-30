@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** One run that pays a declaration: who asked, through which set and by which routes. */
@@ -27,6 +28,8 @@ data class InterestPaymentRun(
     val posting: DeclaredPostingContext,
     val defaultRoute: InterestRoute,
     val routes: Set<InterestRoute>,
+    /** The tax withheld from what was never taxed. */
+    val taxPercent: BigDecimal,
 ) {
     /** What is paid. */
     val declaration: InterestDeclaration
@@ -133,12 +136,40 @@ class DeclaredInterestPayments(
                 society.forTenant(organisationId, today).depositInterestDefaultRoute,
             )
         val routes = shares.routes(declaration, default)
-        val set = mapping.toPay(declaration, routes, checkNotNull(declaration.tax).percent, today)
+        val percent = checkNotNull(declaration.tax).percent
+        val set = mapping.toPay(declaration, routes, percent, today)
         return InterestPaymentRun(
             DeclaredPostingContext(declaration, set, actorId),
             default,
             routes,
+            percent,
         )
+    }
+
+    /**
+     * Pays one [share] of a member who leaves into their account, whose balance is about to go
+     * back to them; [taxPercent] is withheld when it was never taxed and the declaration, which
+     * nobody may have asked to pay yet, states no tax of its own.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun payLeaver(
+        organisationId: UUID,
+        share: DeclaredShare,
+        taxPercent: BigDecimal,
+        today: LocalDate,
+        actorId: UUID,
+    ) {
+        val declaration =
+            checkNotNull(declarations.find(organisationId, share.declarationId, forUpdate = true))
+        val percent = declaration.tax?.percent ?: taxPercent
+        val routes = setOf(InterestRoute.DEPOSITS)
+        val set = mapping.toPay(declaration, routes, percent, today)
+        val owed =
+            shares.lockOwed(declaration, setOf(share.allocationId), intoDeposits = true)
+        if (owed.isEmpty()) return
+        val context = DeclaredPostingContext(declaration, set, actorId)
+        intoDeposits(InterestPaymentRun(context, InterestRoute.DEPOSITS, routes, percent), owed)
+        endOncePaid(declaration, actorId)
     }
 
     /** The next shares after [after] to pay by [route]; no lock is taken. */
@@ -194,6 +225,13 @@ class DeclaredInterestPayments(
     ) {
         val declaration =
             declarations.find(organisationId, declarationId, forUpdate = true) ?: return
+        endOncePaid(declaration, actorId)
+    }
+
+    private fun endOncePaid(
+        declaration: InterestDeclaration,
+        actorId: UUID,
+    ) {
         if (declaration.status == DeclarationStatus.PAYING &&
             shares.routes(declaration, InterestRoute.DEPOSITS).isEmpty()
         ) {
@@ -293,12 +331,11 @@ class DeclaredInterestPayments(
         run: InterestPaymentRun,
         owed: List<OwedInterest>,
     ): Map<UUID, BigDecimal> {
-        val percent = checkNotNull(run.declaration.tax).percent
         val currency = run.declaration.product.currencyCode
         val untaxed = owed.filter { it.split == null }
         val splits =
             untaxed.associate {
-                val tax = DepositAmounts.percentOf(it.gross, percent, currency)
+                val tax = DepositAmounts.percentOf(it.gross, run.taxPercent, currency)
                 it.allocationId to InterestSplit(tax, it.gross - tax)
             }
         if (splits.isNotEmpty()) {

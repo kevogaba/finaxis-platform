@@ -103,6 +103,29 @@ class InterestDeclarationMapping(
         return set
     }
 
+    /**
+     * The set that posts [interim] interest of a member who leaves today, with [tax] withheld. The
+     * payment into the account itself is judged where it is made.
+     */
+    fun toLeave(
+        interim: InterestDeclaration,
+        tax: BigDecimal,
+        today: LocalDate,
+    ): UUID {
+        val set = setInForce(interim, today)
+        val events =
+            setOf(DepositPostingEvent.BOSA_INTEREST_ACCRUED) +
+                setOf(DepositPostingEvent.BOSA_INTEREST_TAX).filter { tax.signum() > 0 }
+        requireCovers(interim, set, events, today)
+        requireControl(
+            interim,
+            set,
+            AccountRole.INTEREST_PAYABLE,
+            ControlSubledgerKind.ACCRUED_INTEREST_PAYABLE,
+        )
+        return set
+    }
+
     /** The set of the product's terms in force on [today]. */
     fun setInForce(
         declaration: InterestDeclaration,

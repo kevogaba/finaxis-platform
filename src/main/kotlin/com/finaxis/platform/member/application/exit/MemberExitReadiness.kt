@@ -8,6 +8,7 @@ import com.finaxis.platform.member.application.status.MemberStatusRequestStore
 import com.finaxis.platform.member.domain.MemberExitEvidence
 import com.finaxis.platform.member.domain.missingExitEvidence
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -57,7 +58,14 @@ class MemberExitReadiness(
         homeBranchId = homeBranchId,
         kind = exit.kind,
         effectiveOn = exit.effectiveOn,
+        noticeGivenOn = exit.noticeGivenOn,
     )
+
+    /** The first day by which a product has to give [exit]'s member what it holds, or null. */
+    fun dueOn(
+        exit: MemberExit,
+        homeBranchId: UUID,
+    ): LocalDate? = clearances.dueOn(facts(exit, homeBranchId))
 
     /**
      * Everyone who had a hand in [exit]: whoever recorded it, stated its resolution or attached

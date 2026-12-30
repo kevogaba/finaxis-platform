@@ -3518,6 +3518,47 @@ the account earned, moves the whole balance and closes the account.
 | `422` | `deposits.unclaimed_notice_invalid` | No day is stated, or one is before the case or after today |
 | `422` | `deposits.unclaimed_reference_invalid` | The authority's reference is missing or over 200 characters |
 
+### Refunds and offsets of deposits (#600)
+
+**What members who left were sent, and loans paid from deposits** (ADR 0068 N11), each family apart.
+The completion of an exit sends the refunds, one for the member or one for each nominee; until it is
+cleared, the exit lists the product `deposits` with its reasons, and shows `refund_due_on` where the
+regulatory pack states a limit. The module that lends asks for an offset and approves it. No route
+here does either.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/bosa-refunds?status&page&size`, `/{bosa_refund_id}` | `bosa_deposit.view` | `200` page, newest first; `200` |
+| `POST /api/v1/deposits/bosa-refunds/{bosa_refund_id}/pay-again` | `bosa_deposit.approve`, the account's branch selected | `200`, `SENT` |
+| `GET /api/v1/deposits/bosa-offsets?status&page&size`, `/{bosa_offset_id}` | `bosa_deposit.view` | `200` page, newest first; `200` |
+| `POST /api/v1/deposits/bosa-offsets/{bosa_offset_id}/reject` `{reason}` | `bosa_deposit.offset` | `200`, `REJECTED` |
+| `POST /api/v1/deposits/bosa-offsets/{bosa_offset_id}/withdraw` | `bosa_deposit.offset`; the person who asked | `200`, `WITHDRAWN` |
+
+Savings have the same routes under `savings-refunds` and `savings-offsets`, with `savings.view`,
+`savings.approve` and `savings.offset`. A refund is `OWED` when its payout never arrived; paying it
+again makes a new payout of the same amount for the same person, and `attempt` counts them. An act on
+an offset answers `{id, status, row_version}`; only the reads show typed text.
+
+| Reason an exit waits | What to do |
+| --- | --- |
+| `deposit_request_pending`, `deposit_offset_pending` | Decide it |
+| `deposit_opening_pending` | Post the opening balances, or take the member out of them |
+| `deposit_withdrawal_waiting`, `deposit_instruction_active` | Pay or cancel the notice; end the instruction |
+| `deposit_unclaimed_open` | The member is back: ask to reactivate the account |
+| `deposit_interest_year_pending` | Decide and post the year's declared interest |
+| `deposit_interest_rate_missing` | Approve an interim rate |
+| `deposit_interest_tax_missing` | The regulatory pack states no tax on interest yet |
+| `deposit_interest_not_ready` | The night's interest is not worked out yet |
+| `deposit_account_frozen`, `deposit_hold_active`, `deposit_term_running` | Release it, or end the term |
+| `deposit_nominees_incomplete` | The nominees of a member who died must share out 100% |
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `deposits.offset_self_decision` | The caller asked for it, and a second person decides |
+| `403` | `deposits.offset_not_requester` | Only the person who asked withdraws |
+| `409` | `deposits.offset_not_pending` | It was decided already |
+| `409` | `deposits.refund_not_owed` | The refund is on its way or was paid |
+
 ### Deposit and savings openings (#591)
 
 **What members' accounts held when the society moved to Finaxis** (ADR 0068 N14), stated behind a

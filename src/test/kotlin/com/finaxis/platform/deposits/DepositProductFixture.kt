@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import com.finaxis.platform.deposits.domain.DepositPostingEvent
 import com.finaxis.platform.deposits.domain.DepositProductType
+import com.finaxis.platform.deposits.domain.FamilyPolicy
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.CreateOrUpdateTenantSettingCommand
@@ -418,7 +419,7 @@ internal class DepositProductFixture(
                 DepositPostingEvent.SAVINGS_TO_BOSA,
                 DepositPostingEvent.BOSA_INTEREST_TO_SAVINGS,
                 DepositPostingEvent.DIVIDEND_TO_SAVINGS,
-            )
+            ) + FamilyPolicy.all.flatMap { it.offsetEvents.values }
         private const val FACT = "DEPOSIT"
 
         /** Every type a product may have. */

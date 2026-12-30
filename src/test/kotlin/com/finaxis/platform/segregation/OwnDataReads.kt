@@ -136,6 +136,10 @@ internal object OwnDataReads {
                 ResourceKind.STANDING_INSTRUCTION_RUN,
             "GET /api/{version}/deposits/savings-withdrawals" to ResourceKind.SAVINGS_WITHDRAWAL,
             "GET /api/{version}/deposits/unclaimed-savings" to ResourceKind.UNCLAIMED_CASE,
+            "GET /api/{version}/deposits/bosa-refunds" to ResourceKind.BOSA_REFUND,
+            "GET /api/{version}/deposits/savings-refunds" to ResourceKind.SAVINGS_REFUND,
+            "GET /api/{version}/deposits/bosa-offsets" to ResourceKind.BOSA_OFFSET,
+            "GET /api/{version}/deposits/savings-offsets" to ResourceKind.SAVINGS_OFFSET,
             "GET /api/{version}/deposits/savings-account-requests" to
                 ResourceKind.SAVINGS_ACCOUNT_REQUEST,
             "GET /api/{version}/share-accounts" to ResourceKind.SHARE_ACCOUNT,

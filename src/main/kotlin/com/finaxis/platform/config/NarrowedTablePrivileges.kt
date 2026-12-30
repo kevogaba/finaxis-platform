@@ -1007,6 +1007,37 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V136 (#600): nobody rewrites whom a refund is for or its amount, nor what an offset
+            // pays, how much was asked and when the member was told.
+            "deposit_refund" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "attempt",
+                            "row_version",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
+            "deposit_offset" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "decided_at",
+                            "decided_by",
+                            "decision_reason",
+                            "fees_amount",
+                            "interest_amount",
+                            "principal_amount",
+                            "request_reason",
+                            "row_version",
+                            "self_approved",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                        ),
+                ),
             // V135 (#599): whose savings, since when and under what rule is never rewritten.
             "unclaimed_asset_case" to
                 appendOnly.copy(

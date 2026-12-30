@@ -134,6 +134,12 @@ class DeclaredInterestPosting(
         branchId = branchId,
     )
 
+    private fun narrative(terms: DeclaredTerms): String =
+        when (terms) {
+            is DeclaredTerms.Year -> "Interest on deposits for the year to ${terms.endDate}"
+            is DeclaredTerms.Interim -> "Interest on the deposits of a member who left"
+        }
+
     private fun command(
         context: DeclaredPostingContext,
         amount: DeclaredAmount,
@@ -159,7 +165,7 @@ class DeclaredInterestPosting(
                     productClass = declaration.product.type.name,
                     mappingSetId = context.mappingSetId,
                 ),
-            narrative = "Interest on deposits for the year to ${declaration.year.endDate}",
+            narrative = narrative(declaration.terms),
             dates = on?.let { PostingDateRequest(it, it, it) } ?: PostingDateRequest(),
         )
     }
