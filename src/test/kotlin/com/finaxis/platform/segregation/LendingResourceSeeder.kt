@@ -3,26 +3,49 @@ package com.finaxis.platform.segregation
 import com.finaxis.platform.jooq.tables.references.APPROVAL_POLICY
 import com.finaxis.platform.jooq.tables.references.APPROVAL_POLICY_STAGE
 import com.finaxis.platform.jooq.tables.references.CORE_CAPITAL_FIGURE
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
 import com.finaxis.platform.jooq.tables.references.LOAN_INSIDER
+import com.finaxis.platform.lending.LoanProductRows
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * Plants what waits for a decision in a tenant's lending set-up (#606), as rows: a proposal of a
- * policy through the service would need a published pack, which says nothing about segregation.
+ * Plants what waits for a decision in a tenant's lending set-up (#606, #605), as rows: a proposal
+ * of a policy through the service would need a published pack, which says nothing about
+ * segregation.
  */
 internal class LendingResourceSeeder(
     private val dsl: DSLContext,
 ) {
     /** A policy, an entry of the insider register and a figure, all proposed by the admin. */
-    fun seed(holder: ShareAccountSeeder.Holder): Map<ResourceKind, UUID> =
-        mapOf(
-            ResourceKind.LOAN_APPROVAL_POLICY to policy(holder).also { stage(holder, it) },
+    fun seed(holder: ShareAccountSeeder.Holder): Map<ResourceKind, UUID> {
+        val policy = policy(holder).also { stage(holder, it) }
+        val rows = LoanProductRows(dsl)
+        val product = rows.product(holder.organisation) { code = "SEG_LOAN" }
+        val references = LoanProductRows.References(anyMappingSet(holder), policy)
+        val version = rows.version(product, references, holder.admin, holder.today)
+        rows.charge(version)
+        return mapOf(
+            ResourceKind.LOAN_APPROVAL_POLICY to policy,
+            ResourceKind.LOAN_PRODUCT to product.id!!,
+            ResourceKind.LOAN_PRODUCT_VERSION to version.id!!,
             ResourceKind.LOAN_INSIDER to insider(holder),
             ResourceKind.CORE_CAPITAL_FIGURE to figure(holder),
         )
+    }
+
+    /** A mapping set of the tenant in any state; the row only refers to it. */
+    private fun anyMappingSet(holder: ShareAccountSeeder.Holder): UUID =
+        dsl
+            .select(GL_ACCOUNT_MAPPING_SET.ID)
+            .from(GL_ACCOUNT_MAPPING_SET)
+            .where(GL_ACCOUNT_MAPPING_SET.ORGANISATION_ID.eq(holder.organisation))
+            .orderBy(GL_ACCOUNT_MAPPING_SET.CODE)
+            .limit(1)
+            .fetchSingle()
+            .value1()!!
 
     private fun policy(holder: ShareAccountSeeder.Holder): UUID {
         val now = OffsetDateTime.now()

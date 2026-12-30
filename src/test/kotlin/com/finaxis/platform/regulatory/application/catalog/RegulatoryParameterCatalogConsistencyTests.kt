@@ -55,7 +55,7 @@ class RegulatoryParameterCatalogConsistencyTests {
 
     @Test
     fun `the catalogue has the forty keys of the ERD's table`() {
-        assertEquals(54, erdRows().size)
+        assertEquals(60, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -140,6 +140,12 @@ class RegulatoryParameterCatalogConsistencyTests {
             RegulatoryParameterCatalog.DEPOSIT_PRODUCT_TYPES_ALLOWED,
             RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED,
             RegulatoryParameterCatalog.LOAN_COMMITTEE_REQUIRED,
+            RegulatoryParameterCatalog.LOAN_MAX_TERM_MONTHS,
+            RegulatoryParameterCatalog.LOAN_PREPAYMENT_CHARGE_ALLOWED,
+            RegulatoryParameterCatalog.LOAN_SECURITY_RULE,
+            RegulatoryParameterCatalog.LOAN_PRODUCT_NEEDS_AUTHORITY,
+            RegulatoryParameterCatalog.DELINQUENT_INTEREST_CAPPED,
+            RegulatoryParameterCatalog.LOAN_DELINQUENT_AFTER_DAYS,
         ).forEach {
             assertEquals(
                 setOf(CitationForm.INSTRUMENT, CitationForm.DECISION),
@@ -197,6 +203,12 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.DEPOSIT_REFUND_MAX_DAYS to "E5",
                 RegulatoryParameterCatalog.DEPOSIT_OFFSET_NOTICE_DAYS to "E5",
                 RegulatoryParameterCatalog.LOAN_COMMITTEE_REQUIRED to "E6",
+                RegulatoryParameterCatalog.LOAN_MAX_TERM_MONTHS to "E6",
+                RegulatoryParameterCatalog.LOAN_PREPAYMENT_CHARGE_ALLOWED to "E6",
+                RegulatoryParameterCatalog.LOAN_SECURITY_RULE to "E6",
+                RegulatoryParameterCatalog.LOAN_PRODUCT_NEEDS_AUTHORITY to "E6",
+                RegulatoryParameterCatalog.DELINQUENT_INTEREST_CAPPED to "E6",
+                RegulatoryParameterCatalog.LOAN_DELINQUENT_AFTER_DAYS to "E6",
             ),
             later,
         )

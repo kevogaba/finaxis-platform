@@ -3,6 +3,7 @@ package com.finaxis.platform.lending.adapter.inbound.web.dto
 import com.finaxis.platform.lending.application.capital.CoreCapitalFigure
 import com.finaxis.platform.lending.application.insider.LoanInsider
 import com.finaxis.platform.lending.application.policy.LoanApprovalPolicy
+import com.finaxis.platform.lending.application.product.LoanProductVersion
 import com.finaxis.platform.lending.domain.Decision
 import com.finaxis.platform.lending.domain.LoanAmounts
 import io.swagger.v3.oas.annotations.media.Schema
@@ -46,6 +47,8 @@ data class DecisionResponse(
 )
 
 internal fun LoanApprovalPolicy.toChange() = changeOf(id, decision, rowVersion)
+
+internal fun LoanProductVersion.toChange() = changeOf(id, decision, rowVersion)
 
 internal fun LoanInsider.toChange() = changeOf(id, decision, rowVersion)
 

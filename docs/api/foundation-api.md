@@ -2546,6 +2546,11 @@ Two ask for notice of a large withdrawal of savings (#595), and are stated toget
 (`422` `member.bylaw_parameter_required`): `withdrawal_notice_above` (money, the most that is paid at
 once) and `withdrawal_notice_days` (1 to 90).
 
+Four are what a member needs before a loan (ADR 0069 N5), each on its own: `loan_deposit_multiple`
+and `loan_minimum_net_pay_percent` (decimal strings above 0 and up to 100, at most 6 decimals),
+`loan_minimum_membership_months` (1 to 120) and `loan_minimum_share_capital` (money). The terms of a
+loan product may be stricter, never looser.
+
 A value may be stricter than the tenant's market allows, never looser: `exit_notice_days` may not
 pass the pack's `max_exit_notice_days`, nor `dormancy_months` fall below its `min_dormancy_months`,
 on the version's start date. The reads list each value the law has since overtaken in
@@ -3261,6 +3266,66 @@ not paid, the employer sends a corrected file. Crediting a large file takes long
 | `422` | `payments.checkoff_unpaid_invalid`, `payments.checkoff_total_mismatch` | A stated line is not one of the file or is too much, or the sums differ |
 | `422` | `payments.file_profile_not_usable` | Not an active layout of the kind `CHECKOFF_REMITTANCE` |
 | `503` | `document_store.unavailable` | The document store cannot be used; try again |
+
+### Loan products (#605)
+
+**What the society lends on which terms** (ADR 0069 N1). A product is a code and a name; everything
+about its loans is in its versions, which one person proposes whole and another approves (unless the
+tenant switched `require_maker_checker_for_loan_products` off) and which never change afterwards. A
+later version takes over on its start date; loans keep the version they were made under. Every route
+is checked tenant-wide, and every mutation is an idempotent tenant mutation in the default
+transaction.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/loan-products?page&size`, `GET .../{loan_product_id}` | `loan_product.view` | `200` with the version in force and the one waiting |
+| `POST /api/v1/tenant/loan-products` `{code, name}` | `loan_product.propose` | `201 {id}` |
+| `GET /api/v1/tenant/loan-products/{loan_product_id}/versions?page&size` | `loan_product.view` | `200` page, newest first |
+| `POST /api/v1/tenant/loan-products/{loan_product_id}/versions` | `loan_product.propose` | `201 {id, status, row_version}` |
+| `GET /api/v1/tenant/loan-product-versions/{loan_product_version_id}` | `loan_product.view` | `200` |
+| `POST .../{loan_product_version_id}/approve` | `loan_product.approve`; not the proposer while the switch is on | `200` |
+| `POST .../{loan_product_version_id}/reject` `{reason}` | `loan_product.approve`; never the proposer | `200` |
+| `POST .../{loan_product_version_id}/withdraw` | `loan_product.propose`; the proposer only | `200` |
+
+The terms are proposed and read in one shape:
+
+- `effective_from`, `amount_min`, `amount_max`, `mapping_set_id` and `approval_policy_id` (any
+  version of the policy meant).
+- `interest`: `method` (`FLAT`, `REDUCING_ANNUITY`, `REDUCING_EQUAL_PRINCIPAL`, `BULLET`),
+  `annual_rate` in percent, `late_interest` (`ACTUAL_BALANCE` or `AS_SCHEDULED`; the latter for
+  `FLAT`) and `day_count`.
+- `repayment`: `frequency` (`WEEKLY`, `FORTNIGHTLY`, `MONTHLY`, `QUARTERLY`), `instalments_min` and
+  `instalments_max`, `principal_grace` and `interest_grace` in instalments, `due_day` (monthly and
+  quarterly only), `first_instalment_days`, `rounding_step`, `allocation_order` (`PENALTY`, `FEE`,
+  `INTEREST`, `PRINCIPAL`, each once) and `prepayment_mode`.
+- `appraisal`: `rules` of `{type, limit}` (`DEPOSIT_MULTIPLE`, `NET_PAY`, `TENURE`, `SHARES`,
+  `EXISTING_LOANS`), `route` (`APPRAISAL` always; `EMPLOYER_CONFIRMATION` and
+  `SECURITY_CONFIRMATION`, the latter exactly for guarantors or property) and `new_member_months`.
+- `security`, a list of `{kind, cover_percent}`; `charges`, a list of `{code, name, basis, value,
+  minimum, maximum, timing, role}`; and `penalty`, `{basis, value, base, grace_days, monthly,
+  maximum}`. Each may be left out.
+- `offer`, `{acceptance_methods, days}`: `SIGNED_AGREEMENT` is the only method so far.
+- `top_up_allowed`, `tranches_allowed` and `authority_approval_reference`.
+
+A rule of the by-laws holds for every loan, whether a product repeats it or not; a product may only
+be stricter. The terms are checked when proposed and again when approved.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `lending.self_decision`, `lending.not_proposer` | As for the set-up below |
+| `404` | `resource_not_found` | The tenant has no such product or version |
+| `409` | `lending.product_code_taken` | Another product has the code |
+| `409` | `lending.pending_exists`, `lending.not_pending` | One version waits at a time, and is decided once |
+| `409` | `lending.receipts_required` | The tenant has not switched to receipts (`payments_through_receipts`) |
+| `409` | `regulatory.parameter_missing` | The pack does not state a loan key ([publishing them](../operations/publish-loan-keys.md)) |
+| `422` | `lending.product_terms_invalid` | The terms do not fit together; `field` names the first that is wrong |
+| `422` | `lending.term_too_long`, `lending.prepayment_charge_not_allowed`, `lending.security_insufficient`, `lending.authority_approval_required` | The law of the market does not allow the terms |
+| `422` | `lending.looser_than_bylaw` | A rule asks less than the by-laws do |
+| `422` | `lending.policy_not_in_force` | No approved version of the policy applies when the terms start |
+| `422` | `lending.control_account_wrong` | The mapping set's principal or interest account is not its control account |
+| `422` | `lending.effective_from_past`, `lending.effective_from_too_far`, `lending.starts_before_predecessor` | The start is out of range |
+
+A mapping set that does not cover what the terms will post is refused with accounting's own codes.
 
 ### Lending set-up (#606)
 

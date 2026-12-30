@@ -2,10 +2,10 @@ package com.finaxis.platform.lending.application.policy
 
 import com.finaxis.platform.lending.LendingTenantLookup
 import com.finaxis.platform.lending.application.LendingErrors
-import com.finaxis.platform.lending.application.fitsText
 import com.finaxis.platform.lending.application.invalid
 import com.finaxis.platform.lending.application.requireBusinessDate
-import com.finaxis.platform.lending.application.requireWithinAYear
+import com.finaxis.platform.lending.application.requireNamed
+import com.finaxis.platform.lending.application.requireStart
 import com.finaxis.platform.lending.domain.LoanPolicyRules
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import org.springframework.stereotype.Component
@@ -31,21 +31,12 @@ class LoanPolicyChecks(
         predecessor: LoanApprovalPolicy?,
         lock: Boolean,
     ) {
-        requireNamed(terms)
-        val today = tenants.requireBusinessDate(organisationId, lock)
-        if (terms.effectiveFrom.isBefore(today)) {
-            invalid(
-                LendingErrors.EFFECTIVE_FROM_PAST,
-                "The policy must start on or after the business date.",
-            )
-        }
-        requireWithinAYear(terms.effectiveFrom, today)
-        if (predecessor != null && terms.effectiveFrom <= predecessor.terms.effectiveFrom) {
-            invalid(
-                LendingErrors.STARTS_BEFORE_PREDECESSOR,
-                "The policy must start after the approved version it follows.",
-            )
-        }
+        requireNamed(terms.code, terms.name)
+        requireStart(
+            terms.effectiveFrom,
+            tenants.requireBusinessDate(organisationId, lock),
+            predecessor?.terms?.effectiveFrom,
+        )
         val committeeRequired =
             regulations
                 .forTenant(organisationId, terms.effectiveFrom)
@@ -59,24 +50,5 @@ class LoanPolicyChecks(
                 problem.stage?.let { "stages[$it]" } ?: "stages",
             )
         }
-    }
-
-    private fun requireNamed(terms: LoanPolicyTerms) {
-        if (!CODE.matches(terms.code)) {
-            invalid(
-                LendingErrors.FIELD_INVALID,
-                "The code is up to 20 capital letters, digits and underscores, and starts with " +
-                    "a letter.",
-                "code",
-            )
-        }
-        if (!fitsText(terms.name, MAX_NAME_LENGTH)) {
-            invalid(LendingErrors.FIELD_INVALID, "The name is 1 to 200 characters.", "name")
-        }
-    }
-
-    private companion object {
-        const val MAX_NAME_LENGTH = 200
-        val CODE = Regex("^[A-Z][A-Z0-9_]{0,19}$")
     }
 }

@@ -307,137 +307,47 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "A later version adds it for Kenya",
             ),
-            OmittedKey(
-                key = "share_refund_allowed",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "compulsory_shares_seizable",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "share_terms_increase_requires_approval",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "max_share_ownership_percent",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "share_transfer_allowed",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "share_transfer_min_holding_months",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "share_offset_notice_days",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "dividend_allowed_bases",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "share_buildup_initial_percent",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "share_buildup_months",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "dividend_requires_regulator_approval",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "dividend_withholding_tax_percent",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "reconciliation_resolve_days",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "reconciliation_escalate_days",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "deposit_product_types_allowed",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "member_to_member_transfer_allowed",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "interest_withholding_tax_percent",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "savings_dormancy_months",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "unclaimed_after_months",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "unclaimed_after_months_renewing_term",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "unclaimed_destination",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "unclaimed_notice_days",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "unclaimed_needs_general_meeting",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "deposit_refund_max_days",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "deposit_offset_notice_days",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-            OmittedKey(
-                key = "loan_committee_required",
-                erdStatus = ErdStatus.GAP,
-                reason = "Not published yet",
-            ),
-        )
+        ) +
+            listOf(
+                "share_refund_allowed",
+                "compulsory_shares_seizable",
+                "share_terms_increase_requires_approval",
+                "max_share_ownership_percent",
+                "share_transfer_allowed",
+                "share_transfer_min_holding_months",
+                "share_offset_notice_days",
+                "dividend_allowed_bases",
+                "share_buildup_initial_percent",
+                "share_buildup_months",
+                "dividend_requires_regulator_approval",
+                "dividend_withholding_tax_percent",
+                "reconciliation_resolve_days",
+                "reconciliation_escalate_days",
+                "deposit_product_types_allowed",
+                "member_to_member_transfer_allowed",
+                "interest_withholding_tax_percent",
+                "savings_dormancy_months",
+                "unclaimed_after_months",
+                "unclaimed_after_months_renewing_term",
+                "unclaimed_destination",
+                "unclaimed_notice_days",
+                "unclaimed_needs_general_meeting",
+                "deposit_refund_max_days",
+                "deposit_offset_notice_days",
+                "loan_committee_required",
+                "loan_max_term_months",
+                "loan_prepayment_charge_allowed",
+                "loan_security_rule",
+                "loan_product_needs_authority",
+                "delinquent_interest_capped",
+                "loan_delinquent_after_days",
+            ).map {
+                OmittedKey(
+                    key = it,
+                    erdStatus = ErdStatus.GAP,
+                    reason = "Not published yet",
+                )
+            }
 
     private val tanzaniaOmitted: List<OmittedKey> =
         omittedEverywhere +

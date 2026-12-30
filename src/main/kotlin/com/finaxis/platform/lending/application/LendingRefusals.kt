@@ -7,6 +7,8 @@ import java.time.LocalDate
 import java.util.UUID
 
 private const val MAX_TEXT_LENGTH = 500
+private const val MAX_NAME_LENGTH = 200
+private val CODE = Regex("^[A-Z][A-Z0-9_]{0,19}$")
 
 internal fun invalid(
     code: String,
@@ -65,5 +67,44 @@ internal fun requireWithinAYear(
             LendingErrors.EFFECTIVE_FROM_TOO_FAR,
             "The start must be within one year of the business date.",
         )
+    }
+}
+
+/** Requires [from] from [today] to one year after it, and after [previous], which it follows. */
+internal fun requireStart(
+    from: LocalDate,
+    today: LocalDate,
+    previous: LocalDate?,
+) {
+    if (from.isBefore(today)) {
+        invalid(
+            LendingErrors.EFFECTIVE_FROM_PAST,
+            "The version must start on or after the business date.",
+        )
+    }
+    requireWithinAYear(from, today)
+    if (previous != null && from <= previous) {
+        invalid(
+            LendingErrors.STARTS_BEFORE_PREDECESSOR,
+            "The version must start after the approved one it follows.",
+        )
+    }
+}
+
+/** Requires a [code] and a [name] of the set-up to be ones the columns hold. */
+internal fun requireNamed(
+    code: String,
+    name: String,
+) {
+    if (!CODE.matches(code)) {
+        invalid(
+            LendingErrors.FIELD_INVALID,
+            "The code is up to 20 capital letters, digits and underscores, and starts with a " +
+                "letter.",
+            "code",
+        )
+    }
+    if (!fitsText(name, MAX_NAME_LENGTH)) {
+        invalid(LendingErrors.FIELD_INVALID, "The name is 1 to 200 characters.", "name")
     }
 }

@@ -44,7 +44,30 @@ class BylawParameterCatalogTests {
             "deposit_interest_default_route" to "PAYABLE",
             "withdrawal_notice_above" to fee("100000.00"),
             "withdrawal_notice_days" to 7,
+            "loan_deposit_multiple" to "3.0",
+            "loan_minimum_net_pay_percent" to "33.333333",
+            "loan_minimum_membership_months" to 6,
+            "loan_minimum_share_capital" to fee("5000.00"),
         )
+
+    @Test
+    fun `the rules for loans are bounded decimals, months and money`() {
+        val result = check(valid)
+        assertEquals("3", result[BylawParameterKey.LOAN_DEPOSIT_MULTIPLE])
+        assertEquals("33.333333", result[BylawParameterKey.LOAN_MINIMUM_NET_PAY_PERCENT])
+        assertEquals(fee("5000"), result[BylawParameterKey.LOAN_MINIMUM_SHARE_CAPITAL])
+        listOf("loan_deposit_multiple", "loan_minimum_net_pay_percent").forEach { key ->
+            check(valid + (key to "100"))
+            check(valid + (key to "0.5"))
+            listOf<Any?>("0", "100.01", "-1", "1e1", "1.1234567", "", 3, null).forEach {
+                assertRefused(BylawErrors.VALUE_INVALID, valid + (key to it))
+            }
+        }
+        listOf<Any?>(0, 121, "6").forEach {
+            val months = "loan_minimum_membership_months" to it
+            assertRefused(BylawErrors.VALUE_INVALID, valid + months)
+        }
+    }
 
     @Test
     fun `a complete set is canonical, in catalogue and enum order`() {

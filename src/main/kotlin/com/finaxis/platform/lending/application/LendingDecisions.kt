@@ -8,22 +8,25 @@ import com.finaxis.platform.lending.domain.DecisionStatus
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** Something of the lending set-up that one person proposes and another decides on. */
-interface DecidedRecord {
+/** Something of the lending set-up that an audit row is about. */
+interface CreatedRecord {
     /** Its id. */
     val id: UUID
 
     /** Its tenant. */
     val organisationId: UUID
 
-    /** Who proposed it, and what became of it. */
-    val decision: Decision
-
     /** What an audit row calls it. */
     val resourceType: String
 
     /** What an audit row says about it: ids, names of enumerations, dates and counts only. */
     fun auditFacts(): Map<String, Any>
+}
+
+/** Something of the lending set-up that one person proposes and another decides on. */
+interface DecidedRecord : CreatedRecord {
+    /** Who proposed it, and what became of it. */
+    val decision: Decision
 }
 
 /**

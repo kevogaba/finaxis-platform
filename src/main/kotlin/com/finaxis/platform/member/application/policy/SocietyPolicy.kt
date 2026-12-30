@@ -59,6 +59,18 @@ data class WithdrawalNoticeRule(
     val days: Int,
 )
 
+/** What the by-laws ask of whoever borrows (ADR 0069 N5); null for what they leave open. */
+data class SocietyLoanRules(
+    /** The most a member may owe, as a multiple of their non-withdrawable deposits. */
+    val depositMultiple: BigDecimal? = null,
+    /** The percent of the net pay that has to be left after every loan is paid. */
+    val minimumNetPayPercent: BigDecimal? = null,
+    /** The months of membership before a loan. */
+    val minimumMembershipMonths: Int? = null,
+    /** The share capital a member needs before a loan. */
+    val minimumShareCapital: SocietyMoney? = null,
+)
+
 /** What the by-laws state from [from] on, until the next entry; null [money] when nothing. */
 data class DatedSocietyMoney(
     val from: LocalDate,
@@ -94,6 +106,7 @@ data class SocietyPolicyValues(
     val depositInterestDefaultRoute: String? = null,
     val withdrawalNoticeAbove: SocietyMoney? = null,
     val withdrawalNoticeDays: Int? = null,
+    val loanRules: SocietyLoanRules = SocietyLoanRules(),
 )
 
 /**
@@ -191,6 +204,10 @@ class SocietyPolicySnapshot(
             val above = values.withdrawalNoticeAbove ?: return null
             return values.withdrawalNoticeDays?.let { WithdrawalNoticeRule(above, it) }
         }
+
+    /** What a member needs before a loan. A product may ask for more, never for less. */
+    val loanRules: SocietyLoanRules
+        get() = values.loanRules
 
     private fun missing(key: String): Nothing =
         throw ConflictException(

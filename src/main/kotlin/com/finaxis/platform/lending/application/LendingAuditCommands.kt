@@ -40,5 +40,23 @@ object LendingAuditCommands {
                 },
         )
 
+    /** The creation of [resource], something nobody has to decide on. */
+    fun created(
+        action: String,
+        actorId: UUID,
+        resource: CreatedRecord,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = resource.organisationId.toString(),
+            action = action,
+            resourceType = resource.resourceType,
+            resourceId = resource.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            metadata = resource.auditFacts(),
+        )
+
     private const val ACTOR_TYPE_USER = "USER"
 }

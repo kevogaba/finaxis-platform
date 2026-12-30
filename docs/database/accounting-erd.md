@@ -3761,6 +3761,7 @@ marked as control.
 | `CASH_OVER_SHORT` | What was counted over or short in a till; only the account designated `CASH_OVER_SHORT` (ADR 0067) | INCOME, EXPENSE | no |
 | `TRANSIT` | Money on its way between a vault, a bank and a mobile-money float (ADR 0067) | ASSET | no |
 | `SUSPENSE` | Money that came and whose owner is not known; the `SUSPENSE` control account (ADR 0067) | LIABILITY | yes |
+| `INSURANCE_PAYABLE` | Premiums taken from members for an insurer, until they are paid over (ADR 0069) | LIABILITY | no |
 
 - `SHARE_CAPITAL` admits `LIABILITY`, because redeemable member shares may be a liability under
   IFRIC 2. The tenant's chart decides.

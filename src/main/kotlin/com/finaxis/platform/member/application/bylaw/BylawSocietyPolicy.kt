@@ -4,6 +4,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.payments.ObligationType
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.policy.DatedSocietyMoney
+import com.finaxis.platform.member.application.policy.SocietyLoanRules
 import com.finaxis.platform.member.application.policy.SocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
@@ -100,9 +101,22 @@ class BylawSocietyPolicy(
                         money(stated[BylawParameterKey.WITHDRAWAL_NOTICE_ABOVE]),
                     withdrawalNoticeDays =
                         (stated[BylawParameterKey.WITHDRAWAL_NOTICE_DAYS] as Number?)?.toInt(),
+                    loanRules = loanRules(stated),
                 ),
         )
     }
+
+    private fun loanRules(stated: Map<BylawParameterKey, Any>) =
+        SocietyLoanRules(
+            depositMultiple =
+                (stated[BylawParameterKey.LOAN_DEPOSIT_MULTIPLE] as String?)?.toBigDecimal(),
+            minimumNetPayPercent =
+                (stated[BylawParameterKey.LOAN_MINIMUM_NET_PAY_PERCENT] as String?)
+                    ?.toBigDecimal(),
+            minimumMembershipMonths =
+                (stated[BylawParameterKey.LOAN_MINIMUM_MEMBERSHIP_MONTHS] as Number?)?.toInt(),
+            minimumShareCapital = money(stated[BylawParameterKey.LOAN_MINIMUM_SHARE_CAPITAL]),
+        )
 
     private fun money(value: Any?): SocietyMoney? =
         (value as Map<*, *>?)?.let {

@@ -16,6 +16,33 @@ object LendingBodySamples {
                   ]
                 }
                 """.trimIndent(),
+            "CreateLoanProductRequest" to """{"code": "SEGREGATION", "name": "Segregation"}""",
+            "LoanTermsDto" to
+                """
+                {
+                  "effective_from": "{{TODAY}}",
+                  "amount_min": "1000",
+                  "amount_max": "50000",
+                  "interest": {
+                    "method": "REDUCING_ANNUITY",
+                    "annual_rate": "12",
+                    "late_interest": "ACTUAL_BALANCE",
+                    "day_count": "ACTUAL_365"
+                  },
+                  "repayment": {
+                    "frequency": "MONTHLY",
+                    "instalments_min": 1,
+                    "instalments_max": 12,
+                    "rounding_step": "1",
+                    "allocation_order": ["PENALTY", "FEE", "INTEREST", "PRINCIPAL"],
+                    "prepayment_mode": "REDUCE_TERM"
+                  },
+                  "appraisal": {"rules": [], "route": ["APPRAISAL"]},
+                  "offer": {"acceptance_methods": ["SIGNED_AGREEMENT"], "days": 30},
+                  "mapping_set_id": "{{APPROVED_ACCOUNT_MAPPING_SET}}",
+                  "approval_policy_id": "{{LOAN_APPROVAL_POLICY}}"
+                }
+                """.trimIndent(),
             "ProposeLoanInsiderRequest" to
                 """
                 {

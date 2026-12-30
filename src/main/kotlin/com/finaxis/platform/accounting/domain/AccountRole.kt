@@ -126,6 +126,9 @@ enum class AccountRole(
 
     /** Money received whose owner is not known; the `SUSPENSE` control account (ADR 0067 M8). */
     SUSPENSE(setOf(AccountClass.LIABILITY), admitsControlAccount = true),
+
+    /** Premiums taken from members for an insurer, until they are paid over (ADR 0069 N8). */
+    INSURANCE_PAYABLE(setOf(AccountClass.LIABILITY), admitsControlAccount = false),
     ;
 
     /** Whether an account designated [designation], or not at all, may be mapped to this role. */

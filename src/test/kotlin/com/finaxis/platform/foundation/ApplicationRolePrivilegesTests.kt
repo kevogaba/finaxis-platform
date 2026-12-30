@@ -406,6 +406,8 @@ class ApplicationRolePrivilegesTests(
                 "deposit_term",
                 "approval_policy",
                 "loan_insider",
+                "loan_product",
+                "loan_product_version",
                 "core_capital_figure",
                 "interest_accrual_run",
                 "rebate_allocation",

@@ -195,6 +195,12 @@ enum class ResourceKind {
     /** A PENDING version of a loan approval policy with one stage (#606). */
     LOAN_APPROVAL_POLICY,
 
+    /** A loan product with a PENDING version (#605). */
+    LOAN_PRODUCT,
+
+    /** The PENDING version of [LOAN_PRODUCT] (#605). */
+    LOAN_PRODUCT_VERSION,
+
     /** The PENDING entry of [CHANGED_MEMBER] in the insider register (#606). */
     LOAN_INSIDER,
 
@@ -459,6 +465,8 @@ object SegregationRegistry {
             "{standing_instruction_id}" to resource(ResourceKind.STANDING_INSTRUCTION),
             "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
             "{loan_approval_policy_id}" to resource(ResourceKind.LOAN_APPROVAL_POLICY),
+            "{loan_product_id}" to resource(ResourceKind.LOAN_PRODUCT),
+            "{loan_product_version_id}" to resource(ResourceKind.LOAN_PRODUCT_VERSION),
             "{loan_insider_id}" to resource(ResourceKind.LOAN_INSIDER),
             "{core_capital_figure_id}" to resource(ResourceKind.CORE_CAPITAL_FIGURE),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -753,6 +761,9 @@ object SegregationRegistry {
                 DEPOSIT_TERMS_WAIT,
             "POST /api/{version}/tenant/savings-products/{savings_product_id}/versions" to
                 DEPOSIT_TERMS_WAIT,
+            "POST /api/{version}/tenant/loan-products/{loan_product_id}/versions" to
+                "terms are refused until the pack says what the law asks of a loan; " +
+                "LoanProductApiIntegrationTests refuses another tenant's set and policy",
             "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/terms" to
                 NOT_A_TERM_DEPOSIT,
             "PUT /api/{version}/deposits/savings-accounts/{savings_account_id}" +

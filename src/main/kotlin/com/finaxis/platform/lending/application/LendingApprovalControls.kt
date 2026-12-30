@@ -10,6 +10,9 @@ enum class LendingApprovalAct {
     /** The approval of a policy that says who approves which loans. */
     POLICY,
 
+    /** The terms of a loan product. */
+    PRODUCT,
+
     /** An entry of the insider register, and its end. */
     INSIDER,
 
