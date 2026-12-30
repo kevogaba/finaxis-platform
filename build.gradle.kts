@@ -888,8 +888,9 @@ tasks.test {
     // The posting-throughput harness (#119) is slow by construction and measures rather than
     // verifies, so neither `test` nor `check` nor `qualityGate` runs it: `postingBenchmark` does.
     // The cross-tenant SSI diagnostic (#419) is likewise only for `ssiDiagnostic`, and the
-    // month-end check-off at twice the average volume (#584) only for `checkoffPeak`.
-    useJUnitPlatform { excludeTags("benchmark", "ssi-diagnostic", "peak") }
+    // month-end check-off at twice the average volume (#584) only for `checkoffPeak`, as a large
+    // society's savings interest (#602) is only for `savingsInterestPeak`.
+    useJUnitPlatform { excludeTags("benchmark", "ssi-diagnostic", "peak", "interest-peak") }
 }
 
 // `./gradlew postingBenchmark` runs only the `benchmark`-tagged classes, in one JVM, with JaCoCo's
@@ -945,17 +946,20 @@ tasks.register<Test>("ssiDiagnostic") {
     }
 }
 
-// `./gradlew checkoffPeak` runs only the `peak`-tagged class (#584): one employer's month at twice
-// the average volume, `-Ppeak.average-members=N`. See docs/development/checkoff-peak-test.md.
-tasks.register<Test>("checkoffPeak") {
-    description = "Runs a month-end check-off at twice the average volume and prints its times."
+// Runs only the classes tagged [tag], alone and with their times printed; `-Ppeak.*` is their volume.
+fun registerPeak(
+    name: String,
+    tag: String,
+    what: String,
+) = tasks.register<Test>(name) {
+    description = "Runs $what and prints its times."
     group = "verification"
     testClassesDirs =
         sourceSets.test
             .get()
             .output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform { includeTags("peak") }
+    useJUnitPlatform { includeTags(tag) }
     maxParallelForks = 1
     outputs.upToDateWhen { false }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
@@ -964,6 +968,14 @@ tasks.register<Test>("checkoffPeak") {
         systemProperty(key, value)
     }
 }
+
+// `./gradlew checkoffPeak` (#584): one employer's month at twice the average volume,
+// `-Ppeak.average-members=N`. See docs/development/checkoff-peak-test.md.
+registerPeak("checkoffPeak", "peak", "a month-end check-off at twice the average volume")
+
+// `./gradlew savingsInterestPeak` (#602): a large society's savings interest,
+// `-Ppeak.accounts=N`. See docs/development/savings-interest-peak-test.md.
+registerPeak("savingsInterestPeak", "interest-peak", "a large society's savings interest")
 
 // CI spreads the suite over several runners: `-PtestShard=i/n` runs only the i-th of n disjoint
 // slices of the test classes. A class belongs to the slice its top-level class name hashes to, so

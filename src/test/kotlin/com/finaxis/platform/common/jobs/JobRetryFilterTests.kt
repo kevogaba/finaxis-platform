@@ -168,6 +168,8 @@ class JobRetryFilterTests {
                 BackgroundJobServerConfiguration
                     .usingStandardBackgroundJobServerConfiguration()
                     .andPollInterval(Duration.ofMillis(200))
+                    // By default a job counts as lost once the test JVM pauses for four polls.
+                    .andServerTimeoutPollIntervalMultiplicand(PAUSE_POLLS)
                     .andWorkerCount(1),
             )
         val properties = JobRetryProperties(maxRetries = retries, firstDelay = SHORT)
@@ -217,6 +219,7 @@ class JobRetryFilterTests {
 
     private companion object {
         val SHORT: Duration = Duration.ofMillis(200)
+        const val PAUSE_POLLS = 300
         const val QUIET_MILLIS = 1_000L
         const val ROUND = 100
     }
