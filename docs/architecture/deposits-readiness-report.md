@@ -10,20 +10,21 @@ families are kept apart before loans (E6) rely on them. It mirrors
 
 ## Decision
 
-**WAITING.** E5 is built and matches its design. It is **GO for product work** once both hold:
+**GO for product work**, since 2026-12-30. E5 is built and matches its design, and both conditions
+hold:
 
-1. The stack is merged, and the quality gate passed on the files `main` then holds
+1. The stack is merged, and the quality gate passed on the files `main` held then
    ([criterion 10](#10-gradlew-qualitygate-passes-on-main)).
-2. The owner signs the epic off, with the limits below.
+2. The owner signed the epic off on 2026-12-30, with the limits below.
 
-**It will not be a go-live approval.** The go-live conditions are listed below and stay open.
+**It is not a go-live approval.** The go-live conditions are listed below and stay open.
 
 | Verified at | |
 | --- | --- |
-| Date | 2026-12-28 |
+| Date | 2026-12-30 |
 | Migrations | `V126` to `V136`; #589, #594, #598, #601 and this report add none |
-| Base | The stack of #586 to #601 on `main` at `95985746` |
-| Owner sign-off | Open |
+| Base | `main` at `11aabf6e`, which has #586 to #602 |
+| Owner sign-off | 2026-12-30 |
 
 ## How it was verified
 
@@ -136,7 +137,10 @@ of the year or comes out of the surplus (O2). An expense has no appropriation to
 
 ### 10. `./gradlew qualityGate` passes on `main`
 
-**Status: OPEN** until the stack is merged.
+**Status: MET.** CI runs the gate on branches, never on `main` itself. The last pull request of the
+stack (#908) passed it at `b4606a14`, and `main` at `11aabf6e`, its merge, has the same tree
+(`4aad29dd`), so the gate ran on exactly the files that `main` held then. It was not run again
+there.
 
 ## Separation audit
 

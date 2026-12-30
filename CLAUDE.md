@@ -555,8 +555,8 @@ set-up order in `docs/operations/payments-setup.md` and the month-end peak test,
 `./gradlew checkoffPeak`. One file of an employer or a statement holds up to 150,000 lines and
 10 MiB, and a payout batch 2,000.
 
-**Partly built:** the `deposits` module (epic #585, E5: BOSA deposits and FOSA savings on one
-engine). The design is `docs/adr/0068-member-deposits-and-savings.md` (proposed until merged) and
+**Built:** the `deposits` module (epic #585, E5: BOSA deposits and FOSA savings on one
+engine). The design is `docs/adr/0068-member-deposits-and-savings.md` (Accepted) and
 `docs/database/deposits-erd.md`, which every E5 migration transcribes. BOSA money is never
 withdrawn, only refunded on leaving; only `FamilyPolicy` branches on the family
 (`DepositFamilyRuleTests`); money comes in only through receipts and goes out only through payouts.
@@ -686,9 +686,10 @@ part of the loan its own event, and what was pledged for that loan freed by as m
 (`DepositOpeningImportService`, `DepositOpeningCsv`, the columns from `FamilyPolicy.openingColumns`)
 checks a CSV and loads it into the draft opening batch, all or nothing. `DepositOpeningJudge` holds
 the rules of a line for both ways in; it has no approval of its own.
-#602 recorded the gate in `docs/architecture/deposits-readiness-report.md` (its decision, known
-limits and go-live conditions; **not a go-live approval**) and the daily-interest peak test,
-`./gradlew savingsInterestPeak` (`docs/development/savings-interest-peak-test.md`).
+#602 recorded the gate in `docs/architecture/deposits-readiness-report.md` (**GO for product work**
+since 2026-12-30, **not a go-live approval**: its go-live conditions are open) and the
+daily-interest peak test, `./gradlew savingsInterestPeak`
+(`docs/development/savings-interest-peak-test.md`).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
