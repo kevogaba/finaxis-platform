@@ -35,6 +35,8 @@ data class AccountOpeningBalance(
     /** What the member agreed to pay each month, where members are asked to. */
     val monthlyAmount: BigDecimal? = null,
     val lastActivityOn: LocalDate? = null,
+    /** What the old books owed the account in interest, up to and with the opening date. */
+    val accruedInterest: BigDecimal? = null,
 ) {
     /** Whether the line takes the account out of the detail. */
     internal val removes: Boolean get() = amount.signum() == 0
@@ -162,6 +164,7 @@ class DepositOpeningService(
         amount = amount,
         monthlyAmount = monthlyAmount,
         lastActivityOn = lastActivityOn,
+        accruedInterest = accruedInterest?.takeIf { it.signum() > 0 },
     )
 
     private fun requireValid(
@@ -185,10 +188,10 @@ class DepositOpeningService(
             refuseUnless(
                 index,
                 DepositAccountErrors.OPENING_LINE_INVALID,
-                line.fits(policy),
+                line.fits(policy, product),
             ) {
-                "Savings name the account's old number; member deposits have no old number or " +
-                    "last use, and alone may have a monthly amount."
+                "Savings name the account's old number; member deposits have no old number, " +
+                    "last use or earned interest, and alone may have a monthly amount."
             }
             refuseUnless(
                 index,
@@ -200,7 +203,7 @@ class DepositOpeningService(
             refuseUnless(
                 index,
                 DepositAccountErrors.AMOUNT_INVALID,
-                listOfNotNull(line.amount, line.monthlyAmount).all {
+                line.amounts().all {
                     DepositAmounts.fits(it, product.currencyCode)
                 },
             ) { "An amount must not be negative and must fit the currency." }
@@ -212,9 +215,16 @@ class DepositOpeningService(
         }
     }
 
-    private fun AccountOpeningBalance.fits(policy: FamilyPolicy): Boolean =
+    private fun AccountOpeningBalance.amounts() =
+        listOfNotNull(amount, monthlyAmount, accruedInterest)
+
+    private fun AccountOpeningBalance.fits(
+        policy: FamilyPolicy,
+        product: DepositProduct,
+    ): Boolean =
         (lineReference == null) == policy.oneAccountEach &&
             (monthlyAmount == null || policy.askedMonthly) &&
+            (accruedInterest == null || product.type in policy.accruingTypes) &&
             (lastActivityOn == null || !policy.oneAccountEach)
 
     private fun FamilyPolicy.numberOf(

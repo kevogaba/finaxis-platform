@@ -121,7 +121,7 @@ class S3ObjectStorageTests {
         answering({ exchange ->
             exchange.sendResponseHeaders(200, TRICKLED_BYTES.toLong())
             send(exchange)
-        }) { storage ->
+        }, callTimeout = Duration.ofSeconds(1)) { storage ->
             val started = System.nanoTime()
 
             assertThatThrownBy { storage.get("key", TRICKLED_BYTES + 1) }
@@ -148,8 +148,13 @@ class S3ObjectStorageTests {
     private fun failureOf(call: () -> Any?): ObjectStorageException =
         assertThrows<ObjectStorageException> { val ignored = call() }
 
+    /**
+     * Runs [test] against a store that gives [answer]. Only a test of the cut-off shortens
+     * [callTimeout]: with a second, one pause of a busy test JVM ended an ordinary call.
+     */
     private fun answering(
         answer: (HttpExchange) -> Unit,
+        callTimeout: Duration = Duration.ofSeconds(30),
         test: (ObjectStorage) -> Unit,
     ) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -169,8 +174,8 @@ class S3ObjectStorageTests {
                 "bucket",
                 "access",
                 "secret",
-                apiCallAttemptTimeout = Duration.ofSeconds(1),
-                apiCallTimeout = Duration.ofSeconds(1),
+                apiCallAttemptTimeout = callTimeout,
+                apiCallTimeout = callTimeout,
             )
         val configuration = S3ObjectStorageConfiguration()
         try {

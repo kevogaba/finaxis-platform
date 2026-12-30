@@ -9,10 +9,11 @@ object DepositReferences {
 
     private const val TRANSFER = "transfer:"
     private const val OPENING = "opening:"
+    private const val INTEREST = "interest:"
 
     /** Whether [reference] looks like one of these. */
     fun isReserved(reference: String): Boolean =
-        listOf(REVERSAL, TRANSFER, OPENING).any(reference::startsWith)
+        listOf(REVERSAL, TRANSFER, OPENING, INTEREST).any(reference::startsWith)
 
     /** The undoing of the movement [movementId]. */
     fun reversalOf(movementId: UUID): String = "$REVERSAL$movementId"
@@ -22,4 +23,7 @@ object DepositReferences {
 
     /** Every account the opening batch [batchId] brought in. */
     fun opening(batchId: UUID): String = "$OPENING$batchId"
+
+    /** Every account that was paid its interest after the run [runId]. */
+    fun interest(runId: UUID): String = "$INTEREST$runId"
 }

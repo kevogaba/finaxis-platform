@@ -23,6 +23,9 @@ sealed interface FamilyPolicy {
     /** The control account that role must be mapped to. */
     val controlKind: ControlSubledgerKind
 
+    /** The control accounts other roles of the family must be mapped to. */
+    val otherControls: Map<AccountRole, ControlSubledgerKind>
+
     /** The code that lets a person read the family's products. */
     val productView: String
 
@@ -68,6 +71,9 @@ sealed interface FamilyPolicy {
      * term can be stated with it (#596).
      */
     fun opensWith(type: DepositProductType): Boolean
+
+    /** The types whose accounts earn interest day by day (ADR 0068 N5). */
+    val accruingTypes: Set<DepositProductType>
 
     /** What the accounts are called where all that a member holds is listed. */
     val holdingKind: String
@@ -117,6 +123,7 @@ data object BosaPolicy : FamilyPolicy {
     override val productTypes = setOf(DepositProductType.MEMBER_DEPOSIT)
     override val controlRole = AccountRole.MEMBER_DEPOSITS
     override val controlKind = ControlSubledgerKind.MEMBER_DEPOSITS
+    override val otherControls = emptyMap<AccountRole, ControlSubledgerKind>()
     override val productView = DepositPermissions.BOSA_PRODUCT_VIEW
     override val productPropose = DepositPermissions.BOSA_PRODUCT_PROPOSE
     override val productApprove = DepositPermissions.BOSA_PRODUCT_APPROVE
@@ -127,6 +134,7 @@ data object BosaPolicy : FamilyPolicy {
     override val oneAccountEach = true
     override val creditEvent = DepositPostingEvent.BOSA_CONTRIBUTION
     override val askedMonthly = true
+    override val accruingTypes = emptySet<DepositProductType>()
     override val holdingKind = "MEMBER_DEPOSITS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent? = null
@@ -191,6 +199,8 @@ data object SavingsPolicy : FamilyPolicy {
     override val productTypes = DepositProductType.entries.toSet() - BosaPolicy.productTypes
     override val controlRole = AccountRole.SAVINGS_DEPOSITS
     override val controlKind = ControlSubledgerKind.SAVINGS_DEPOSITS
+    override val otherControls =
+        mapOf(AccountRole.INTEREST_PAYABLE to ControlSubledgerKind.ACCRUED_INTEREST_PAYABLE)
     override val productView = DepositPermissions.SAVINGS_PRODUCT_VIEW
     override val productPropose = DepositPermissions.SAVINGS_PRODUCT_PROPOSE
     override val productApprove = DepositPermissions.SAVINGS_PRODUCT_APPROVE
@@ -201,6 +211,7 @@ data object SavingsPolicy : FamilyPolicy {
     override val oneAccountEach = false
     override val creditEvent = DepositPostingEvent.SAVINGS_DEPOSIT
     override val askedMonthly = false
+    override val accruingTypes = productTypes - TERM_TYPES
     override val holdingKind = "SAVINGS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent =
@@ -247,10 +258,11 @@ data object SavingsPolicy : FamilyPolicy {
             add(DepositPostingEvent.SAVINGS_REFUND)
             add(DepositPostingEvent.REFUND_RETURNED)
             addAll(OFFSETS)
-            if (terms.interestPayment != InterestPayment.NONE) {
-                add(DepositPostingEvent.SAVINGS_INTEREST_ACCRUED)
-                add(DepositPostingEvent.SAVINGS_INTEREST_PAID)
-            }
+            // Also without interest: an account may still be owed some, from earlier terms or the
+            // books it was brought in from.
+            add(DepositPostingEvent.SAVINGS_INTEREST_ACCRUED)
+            add(DepositPostingEvent.SAVINGS_INTEREST_PAID)
+            add(DepositPostingEvent.SAVINGS_INTEREST_TAX)
             if (type in TERM_TYPES) {
                 add(DepositPostingEvent.SAVINGS_INTEREST_FORFEITED)
             } else {

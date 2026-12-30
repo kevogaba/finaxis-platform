@@ -4,11 +4,13 @@ import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.deposits.application.account.ContributionPlan
 import com.finaxis.platform.deposits.application.account.DepositAccount
 import com.finaxis.platform.deposits.application.account.DepositAccountRequest
 import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositMovement
+import com.finaxis.platform.deposits.application.interest.InterestRun
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
 import com.finaxis.platform.deposits.application.product.FamilyScope
@@ -208,6 +210,29 @@ object DepositAuditCommands {
             mapOf("accounts" to accounts, "valueDate" to posting.openingDate.toString()),
         )
 
+    /** Interest paid after [run] to [accounts] accounts, for all that waited; never how much. */
+    fun interestPaid(
+        run: InterestRun,
+        accounts: Int,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_SYSTEM,
+            actorId = SystemActor.ID.toString(),
+            tenantId = run.scope.organisationId.toString(),
+            action = DepositAuditActions.INTEREST_PAY,
+            resourceType = "INTEREST_ACCRUAL_RUN",
+            resourceId = run.id.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            branchId = run.scope.branchId.toString(),
+            metadata =
+                mapOf(
+                    "family" to run.scope.family.name,
+                    "depositProductId" to run.scope.productId.toString(),
+                    "valueDate" to run.accruedOn.toString(),
+                    "accounts" to accounts,
+                ),
+        )
+
     private fun aboutOpening(
         action: String,
         actorId: UUID,
@@ -251,4 +276,5 @@ object DepositAuditCommands {
         )
 
     private const val ACTOR_TYPE_USER = "USER"
+    private const val ACTOR_TYPE_SYSTEM = "SYSTEM"
 }

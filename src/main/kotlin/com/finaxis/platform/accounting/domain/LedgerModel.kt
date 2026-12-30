@@ -47,6 +47,13 @@ enum class JournalEntryType {
      * and the appropriation's own reversal corrects it.
      */
     APPROPRIATION,
+
+    /**
+     * What a day that is over earned or cost (`V130`, #592, ADR 0068 N5): interest worked out once
+     * the day has ended and dated on it, whatever the business date is by then. A product module
+     * posts it through `PostingService.accrue`.
+     */
+    ACCRUAL,
 }
 
 /**

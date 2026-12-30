@@ -17,6 +17,7 @@ import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -79,6 +80,7 @@ class JooqDepositOpeningStore(
                         amount = checkNotNull(line.amount),
                         monthlyAmount = line.monthlyAmount,
                         lastActivityOn = line.lastActivityOn,
+                        accruedInterest = line.accruedInterest,
                         depositAccountId = it.value4(),
                         accountNumber = it.value5(),
                     )
@@ -92,12 +94,16 @@ class JooqDepositOpeningStore(
     ): List<DepositOpeningTotal> {
         val amount = DSL.sum(DEPOSIT_OPENING_LINE.AMOUNT)
         val accounts = DSL.count()
+        val interest = DSL.coalesce(DSL.sum(DEPOSIT_OPENING_LINE.ACCRUED_INTEREST), BigDecimal.ZERO)
+        val owed = DSL.count(DEPOSIT_OPENING_LINE.ACCRUED_INTEREST)
         return dsl
             .select(
                 DEPOSIT_OPENING_LINE.BRANCH_ID,
                 DEPOSIT_PRODUCT.CURRENCY_CODE,
                 amount,
                 accounts,
+                interest,
+                owed,
             ).from(DEPOSIT_OPENING_LINE)
             .join(DEPOSIT_PRODUCT)
             .on(productOfLine())
@@ -110,6 +116,8 @@ class JooqDepositOpeningStore(
                     currencyCode = checkNotNull(it.value2()),
                     amount = it.value3(),
                     accounts = it.value4().toLong(),
+                    accruedInterest = checkNotNull(it.value5()),
+                    owedInterest = it.value6().toLong(),
                 )
             }
     }
@@ -192,6 +200,7 @@ class JooqDepositOpeningStore(
         .set(DEPOSIT_OPENING_LINE.AMOUNT, line.amount)
         .set(DEPOSIT_OPENING_LINE.MONTHLY_AMOUNT, line.monthlyAmount)
         .set(DEPOSIT_OPENING_LINE.LAST_ACTIVITY_ON, line.lastActivityOn)
+        .set(DEPOSIT_OPENING_LINE.ACCRUED_INTEREST, line.accruedInterest)
         .set(DEPOSIT_OPENING_LINE.CREATED_AT, DSL.currentOffsetDateTime())
         .set(DEPOSIT_OPENING_LINE.CREATED_BY, actorId)
         .set(DEPOSIT_OPENING_LINE.UPDATED_AT, DSL.currentOffsetDateTime())

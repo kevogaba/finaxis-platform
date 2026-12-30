@@ -23,6 +23,7 @@ class CashFlowPolicyTests {
                 JournalEntryType.CLOSING to MovementClass.CLOSING,
                 JournalEntryType.OPENING to MovementClass.OPENING,
                 JournalEntryType.APPROPRIATION to MovementClass.APPROPRIATION,
+                JournalEntryType.ACCRUAL to null,
             ),
             JournalEntryType.entries.associateWith(JooqStatementMovementQueries::classOf),
         )

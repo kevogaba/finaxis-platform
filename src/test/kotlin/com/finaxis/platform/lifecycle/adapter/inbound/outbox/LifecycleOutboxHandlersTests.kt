@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.outbox
 
+import com.finaxis.platform.common.dayend.DayLeftTask
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.transitions.OutboxEvent
@@ -30,12 +31,22 @@ class LifecycleOutboxHandlersTests {
     private val storage =
         InMemoryStorageProvider().apply { setJobMapper(JobMapper(Jackson3JsonMapper())) }
     private val welcomed = mutableListOf<List<Any>>()
+    private val task =
+        object : DayLeftTask {
+            override val name = "count-the-day"
+
+            override fun dayLeft(
+                organisationId: UUID,
+                businessDate: LocalDate,
+            ) = Unit
+        }
     private val handlers =
         LifecycleOutboxHandlers(
             JobRequestScheduler(storage, emptyList()),
             WelcomeEmails { organisationId, membershipId, userId, activatedAt ->
                 welcomed += listOf(organisationId, membershipId, userId, activatedAt)
             },
+            listOf(task),
         )
     private val organisationId = uuidV7()
     private val membershipId = uuidV7()
@@ -62,7 +73,7 @@ class LifecycleOutboxHandlersTests {
             handlers.sendApplicationInvite(
                 ApplicationInviteRequested(organisationId, membershipId, userId, "invite", 1),
             )
-            handlers.buildDailyBalances(
+            handlers.settleDayLeft(
                 BusinessDateLeft(organisationId, LocalDate.of(2026, 7, 13)),
             )
         }
@@ -74,8 +85,9 @@ class LifecycleOutboxHandlersTests {
             "provision:resend:2",
             "invite",
             "daily-balance:$organisationId:2026-07-13",
+            "count-the-day:$organisationId:2026-07-13",
         ).forEach { storage.getJobById(deterministicJobId(it)) }
-        assertEquals(5L, storage.jobStats.enqueued)
+        assertEquals(6L, storage.jobStats.enqueued)
     }
 
     @Test

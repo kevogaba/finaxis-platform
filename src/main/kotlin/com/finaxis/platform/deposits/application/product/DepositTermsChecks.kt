@@ -114,19 +114,15 @@ class DepositTermsChecks(
             date = terms.effectiveFrom,
         )
         val roles = events.flatMap { it.debits + it.credits }.toSet() + policy.controlRole
-        FamilyPolicy.all.filter { it.controlRole in roles }.forEach {
+        val controls =
+            FamilyPolicy.all.associate { it.controlRole to it.controlKind } + policy.otherControls
+        controls.filterKeys { it in roles }.forEach { (role, kind) ->
             val controlled =
-                mappingSets.mapsControl(
-                    product.organisationId,
-                    terms.mappingSetId,
-                    it.controlRole,
-                    it.controlKind,
-                )
+                mappingSets.mapsControl(product.organisationId, terms.mappingSetId, role, kind)
             if (!controlled) {
                 invalid(
                     DepositProductErrors.CONTROL_ACCOUNT_WRONG,
-                    "The mapping set must map ${it.controlRole.name} to the " +
-                        "${it.controlKind.name} control account.",
+                    "The mapping set must map ${role.name} to the ${kind.name} control account.",
                 )
             }
         }

@@ -3216,6 +3216,7 @@ idempotent tenant mutation in the default transaction.
 | `GET /api/v1/tenant/{family}-products/{id}/versions?page&size` | `.view` | `200` page, highest number first |
 | `POST /api/v1/tenant/{family}-products/{id}/versions` | `.propose` | `201` the `PENDING` version |
 | `GET /api/v1/tenant/{family}-product-versions/{id}` | `.view` | `200` |
+| `GET /api/v1/tenant/savings-products/{id}/interest-runs?page&size` | `.view` | `200` page of the days its interest was worked out for, newest first: `{id, branch_id, accrued_on, status, accounts, posted_amount, not_taken_back_amount, currency_code, journal_entry_id}` (#592) |
 | `POST /api/v1/tenant/{family}-product-versions/{id}/approve` | `.approve`; not the proposer, unless the tenant switched `require_maker_checker_for_deposit_products` off | `200` |
 | `POST /api/v1/tenant/{family}-product-versions/{id}/reject` `{reason}` | `.approve`; not the proposer | `200` |
 | `POST /api/v1/tenant/{family}-product-versions/{id}/withdraw` | `.propose`; the proposer only | `200` |
@@ -3345,11 +3346,11 @@ and the batch is submitted only when these totals equal its `MEMBER_DEPOSITS` li
 | `GET /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/lines?page&size` | `opening_balance.view` | `200` page, by account number |
 | `GET /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/totals` | `opening_balance.view` | `200` `{opening_balance_batch_id, totals}`, as the `PUT` answers |
 | `PUT /api/v1/deposits/bosa-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, bosa_product_id, amount, monthly_amount}]}` | `opening_balance.prepare`; the batch's maker only | `200` `{opening_balance_batch_id, totals: [{branch_id, currency_code, amount, accounts}]}` |
-| `PUT /api/v1/deposits/savings-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, savings_product_id, old_account_number, amount, last_activity_on}]}` | `opening_balance.prepare`; the batch's maker only | `200`, the same |
+| `PUT /api/v1/deposits/savings-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, savings_product_id, old_account_number, amount, last_activity_on, accrued_interest}]}` | `opening_balance.prepare`; the batch's maker only | `200`, the same, each total with its `accrued_interest` |
 
 A `PUT` states 1 to 500 accounts. An account stated before is replaced, `amount` `"0"` takes it out,
-and every other stays. One bad line refuses them all. `monthly_amount` and `last_activity_on`
-(`dd-MM-yyyy`) are optional. It is an idempotent tenant mutation in a `SERIALIZABLE` transaction,
+and every other stays. One bad line refuses them all. `monthly_amount`, `last_activity_on`
+(`dd-MM-yyyy`) and `accrued_interest` (what the old books owed the account, #592) are optional. It is an idempotent tenant mutation in a `SERIALIZABLE` transaction,
 and writes one `deposit_opening.state` audit row with a count. The accounts open with the batch's
 approval, so `bosa_account_id`, `savings_account_id` and `account_number` are null until then for an
 account the member did not have.
@@ -5708,6 +5709,8 @@ reopened only after the final period (`fiscal_year_closed`), and the final perio
 later year has a closed period (`fiscal_year_followed_by_closed_year`); reopening reverses nothing,
 and a re-close posts only the difference. A `CLOSING` journal is never reversed
 (`closing_journal_not_reversible`, 422). Further 409 refusals:
+`fiscal_period_work_outstanding` (a module has still to post into the period, such as the interest
+of savings for its last day; it posts once the business date has moved past it, #592),
 `fiscal_year_has_open_period`, `retained_earnings_account_missing`,
 `retained_earnings_account_in_use` (deactivating the designated account) and
 `year_end_close_scope_too_large` (a scope of more than 2,000 accounts). The trial balance takes

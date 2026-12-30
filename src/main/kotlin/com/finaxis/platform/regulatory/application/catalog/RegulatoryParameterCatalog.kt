@@ -190,6 +190,9 @@ object RegulatoryParameterCatalog {
     /** Whether a member's savings may move to another member's account (ADR 0068 N8). */
     const val MEMBER_TO_MEMBER_TRANSFER_ALLOWED = "member_to_member_transfer_allowed"
 
+    /** The tax withheld from the interest on deposits (ADR 0068 N5). */
+    const val INTEREST_WITHHOLDING_TAX_PERCENT = "interest_withholding_tax_percent"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

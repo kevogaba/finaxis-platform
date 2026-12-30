@@ -604,6 +604,10 @@ tasks.withType<Test> {
     // per JVM; the parallel collector has none. Static caches hold closed contexts softly, for
     // minutes by default (1000 ms per free MB), until the heap is full of them; 10 frees them.
     jvmArgs("-XX:+UseParallelGC", "-XX:SoftRefLRUPolicyMSPerMB=10")
+    // The contexts and that code model live in the old generation, by default two thirds of the
+    // heap, which they outgrew. Four fifths holds them without a larger heap, which three forks on
+    // a 16 GB machine have no room for (docs/development/test-performance.md).
+    jvmArgs("-XX:NewRatio=4")
     // The optimising compiler (C2) took half of the CPU of a run, which is mostly code that runs
     // for minutes, not hours. It now waits for 20 to 130 times the default number of calls or
     // loops, so only code that is really hot reaches it; the first compiler does the rest. More

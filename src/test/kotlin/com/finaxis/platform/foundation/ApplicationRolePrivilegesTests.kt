@@ -400,6 +400,7 @@ class ApplicationRolePrivilegesTests(
                 "deposit_opening_line",
                 "deposit_product",
                 "deposit_product_version",
+                "interest_accrual_run",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

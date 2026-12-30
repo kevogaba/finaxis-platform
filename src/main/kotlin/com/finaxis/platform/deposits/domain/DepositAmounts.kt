@@ -1,6 +1,7 @@
 package com.finaxis.platform.deposits.domain
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Currency
 
 /** What an amount of deposits may be. */
@@ -23,4 +24,31 @@ object DepositAmounts {
         amount: BigDecimal,
         currencyCode: String,
     ): BigDecimal = amount.setScale(Currency.getInstance(currencyCode).defaultFractionDigits)
+
+    /** The part of [amount] that can be posted: whole minor units, and nothing below zero. */
+    fun postable(
+        amount: BigDecimal,
+        currencyCode: String,
+    ): BigDecimal =
+        amount
+            .max(BigDecimal.ZERO)
+            .setScale(
+                Currency.getInstance(currencyCode).defaultFractionDigits,
+                RoundingMode.DOWN,
+            )
+
+    /** The smallest amount of [currencyCode] that can be posted. */
+    fun minorUnit(currencyCode: String): BigDecimal =
+        BigDecimal.ONE.movePointLeft(Currency.getInstance(currencyCode).defaultFractionDigits)
+
+    /** [percent] of [amount] at the currency's minor unit, rounded half up as a tax is. */
+    fun percentOf(
+        amount: BigDecimal,
+        percent: BigDecimal,
+        currencyCode: String,
+    ): BigDecimal =
+        (amount * percent).movePointLeft(2).setScale(
+            Currency.getInstance(currencyCode).defaultFractionDigits,
+            RoundingMode.HALF_UP,
+        )
 }

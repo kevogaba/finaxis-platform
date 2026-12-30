@@ -307,6 +307,18 @@ The test heap is 2.5 GB since #573. The model of the code that the ArchUnit rule
 1 GB of live heap while a rule class runs, so with six contexts beside it a test JVM ran out of 2 GB
 on CI. Three forks need about 1.5 GB more at most, which the runs above leave free.
 
+Since #592 the old generation is four fifths of that heap (`-XX:NewRatio=4`), not two thirds. The
+deposits module made the code model and every context larger, and test JVMs on CI collected back to
+back until one gave up with `GC overhead limit exceeded`. Shard 2 of 4, on a 16 GB machine:
+
+| Heap | Old generation | Forks | Most full collections in a JVM | Least memory left | Time |
+|---|---|---|---|---|---|
+| 2.5 GB | two thirds | 2 | 46 (72 s) when stopped after 14 minutes | not reached | stopped |
+| 3 GB | two thirds | 3 | 11 (17 s) | 0.5 GB | 17 m 46 s |
+| 2.5 GB | four fifths | 3 | 15 (24 s) | 2.1 GB | 16 m 3 s |
+
+A larger heap works too, but leaves three forks on the CI runner too little memory.
+
 The parallel collector on its own is not safe here: with a cache of 10 and without the soft-reference
 setting, both test JVMs spent the run in back-to-back full collections. Change these together.
 

@@ -7,6 +7,7 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_OPENING_LINE
+import com.finaxis.platform.jooq.tables.references.INTEREST_ACCRUAL_RUN
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -38,6 +39,8 @@ internal class DepositAccountSeeder(
             ResourceKind.BOSA_HOLD to hold(holder, bosa),
             ResourceKind.BOSA_ACCOUNT_REQUEST to request(holder, bosa),
             ResourceKind.SAVINGS_ACCOUNT to savings,
+            ResourceKind.SAVINGS_INTEREST_RUN to
+                interestRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT)),
             ResourceKind.SAVINGS_MOVEMENT to movement(holder, savings, "FOSA"),
             ResourceKind.SAVINGS_HOLD to hold(holder, savings),
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
@@ -122,6 +125,26 @@ internal class DepositAccountSeeder(
             .execute()
         return movement
     }
+
+    /** A day on which nothing was earned, so that nothing had to be posted. */
+    private fun interestRun(
+        holder: ShareAccountSeeder.Holder,
+        product: UUID,
+    ): UUID =
+        dsl
+            .insertInto(INTEREST_ACCRUAL_RUN)
+            .set(INTEREST_ACCRUAL_RUN.ORGANISATION_ID, holder.organisation)
+            .set(INTEREST_ACCRUAL_RUN.DEPOSIT_PRODUCT_ID, product)
+            .set(INTEREST_ACCRUAL_RUN.BRANCH_ID, holder.branch)
+            .set(INTEREST_ACCRUAL_RUN.ACCRUED_ON, holder.today.minusDays(1))
+            .set(INTEREST_ACCRUAL_RUN.STATUS, "POSTED")
+            .set(INTEREST_ACCRUAL_RUN.CARRIED_IN, BigDecimal.ZERO)
+            .set(INTEREST_ACCRUAL_RUN.CARRIED_OUT, BigDecimal.ZERO)
+            .set(INTEREST_ACCRUAL_RUN.CREATED_AT, now)
+            .set(INTEREST_ACCRUAL_RUN.UPDATED_AT, now)
+            .returning(INTEREST_ACCRUAL_RUN.ID)
+            .fetchSingle()
+            .id!!
 
     private fun plan(
         holder: ShareAccountSeeder.Holder,

@@ -20,6 +20,7 @@ data class NewOpeningLine(
     val amount: BigDecimal,
     val monthlyAmount: BigDecimal?,
     val lastActivityOn: LocalDate?,
+    val accruedInterest: BigDecimal?,
 ) {
     override fun toString(): String = "NewOpeningLine(memberId=$memberId)"
 }
@@ -45,6 +46,7 @@ data class StatedDepositOpening(
     val amount: BigDecimal,
     val monthlyAmount: BigDecimal?,
     val lastActivityOn: LocalDate?,
+    val accruedInterest: BigDecimal?,
     val depositAccountId: UUID?,
     val accountNumber: String?,
 ) {
@@ -57,6 +59,9 @@ data class DepositOpeningTotal(
     val currencyCode: String,
     val amount: BigDecimal,
     val accounts: Long,
+    val accruedInterest: BigDecimal,
+    /** How many of the accounts were owed interest. */
+    val owedInterest: Long,
 ) {
     override fun toString(): String = "DepositOpeningTotal(branchId=$branchId)"
 }
@@ -130,7 +135,10 @@ interface DepositOpeningStore {
         monthlyFrom: LocalDate,
     ): Int
 
-    /** Holds the accounts the batch credited; whether each still has the money, not pledged. */
+    /**
+     * Holds the accounts the batch credited; whether each still has the money, not pledged, and
+     * has earned nothing since.
+     */
     fun stillHeld(
         scope: FamilyScope,
         batchId: UUID,

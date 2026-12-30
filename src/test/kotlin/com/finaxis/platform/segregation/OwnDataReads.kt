@@ -103,6 +103,8 @@ internal object OwnDataReads {
             "GET /api/{version}/tenant/savings-products" to ResourceKind.SAVINGS_PRODUCT,
             "GET /api/{version}/tenant/savings-products/{savings_product_id}/versions" to
                 ResourceKind.SAVINGS_PRODUCT_VERSION,
+            "GET /api/{version}/tenant/savings-products/{savings_product_id}/interest-runs" to
+                ResourceKind.SAVINGS_INTEREST_RUN,
             "GET /api/{version}/deposits/bosa-accounts" to ResourceKind.BOSA_ACCOUNT,
             "GET /api/{version}/deposits/bosa-accounts/{bosa_account_id}/movements" to
                 ResourceKind.BOSA_MOVEMENT,

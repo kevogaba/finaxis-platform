@@ -24,7 +24,9 @@ post an ordinary journal or a manual one, until every step below is done.
 
 1. Create the `DRAFT` batch and state its general-ledger lines as usual. In each branch the
    `MEMBER_DEPOSITS` line is one credit, the total of the BOSA deposits, and the
-   `SAVINGS_DEPOSITS` line another, the total of the savings.
+   `SAVINGS_DEPOSITS` line another, the total of the savings. If the old books owed savings
+   accounts interest that was not paid yet, its total is one credit on the control account of
+   class `ACCRUED_INTEREST_PAYABLE`.
 2. As the same person, state what each account held, up to 500 accounts a call and one family at a
    time:
 
@@ -50,6 +52,9 @@ post an ordinary journal or a manual one, until every step below is done.
    - One bad line refuses the whole call and names itself (`lines[1]`). Nothing of it is kept.
    - `monthly_amount` is what the member agreed to pay each month. It applies from the month of the
      day after the opening date. Books opened at a month's end start asking the next month.
+   - `accrued_interest` is what the old books owed the savings account in interest, up to and with
+     the opening date and to the cent. The daily interest goes on from it, and the first payment
+     after the opening pays both.
    - `last_activity_on` is when the member last used the savings account, if known. Without it the
      opening date counts, so nobody turns dormant for want of history.
 3. Read each family back with `GET .../lines`.

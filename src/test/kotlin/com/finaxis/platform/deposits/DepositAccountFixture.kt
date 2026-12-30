@@ -34,6 +34,7 @@ import com.finaxis.platform.deposits.domain.SavingsPolicy
 import com.finaxis.platform.deposits.domain.TierMethod
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
@@ -78,8 +79,12 @@ internal class DepositAccountFixture(
     }
 
     /** A society with the products `DEP` and `SAV`. */
-    fun society(memberTransfers: Boolean? = null): Society {
-        val tenant = products.tenant(memberTransfers = memberTransfers)
+    fun society(
+        memberTransfers: Boolean? = null,
+        interestTax: String? = null,
+    ): Society {
+        val tenant =
+            products.tenant(memberTransfers = memberTransfers, interestTax = interestTax)
         val branch = branch(tenant.id, "HQ")
         openBooks(tenant)
         bean<TenantDataKeyService>().createInitialKey(tenant.id, SystemActor.ID)
@@ -299,6 +304,18 @@ internal class DepositAccountFixture(
         }
     }
 
+    /** Moves the open business date of [society] to [date], as closing the days before would. */
+    fun moveTo(
+        society: Society,
+        date: LocalDate,
+    ) {
+        dsl
+            .update(BUSINESS_DATE)
+            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
+            .where(BUSINESS_DATE.ORGANISATION_ID.eq(society.id))
+            .execute()
+    }
+
     /** Gives [society] the account that links the journals of two branches. */
     fun linkBranches(society: Society) {
         val account = journals.insertAccount(society.id, "1900", "ASSET")
@@ -375,7 +392,7 @@ internal class DepositAccountFixture(
             .fetchSingle()
             .value1()!!
 
-    /** The fiscal period of [tenant]'s business date and the one before, open, and the counter. */
+    /** The fiscal period of [tenant]'s business date and those beside it, open, and the counter. */
     private fun openBooks(tenant: Tenant) {
         val today = tenant.today
         val now = OffsetDateTime.now()
@@ -392,7 +409,7 @@ internal class DepositAccountFixture(
                 .returning(ACCOUNTING_FISCAL_YEAR.ID)
                 .fetchSingle()
                 .id!!
-        listOf(today.minusMonths(1), today).filter { it.year == today.year }.forEach { day ->
+        (-1L..1L).map(today::plusMonths).filter { it.year == today.year }.forEach { day ->
             dsl
                 .insertInto(ACCOUNTING_FISCAL_PERIOD)
                 .set(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID, tenant.id)

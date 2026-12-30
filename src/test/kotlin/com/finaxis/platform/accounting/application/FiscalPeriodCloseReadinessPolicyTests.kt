@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.AccountingBusinessDate
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
+import com.finaxis.platform.accounting.PeriodCloseCheck
 import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.accounting.RetainedEarningsReadiness
@@ -44,6 +45,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
     private val predecessors = FakePredecessors()
     private val ledger = FakeLedger()
     private val years = FakeYears()
+    private val moduleWork = mutableListOf<String?>()
     private val meters = SimpleMeterRegistry()
 
     private val period =
@@ -349,6 +351,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
             InterBranchCloseCheck {
                 throw ConflictException(code = PostingErrorCodes.INTER_BRANCH_NOT_ZERO)
             }
+        moduleWork += "Savings interest is still to be posted."
         ledger.movements =
             listOf(AccountMovement(UUID.randomUUID(), BigDecimal("5"), BigDecimal.ZERO))
 
@@ -360,6 +363,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
                 "accounting.fiscal_period_reconciliation_break",
                 "accounting.fx_revaluation_not_current",
                 "accounting.inter_branch_not_zero",
+                PostingErrorCodes.PERIOD_WORK_OUTSTANDING,
                 "accounting.fiscal_year_has_open_period",
                 "accounting.retained_earnings_account_missing",
                 "accounting.fiscal_period_trial_balance_unbalanced",
@@ -390,6 +394,21 @@ class FiscalPeriodCloseReadinessPolicyTests {
         assertEquals(listOf("accounting.business_date_unavailable"), problems())
     }
 
+    @Test
+    fun `work a module has still to post into the period refuses the close until it is done`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        moduleWork += "Savings interest is still to be posted."
+
+        val refused =
+            assertFailsWith<ConflictException> {
+                policy().requireReady(period, beforePeriodEnd = false)
+            }
+        assertEquals(PostingErrorCodes.PERIOD_WORK_OUTSTANDING, refused.code)
+        assertEquals("Savings interest is still to be posted.", refused.safeDetail)
+
+        policy().requireReady(period, beforePeriodEnd = false)
+    }
+
     private fun problems(
         properties: AccountingProperties = AccountingProperties(),
         beforePeriodEnd: Boolean = false,
@@ -418,6 +437,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
             interBranch,
             years,
             AccountingTelemetry(meters, ObservationRegistry.NOOP),
+            listOf(PeriodCloseCheck { _, _, _ -> moduleWork.removeFirstOrNull() }),
         )
 
     private fun violations(check: String): Double =

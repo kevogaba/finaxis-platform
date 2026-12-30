@@ -89,6 +89,7 @@ val APPLICATION_TABLES =
         "gl_account_transition_log",
         "identity_dispatch_log",
         "identity_verification",
+        "interest_accrual_run",
         "journal_entry",
         "journal_line",
         "keycloak_identity_link",

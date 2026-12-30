@@ -57,6 +57,12 @@ class DepositOpeningSchemaIntegrationTests(
         assertRefused("chk_deposit_opening_line_family_details") {
             books.savings("OLD-1") { monthlyAmount = BigDecimal.TEN }
         }
+        assertRefused("chk_deposit_opening_line_accrued_interest") {
+            books.bosa { accruedInterest = BigDecimal.ONE }
+        }
+        assertRefused("chk_deposit_opening_line_accrued_interest") {
+            books.savings("OLD-1") { accruedInterest = BigDecimal.ZERO }
+        }
         assertRefused("chk_deposit_opening_line_reference") { books.savings(" OLD") }
         assertRefused("fk_deposit_opening_line_product") {
             books.bosa {

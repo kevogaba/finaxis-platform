@@ -951,6 +951,23 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V130 (#592): whose day a run is, and what it began with, is never rewritten.
+            "interest_accrual_run" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "last_account_id",
+                            "accounts",
+                            "total_accrued",
+                            "carried_out",
+                            "not_taken_back",
+                            "journal_entry_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V129 (#591): the same as a share opening's lines below.
             "deposit_opening_line" to
                 Narrowed(

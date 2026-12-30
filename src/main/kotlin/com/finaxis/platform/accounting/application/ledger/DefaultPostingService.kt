@@ -55,7 +55,20 @@ class DefaultPostingService(
      * request to the engine with the posting-rule resolver as its leg provider.
      */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = [Throwable::class])
-    override fun post(command: PostFinancialFactsCommand): PostingReceipt {
+    override fun post(command: PostFinancialFactsCommand): PostingReceipt =
+        posted(command, JournalEntryType.STANDARD)
+
+    /** [post] for a day that is over: the date is stated, and the engine admits it as it is. */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = [Throwable::class])
+    override fun accrue(command: PostFinancialFactsCommand): PostingReceipt {
+        requireNotNull(command.dates.postingDate) { "An accrual states the day it is for." }
+        return posted(command, JournalEntryType.ACCRUAL)
+    }
+
+    private fun posted(
+        command: PostFinancialFactsCommand,
+        entryType: JournalEntryType,
+    ): PostingReceipt {
         requireProductSourceModule(command)
         val facts = command.intent as PostingIntent.Facts
         return engine.post(
@@ -63,7 +76,7 @@ class DefaultPostingService(
                 context = command.context,
                 source = command.source,
                 eventCode = facts.eventCode,
-                entryType = JournalEntryType.STANDARD,
+                entryType = entryType,
                 dates = command.dates,
                 narrative = command.narrative,
                 correctsPostingRequestId = command.correctsPostingRequestId,

@@ -108,6 +108,7 @@ class JooqStatementMovementQueries(
                 JournalEntryType.STANDARD,
                 JournalEntryType.MANUAL,
                 JournalEntryType.REVERSAL,
+                JournalEntryType.ACCRUAL,
                 -> null
             }
 

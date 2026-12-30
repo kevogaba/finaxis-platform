@@ -86,6 +86,7 @@ class AccountingExposedSurfaceTests {
                 "OpeningDetailPosting",
                 "OpeningDetailTotal",
                 "OpeningSubledgerDetail",
+                "PeriodCloseCheck",
                 "PeriodCloseReadinessSnapshot",
                 "PostingPeriodAvailability",
                 "ProofSweepRun",

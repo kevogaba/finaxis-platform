@@ -292,6 +292,8 @@ class SegregationSeederIntegrationTests(
                     Locator("deposit_account", "id", "organisation_id"),
                 ResourceKind.SAVINGS_MOVEMENT to
                     Locator("deposit_movement", "id", "organisation_id"),
+                ResourceKind.SAVINGS_INTEREST_RUN to
+                    Locator("interest_accrual_run", "id", "organisation_id"),
                 ResourceKind.SAVINGS_HOLD to Locator("deposit_hold", "id", "organisation_id"),
                 ResourceKind.SAVINGS_ACCOUNT_REQUEST to
                     Locator("deposit_account_request", "id", "organisation_id"),

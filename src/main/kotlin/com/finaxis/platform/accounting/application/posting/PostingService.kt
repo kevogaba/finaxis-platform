@@ -22,6 +22,15 @@ interface PostingService {
     fun post(command: PostFinancialFactsCommand): PostingReceipt
 
     /**
+     * Records what a day that is over earned or cost, such as interest, as an `ACCRUAL` journal
+     * dated on that day (`V130`, #592, ADR 0068 N5). It is [post] in every other respect. The
+     * date must be stated, and no permission to post into the past is asked for: the caller works
+     * the amount out from approved terms, in a job nobody is signed in to. The day's fiscal period
+     * must still be open, which a [com.finaxis.platform.accounting.PeriodCloseCheck] sees to.
+     */
+    fun accrue(command: PostFinancialFactsCommand): PostingReceipt
+
+    /**
      * Reverses a posted journal entry by writing a compensating entry, in a `SERIALIZABLE`
      * transaction this call opens. Posted financial history is never updated or deleted; reversal
      * is the only legal correction path, per

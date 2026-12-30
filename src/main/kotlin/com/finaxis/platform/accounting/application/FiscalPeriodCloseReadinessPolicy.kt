@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingCloseReadiness
+import com.finaxis.platform.accounting.PeriodCloseCheck
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -50,6 +51,7 @@ import java.time.LocalDate
  * | no manual journal awaiting approval would post into it | `PERIOD_PENDING_MANUAL_JOURNALS` |
  * | no control account's latest run is a `BREAK` (if configured) | `PERIOD_RECONCILIATION_BREAK` |
  * | foreign positions are at the closing rate (ADR 0055) | `FX_REVALUATION_NOT_CURRENT` |
+ * | no module has work left to post into it | `PERIOD_WORK_OUTSTANDING` |
  * | a final period: its year's other periods are closed | `FISCAL_YEAR_HAS_OPEN_PERIOD` |
  * | a final period: an active retained-earnings account | `RETAINED_EARNINGS_ACCOUNT_MISSING` |
  * | the period's debits equal its credits | `PERIOD_TRIAL_BALANCE_UNBALANCED` |
@@ -72,6 +74,7 @@ class FiscalPeriodCloseReadinessPolicy(
     private val interBranch: InterBranchCloseCheck,
     private val years: FiscalYearStructureStore,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
+    private val modules: List<PeriodCloseCheck> = emptyList(),
 ) {
     /**
      * Refuses the close with a named conflict when any guard fails, or returns the evidence it
@@ -104,6 +107,7 @@ class FiscalPeriodCloseReadinessPolicy(
         // A posting across branches leaves its INTER_BRANCH account at zero or it is unbalanced
         // (#519, R5); asked under the same lock, before any year rule, as the revaluation is.
         interBranch.requireNetZero(period)
+        requireNoModuleWork(period)
         // The year rules come after the revaluation guard and before any closing journal is built
         // (ADR 0059 decision 5): the journals touch only income, expense and equity accounts, so
         // they cannot make a passing revaluation guard stale.
@@ -148,6 +152,7 @@ class FiscalPeriodCloseReadinessPolicy(
                 { requireNoBreakWhereRequired(open.latestBreakRuns) },
                 { fxRevaluation.requireCurrent(period) },
                 { interBranch.requireNetZero(period) },
+                { requireNoModuleWork(period) },
                 { if (year != null) requireYearsOtherPeriodsClosed(year) },
                 { if (year != null) requireRetainedEarnings(period) },
                 { requireBalanced(totalsOf(period)) },
@@ -217,6 +222,14 @@ class FiscalPeriodCloseReadinessPolicy(
                         "period; decide them before closing.",
             )
         }
+    }
+
+    /** Interest of the period's last days, say, that a module has still to post (ADR 0068 N5). */
+    private fun requireNoModuleWork(period: FiscalPeriodSnapshot) {
+        modules
+            .firstNotNullOfOrNull {
+                it.outstanding(period.key.organisationId, period.startDate, period.endDate)
+            }?.let { throw ConflictException(PostingErrorCodes.PERIOD_WORK_OUTSTANDING, it) }
     }
 
     private fun requireNoBreakWhereRequired(breaks: Long) {

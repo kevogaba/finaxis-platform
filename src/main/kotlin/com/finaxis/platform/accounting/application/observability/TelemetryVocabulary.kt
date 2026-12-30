@@ -32,6 +32,9 @@ enum class PostingEntryKind {
     /** An approved opening-balance batch's journal (`V71`, #520, ADR 0061 D5). */
     OPENING,
     APPROPRIATION,
+
+    /** What a day that is over earned or cost (`V130`, #592, ADR 0068 N5). */
+    ACCRUAL,
 }
 
 /** How one posting call ended, as the `outcome` tag of the posting meters. */

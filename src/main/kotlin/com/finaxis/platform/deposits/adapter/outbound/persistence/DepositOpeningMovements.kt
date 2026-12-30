@@ -7,6 +7,7 @@ import com.finaxis.platform.deposits.domain.DepositHoldKind
 import com.finaxis.platform.deposits.domain.DepositHoldStatus
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositReferences
+import com.finaxis.platform.deposits.domain.FamilyPolicy
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
@@ -58,7 +59,7 @@ private fun openingMovements(
 
 /**
  * Locks the balances a batch credited, in ascending account id, and says whether each still holds
- * what it was given beside what is pledged of it.
+ * what it was given beside what is pledged of it, and has earned no interest since.
  */
 internal fun DSLContext.openingStillHeld(
     scope: FamilyScope,
@@ -92,7 +93,16 @@ internal fun DSLContext.openingStillHeld(
             .on(DEPOSIT_BALANCE.ORGANISATION_ID.eq(OPENING.ORGANISATION_ID))
             .and(DEPOSIT_BALANCE.DEPOSIT_ACCOUNT_ID.eq(OPENING.DEPOSIT_ACCOUNT_ID))
             .where(openingMovements(scope, batchId))
-            .and(DEPOSIT_BALANCE.LEDGER_BALANCE.minus(pledged).lt(OPENING.AMOUNT)),
+            .and(
+                DEPOSIT_BALANCE.LEDGER_BALANCE
+                    .minus(pledged)
+                    .lt(OPENING.AMOUNT)
+                    .or(
+                        DEPOSIT_BALANCE.ACCRUED_INTEREST.ne(
+                            DSL.coalesce(OPENING.ACCRUED_INTEREST_CHANGE, BigDecimal.ZERO),
+                        ),
+                    ),
+            ),
     )
 }
 
@@ -132,6 +142,7 @@ internal class DepositOpeningMovements(
                     DEPOSIT_MOVEMENT.DEPOSIT_FAMILY,
                     DEPOSIT_MOVEMENT.MOVEMENT_TYPE,
                     DEPOSIT_MOVEMENT.AMOUNT,
+                    DEPOSIT_MOVEMENT.ACCRUED_INTEREST_CHANGE,
                     DEPOSIT_MOVEMENT.VALUE_DATE,
                     DEPOSIT_MOVEMENT.SOURCE_REFERENCE,
                     DEPOSIT_MOVEMENT.JOURNAL_ENTRY_ID,
@@ -146,6 +157,7 @@ internal class DepositOpeningMovements(
                             OPENING.DEPOSIT_FAMILY,
                             DSL.`val`(DepositMovementType.REVERSAL.name),
                             OPENING.AMOUNT.neg(),
+                            OPENING.ACCRUED_INTEREST_CHANGE.neg(),
                             DSL.`val`(posting.openingDate),
                             DSL.concat(
                                 DSL.inline(DepositReferences.REVERSAL),
@@ -288,6 +300,7 @@ internal class DepositOpeningMovements(
                 DEPOSIT_MOVEMENT.DEPOSIT_FAMILY,
                 DEPOSIT_MOVEMENT.MOVEMENT_TYPE,
                 DEPOSIT_MOVEMENT.AMOUNT,
+                DEPOSIT_MOVEMENT.ACCRUED_INTEREST_CHANGE,
                 DEPOSIT_MOVEMENT.VALUE_DATE,
                 DEPOSIT_MOVEMENT.SOURCE_REFERENCE,
                 DEPOSIT_MOVEMENT.JOURNAL_ENTRY_ID,
@@ -301,6 +314,7 @@ internal class DepositOpeningMovements(
                         DEPOSIT_ACCOUNT.DEPOSIT_FAMILY,
                         DSL.`val`(DepositMovementType.OPENING.name),
                         DEPOSIT_OPENING_LINE.AMOUNT,
+                        DEPOSIT_OPENING_LINE.ACCRUED_INTEREST,
                         DSL.`val`(posting.openingDate),
                         DSL.`val`(DepositReferences.opening(posting.batchId)),
                         journal(),
@@ -322,6 +336,11 @@ internal class DepositOpeningMovements(
             .set(
                 DEPOSIT_BALANCE.LEDGER_BALANCE,
                 DEPOSIT_BALANCE.LEDGER_BALANCE.plus(DEPOSIT_MOVEMENT.AMOUNT),
+            ).set(
+                DEPOSIT_BALANCE.ACCRUED_INTEREST,
+                DEPOSIT_BALANCE.ACCRUED_INTEREST.plus(
+                    DSL.coalesce(DEPOSIT_MOVEMENT.ACCRUED_INTEREST_CHANGE, BigDecimal.ZERO),
+                ),
             ).set(DEPOSIT_BALANCE.LAST_MOVEMENT_ID, DEPOSIT_MOVEMENT.ID)
             .set(DEPOSIT_BALANCE.UPDATED_AT, now)
             .set(DEPOSIT_BALANCE.UPDATED_BY, posting.actorId)
@@ -335,13 +354,21 @@ internal class DepositOpeningMovements(
             .execute()
     }
 
-    /** Without a stated last use the opening date is one, so dormancy counts from it. */
+    /**
+     * Without a stated last use the opening date is one, so dormancy counts from it. The interest
+     * up to that date came in with the line, so an account that earns does from the day after.
+     */
     private fun recordActivity() {
         dsl
             .update(DEPOSIT_BALANCE)
             .set(
                 DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON,
                 DSL.coalesce(DEPOSIT_OPENING_LINE.LAST_ACTIVITY_ON, posting.openingDate),
+            ).set(
+                DEPOSIT_BALANCE.ACCRUED_TO,
+                posting.openingDate.takeIf {
+                    FamilyPolicy.of(scope.family).accruingTypes.isNotEmpty()
+                },
             ).from(DEPOSIT_OPENING_LINE.join(DEPOSIT_ACCOUNT).on(accountOfLine()))
             .where(lines)
             .and(DEPOSIT_BALANCE.ORGANISATION_ID.eq(DEPOSIT_ACCOUNT.ORGANISATION_ID))
