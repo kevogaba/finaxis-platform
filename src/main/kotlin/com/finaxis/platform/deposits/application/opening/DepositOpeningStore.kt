@@ -4,9 +4,22 @@ import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
+import com.finaxis.platform.deposits.domain.TermInstruction
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
+
+/** The term a fixed or call deposit is in when it is brought in. */
+data class OpeningTerm(
+    /** What the old books pay a year on it. */
+    val ratePercent: BigDecimal,
+    val placedOn: LocalDate,
+    /** Exactly for a fixed deposit, as is [instruction], which places it again. */
+    val maturesOn: LocalDate?,
+    val instruction: TermInstruction?,
+) {
+    override fun toString(): String = "OpeningTerm(placedOn=$placedOn)"
+}
 
 /** An account to bring in, ready to store. Its string form holds no amount or typed text. */
 data class NewOpeningLine(
@@ -21,6 +34,9 @@ data class NewOpeningLine(
     val monthlyAmount: BigDecimal?,
     val lastActivityOn: LocalDate?,
     val accruedInterest: BigDecimal?,
+    val term: OpeningTerm?,
+    /** The version whose other rules [term] is held under. */
+    val termVersionId: UUID?,
 ) {
     override fun toString(): String = "NewOpeningLine(memberId=$memberId)"
 }
@@ -47,6 +63,7 @@ data class StatedDepositOpening(
     val monthlyAmount: BigDecimal?,
     val lastActivityOn: LocalDate?,
     val accruedInterest: BigDecimal?,
+    val term: OpeningTerm?,
     val depositAccountId: UUID?,
     val accountNumber: String?,
 ) {
@@ -117,17 +134,20 @@ interface DepositOpeningStore {
         batchId: UUID,
     ): Set<UUID>
 
-    /** Whether a line says its account was used after [openingDate]. */
-    fun usedAfter(
+    /**
+     * Whether a line says its account was used after [openingDate], or is in a term that does not
+     * run on it.
+     */
+    fun contradicts(
         scope: FamilyScope,
         batchId: UUID,
         openingDate: LocalDate,
     ): Boolean
 
     /**
-     * Opens the accounts of the batch's lines that do not exist yet, credits each with its amount
-     * and records the agreed monthly amounts from [monthlyFrom] on. Answers how many it credited,
-     * which is fewer than the lines when an account was closed since.
+     * Opens the accounts of the batch's lines that do not exist yet, credits each with its amount,
+     * starts the terms they are in and records the agreed monthly amounts from [monthlyFrom] on.
+     * Answers how many it credited, which is fewer than the lines when an account was closed since.
      */
     fun open(
         scope: FamilyScope,

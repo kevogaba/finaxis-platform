@@ -47,6 +47,7 @@ class DepositDues(
         val payable =
             held.filter {
                 it.account.status != DepositAccountStatus.CLOSED &&
+                    !it.account.termRunning &&
                     it.account.depositProductId in sold
             }
         val had = held.map { it.account.depositProductId }.toSet()

@@ -56,10 +56,10 @@ open class DepositOpeningDetail(
         batchId: UUID,
         openingDate: LocalDate,
     ) {
-        if (openings.usedAfter(scope(organisationId), batchId, openingDate)) {
+        if (openings.contradicts(scope(organisationId), batchId, openingDate)) {
             invalid(
                 DepositAccountErrors.OPENING_LAST_USE_INVALID,
-                "An account was last used after the opening date.",
+                "An account was last used after the opening date, or its term does not run on it.",
             )
         }
     }

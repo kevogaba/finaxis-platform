@@ -27,25 +27,8 @@ class DailyInterest(
         day: LocalDate,
         balance: BigDecimal,
     ): BigDecimal {
-        val terms = termsOn(day)
-        val earns =
-            terms != null &&
-                terms.rateTiers.isNotEmpty() &&
-                balance.signum() > 0 &&
-                balance >= terms.minimumInterestBalance
-        if (!earns) return BigDecimal.ZERO
-        checkNotNull(terms)
-        val yearly =
-            if (terms.tierMethod == TierMethod.SLICE) {
-                terms.rateTiers.withIndex().sumOf { (index, tier) ->
-                    val top = terms.rateTiers.getOrNull(index + 1)?.from ?: balance
-                    (balance.min(top) - tier.from).max(BigDecimal.ZERO) * tier.rate
-                }
-            } else {
-                balance * terms.rateTiers.last { it.from <= balance }.rate
-            }
-        val daysOfYear = PERCENT * BigDecimal(basis(terms.dayCount, day))
-        return yearly.divide(daysOfYear, SCALE, RoundingMode.HALF_EVEN)
+        val terms = termsOn(day) ?: return BigDecimal.ZERO
+        return terms.dayCount.interestOn(day, terms.yearlyOf(balance))
     }
 
     /**
@@ -87,23 +70,75 @@ class DailyInterest(
         from: LocalDate,
         to: LocalDate,
     ): Sequence<LocalDate> = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }
+}
 
-    private fun basis(
-        dayCount: DayCount,
-        day: LocalDate,
-    ): Int =
-        when (dayCount) {
+private const val SCALE = 6
+private const val DAYS_IN_YEAR = 365
+private const val DAYS_IN_BANK_YEAR = 360
+private val PERCENT = BigDecimal(100)
+
+/** What [balance] earns in a year by the rate table, times a hundred. */
+private fun DepositTerms.yearlyOf(balance: BigDecimal): BigDecimal =
+    when {
+        rateTiers.isEmpty() || balance.signum() <= 0 || balance < minimumInterestBalance -> {
+            BigDecimal.ZERO
+        }
+
+        tierMethod == TierMethod.SLICE -> {
+            rateTiers.withIndex().sumOf { (index, tier) ->
+                val top = rateTiers.getOrNull(index + 1)?.from ?: balance
+                (balance.min(top) - tier.from).max(BigDecimal.ZERO) * tier.rate
+            }
+        }
+
+        else -> {
+            balance * rateTiers.last { it.from <= balance }.rate
+        }
+    }
+
+/**
+ * The one rate a year that [principal] earns by the rate table: what a term is placed at, and
+ * keeps whatever the product states later (ADR 0068 N5).
+ */
+fun DepositTerms.ratePercentOf(principal: BigDecimal): BigDecimal =
+    if (principal.signum() <= 0) {
+        BigDecimal.ZERO
+    } else {
+        yearlyOf(principal).divide(principal, SCALE, RoundingMode.HALF_EVEN)
+    }
+
+/** The part of [yearly], which is times a hundred, that belongs to [day]. */
+private fun DayCount.interestOn(
+    day: LocalDate,
+    yearly: BigDecimal,
+): BigDecimal {
+    val basis =
+        when (this) {
             DayCount.ACTUAL_365 -> DAYS_IN_YEAR
             DayCount.ACTUAL_360 -> DAYS_IN_BANK_YEAR
             DayCount.ACTUAL_ACTUAL -> Year.of(day.year).length()
         }
+    return yearly.divide(PERCENT * BigDecimal(basis), SCALE, RoundingMode.HALF_EVEN)
+}
 
-    private companion object {
-        const val SCALE = 6
-        const val DAYS_IN_YEAR = 365
-        const val DAYS_IN_BANK_YEAR = 360
-        val PERCENT = BigDecimal(100)
-    }
+/** A term as it earns: from [from] until the day before [until], or on while that is open. */
+data class EarningTerm(
+    val principal: BigDecimal,
+    val ratePercent: BigDecimal,
+    val dayCount: DayCount,
+    val from: LocalDate,
+    val until: LocalDate?,
+) {
+    /** What the term earns on the days of [first] to [last] that are its own. */
+    fun between(
+        first: LocalDate,
+        last: LocalDate,
+    ): BigDecimal =
+        generateSequence(maxOf(first, from)) { it.plusDays(1) }
+            .takeWhile { it <= last && (until == null || it < until) }
+            .sumOf { dayCount.interestOn(it, principal * ratePercent) }
+
+    override fun toString(): String = "EarningTerm(from=$from)"
 }
 
 /**

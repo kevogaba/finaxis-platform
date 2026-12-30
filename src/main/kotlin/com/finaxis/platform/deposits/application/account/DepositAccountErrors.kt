@@ -20,6 +20,9 @@ object DepositAccountErrors {
     /** What is stated about the account does not suit its product (422). */
     const val DETAILS_INVALID = "deposits.account_details_invalid"
 
+    /** A term of the account runs, so its money stays as it is (409). */
+    const val TERM_RUNNING = "deposits.term_running"
+
     /** The account is closed (409). */
     const val ACCOUNT_CLOSED = "deposits.account_closed"
 
@@ -95,10 +98,10 @@ object DepositAccountErrors {
     /** An account is stated twice in one call (422). */
     const val OPENING_LINE_REPEATED = "deposits.opening_line_repeated"
 
-    /** An opening cannot bring in accounts of this type yet (422). */
-    const val OPENING_PRODUCT_NOT_SUPPORTED = "deposits.opening_product_not_supported"
+    /** A fixed or call deposit states the term it is in, and nothing else does (422). */
+    const val OPENING_TERM_INVALID = "deposits.opening_term_invalid"
 
-    /** An account was last used after the opening date (422). */
+    /** An account was last used after the opening date, or its term is not in force on it (422). */
     const val OPENING_LAST_USE_INVALID = "deposits.opening_last_use_invalid"
 
     /** An account of the batch changed since it was stated (409). */

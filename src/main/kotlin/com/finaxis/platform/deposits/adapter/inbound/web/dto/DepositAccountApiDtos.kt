@@ -74,8 +74,9 @@ data class RequestDepositAccountActRequest(
     @field:Schema(
         description =
             "FREEZE stops money leaving the account and UNFREEZE releases it. PLACE_HOLD keeps " +
-                "an amount in it under a legal order and RELEASE_HOLD ends that. The other " +
-                "kinds are not possible yet.",
+                "an amount in it under a legal order and RELEASE_HOLD ends that. END_TERM " +
+                "ends the running term of a fixed or call deposit early. The other kinds are " +
+                "not possible yet.",
     )
     val kind: DepositRequestKind?,
     @field:Valid

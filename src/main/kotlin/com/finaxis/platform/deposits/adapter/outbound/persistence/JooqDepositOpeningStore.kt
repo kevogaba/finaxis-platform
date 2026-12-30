@@ -6,10 +6,13 @@ import com.finaxis.platform.deposits.application.opening.DepositOpeningStore
 import com.finaxis.platform.deposits.application.opening.DepositOpeningTotal
 import com.finaxis.platform.deposits.application.opening.NewOpeningLine
 import com.finaxis.platform.deposits.application.opening.OpeningLineKey
+import com.finaxis.platform.deposits.application.opening.OpeningTerm
 import com.finaxis.platform.deposits.application.opening.StatedDepositOpening
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
+import com.finaxis.platform.deposits.domain.TermInstruction
+import com.finaxis.platform.jooq.tables.records.DepositOpeningLineRecord
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_OPENING_LINE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT
@@ -81,6 +84,7 @@ class JooqDepositOpeningStore(
                         monthlyAmount = line.monthlyAmount,
                         lastActivityOn = line.lastActivityOn,
                         accruedInterest = line.accruedInterest,
+                        term = line.term(),
                         depositAccountId = it.value4(),
                         accountNumber = it.value5(),
                     )
@@ -155,7 +159,7 @@ class JooqDepositOpeningStore(
             .where(openingLinesOf(scope, batchId))
             .fetchSet { checkNotNull(it.value1()) }
 
-    override fun usedAfter(
+    override fun contradicts(
         scope: FamilyScope,
         batchId: UUID,
         openingDate: LocalDate,
@@ -163,7 +167,12 @@ class JooqDepositOpeningStore(
         dsl.fetchExists(
             DEPOSIT_OPENING_LINE,
             openingLinesOf(scope, batchId)
-                .and(DEPOSIT_OPENING_LINE.LAST_ACTIVITY_ON.gt(openingDate)),
+                .and(
+                    DEPOSIT_OPENING_LINE.LAST_ACTIVITY_ON
+                        .gt(openingDate)
+                        .or(DEPOSIT_OPENING_LINE.TERM_PLACED_ON.gt(openingDate))
+                        .or(DEPOSIT_OPENING_LINE.TERM_MATURES_ON.le(openingDate)),
+                ),
         )
 
     override fun open(
@@ -201,10 +210,25 @@ class JooqDepositOpeningStore(
         .set(DEPOSIT_OPENING_LINE.MONTHLY_AMOUNT, line.monthlyAmount)
         .set(DEPOSIT_OPENING_LINE.LAST_ACTIVITY_ON, line.lastActivityOn)
         .set(DEPOSIT_OPENING_LINE.ACCRUED_INTEREST, line.accruedInterest)
+        .set(DEPOSIT_OPENING_LINE.TERM_PRODUCT_VERSION_ID, line.termVersionId)
+        .set(DEPOSIT_OPENING_LINE.TERM_RATE_PERCENT, line.term?.ratePercent)
+        .set(DEPOSIT_OPENING_LINE.TERM_PLACED_ON, line.term?.placedOn)
+        .set(DEPOSIT_OPENING_LINE.TERM_MATURES_ON, line.term?.maturesOn)
+        .set(DEPOSIT_OPENING_LINE.TERM_INSTRUCTION, line.term?.instruction?.name)
         .set(DEPOSIT_OPENING_LINE.CREATED_AT, DSL.currentOffsetDateTime())
         .set(DEPOSIT_OPENING_LINE.CREATED_BY, actorId)
         .set(DEPOSIT_OPENING_LINE.UPDATED_AT, DSL.currentOffsetDateTime())
         .set(DEPOSIT_OPENING_LINE.UPDATED_BY, actorId)
+
+    private fun DepositOpeningLineRecord.term(): OpeningTerm? =
+        termPlacedOn?.let {
+            OpeningTerm(
+                checkNotNull(termRatePercent),
+                it,
+                termMaturesOn,
+                termInstruction?.let(TermInstruction::valueOf),
+            )
+        }
 
     private fun OpeningLineKey.names(): Condition =
         DEPOSIT_OPENING_LINE.DEPOSIT_PRODUCT_ID.eq(depositProductId).and(

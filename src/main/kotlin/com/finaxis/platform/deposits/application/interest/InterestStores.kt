@@ -1,8 +1,10 @@
 package com.finaxis.platform.deposits.application.interest
 
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.deposits.domain.DepositFamily
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.EarningAmount
+import com.finaxis.platform.deposits.domain.EarningTerm
 import com.finaxis.platform.deposits.domain.InterestRunStatus
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -34,7 +36,8 @@ data class InterestRun(
 /**
  * What an account's interest is worked out from. [movements] are those that earn from [nextDay] on
  * or later. [undoneOn] are the days from [nextDay] on when money that had already earned was
- * undone, and [history], which is read only for those, is all the account ever held.
+ * undone, and [history], which is read only for those, is all the account ever held. A fixed or
+ * call deposit has none of these: it earns by its [terms].
  */
 data class EarningAccount(
     val accountId: UUID,
@@ -44,6 +47,7 @@ data class EarningAccount(
     val movements: List<EarningAmount>,
     val undoneOn: Set<LocalDate>,
     val history: List<EarningAmount>,
+    val terms: List<EarningTerm>? = null,
 ) {
     override fun toString(): String = "EarningAccount(accountId=$accountId)"
 }
@@ -67,9 +71,22 @@ data class InterestShare(
 }
 
 /**
+ * How interest is added to accounts: after [run], dated [on], under the rules of the approved set
+ * [mappingSetId], in the name of [actorId]. [part] tells the payments of one run apart.
+ */
+data class InterestPayout(
+    val run: InterestRun,
+    val mappingSetId: UUID,
+    val part: UUID,
+    val on: LocalDate = run.accruedOn,
+    val actorId: UUID = SystemActor.ID,
+)
+
+/**
  * The persistence port of `interest_accrual_run` (`V130`). Every write is of a run its caller
  * locked with [lock], so two jobs for one tenant take turns.
  */
+@Suppress("TooManyFunctions") // One method per step of a run.
 interface InterestRunStore {
     /** The products and branches of [organisationId] with an account of [types] not closed. */
     fun scopes(
@@ -103,6 +120,9 @@ interface InterestRunStore {
         carriedOut: BigDecimal,
         journalEntryId: UUID?,
     )
+
+    /** The newest finished run of [scope], or null before its first. */
+    fun newestFinished(scope: InterestScope): InterestRun?
 
     /**
      * The newest run of [scope] when it has ended and any of the scope's waits to be paid, or
@@ -148,11 +168,19 @@ interface EarnedInterestStore {
         amount: BigDecimal,
     ): Boolean
 
-    /** Adds [shares], posted in [journalEntryId], to their accounts, dated on the day of [run]. */
+    /** Adds [shares], posted in [journalEntryId] as [paid] says, to their accounts. */
     fun pay(
-        run: InterestRun,
+        paid: InterestPayout,
         shares: List<InterestShare>,
         journalEntryId: UUID,
+    )
+
+    /** Takes [amount] off what the account [accountId], which the caller holds, has earned. */
+    fun forfeit(
+        organisationId: UUID,
+        accountId: UUID,
+        amount: BigDecimal,
+        actorId: UUID,
     )
 
     /** How many accounts were paid with [run], by however many attempts. */

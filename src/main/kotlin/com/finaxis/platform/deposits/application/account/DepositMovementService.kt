@@ -175,6 +175,7 @@ class DepositMovementService(
         val account =
             checkNotNull(positions.lockAccount(organisationId, movement.depositAccountId))
         checks.requireNotClosed(account)
+        if (movement.amount.signum() > 0) checks.requireNoTerm(account)
         if (positions.movementBySource(account, reversalReference(movement)) != null) {
             conflict(DepositAccountErrors.ALREADY_REVERSED, "The movement is already reversed.")
         }
@@ -256,7 +257,7 @@ class DepositMovementService(
     fun transfer(command: TransferDepositCommand): DepositTransfer {
         val (from, to) = lockBoth(command)
         val terms = checks.requirePaysOut(from, command.amount, command.today)
-        checks.requireNotClosed(to)
+        checks.requireTakesIn(to)
         val scope = FamilyScope(to.organisationId, to.family)
         checks.termsOn(scope, to.depositProductId, command.today)
         val reference = DepositReferences.transfer(command.transferId)
@@ -309,7 +310,7 @@ class DepositMovementService(
     ): ReceivedDeposit {
         val account =
             checkNotNull(positions.lockAccount(command.organisationId, command.accountId))
-        checks.requireNotClosed(account)
+        checks.requireTakesIn(account)
         checks.requireAmount(command.amount, account.currencyCode)
         val receipt = post(account)
         check(!receipt.replayed) { "The ledger holds a transfer that has no movement." }
@@ -351,7 +352,7 @@ class DepositMovementService(
         }
         val today = member.businessDate
         if (existing != null) {
-            checks.requireNotClosed(existing)
+            checks.requireTakesIn(existing)
             checks.requireAmount(command.amount, existing.currencyCode)
             val scope = FamilyScope(command.organisationId, existing.family)
             val terms = checks.termsOn(scope, existing.depositProductId, today)

@@ -16,6 +16,7 @@ import com.finaxis.platform.deposits.application.interest.InterestRun
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
 import com.finaxis.platform.deposits.application.product.FamilyScope
+import com.finaxis.platform.deposits.application.term.DepositTerm
 import com.finaxis.platform.deposits.domain.DepositAuditActions
 import com.finaxis.platform.deposits.domain.DepositFamily
 import java.util.UUID
@@ -111,7 +112,7 @@ object DepositAuditCommands {
         signedBy: Set<UUID> = emptySet(),
     ): AuditCommand =
         AuditCommand(
-            actorType = ACTOR_TYPE_USER,
+            actorType = actorType(actorId),
             actorId = actorId.toString(),
             tenantId = account.organisationId.toString(),
             action = action,
@@ -149,6 +150,27 @@ object DepositAuditCommands {
                 "savingsWithdrawalId" to withdrawal.id.toString(),
                 "availableOn" to withdrawal.notice?.availableOn.toString(),
             ),
+        )
+
+    /** An act on the [term] of [account]; never its amount, its rate or what it gave up. */
+    fun term(
+        action: String,
+        actorId: UUID,
+        account: DepositAccount,
+        term: DepositTerm,
+    ): AuditCommand =
+        aboutAccount(
+            action,
+            actorId,
+            account,
+            buildMap {
+                put("depositTermId", term.id.toString())
+                put("status", term.status.name)
+                put("placedOn", term.placedOn.toString())
+                term.maturity?.let { put("instruction", it.instruction.name) }
+                term.maturesOn?.let { put("maturesOn", it.toString()) }
+                term.endedOn?.let { put("endedOn", it.toString()) }
+            },
         )
 
     /** An act of a lender on the pledge [hold] of [account]; never how much. */
@@ -307,7 +329,7 @@ object DepositAuditCommands {
         facts: Map<String, Any> = emptyMap(),
     ): AuditCommand =
         AuditCommand(
-            actorType = ACTOR_TYPE_USER,
+            actorType = actorType(actorId),
             actorId = actorId.toString(),
             tenantId = account.organisationId.toString(),
             action = action,
@@ -322,6 +344,10 @@ object DepositAuditCommands {
                     "depositProductId" to account.depositProductId.toString(),
                 ) + facts,
         )
+
+    /** What a term does when it ends is nobody's act of the day. */
+    private fun actorType(actorId: UUID) =
+        if (actorId == SystemActor.ID) ACTOR_TYPE_SYSTEM else ACTOR_TYPE_USER
 
     private const val ACTOR_TYPE_USER = "USER"
     private const val ACTOR_TYPE_SYSTEM = "SYSTEM"

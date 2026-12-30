@@ -62,18 +62,15 @@ sealed interface FamilyPolicy {
     /** What posts money that moves to an account of [other], or null when none may. */
     fun transferTo(other: FamilyPolicy): DepositPostingEvent?
 
-    /** Whether money may leave an account of [type] with [terms] on [date] while it runs. */
+    /**
+     * Whether money may leave an account of [type] with [terms] on [date]. That a term deposit
+     * keeps it while its term runs is the account's to say (#596).
+     */
     fun paysOut(
         type: DepositProductType,
         terms: DepositTerms,
         date: LocalDate,
     ): Boolean
-
-    /**
-     * Whether an opening balance can bring in accounts of [type]. A term deposit waits until its
-     * term can be stated with it (#596).
-     */
-    fun opensWith(type: DepositProductType): Boolean
 
     /** The types whose accounts earn interest day by day (ADR 0068 N5). */
     val accruingTypes: Set<DepositProductType>
@@ -153,8 +150,6 @@ data object BosaPolicy : FamilyPolicy {
         date: LocalDate,
     ): Boolean = false
 
-    override fun opensWith(type: DepositProductType) = true
-
     override fun problemWithDetails(
         type: DepositProductType,
         details: DepositAccountDetails,
@@ -220,7 +215,7 @@ data object SavingsPolicy : FamilyPolicy {
     override val creditEvent = DepositPostingEvent.SAVINGS_DEPOSIT
     override val withdrawalEvent = DepositPostingEvent.SAVINGS_WITHDRAWAL
     override val askedMonthly = false
-    override val accruingTypes = productTypes - TERM_TYPES
+    override val accruingTypes = productTypes
     override val declaresInterest = false
     override val holdingKind = "SAVINGS"
 
@@ -231,7 +226,7 @@ data object SavingsPolicy : FamilyPolicy {
             DepositPostingEvent.SAVINGS_TRANSFER
         }
 
-    /** Not from a term deposit, nor from a holiday account outside its months. */
+    /** Not from a holiday account outside its months. */
     override fun paysOut(
         type: DepositProductType,
         terms: DepositTerms,
@@ -240,15 +235,12 @@ data object SavingsPolicy : FamilyPolicy {
         val from = terms.withdrawalsFrom
         val to = terms.withdrawalsTo
         val month = date.monthValue
-        return type !in TERM_TYPES &&
-            when {
-                from == null || to == null -> true
-                from <= to -> month in from..to
-                else -> month >= from || month <= to
-            }
+        return when {
+            from == null || to == null -> true
+            from <= to -> month in from..to
+            else -> month >= from || month <= to
+        }
     }
-
-    override fun opensWith(type: DepositProductType) = type !in TERM_TYPES
 
     override fun problemWithDetails(
         type: DepositProductType,

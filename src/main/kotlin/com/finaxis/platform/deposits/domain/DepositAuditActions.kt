@@ -59,6 +59,21 @@ object DepositAuditActions {
     /** A notice was taken back unused. */
     const val NOTICE_CANCEL = "savings_withdrawal_notice.cancel"
 
+    /** A term of a fixed or call deposit was placed. */
+    const val TERM_PLACE = "deposit_term.place"
+
+    /** What becomes of the money of a term was changed. */
+    const val TERM_INSTRUCT = "deposit_term.instruct"
+
+    /** A call deposit was called. */
+    const val TERM_CALL = "deposit_term.call"
+
+    /** A term was over and its interest paid; the row says what became of the money. */
+    const val TERM_MATURE = "deposit_term.mature"
+
+    /** A term was ended before its day. */
+    const val TERM_END = "deposit_term.end"
+
     /** Money of an account was pledged; a legal order's record is its request. */
     const val HOLD_PLACE = "deposit_hold.place"
 

@@ -586,7 +586,7 @@ account is `DepositAccount.available`, never its balance**; a change of a hold m
 its stored positions (`docs/operations/sql/deposit-positions.sql`), and `DepositOpeningDetail` opens
 or takes back the accounts with an opening batch. `/api/v1/deposits/bosa-openings` and
 `/savings-openings` (`DepositOpeningService`, the batch's maker) state a draft's accounts, 500 at a
-time (`docs/operations/opening-member-deposits.md`). No fixed or call deposit is opened yet.
+time (`docs/operations/opening-member-deposits.md`).
 #592 built the daily interest of savings (`V130`): `DepositInterestTask`, a `DayLeftTask`
 (`common::day-end`; `lifecycle` queues one job for each task once the business date has moved),
 works out every calendar day that is over, posts one `ACCRUAL` journal for each day, product and
@@ -623,6 +623,14 @@ notice of a large one, and a payout that fails puts the money back (`RETURNED`).
 withdrawal is the teller's to pay** (`PayoutRequest.tellerDecides`): it needs no approval of the
 payout, only a second person above the teller's limit, and for every one of a teller with no limit
 (owner decision O8). BOSA deposits have no withdrawal (`FamilyPolicy.withdrawalEvent`).
+#596 built fixed and call deposits (`V133`, `deposit_term`; `DepositTermService`,
+`savings.maintain`; `.../savings-accounts/{id}/terms`, `.../running-term/maturity` and
+`.../running-term/call`): a term keeps the rate and rules it was placed under, and while it runs no
+money enters or leaves the account (`DepositAccount.termRunning`). The end of a day settles the
+terms that are over (`TermMaturities`, `TermSettlement`, no permission check): it pays the interest
+and rolls, moves or pays the money; one whose instruction cannot be followed becomes `MATURED` and
+the member is told. Ending one early is the account request `END_TERM` (`TermEndings`): the member
+keeps the product's `early_interest_percent` of the interest, never less than the principal.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2337,6 +2345,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `savings.withdraw` (`HIGH`, `46000000-…-016`, requires `savings.view`), `TENANT` scope, held by
   the administrators only. The catalogue is now 212 codes, 211 `ACTIVE`.
   `SavingsWithdrawPermissionMigrationTests` re-runs the permission section.
+- `V133__deposit_terms.sql` — **one table, five columns, default templates, no permission, no
+  trigger** (#596, ADR 0068 N7): `deposit_term` (`RUNNING`, `MATURED`, `ROLLED`, `ENDED`,
+  `ENDED_EARLY`; one running per account; a rollover is a new row), `deposit_opening_line.term_*`
+  and the messages of `member.deposit.matured`. The application role holds `SELECT, INSERT` and a
+  column-level `UPDATE` of the calling, the instruction and the ending, never the principal or rate.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2480,6 +2493,7 @@ permissions).
 `V130` is the daily interest of savings (one table, two columns, the `ACCRUAL` entry type).
 `V131` is the yearly BOSA interest (three tables, two permissions).
 `V132` is the withdrawals of savings (one table, one column, one permission).
+`V133` is the fixed and call deposits (one table, five columns, default messages).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

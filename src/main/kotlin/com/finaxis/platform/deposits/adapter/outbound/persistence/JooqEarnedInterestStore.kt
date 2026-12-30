@@ -4,12 +4,14 @@ import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.deposits.application.interest.AccruedBatch
 import com.finaxis.platform.deposits.application.interest.EarnedInterestStore
 import com.finaxis.platform.deposits.application.interest.EarningAccount
+import com.finaxis.platform.deposits.application.interest.InterestPayout
 import com.finaxis.platform.deposits.application.interest.InterestRun
 import com.finaxis.platform.deposits.application.interest.InterestScope
 import com.finaxis.platform.deposits.application.interest.InterestShare
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositReferences
 import com.finaxis.platform.deposits.domain.EarningAmount
+import com.finaxis.platform.deposits.domain.TERM_TYPES
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
@@ -17,6 +19,7 @@ import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.DataType
 import org.jooq.Record3
+import org.jooq.Record4
 import org.jooq.Table
 import org.jooq.impl.DSL
 import org.jooq.impl.SQLDataType
@@ -61,7 +64,31 @@ class JooqEarnedInterestStore(
         if (held.isEmpty()) return emptyList()
         val nextDays =
             held.associate { checkNotNull(it.value1()) to checkNotNull(it.value2()) }
-        val moved = movements(run.scope, nextDays.keys, nextDays.values.min())
+        if (run.scope.productType in TERM_TYPES) {
+            val terms = dsl.earningTerms(run.scope.organisationId, nextDays)
+            return held.map {
+                val id = checkNotNull(it.value1())
+                EarningAccount(
+                    accountId = id,
+                    nextDay = nextDays.getValue(id),
+                    balance = checkNotNull(it.value3()),
+                    accrued = checkNotNull(it.value4()),
+                    movements = emptyList(),
+                    undoneOn = emptySet(),
+                    history = emptyList(),
+                    terms = terms[id].orEmpty(),
+                )
+            }
+        }
+        return earningByBalance(run.scope, held, nextDays)
+    }
+
+    private fun earningByBalance(
+        scope: InterestScope,
+        held: List<Record4<UUID?, LocalDate?, BigDecimal?, BigDecimal?>>,
+        nextDays: Map<UUID, LocalDate>,
+    ): List<EarningAccount> {
+        val moved = movements(scope, nextDays.keys, nextDays.values.min())
         val undone =
             moved.mapValues { (account, all) ->
                 val from = nextDays.getValue(account)
@@ -71,7 +98,7 @@ class JooqEarnedInterestStore(
                     .map { it.earnsFrom }
                     .toSet()
             }
-        val histories = histories(run.scope, undone.filterValues { it.isNotEmpty() }.keys)
+        val histories = histories(scope, undone.filterValues { it.isNotEmpty() }.keys)
         return held.map {
             val id = checkNotNull(it.value1())
             val from = nextDays.getValue(id)
@@ -143,11 +170,12 @@ class JooqEarnedInterestStore(
         )
 
     override fun pay(
-        run: InterestRun,
+        paid: InterestPayout,
         shares: List<InterestShare>,
         journalEntryId: UUID,
     ) {
-        val paid = values(shares.map { Triple(it.accountId, it.net, it.gross) })
+        val run = paid.run
+        val given = values(shares.map { Triple(it.accountId, it.net, it.gross) })
         dsl
             .insertInto(
                 DEPOSIT_MOVEMENT,
@@ -166,17 +194,17 @@ class JooqEarnedInterestStore(
                 dsl
                     .select(
                         DSL.`val`(run.scope.organisationId),
-                        paid.field(ACCOUNT),
+                        given.field(ACCOUNT),
                         DSL.`val`(run.scope.family.name),
                         DSL.`val`(DepositMovementType.INTEREST.name),
-                        paid.field(FIRST_AMOUNT),
-                        paid.field(SECOND_AMOUNT)?.neg(),
-                        DSL.`val`(run.accruedOn),
+                        given.field(FIRST_AMOUNT),
+                        given.field(SECOND_AMOUNT)?.neg(),
+                        DSL.`val`(paid.on),
                         DSL.`val`(DepositReferences.interest(run.id)),
                         DSL.`val`(journalEntryId),
                         DSL.currentOffsetDateTime(),
-                        DSL.`val`(SystemActor.ID),
-                    ).from(paid),
+                        DSL.`val`(paid.actorId),
+                    ).from(given),
             ).execute()
         dsl
             .update(DEPOSIT_BALANCE)
@@ -188,7 +216,7 @@ class JooqEarnedInterestStore(
                 DEPOSIT_BALANCE.ACCRUED_INTEREST.plus(DEPOSIT_MOVEMENT.ACCRUED_INTEREST_CHANGE),
             ).set(DEPOSIT_BALANCE.LAST_MOVEMENT_ID, DEPOSIT_MOVEMENT.ID)
             .set(DEPOSIT_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
-            .set(DEPOSIT_BALANCE.UPDATED_BY, SystemActor.ID)
+            .set(DEPOSIT_BALANCE.UPDATED_BY, paid.actorId)
             .set(DEPOSIT_BALANCE.ROW_VERSION, DEPOSIT_BALANCE.ROW_VERSION.plus(1))
             .from(DEPOSIT_MOVEMENT)
             .where(DEPOSIT_MOVEMENT.ORGANISATION_ID.eq(run.scope.organisationId))
@@ -198,11 +226,30 @@ class JooqEarnedInterestStore(
             .execute()
     }
 
+    override fun forfeit(
+        organisationId: UUID,
+        accountId: UUID,
+        amount: BigDecimal,
+        actorId: UUID,
+    ) {
+        dsl
+            .update(DEPOSIT_BALANCE)
+            .set(DEPOSIT_BALANCE.ACCRUED_INTEREST, DEPOSIT_BALANCE.ACCRUED_INTEREST.minus(amount))
+            .set(DEPOSIT_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
+            .set(DEPOSIT_BALANCE.UPDATED_BY, actorId)
+            .set(DEPOSIT_BALANCE.ROW_VERSION, DEPOSIT_BALANCE.ROW_VERSION.plus(1))
+            .where(DEPOSIT_BALANCE.ORGANISATION_ID.eq(organisationId))
+            .and(DEPOSIT_BALANCE.DEPOSIT_ACCOUNT_ID.eq(accountId))
+            .execute()
+    }
+
     override fun paidWith(run: InterestRun): Int =
         dsl.fetchCount(
             DEPOSIT_MOVEMENT,
             DEPOSIT_MOVEMENT.ORGANISATION_ID.eq(run.scope.organisationId),
             DEPOSIT_MOVEMENT.SOURCE_REFERENCE.eq(DepositReferences.interest(run.id)),
+            // An account that closed later was paid with the same run, on its own day.
+            DEPOSIT_MOVEMENT.VALUE_DATE.eq(run.accruedOn),
         )
 
     /** A movement, from when it earns; [undoes] is from when what it undid did, if anything. */

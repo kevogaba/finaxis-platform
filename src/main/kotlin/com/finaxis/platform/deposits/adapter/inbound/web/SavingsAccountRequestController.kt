@@ -3,6 +3,7 @@ package com.finaxis.platform.deposits.adapter.inbound.web
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
+import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositAccountRequestMutationResponse
@@ -98,11 +99,16 @@ class SavingsAccountRequestController(
     /** Approves a request and does what it asks. */
     @PostMapping("/{savings_account_request_id}/approve")
     @PreAuthorize("hasAuthority('${DepositPermissions.SAVINGS_APPROVE}')")
-    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
     @Operation(
         summary = "Approve a request about a savings account",
         description =
-            "Does what the request asks. The person who asked may approve only while the setting " +
+            "Does what the request asks. Ending a term pays the member the part of its interest " +
+                "the product lets them keep, with the account's branch selected. The person " +
+                "who asked may approve only while the setting " +
                 "`require_maker_checker_for_deposit_accounts` is off. Requires " +
                 "`savings.approve` at the account's branch.",
         parameters = [

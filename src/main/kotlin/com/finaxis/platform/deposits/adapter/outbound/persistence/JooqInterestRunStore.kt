@@ -151,6 +151,9 @@ class JooqInterestRunStore(
             .execute()
     }
 
+    override fun newestFinished(scope: InterestScope): InterestRun? =
+        newest(scope, INTEREST_ACCRUAL_RUN.STATUS.ne(InterestRunStatus.RUNNING.name))
+
     override fun paymentDue(scope: InterestScope): InterestRun? =
         newest(scope, DSL.noCondition())
             ?.takeIf { it.status != InterestRunStatus.RUNNING }

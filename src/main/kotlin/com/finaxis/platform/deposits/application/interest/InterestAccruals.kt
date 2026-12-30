@@ -5,6 +5,7 @@ import com.finaxis.platform.deposits.domain.DepositAmounts
 import com.finaxis.platform.deposits.domain.DepositPostingEvent
 import com.finaxis.platform.deposits.domain.InterestPayment
 import com.finaxis.platform.deposits.domain.InterestRunStatus
+import com.finaxis.platform.deposits.domain.TERM_TYPES
 import com.finaxis.platform.deposits.domain.isDueOn
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -72,8 +73,10 @@ class InterestAccruals(
             } else {
                 null
             }
+        // A term deposit is paid when its term ends, whatever the month says.
         val due =
-            (inForce?.interestPayment ?: InterestPayment.NONE).isDueOn(current.accruedOn) &&
+            current.scope.productType !in TERM_TYPES &&
+                (inForce?.interestPayment ?: InterestPayment.NONE).isDueOn(current.accruedOn) &&
                 earned.anyOwed(current.scope, DepositAmounts.minorUnit(currency))
         runs.finish(
             current,
@@ -93,12 +96,13 @@ class InterestAccruals(
         val accrued =
             accounts.associate { account ->
                 val gained =
-                    interest.between(
-                        account.nextDay,
-                        run.accruedOn,
-                        account.balance,
-                        account.movements,
-                    )
+                    account.terms?.sumOf { it.between(account.nextDay, run.accruedOn) }
+                        ?: interest.between(
+                            account.nextDay,
+                            run.accruedOn,
+                            account.balance,
+                            account.movements,
+                        )
                 val undone =
                     account.undoneOn
                         .filter { it <= run.accruedOn }

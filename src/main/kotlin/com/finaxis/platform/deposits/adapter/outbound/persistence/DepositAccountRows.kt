@@ -10,6 +10,7 @@ import com.finaxis.platform.deposits.domain.DepositHoldStatus
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.DepositTarget
+import com.finaxis.platform.deposits.domain.DepositTermStatus
 import com.finaxis.platform.deposits.domain.HeldMoney
 import com.finaxis.platform.deposits.domain.InterestRoute
 import com.finaxis.platform.jooq.tables.records.DepositMovementRecord
@@ -18,6 +19,7 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_TERM
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
@@ -32,6 +34,19 @@ private val PLEDGED =
     heldOfAccount(DEPOSIT_HOLD.HOLD_KIND.ne(DepositHoldKind.LEGAL.name), "pledged")
 private val ORDERED =
     heldOfAccount(DEPOSIT_HOLD.HOLD_KIND.eq(DepositHoldKind.LEGAL.name), "ordered")
+
+private val TERM_RUNNING =
+    DSL
+        .field(
+            DSL.exists(
+                DSL
+                    .selectOne()
+                    .from(DEPOSIT_TERM)
+                    .where(DEPOSIT_TERM.ORGANISATION_ID.eq(DEPOSIT_ACCOUNT.ORGANISATION_ID))
+                    .and(DEPOSIT_TERM.DEPOSIT_ACCOUNT_ID.eq(DEPOSIT_ACCOUNT.ID))
+                    .and(DEPOSIT_TERM.STATUS.eq(DepositTermStatus.RUNNING.name)),
+            ),
+        ).`as`("term_running")
 
 /** What the `ACTIVE` holds of [kinds] add up to for the account of the row. */
 private fun heldOfAccount(
@@ -80,6 +95,7 @@ internal fun DSLContext.selectDepositAccounts(
         DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON,
         PLEDGED,
         ORDERED,
+        TERM_RUNNING,
     ).from(DEPOSIT_ACCOUNT)
         .join(DEPOSIT_PRODUCT)
         .on(DEPOSIT_PRODUCT.ORGANISATION_ID.eq(DEPOSIT_ACCOUNT.ORGANISATION_ID))
@@ -118,6 +134,7 @@ internal fun Record.toDepositAccount() =
         accruedInterest = checkNotNull(get(DEPOSIT_BALANCE.ACCRUED_INTEREST)),
         held = HeldMoney(checkNotNull(get(PLEDGED)), checkNotNull(get(ORDERED))),
         lastMemberActivityOn = get(DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON),
+        termRunning = checkNotNull(get(TERM_RUNNING)),
         rowVersion = checkNotNull(get(DEPOSIT_ACCOUNT.ROW_VERSION)),
     )
 

@@ -162,6 +162,9 @@ enum class ResourceKind {
     /** A notice of a withdrawal from [SAVINGS_ACCOUNT] (#595). */
     SAVINGS_WITHDRAWAL,
 
+    /** A term of [SAVINGS_ACCOUNT] that is over (#596). */
+    SAVINGS_TERM,
+
     /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_ACCOUNT_REQUEST,
 
@@ -619,6 +622,8 @@ object SegregationRegistry {
             "TransferSavingsRequest|signed_by[]" to SIGNED_BY,
             "WithdrawSavingsRequest|signed_by[]" to SIGNED_BY,
             "PayWithdrawalNoticeRequest|signed_by[]" to SIGNED_BY,
+            "PlaceTermRequest|maturity.signed_by[]" to SIGNED_BY,
+            "TermMaturityRequest|signed_by[]" to SIGNED_BY,
         )
 
     /**
@@ -633,6 +638,11 @@ object SegregationRegistry {
         "the mapping set is read after the pack's product types and the switch to receipts, " +
             "which the suite does not set up; " +
             "DepositProductApiIntegrationTests refuses another tenant's mapping set"
+
+    private const val NOT_A_TERM_DEPOSIT =
+        "the other account is read once a term of a fixed or call deposit is known, which the " +
+            "suite's ordinary savings account has none of; " +
+            "DepositTermApiIntegrationTests refuses another tenant's account"
 
     private const val DEPOSIT_HOLD =
         "an unknown hold is refused as one that is not in force is; " +
@@ -682,6 +692,12 @@ object SegregationRegistry {
                 DEPOSIT_TERMS_WAIT,
             "POST /api/{version}/tenant/savings-products/{savings_product_id}/versions" to
                 DEPOSIT_TERMS_WAIT,
+            "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/terms" to
+                NOT_A_TERM_DEPOSIT,
+            "PUT /api/{version}/deposits/savings-accounts/{savings_account_id}" +
+                "/running-term/maturity" to NOT_A_TERM_DEPOSIT,
+            "POST /api/{version}/deposits/savings-accounts/{savings_account_id}" +
+                "/running-term/call" to NOT_A_TERM_DEPOSIT,
             "POST /api/{version}/deposits/bosa-interest-declarations" to
                 "the year and the appropriation are read once the product's terms are in force, " +
                 "which the suite does not set up; BosaInterestApiIntegrationTests refuses " +

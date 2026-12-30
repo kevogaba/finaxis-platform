@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.deposits.application.DepositAuditCommands
+import com.finaxis.platform.deposits.application.account.DepositAccount
 import com.finaxis.platform.deposits.domain.DepositAmounts
 import com.finaxis.platform.deposits.domain.DepositPostingEvent
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** What waits in a scope and can be paid with [run], its newest day: the tax and the accounts. */
@@ -48,14 +50,21 @@ class InterestPayments(
             }
         }
 
-    /**
-     * The tax to withhold when what waits is paid with [run], or null when the pack states none:
-     * nothing is paid then, because the member would get money that is the tax authority's.
-     */
+    /** The tax to withhold when what waits is paid with [run], as [taxPercent] says. */
     fun taxPercent(run: InterestRun): BigDecimal? =
+        taxPercent(run.scope.organisationId, run.accruedOn)
+
+    /**
+     * The tax to withhold from interest paid on [day], or null when the pack states none: nothing
+     * is paid then, because the member would get money that is the tax authority's.
+     */
+    fun taxPercent(
+        organisationId: UUID,
+        day: LocalDate,
+    ): BigDecimal? =
         try {
             regulations
-                .forTenant(run.scope.organisationId, run.accruedOn)
+                .forTenant(organisationId, day)
                 .deposits
                 .interestWithholdingTaxPercent()
         } catch (refusal: ConflictException) {
@@ -75,44 +84,80 @@ class InterestPayments(
     ): UUID? {
         val run = runs.lock(due.run)
         if (runs.paymentDue(run.scope)?.id != run.id) return null
-        val currency = run.scope.currencyCode
-        val owed =
-            earned.nextToPay(run.scope, after, DepositAmounts.minorUnit(currency), BATCH_SIZE)
+        val unit = DepositAmounts.minorUnit(run.scope.currencyCode)
+        val owed = earned.nextToPay(run.scope, after, unit, BATCH_SIZE)
         if (owed.isEmpty()) {
             runs.paid(run.scope)
             auditService.record(DepositAuditCommands.interestPaid(run, earned.paidWith(run)))
             return null
         }
-        val shares =
-            owed.map { (account, amount) ->
-                val gross = DepositAmounts.postable(amount, currency)
-                val tax = DepositAmounts.percentOf(gross, due.taxPercent, currency)
-                InterestShare(account, gross, gross - tax)
-            }
-        earned.pay(run, shares, post(due, shares).journalEntryId)
+        pay(InterestPayout(run, due.mappingSetId, owed.keys.first()), owed, due.taxPercent)
         return owed.keys.last()
     }
 
-    /** Posts what [shares] come to; a rounded or a full tax may leave the members nothing. */
-    private fun post(
-        due: DuePayment,
-        shares: List<InterestShare>,
-    ): PostingReceipt {
+    /**
+     * Pays [account], a term deposit the caller holds, what it has earned but for [forfeited],
+     * which the society keeps.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun payTerm(
+        payout: InterestPayout,
+        account: DepositAccount,
+        taxPercent: BigDecimal,
+        forfeited: BigDecimal = BigDecimal.ZERO,
+    ) {
+        if (forfeited.signum() > 0) {
+            post(payout, DepositPostingEvent.SAVINGS_INTEREST_FORFEITED, forfeited)
+            earned.forfeit(account.organisationId, account.id, forfeited, payout.actorId)
+        }
+        pay(payout, mapOf(account.id to account.accruedInterest - forfeited), taxPercent)
+    }
+
+    /**
+     * Pays each account of [owed] what it earned, less the tax. A rounded or a full tax may leave
+     * the members nothing.
+     */
+    private fun pay(
+        payout: InterestPayout,
+        owed: Map<UUID, BigDecimal>,
+        taxPercent: BigDecimal,
+    ) {
+        val currency = payout.run.scope.currencyCode
+        val shares =
+            owed
+                .map { (account, amount) ->
+                    val gross = DepositAmounts.postable(amount, currency)
+                    val tax = DepositAmounts.percentOf(gross, taxPercent, currency)
+                    InterestShare(account, gross, gross - tax)
+                }.filter { it.gross.signum() > 0 }
+        if (shares.isEmpty()) return
         val net = shares.sumOf { it.net }
         val tax = shares.sumOf { it.gross } - net
-
-        fun post(
-            event: DepositPostingEvent,
-            amount: BigDecimal,
-        ) = amount.takeIf { it.signum() > 0 }?.let {
-            val part = shares.first().accountId
-            ledger.post(InterestPosting(due.run, event, it, due.mappingSetId, part))
-        }
-
-        val toMembers = post(DepositPostingEvent.SAVINGS_INTEREST_PAID, net)
-        val withheld = post(DepositPostingEvent.SAVINGS_INTEREST_TAX, tax)
-        return checkNotNull(toMembers ?: withheld)
+        val toMembers = post(payout, DepositPostingEvent.SAVINGS_INTEREST_PAID, net)
+        val withheld = post(payout, DepositPostingEvent.SAVINGS_INTEREST_TAX, tax)
+        val journal = checkNotNull(toMembers ?: withheld).journalEntryId
+        earned.pay(payout, shares, journal)
     }
+
+    /** Posts [amount]; null when there is none. */
+    private fun post(
+        payout: InterestPayout,
+        event: DepositPostingEvent,
+        amount: BigDecimal,
+    ): PostingReceipt? =
+        amount.takeIf { it.signum() > 0 }?.let {
+            ledger.post(
+                InterestPosting(
+                    run = payout.run,
+                    event = event,
+                    amount = it,
+                    mappingSetId = payout.mappingSetId,
+                    part = payout.part,
+                    on = payout.on,
+                    actorId = payout.actorId,
+                ),
+            )
+        }
 
     private companion object {
         const val BATCH_SIZE = 500

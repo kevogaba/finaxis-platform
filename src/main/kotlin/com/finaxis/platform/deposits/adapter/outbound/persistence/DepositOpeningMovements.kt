@@ -7,6 +7,7 @@ import com.finaxis.platform.deposits.domain.DepositHoldKind
 import com.finaxis.platform.deposits.domain.DepositHoldStatus
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositReferences
+import com.finaxis.platform.deposits.domain.DepositTermStatus
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
@@ -14,10 +15,13 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_OPENING_LINE
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT_VERSION
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_TERM
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
 import org.jooq.impl.DSL
+import org.jooq.impl.SQLDataType
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -128,6 +132,7 @@ internal class DepositOpeningMovements(
         )
         recordActivity()
         agreeMonthly(monthlyFrom)
+        dsl.startOpenedTerms(lines, posting)
         return credited
     }
 
@@ -181,6 +186,7 @@ internal class DepositOpeningMovements(
                     .where(openingMovements(scope, posting.batchId)),
             ),
         )
+        dsl.endOpenedTerms(lines, posting)
         undoMonthly()
         closeOpened()
         return made
@@ -506,3 +512,105 @@ internal class DepositOpeningMovements(
                 .toMap(),
         )
 }
+
+/** Starts the terms the accounts of [lines] are in, which earn from the day after the opening. */
+private fun DSLContext.startOpenedTerms(
+    lines: Condition,
+    posting: OpeningDetailPosting,
+) {
+    val now = DSL.currentOffsetDateTime()
+    val version = DEPOSIT_PRODUCT_VERSION
+    val line = DEPOSIT_OPENING_LINE
+    val fixed = line.TERM_MATURES_ON.isNotNull
+    insertInto(
+        DEPOSIT_TERM,
+        DEPOSIT_TERM.ORGANISATION_ID,
+        DEPOSIT_TERM.DEPOSIT_ACCOUNT_ID,
+        DEPOSIT_TERM.DEPOSIT_FAMILY,
+        DEPOSIT_TERM.DEPOSIT_PRODUCT_VERSION_ID,
+        DEPOSIT_TERM.PRINCIPAL,
+        DEPOSIT_TERM.RATE_PERCENT,
+        DEPOSIT_TERM.DAY_COUNT,
+        DEPOSIT_TERM.EARLY_INTEREST_PERCENT,
+        DEPOSIT_TERM.TERM_MONTHS,
+        DEPOSIT_TERM.CALL_NOTICE_DAYS,
+        DEPOSIT_TERM.PLACED_ON,
+        DEPOSIT_TERM.MATURES_ON,
+        DEPOSIT_TERM.INSTRUCTION,
+        DEPOSIT_TERM.STATUS,
+        DEPOSIT_TERM.CREATED_AT,
+        DEPOSIT_TERM.CREATED_BY,
+        DEPOSIT_TERM.UPDATED_AT,
+        DEPOSIT_TERM.UPDATED_BY,
+    ).select(
+        select(
+            DEPOSIT_ACCOUNT.ORGANISATION_ID,
+            DEPOSIT_ACCOUNT.ID,
+            DEPOSIT_ACCOUNT.DEPOSIT_FAMILY,
+            version.ID,
+            line.AMOUNT,
+            line.TERM_RATE_PERCENT,
+            version.DAY_COUNT,
+            version.EARLY_INTEREST_PERCENT,
+            DSL.`when`(fixed, monthsOf(line.TERM_PLACED_ON, line.TERM_MATURES_ON)),
+            DSL.`when`(fixed.not(), version.CALL_NOTICE_DAYS),
+            line.TERM_PLACED_ON,
+            line.TERM_MATURES_ON,
+            line.TERM_INSTRUCTION,
+            DSL.`val`(DepositTermStatus.RUNNING.name),
+            now,
+            DSL.`val`(posting.actorId),
+            now,
+            DSL.`val`(posting.actorId),
+        ).from(line)
+            .join(DEPOSIT_ACCOUNT)
+            .on(accountOfLine())
+            .join(version)
+            .on(version.ORGANISATION_ID.eq(line.ORGANISATION_ID))
+            .and(version.ID.eq(line.TERM_PRODUCT_VERSION_ID))
+            .where(lines),
+    ).execute()
+}
+
+/** Ends the terms the accounts of [lines] came in with, on the day they came in. */
+private fun DSLContext.endOpenedTerms(
+    lines: Condition,
+    posting: OpeningDetailPosting,
+) {
+    update(DEPOSIT_TERM)
+        .set(DEPOSIT_TERM.STATUS, DepositTermStatus.ENDED.name)
+        .set(DEPOSIT_TERM.ENDED_ON, posting.openingDate)
+        .set(DEPOSIT_TERM.UPDATED_AT, DSL.currentOffsetDateTime())
+        .set(DEPOSIT_TERM.UPDATED_BY, posting.actorId)
+        .set(DEPOSIT_TERM.ROW_VERSION, DEPOSIT_TERM.ROW_VERSION.plus(1))
+        .where(DEPOSIT_TERM.ORGANISATION_ID.eq(posting.organisationId))
+        .and(DEPOSIT_TERM.STATUS.eq(DepositTermStatus.RUNNING.name))
+        .and(DEPOSIT_TERM.DEPOSIT_ACCOUNT_ID.`in`(accountsInTerm(lines)))
+        .execute()
+}
+
+/** The accounts of the [lines] that state a term: each has an old number, and so the line's id. */
+private fun accountsInTerm(lines: Condition) =
+    DSL
+        .select(DEPOSIT_OPENING_LINE.ID)
+        .from(DEPOSIT_OPENING_LINE)
+        .where(lines)
+        .and(DEPOSIT_OPENING_LINE.TERM_PLACED_ON.isNotNull)
+
+/**
+ * The most months that placing on [from] could have been for without going past [until], and one
+ * for less: the end of a shorter month counts as whole, as it does where a term is placed.
+ */
+private fun monthsOf(
+    from: Field<LocalDate?>,
+    until: Field<LocalDate?>,
+): Field<Int> =
+    DSL.field(
+        "(SELECT greatest(1, CASE WHEN {1} + pg_catalog.make_interval(0, span.months) > {0} " +
+            "THEN span.months - 1 ELSE span.months END) FROM (SELECT " +
+            "((extract(year FROM {0}) - extract(year FROM {1})) * 12 " +
+            "+ extract(month FROM {0}) - extract(month FROM {1}))::int AS months) span)",
+        SQLDataType.INTEGER.notNull(),
+        until,
+        from,
+    )

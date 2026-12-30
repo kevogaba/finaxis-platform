@@ -77,7 +77,13 @@ post an ordinary journal or a manual one, until every step below is done.
   refused once an account no longer has the money the batch gave it, or has it pledged. A
   `monthly_amount` it stated no longer holds; the one agreed before it does.
 
-## What cannot be brought in yet
+## Interest and fixed deposits
 
-Interest earned but not paid out (#592) and fixed and call deposits (#596). A society that has
-either waits for those releases before it approves its batch.
+- Interest that was earned and not paid is stated as the line's `accrued_interest`, against the
+  `ACCRUED_INTEREST_PAYABLE` line of the batch.
+- A fixed or call deposit states the `term` it is in: its rate, the day it was placed and, if fixed,
+  the day it ends and whether its interest is placed again with it (`ROLL_ALL`) or stays in the
+  account (`ROLL_PRINCIPAL`). It goes on under that rate to that day. Its product needs approved
+  terms first. A deposit that ends on or before the opening date is stated as ordinary savings.
+- A member who wants the money moved or paid at the end says so once the account is open
+  (`PUT /api/v1/deposits/savings-accounts/{id}/running-term/maturity`).

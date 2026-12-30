@@ -123,6 +123,8 @@ data class SavingsAccountResponse(
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     @field:Schema(example = DATE_EXAMPLE, type = "string")
     val closedOn: LocalDate?,
+    @field:Schema(description = "Whether a term runs: nothing enters or leaves until it ends.")
+    val termRunning: Boolean,
     val rowVersion: Long,
 )
 
@@ -153,6 +155,7 @@ internal fun DepositAccount.toSavingsResponse() =
         lastMemberActivityOn = lastMemberActivityOn,
         dormantSince = dormantSince,
         closedOn = closedOn,
+        termRunning = termRunning,
         rowVersion = rowVersion,
     )
 

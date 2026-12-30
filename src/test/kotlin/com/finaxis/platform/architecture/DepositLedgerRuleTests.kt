@@ -7,6 +7,7 @@ import com.finaxis.platform.deposits.application.account.DepositMovementService
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
 import com.finaxis.platform.deposits.application.account.DepositWithdrawalService
 import com.finaxis.platform.deposits.application.account.DividendToSavings
+import com.finaxis.platform.deposits.application.account.EarlyTermEnding
 import com.finaxis.platform.deposits.application.account.WithdrawalPayments
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestBatches
 import com.finaxis.platform.deposits.application.declaration.DeclaredInterestPayments
@@ -25,6 +26,9 @@ import com.finaxis.platform.deposits.application.opening.DepositOpeningService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningStore
 import com.finaxis.platform.deposits.application.opening.SavingsInterestOpeningDetail
 import com.finaxis.platform.deposits.application.opening.SavingsOpeningDetail
+import com.finaxis.platform.deposits.application.term.TermEndings
+import com.finaxis.platform.deposits.application.term.TermMaturities
+import com.finaxis.platform.deposits.application.term.TermSettlement
 import com.finaxis.platform.deposits.domain.BosaPolicy
 import com.finaxis.platform.deposits.domain.SavingsPolicy
 import com.tngtech.archunit.core.domain.JavaClass
@@ -118,8 +122,22 @@ class DepositLedgerRuleTests {
         }
         assertEquals(null, BosaPolicy.withdrawalEvent)
         assertEquals(
-            setOf(DepositWithdrawalService::class.java.name),
+            setOf(DepositWithdrawalService::class.java.name, TermSettlement::class.java.name),
             usersOf(WithdrawalPayments::class.java),
+        )
+    }
+
+    /** Neither checks a permission: the end of a day, or an approved request, asks for them. */
+    @Test
+    fun `only the end of a day settles a term, and only an approved request ends one early`() {
+        assertEquals(
+            setOf(TermMaturities::class.java.name),
+            usersOf(TermSettlement::class.java),
+        )
+        assertEquals(emptySet(), usersOf(TermEndings::class.java))
+        assertEquals(
+            setOf("$ACCOUNTS.DepositRequestActs"),
+            usersOf(EarlyTermEnding::class.java),
         )
     }
 
