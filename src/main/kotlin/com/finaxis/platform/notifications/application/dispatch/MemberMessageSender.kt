@@ -3,6 +3,8 @@ package com.finaxis.platform.notifications.application.dispatch
 import com.finaxis.platform.common.integration.IntegrationException
 import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.JobStepGuard
+import com.finaxis.platform.common.messaging.MessageWords
+import com.finaxis.platform.common.messaging.MessageWordsQuery
 import com.finaxis.platform.common.messaging.OneTimeValues
 import com.finaxis.platform.common.messaging.OneTimeValuesQuery
 import com.finaxis.platform.common.messaging.Recipient
@@ -40,7 +42,7 @@ class UnsendableMessageException(
     reason: String,
 ) : IntegrationException(IntegrationFailureKind.REJECTED, reason)
 
-/** Leaves the send step undone: the dispatch's secret is no longer wanted. */
+/** Leaves the send step undone: the message is no longer wanted. */
 private class NoLongerWanted : RuntimeException()
 
 /**
@@ -49,7 +51,8 @@ private class NoLongerWanted : RuntimeException()
  * Only the gateway call is a job step: a retry after it succeeded sends nothing and writes `SENT`,
  * without the provider's reference and with the template recorded before the call. An event's
  * secret values ([OneTimeValues]) are made inside that step, so a retry that sends nothing makes
- * none, and one that sends again makes new ones.
+ * none, and one that sends again makes new ones. What an event says of its subject
+ * ([MessageWords]) is asked for there too.
  */
 @Service
 @Suppress("LongParameterList") // The ports of one send; each is used directly.
@@ -60,6 +63,7 @@ class MemberMessageSender(
     private val sms: SmsGateway,
     private val email: EmailGateway,
     private val secrets: List<OneTimeValues>,
+    private val words: List<MessageWords>,
     private val channels: MessageChannels,
 ) {
     /** Does nothing for a dispatch already sent or skipped. */
@@ -151,6 +155,7 @@ class MemberMessageSender(
         val values = recipient.values + (SOCIETY_NAME to society)
         val text = listOfNotNull(template.subject, template.body)
         val secret = secrets.firstOrNull { it.eventCode == dispatch.eventCode }
+        val said = words.firstOrNull { it.eventCode == dispatch.eventCode }
         val missing =
             NotificationEvent
                 .of(template.eventCode)
@@ -159,6 +164,7 @@ class MemberMessageSender(
                 .filter { name ->
                     name !in values &&
                         name !in secret?.placeholders.orEmpty() &&
+                        name !in said?.placeholders.orEmpty() &&
                         text.any { TemplateText.holds(it, name) }
                 }
         if (missing.isNotEmpty()) {
@@ -166,7 +172,8 @@ class MemberMessageSender(
         }
         var reference: String? = null
         steps.runOnce(SEND_STEP) {
-            val message = template.render(values + minted(secret, target, dispatch))
+            val about = wordsOf(said, target, dispatch, template.language)
+            val message = template.render(values + about + minted(secret, target, dispatch))
             store.sending(organisationId, dispatchId, template.id, template.language)
             reference =
                 when (template.channel) {
@@ -194,6 +201,24 @@ class MemberMessageSender(
         return reference
     }
 
+    private fun wordsOf(
+        said: MessageWords?,
+        target: Target,
+        dispatch: NotificationDispatch,
+        language: String,
+    ): Map<String, String> {
+        if (said == null) return emptyMap()
+        return said.of(
+            MessageWordsQuery(
+                target.organisationId,
+                dispatch.recipientId,
+                dispatch.subjectId,
+                askedAs(dispatch),
+                language,
+            ),
+        ) ?: throw NoLongerWanted()
+    }
+
     private fun minted(
         secret: OneTimeValues?,
         target: Target,
@@ -205,10 +230,14 @@ class MemberMessageSender(
                 target.organisationId,
                 dispatch.recipientId,
                 dispatch.subjectId,
-                dispatch.dedupeKey.removeSuffix(":${dispatch.channel.name}"),
+                askedAs(dispatch),
             ),
         ) ?: throw NoLongerWanted()
     }
+
+    /** The dedupe key the asker gave; each channel's dispatch adds its own name to it. */
+    private fun askedAs(dispatch: NotificationDispatch): String =
+        dispatch.dedupeKey.removeSuffix(":${dispatch.channel.name}")
 }
 
 /** One dispatch with a recipient who has an address on its channel. Never logged. */

@@ -101,6 +101,24 @@ enum class NotificationEvent(
     /** Savings are unclaimed, and leave the account unless the member comes for them. */
     SAVINGS_UNCLAIMED("member.savings.unclaimed", MEMBER),
 
+    /** A loan application was handed in. */
+    LOAN_RECEIVED("member.loan.received", MEMBER),
+
+    /** A loan application was refused; the text says why in the words of a closed list. */
+    LOAN_REFUSED("member.loan.refused", MEMBER + "reason", required = setOf("reason")),
+
+    /** A loan application was agreed to, and its offer waits for the member. */
+    LOAN_OFFERED("member.loan.offered", MEMBER),
+
+    /** A loan runs from now on. */
+    LOAN_PAID_OUT("member.loan.paid_out", MEMBER),
+
+    /** An instalment of a loan falls due soon. */
+    LOAN_DUE_SOON("member.loan.due_soon", MEMBER + "due_date"),
+
+    /** A member is late with a loan. */
+    LOAN_IN_ARREARS("member.loan.in_arrears", MEMBER),
+
     /** A confirmation code is sent, by SMS only. */
     ACKNOWLEDGEMENT_REQUESTED(
         "member.acknowledgement.requested",
