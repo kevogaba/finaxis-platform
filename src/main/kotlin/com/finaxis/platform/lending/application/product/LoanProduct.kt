@@ -1,5 +1,7 @@
 package com.finaxis.platform.lending.application.product
 
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT_VERSION
 import com.finaxis.platform.lending.application.CreatedRecord
 import com.finaxis.platform.lending.application.DecidedRecord
 import com.finaxis.platform.lending.application.LendingPage

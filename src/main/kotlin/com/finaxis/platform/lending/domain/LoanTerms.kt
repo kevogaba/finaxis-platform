@@ -100,7 +100,7 @@ enum class AppraisalRuleType(
     /** At most so many times their non-withdrawable deposits. */
     DEPOSIT_MULTIPLE(HUNDRED, false),
 
-    /** At least this percent of the net pay is left after every loan is paid. */
+    /** At least this percent of the income is left after every deduction and instalment. */
     NET_PAY(HUNDRED, false),
 
     /** At least so many months of membership. */

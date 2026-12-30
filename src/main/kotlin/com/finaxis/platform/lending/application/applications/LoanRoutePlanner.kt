@@ -4,6 +4,7 @@ import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.policy.LoanApprovalPolicyStore
 import com.finaxis.platform.lending.domain.LoanFlag
 import com.finaxis.platform.lending.domain.LoanTerms
+import com.finaxis.platform.lending.domain.PolicyStage
 import com.finaxis.platform.lending.domain.RouteStageType
 import com.finaxis.platform.lending.domain.routeOf
 import org.springframework.stereotype.Component
@@ -45,6 +46,12 @@ class LoanRoutePlanner(
                 policyStages(organisationId, policy.id, principal, flags),
         )
     }
+
+    /** The stages of a policy version with the rows an application's route names. */
+    fun policyStagesOf(
+        organisationId: UUID,
+        policyId: UUID,
+    ): Map<PolicyStage, UUID> = policies.stageIds(organisationId, policyId)
 
     /** The stages of one policy version for a loan of [principal] with [flags]. */
     private fun policyStages(

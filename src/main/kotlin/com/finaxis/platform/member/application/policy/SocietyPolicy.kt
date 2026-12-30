@@ -63,7 +63,7 @@ data class WithdrawalNoticeRule(
 data class SocietyLoanRules(
     /** The most a member may owe, as a multiple of their non-withdrawable deposits. */
     val depositMultiple: BigDecimal? = null,
-    /** The percent of the net pay that has to be left after every loan is paid. */
+    /** The percent of the income that has to be left after every deduction and instalment. */
     val minimumNetPayPercent: BigDecimal? = null,
     /** The months of membership before a loan. */
     val minimumMembershipMonths: Int? = null,

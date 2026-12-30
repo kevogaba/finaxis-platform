@@ -65,6 +65,8 @@ object LendingBodySamples {
             "AmendLoanApplicationRequest" to
                 """{"row_version": 0, "answers": {"amount": "200.00", "instalments": 6}}""",
             "LoanApplicationVersionRequest" to """{"row_version": 0}""",
+            "DecideLoanRequest" to
+                """{"row_version": 0, "outcome": "CONFIRM", "no_interest_declared": true}""",
             "WithdrawLoanApplicationRequest" to
                 """{"row_version": 0, "reason": "Segregation"}""",
             "EndLoanInsiderRequest" to """{"ends_on": "{{TODAY}}"}""",

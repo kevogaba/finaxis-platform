@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component
 @Component
 class LoanApplicationRecords(
     val applications: LoanApplicationStore,
+    val reviews: LoanReviewStore,
     val stages: RouteStageStore,
     val states: LoanApplicationStateChange,
 )

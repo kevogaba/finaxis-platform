@@ -10,6 +10,7 @@ import com.finaxis.platform.lending.application.query.LoanApplicationDetail
 import com.finaxis.platform.lending.domain.ApplicantFinances
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
 import com.finaxis.platform.lending.domain.LoanFlag
+import com.finaxis.platform.lending.domain.LoanRefusalCode
 import com.finaxis.platform.lending.domain.LoanRequest
 import com.finaxis.platform.lending.domain.MaritalStatus
 import com.finaxis.platform.lending.domain.OtherLoan
@@ -161,6 +162,23 @@ data class LoanApplicationResponse(
         type = "string",
     )
     val decideBy: LocalDate?,
+    @field:Schema(description = "What was approved, or agreed so far when it is less.")
+    val approvedAmount: String?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(
+        description = "The day it was approved or refused.",
+        example = DATE_EXAMPLE,
+        type = "string",
+    )
+    val decidedOn: LocalDate?,
+    val refusalCode: LoanRefusalCode?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(
+        description = "The last day on which the offer can be accepted.",
+        example = DATE_EXAMPLE,
+        type = "string",
+    )
+    val offerExpiresOn: LocalDate?,
     val rowVersion: Long,
 )
 
@@ -182,6 +200,8 @@ data class RouteStageResponse(
     val status: RouteStageStatus,
     val openedAt: OffsetDateTime?,
     val closedAt: OffsetDateTime?,
+    @field:Schema(description = "What was decided at it, the first one first.")
+    val decisions: List<LoanDecisionResponse>,
 )
 
 /** What the applicant said of their finances. */
@@ -276,13 +296,24 @@ internal fun LoanApplication.toResponse() =
         submittedBy = submission?.submittedBy,
         submittedOn = submission?.submittedOn,
         decideBy = submission?.decideBy,
+        approvedAmount = review.approvedAmount?.inCurrency(currencyCode),
+        decidedOn = review.decidedOn,
+        refusalCode = review.refusalCode,
+        offerExpiresOn = offer?.expiresOn,
         rowVersion = rowVersion,
     )
 
 internal fun LoanApplicationDetail.toResponse() =
-    LoanApplicationDetailResponse(application.toResponse(), stages.map { it.toResponse() })
+    LoanApplicationDetailResponse(
+        application.toResponse(),
+        stages.map { stage ->
+            stage.toResponse(
+                decisions[stage.id].orEmpty().map { it.toResponse(application.currencyCode) },
+            )
+        },
+    )
 
-private fun RouteStage.toResponse() =
+private fun RouteStage.toResponse(decisions: List<LoanDecisionResponse>) =
     RouteStageResponse(
         id = id,
         round = round,
@@ -292,6 +323,7 @@ private fun RouteStage.toResponse() =
         status = status,
         openedAt = openedAt?.atUtc(),
         closedAt = closedAt?.atUtc(),
+        decisions = decisions,
     )
 
 internal fun ApplicantFinances.toResponse(currencyCode: String) =

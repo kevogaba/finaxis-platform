@@ -207,6 +207,9 @@ enum class ResourceKind {
     /** The draft of a loan application of [CHANGED_MEMBER] (#608). */
     LOAN_APPLICATION,
 
+    /** Another application of that member, appraised and offered (#608). */
+    OFFERED_LOAN_APPLICATION,
+
     /** A file of [LOAN_APPLICATION] (#608). */
     LOAN_DOCUMENT,
 

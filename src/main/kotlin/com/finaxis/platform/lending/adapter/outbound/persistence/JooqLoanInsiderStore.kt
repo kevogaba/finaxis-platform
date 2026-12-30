@@ -82,6 +82,37 @@ class JooqLoanInsiderStore(
                 .and(LOAN_INSIDER.ENDED_BY.isNull.or(LOAN_INSIDER.ENDS_ON.ge(today))),
         )
 
+    override fun isLoginOfOrRelatedTo(
+        organisationId: UUID,
+        userAccountId: UUID,
+        memberIds: Set<UUID>,
+        today: LocalDate,
+    ): Boolean {
+        val live =
+            LOAN_INSIDER.ORGANISATION_ID
+                .eq(organisationId)
+                .and(LOAN_INSIDER.STATUS.`in`(LIVE))
+                .and(LOAN_INSIDER.ENDED_BY.isNull.or(LOAN_INSIDER.ENDS_ON.ge(today)))
+        val people =
+            dsl
+                .selectDistinct(LOAN_INSIDER.MEMBER_ID)
+                .from(LOAN_INSIDER)
+                .where(live)
+                .and(LOAN_INSIDER.USER_ACCOUNT_ID.eq(userAccountId))
+                .fetch { checkNotNull(it.value1()) }
+        val related =
+            LOAN_INSIDER.MEMBER_ID
+                .`in`(people)
+                .and(LOAN_INSIDER.RELATED_TO_MEMBER_ID.`in`(memberIds))
+                .or(
+                    LOAN_INSIDER.MEMBER_ID
+                        .`in`(memberIds)
+                        .and(LOAN_INSIDER.RELATED_TO_MEMBER_ID.`in`(people)),
+                )
+        return people.isNotEmpty() &&
+            (people.any { it in memberIds } || dsl.fetchExists(LOAN_INSIDER, live.and(related)))
+    }
+
     override fun isCurrent(
         organisationId: UUID,
         memberId: UUID,

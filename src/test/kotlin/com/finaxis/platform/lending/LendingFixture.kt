@@ -2,6 +2,7 @@ package com.finaxis.platform.lending
 
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.lending.domain.LendingPermissions
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
@@ -136,6 +137,9 @@ internal class LendingFixture(
                 "loan_delinquent_after_days" to "30",
                 "loan_application_required_fields" to """["PURPOSE","INCOME"]""",
                 "loan_decision_days" to "14",
+                "loan_refused_while_in_default" to "true",
+                "single_borrower_secured_percent" to "\"10\"",
+                "single_borrower_other_percent" to "\"5\"",
             )
         private val LOAN_KEYS = LAW.keys + COMMITTEE_KEY
         private const val CITATION = "Act 1 of 2093, s 1"

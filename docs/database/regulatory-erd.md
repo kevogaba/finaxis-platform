@@ -1559,6 +1559,12 @@ definition byte for byte and names no figure.
   Not published yet
 - `loan_decision_days`: GAP
   Not published yet
+- `loan_refused_while_in_default`: GAP
+  Not published yet
+- `single_borrower_secured_percent`: GAP
+  Not published yet
+- `single_borrower_other_percent`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1664,6 +1670,12 @@ definition byte for byte and names no figure.
   Not published yet
 - `loan_decision_days`: GAP
   Not published yet
+- `loan_refused_while_in_default`: GAP
+  Not published yet
+- `single_borrower_secured_percent`: GAP
+  Not published yet
+- `single_borrower_other_percent`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1768,6 +1780,12 @@ definition byte for byte and names no figure.
 - `loan_application_required_fields`: GAP
   Not published yet
 - `loan_decision_days`: GAP
+  Not published yet
+- `loan_refused_while_in_default`: GAP
+  Not published yet
+- `single_borrower_secured_percent`: GAP
+  Not published yet
+- `single_borrower_other_percent`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
@@ -1887,6 +1905,12 @@ definition byte for byte and names no figure.
 - `loan_application_required_fields`: GAP
   Not published yet
 - `loan_decision_days`: GAP
+  Not published yet
+- `loan_refused_while_in_default`: GAP
+  Not published yet
+- `single_borrower_secured_percent`: GAP
+  Not published yet
+- `single_borrower_other_percent`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
@@ -3055,6 +3079,9 @@ after those, which are E3's (#553 to #562), and the last two, which are E4's (#5
 | `loan_delinquent_after_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 | `loan_application_required_fields` | `ENUM` list |  | GAP | GAP | GAP | GAP |
 | `loan_decision_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
+| `loan_refused_while_in_default` | `BOOLEAN` |  | GAP | GAP | GAP | GAP |
+| `single_borrower_secured_percent` | `PERCENT` | % | GAP | GAP | GAP | GAP |
+| `single_borrower_other_percent` | `PERCENT` | % | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not

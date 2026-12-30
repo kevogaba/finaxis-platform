@@ -254,7 +254,7 @@ STD, TENANT.
 | `submitted_on`, `decide_by`, `decided_on` | `DATE` | yes | Business dates; the second from `loan_decision_days` |
 | `refusal_code` | `TEXT` | yes | A word of a closed list; set exactly for `REJECTED` |
 | `status_reason` | `TEXT` | yes | 1-500; reason of a return, rejection or withdrawal |
-| `offer`, `offer_digest` | `JSONB`, `CHAR(64)` | yes | The whole offer and its SHA-256; both from `OFFERED` on |
+| `offer`, `offer_digest` | `JSONB`, `CHAR(64)` | yes | The whole offer and the SHA-256 of its canonical text (no blanks, names in alphabetical order, amounts as text); both from `OFFERED` on |
 | `offer_expires_on` | `DATE` | yes | With the offer |
 | `acceptance_method`, `accepted_at`, `acceptance_recorded_by` | `TEXT`, `TIMESTAMPTZ`, `UUID` | yes | All from `ACCEPTED` on; the evidence is a `loan_document` |
 | `signed_by_member_ids` | `UUID[]` | yes | Who signed for a joint, group or company member |

@@ -47,6 +47,9 @@ object LendingPermissions {
     /** Write applications down, hand them in and take them back. */
     const val APPLICATION_CAPTURE = "loan_application.capture"
 
+    /** Checking an application at the stages the product asks for. */
+    const val LOAN_APPRAISE = "loan.appraise"
+
     /** Recommend an application at a `RECOMMENDATION` stage. */
     const val LOAN_RECOMMEND = "loan.recommend"
 

@@ -23,12 +23,13 @@ import java.util.UUID
  * of a policy through the service would need a published pack, which says nothing about
  * segregation.
  */
-internal class LendingResourceSeeder(
+class LendingResourceSeeder internal constructor(
     private val dsl: DSLContext,
     private val documents: LoanDocumentService,
+    private val offered: OfferedLoanSeeder,
 ) {
     /** A policy, an entry of the insider register and a figure, all proposed by the admin. */
-    fun seed(holder: ShareAccountSeeder.Holder): Map<ResourceKind, UUID> {
+    internal fun seed(holder: ShareAccountSeeder.Holder): Map<ResourceKind, UUID> {
         val policy = policy(holder).also { stage(holder, it) }
         val rows = LoanProductRows(dsl)
         val product = rows.product(holder.organisation) { code = "SEG_LOAN" }
@@ -46,6 +47,7 @@ internal class LendingResourceSeeder(
             ResourceKind.LOAN_PRODUCT_VERSION to version.id!!,
             ResourceKind.LOAN_INSIDER to insider(holder),
             ResourceKind.LOAN_APPLICATION to application,
+            ResourceKind.OFFERED_LOAN_APPLICATION to offered.seed(holder, version.id!!, policy),
             ResourceKind.LOAN_DOCUMENT to file(holder, application),
             ResourceKind.CORE_CAPITAL_FIGURE to figure(holder),
         )

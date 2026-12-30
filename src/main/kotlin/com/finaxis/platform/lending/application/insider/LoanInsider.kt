@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.application.insider
 
+import com.finaxis.platform.jooq.tables.references.LOAN_INSIDER
 import com.finaxis.platform.lending.application.DecidedRecord
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.domain.Decision
@@ -131,5 +132,17 @@ interface InsiderLookup {
         organisationId: UUID,
         memberId: UUID,
         date: LocalDate,
+    ): Boolean
+
+    /**
+     * Whether the login [userAccountId] is that of one of [memberIds], or of somebody whom an
+     * entry relates to one of them, either way round. It goes by the entries that wait too, and
+     * by those that did not end before [today].
+     */
+    fun isLoginOfOrRelatedTo(
+        organisationId: UUID,
+        userAccountId: UUID,
+        memberIds: Set<UUID>,
+        today: LocalDate,
     ): Boolean
 }

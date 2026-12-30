@@ -162,6 +162,15 @@ enum class RouteStageType(
     BOARD(false),
     ;
 
+    /** The permission a person needs to decide at the stage. */
+    val permission: String
+        get() =
+            if (ofProduct) {
+                LendingPermissions.LOAN_APPRAISE
+            } else {
+                LoanStageType.valueOf(name).permission
+            }
+
     /** The types by where they come from. */
     companion object {
         /** The stage the product asks for as [stage]. */

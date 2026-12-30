@@ -5,6 +5,7 @@ import com.finaxis.platform.jooq.tables.references.SHARE_BALANCE
 import com.finaxis.platform.jooq.tables.references.SHARE_CAPITAL_TOTAL
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
+import com.finaxis.platform.shares.MemberShareCapital
 import com.finaxis.platform.shares.application.account.NewShareAccount
 import com.finaxis.platform.shares.application.account.NewShareMovement
 import com.finaxis.platform.shares.application.account.ShareAccount
@@ -24,7 +25,8 @@ import java.util.UUID
 @Component
 class JooqSharePositionStore(
     private val dsl: DSLContext,
-) : SharePositionStore {
+) : SharePositionStore,
+    MemberShareCapital {
     override fun lockTotal(
         organisationId: UUID,
         currencyCode: String,
@@ -108,6 +110,12 @@ class JooqSharePositionStore(
             .execute()
         return checkNotNull(lockAccount(account.organisationId, id))
     }
+
+    override fun of(
+        organisationId: UUID,
+        memberId: UUID,
+        currencyCode: String,
+    ): BigDecimal = heldBy(organisationId, memberId, currencyCode)
 
     override fun heldBy(
         organisationId: UUID,

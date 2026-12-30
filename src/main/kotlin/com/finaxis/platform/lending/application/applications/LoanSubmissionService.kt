@@ -111,6 +111,7 @@ class LoanSubmissionService(
                     productVersionId = version.id,
                     round = draft.round + 1,
                     flags = flags,
+                    review = LoanReview(),
                     submission =
                         LoanSubmission(
                             submittedBy = actor.actorId,

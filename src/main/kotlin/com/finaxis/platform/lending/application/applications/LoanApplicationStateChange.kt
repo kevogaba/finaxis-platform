@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.application.applications
 
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionExecution
@@ -44,7 +45,11 @@ class LoanApplicationStateChange(
                                 "branchId" to before.branchId.toString(),
                             ),
                     ),
-                actor = TransitionActor(type = "USER", id = actorId.toString()),
+                actor =
+                    TransitionActor(
+                        type = if (SystemActor.isSystemActor(actorId)) "SYSTEM" else "USER",
+                        id = actorId.toString(),
+                    ),
                 persist = { aggregate ->
                     saved =
                         applications.changeStatus(

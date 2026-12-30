@@ -155,7 +155,7 @@ data class SeedingServices(
     val dividends: DividendApprovalService,
     val interestPayments: InterestPaymentService,
     val unclaimedCases: UnclaimedCaseService,
-    val loanDocuments: LoanDocumentService,
+    val lending: LendingResourceSeeder,
     val payoutAccounts: MemberPayoutAccountService,
     val files: DocumentStore,
 ) {
@@ -204,7 +204,12 @@ data class SeedingServices(
                 dividends = context.getBean(DividendApprovalService::class.java),
                 interestPayments = context.getBean(InterestPaymentService::class.java),
                 unclaimedCases = context.getBean(UnclaimedCaseService::class.java),
-                loanDocuments = context.getBean(LoanDocumentService::class.java),
+                lending =
+                    LendingResourceSeeder(
+                        context.getBean(DSLContext::class.java),
+                        context.getBean(LoanDocumentService::class.java),
+                        OfferedLoanSeeder.of(context),
+                    ),
                 payoutAccounts = context.getBean(MemberPayoutAccountService::class.java),
                 files = context.getBean(DocumentStore::class.java),
             )
@@ -261,7 +266,7 @@ class SegregationSeeder(
             services.dividends,
             services.interestPayments,
             services.unclaimedCases,
-            services.loanDocuments,
+            services.lending,
             services.businessDates,
         )
 

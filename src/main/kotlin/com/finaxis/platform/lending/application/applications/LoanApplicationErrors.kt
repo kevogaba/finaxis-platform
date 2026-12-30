@@ -1,5 +1,7 @@
 package com.finaxis.platform.lending.application.applications
 
+import com.finaxis.platform.jooq.tables.references.AUTHORITY_LIMIT
+
 /** The stable refusal codes of loan applications (#608); a detail echoes no value or id. */
 object LoanApplicationErrors {
     /** No approved terms of the product are in force (409). */
@@ -29,9 +31,36 @@ object LoanApplicationErrors {
     /** The approval policy of the product has no version in force (409). */
     const val POLICY_NOT_IN_FORCE = "lending.policy_not_in_force"
 
+    /** The decision is not one that the open stage takes, or something of it is wrong (422). */
+    const val DECISION_INVALID = "lending.decision_invalid"
+
+    /** The person captured, submitted or already decided on the application (403). */
+    const val DECIDER_TOOK_PART = "lending.decider_took_part"
+
+    /** The person is the applicant, signs for them or is related to them (403). */
+    const val DECIDER_IS_INTERESTED = "lending.decider_is_interested"
+
+    /** The person did not state that they have no interest in the loan (422). */
+    const val INTEREST_NOT_DECLARED = "lending.interest_not_declared"
+
+    /** The loan is above the person's authority limit, or they have none (403). */
+    const val AUTHORITY_LIMIT = "lending.authority_limit_exceeded"
+
+    /** The appraisal fails a rule that nobody may approve against here (409). */
+    const val APPRAISAL_FAILED = "lending.appraisal_failed"
+
+    /** No approved figure of the society's core capital applies yet (409). */
+    const val CORE_CAPITAL_MISSING = "lending.core_capital_missing"
+
+    /** Nothing can confirm guarantors or collateral yet (409). */
+    const val SECURITY_PROVIDER_MISSING = "lending.security_provider_missing"
+
     /** This kind of file is not added in this state (422). */
     const val DOCUMENT_TYPE_NOT_ALLOWED = "lending.document_type_not_allowed"
 
     /** The application holds as many files as it may (409). */
     const val DOCUMENT_LIMIT_REACHED = "lending.document_limit_reached"
+
+    /** What the appraisal went by was erased with the applicant's data (409). */
+    const val FIGURES_ERASED = "lending.appraisal_erased"
 }

@@ -45,6 +45,7 @@ internal object RowVersionSamples {
             "UpdateSettlementAccountRequest" to "settlement_account_row_version",
             "ChoosePayoutChannelRequest" to "payout_row_version",
             "AmendLoanApplicationRequest" to "loan_application_row_version",
+            "DecideLoanRequest" to "loan_application_row_version",
             "LoanApplicationVersionRequest" to "loan_application_row_version",
             "WithdrawLoanApplicationRequest" to "loan_application_row_version",
             "UpdateTillRequest" to "till_row_version",

@@ -247,6 +247,15 @@ object RegulatoryParameterCatalog {
     /** The days within which a loan application has to be decided (ADR 0069 N4). */
     const val LOAN_DECISION_DAYS = "loan_decision_days"
 
+    /** Whether a member who is behind with a loan gets no other (ADR 0069 N5). */
+    const val LOAN_REFUSED_WHILE_IN_DEFAULT = "loan_refused_while_in_default"
+
+    /** The most one member owes, in percent of core capital, when secured (ADR 0069 N5). */
+    const val SINGLE_BORROWER_SECURED_PERCENT = "single_borrower_secured_percent"
+
+    /** The most one member owes, in percent of core capital, otherwise (ADR 0069 N5). */
+    const val SINGLE_BORROWER_OTHER_PERCENT = "single_borrower_other_percent"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

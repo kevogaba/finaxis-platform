@@ -737,8 +737,18 @@ version) and stores the route (`LoanRoutePlanner`: the product's stages, then th
 amount and the flags), a new round each time. The applicant's finances are an envelope; they and the
 files need `loan_finances.view`, or the captor's own draft, and each reading is audited.
 **`LoanApplicationStateChange` is the one write path of `loan_application.status`; it checks no
-permission**, so that a member's own application (#911) can use it later. #608b adds the decisions
-and the offer.
+permission**, so that a member's own application (#911) can use it later.
+#608b built the review, with no migration (`LoanDecisionService`, `LoanAppraiser`, `LoanReviewSteps`):
+`POST .../{id}/decisions` is the open stage's, one decision for each person and round.
+`LoanDecisionAuthority` is the one judge of who may decide: never who captured, submitted or already
+decided, nor the applicant, their signatories or a relative in the insider register; no setting
+changes it, and at an `APPROVAL` stage a person with no `LOAN_APPROVE` limit approves nothing. The
+appraisal (`AppraisalRules`) goes by the stricter of the product's rule and the by-law's, stores the
+figures sealed, and runs again when the amount falls; the single-borrower limit and arrears are the
+law's and are never overridden. It needs by-laws in force and a core capital figure. A lower amount
+picks the stages ahead again (`stagesAhead`); a higher one needs a return. The last stage makes the
+offer, kept whole with its digest (`LoanOfferJson`), and the day's end lets it lapse
+(`LoanOfferExpiryTask`).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

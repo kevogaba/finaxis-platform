@@ -330,9 +330,6 @@ class HighRiskOperationAuditCoverageTests(
          */
         val pendingEnforcement: Map<String, String> =
             mapOf(
-                "loan.approve" to "#610",
-                "loan.committee_approve" to "#610",
-                "loan.board_approve" to "#610",
                 "loan.disburse" to "#612",
             )
 
@@ -357,7 +354,7 @@ class HighRiskOperationAuditCoverageTests(
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 4
+        const val MAXIMUM_PENDING_ENFORCEMENT = 1
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"

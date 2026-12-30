@@ -30,7 +30,7 @@ internal fun LoanTerms.toText(currencyCode: String) =
         approvalPolicyId = approvalPolicyId,
     )
 
-private fun InterestTerms.toText() =
+internal fun InterestTerms.toText() =
     LoanInterestDto(
         method = method,
         annualRate = annualRate.asNumber(),
@@ -66,7 +66,7 @@ private fun AppraisalTerms.toText(currencyCode: String) =
         newMemberMonths = newMemberMonths,
     )
 
-private fun LoanCharge.toText(currencyCode: String) =
+internal fun LoanCharge.toText(currencyCode: String) =
     LoanChargeDto(
         code = code,
         name = name,
@@ -78,7 +78,7 @@ private fun LoanCharge.toText(currencyCode: String) =
         role = role,
     )
 
-private fun PenaltyRule.toText(currencyCode: String) =
+internal fun PenaltyRule.toText(currencyCode: String) =
     LoanPenaltyDto(
         basis = basis,
         value = valueText(basis, value, currencyCode),
@@ -95,4 +95,4 @@ private fun valueText(
 ): String = if (basis == ChargeBasis.PERCENT) value.asNumber() else value.inCurrency(currencyCode)
 
 /** A percent, a multiple or a count, without the zeros its column adds. */
-private fun BigDecimal.asNumber(): String = stripTrailingZeros().toPlainString()
+internal fun BigDecimal.asNumber(): String = stripTrailingZeros().toPlainString()

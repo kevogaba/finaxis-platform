@@ -74,6 +74,24 @@ object LendingAuditActions {
     /** An application was taken back. */
     const val APPLICATION_WITHDRAW = "loan_application.withdraw"
 
+    /** A stage of the product was decided, or a decision was refused. */
+    const val STAGE_APPRAISE = "loan.appraise"
+
+    /** A recommendation was given, or was refused. */
+    const val STAGE_RECOMMEND = "loan.recommend"
+
+    /** An officer decided on a loan, or was refused. */
+    const val STAGE_APPROVE = "loan.approve"
+
+    /** A member of the credit committee decided on a loan, or was refused. */
+    const val STAGE_COMMITTEE = "loan.committee_approve"
+
+    /** A member of the board decided on a loan, or was refused. */
+    const val STAGE_BOARD = "loan.board_approve"
+
+    /** Nobody accepted an offer in time. */
+    const val OFFER_EXPIRE = "loan_offer.expire"
+
     /** A file was added to an application. */
     const val DOCUMENT_ADD = "loan_document.add"
 

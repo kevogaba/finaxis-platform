@@ -191,7 +191,8 @@ of #619.
   2. whoever captured, submitted or appraised the application;
   3. a related party of an insider applicant, both ways;
   4. a guarantor (E6B answers, through `LoanSecurity`);
-  5. anyone who already decided on this application, at an earlier stage or in the same one;
+  5. anyone who already decided on this application in this round, at an earlier stage or in the
+     same one. After a return the next round is judged afresh, by the same people if need be;
   6. and at payout, whoever made the last approval.
 - **The limit of this.** Nothing on the platform links a staff login to a member but this register.
   A staff member who borrows and is in no entry is not recognised as the applicant. Each decision
@@ -209,8 +210,13 @@ of #619.
   again. Marital status, dependants, income, expenses, assets and other loans are one encrypted
   envelope, shown only with `loan_finances.view`. Consent to share credit information is part of the
   submission.
-- **Amounts.** A stage may approve less than was asked: the stages still ahead are picked again. To
-  approve more, the application goes back to appraisal.
+- **Amounts.** A stage may approve less than was asked, with a reason: the appraisal runs again and
+  the stages still ahead are picked again. A committee or a board that the lower amount asks for
+  and that has not looked at the loan is never left out. To approve more, the application is
+  returned, its captor states the higher amount, and it is submitted as a new round.
+- **No personal limit is no authority** (#608). At an `APPROVAL` stage a person approves up to their
+  own `LOAN_APPROVE` limit, and one with none approves nothing. This is stricter than the ledger,
+  where nobody is held to a limit until one is set.
 - **Quorum.** A stage passes when enough different people approved. Under `ANY_REJECTS` one
   rejection ends the application; under `MAJORITY` more rejections than the quorum can bear do.
   Committee and board members each decide with their own login, and the meeting's minute may be
@@ -219,6 +225,8 @@ of #619.
   paid out that day, the effective yearly rate with every charge, the total payable, the penalty and
   the security. That is what GN 675 reg 31 asks for. It is an answer of the API, not a file: #528
   renders files. It lapses after the product's `offer_days`.
+- A withdrawal is possible until the offer is accepted, so an offer the member turns down is
+  withdrawn (#608).
 - **Acceptance** (O5) uploads the agreement the member signed, with who signed for a member that is
   not a person, judged by their mandate. The deposits are pledged in the same transaction (N11).
 - The pack's `loan_decision_days` gives each submitted application a date by which the member must
@@ -252,7 +260,11 @@ of #619.
 - The pack states two shares of core capital, `single_borrower_secured_percent` and
   `single_borrower_other_percent`. The first counts when the loan is backed in full by deposits (or,
   with E6B, by other accepted security).
-- **The last two rules are never overridden.** The others are, by a stage that may, with a reason.
+- **The last two rules are never overridden.** The others are, by a stage that may, with a reason: it
+  names every rule that fails and that nobody approved against yet, so nothing is passed over
+  unseen (#608).
+- An appraisal needs by-laws in force: without them the platform cannot tell what the society
+  itself decided (#608).
 - The facts come through the port `EligibilityFacts`. The result, with the facts it used and the
   version of the by-laws and the pack, is stored on the application and shown to every approver. The
   rules run again when the amount changes, and the last two once more at payout.

@@ -111,7 +111,7 @@ class LoanApplicationService(
         return recorded(LendingAuditActions.APPLICATION_AMEND, actor, changed)
     }
 
-    /** Takes an application back that is not decided yet, because the applicant asks so. */
+    /** Takes an application back, or turns its offer down, because the applicant asks so. */
     @Transactional
     fun withdraw(
         actor: LendingActor,
@@ -157,6 +157,7 @@ class LoanApplicationService(
             mapOf(
                 LoanApplicationStatus.DRAFT to LoanApplicationTransition.WITHDRAW,
                 LoanApplicationStatus.IN_REVIEW to LoanApplicationTransition.WITHDRAW_IN_REVIEW,
+                LoanApplicationStatus.OFFERED to LoanApplicationTransition.WITHDRAW_OFFERED,
             )
     }
 }

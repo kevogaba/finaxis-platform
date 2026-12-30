@@ -193,6 +193,12 @@ class MutationRouteForbiddenContractTests
                     ),
                     // Member search, a body-carried read: member.view is checked in the service.
                     Route("${ApiPaths.MEMBERS}/search", HttpMethod.POST),
+                    // The permission of a loan decision depends on the stage that is open, so the
+                    // service checks it.
+                    Route(
+                        "${ApiPaths.LOAN_APPLICATIONS}/{loan_application_id}/decisions",
+                        HttpMethod.POST,
+                    ),
                 )
         }
     }
