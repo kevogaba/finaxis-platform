@@ -63,7 +63,8 @@ class LoanPayoutRecords(
 
 /**
  * Pays an accepted loan out, whole or in parts (#610, ADR 0069 N8, N13): the loan and its schedule,
- * the principal, the charges and the way to the member, together or not at all. It joins the
+ * the principal, the charges, an earlier loan that it pays off (#615) and the way to the member,
+ * together or not at all. It joins the
  * posting transaction of its caller.
  */
 @Service
@@ -83,18 +84,22 @@ class LoanPayoutService(
     ): LoanPayout {
         val held = access.lock(actor, command.target)
         val running = postings.loanOf(held, actor.actorId)
-        val planned = planner.plan(held, running, command.amount)
-        delivery.requireWay(planned.version, command.channel, held.today)
+        val replaced = if (running == null) postings.replacedBy(held, actor.actorId) else null
+        val planned = planner.plan(held, running, command.amount, replaced)
+        val drawdown = planned.drawdown
+        if (drawdown.net.signum() > 0) {
+            delivery.requireWay(planned.version, command.channel, held.today)
+        }
         val loan = postings.prepare(held, running, planned, actor.actorId)
         // The postings and the payout carry the id, so it is made before the row.
         val id = uuidV7()
-        val movement = postings.post(loan, id, planned, command.channel, actor.actorId)
-        val drawdown = planned.drawdown
         val route =
-            delivery.send(
-                MoneyOnItsWay(id, loan, drawdown.net, movement.journalEntryId, actor.actorId),
-                command.channel,
-            )
+            postings.post(loan, id, planned, command.channel, actor.actorId)?.let {
+                delivery.send(
+                    MoneyOnItsWay(id, loan, drawdown.net, it.journalEntryId, actor.actorId),
+                    command.channel,
+                )
+            }
         val payout =
             records.paid(
                 held.application,
@@ -102,7 +107,7 @@ class LoanPayoutService(
                 NewLoanDisbursement(
                     id = id,
                     amounts =
-                        DisbursedAmounts(drawdown.gross, drawdown.charged, BigDecimal.ZERO),
+                        DisbursedAmounts(drawdown.gross, drawdown.charged, drawdown.cleared),
                     route = route,
                     authorisedBy = actor.actorId,
                 ),
@@ -112,11 +117,12 @@ class LoanPayoutService(
                 LendingAuditActions.LOAN_PAY_OUT,
                 actor.actorId,
                 loan,
-                mapOf(
+                listOfNotNull(
                     "disbursementId" to id.toString(),
                     "trancheNumber" to payout.disbursement.tranche,
-                    "channel" to command.channel.name,
-                ),
+                    route?.let { "channel" to it.channel.name },
+                    replaced?.let { "replacedLoanId" to it.id.toString() },
+                ).toMap(),
             ),
         )
         return payout

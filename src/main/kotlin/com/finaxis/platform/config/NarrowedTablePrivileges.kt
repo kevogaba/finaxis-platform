@@ -1138,6 +1138,8 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "loan_schedule_line" to appendOnly,
+            // V146 (#615): when a decision gave a loan another schedule, and which it replaced.
+            "loan_restructure" to appendOnly,
             "loan_movement" to appendOnly,
             "loan_balance" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "loan_insider" to

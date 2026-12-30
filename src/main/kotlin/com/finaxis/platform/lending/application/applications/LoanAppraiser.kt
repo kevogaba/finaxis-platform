@@ -3,6 +3,7 @@ package com.finaxis.platform.lending.application.applications
 import com.finaxis.platform.deposits.DepositPositions
 import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.application.accounts.LoanAccountStore
+import com.finaxis.platform.lending.application.accounts.LoanEarningsStore
 import com.finaxis.platform.lending.application.capital.CoreCapitalStore
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.product.LoanProductVersion
@@ -41,8 +42,13 @@ data class QuotedApplication(
 class LoanApplicationQuotes(
     private val versions: LoanProductVersionStore,
     private val checks: LoanSubmissionChecks,
+    private val earnings: LoanEarningsStore,
 ) {
-    /** The loan of [amount], as if it were paid out [today]; refuses one the product has not. */
+    /**
+     * The loan of [amount], as if it were paid out [today]; refuses one the product has not. For
+     * a running loan that gets another schedule, it goes by what of the terms applies to one, and
+     * a percent stays one of what the loan was first asked for.
+     */
     fun of(
         application: LoanApplication,
         amount: BigDecimal,
@@ -50,10 +56,17 @@ class LoanApplicationQuotes(
     ): QuotedApplication {
         val version =
             checkNotNull(versions.find(application.organisationId, application.productVersionId))
-        return QuotedApplication(
-            version,
-            checks.requireQuote(version, application.request.copy(amount = amount), today),
-        )
+        val request = application.request.copy(amount = amount)
+        val change = application.change?.takeIf { it.kind.reschedules }
+        if (change == null) {
+            return QuotedApplication(version, checks.requireQuote(version, request, today))
+        }
+        val kept = version.copy(terms = version.terms.forNewSchedule(amount))
+        val first =
+            earnings
+                .requested(application.organisationId, setOf(change.loanId))
+                .getValue(change.loanId)
+        return QuotedApplication(kept, checks.requireQuote(kept, request, today, first))
     }
 }
 
@@ -83,7 +96,13 @@ class AppraisalFigureSource(
             shareCapital = shares.of(organisationId, memberId, application.currencyCode),
             membershipMonths = membershipMonths(application, today),
             loans =
-                loans.running(organisationId, memberId, application.productVersionId, today),
+                loans.running(
+                    organisationId,
+                    memberId,
+                    application.productVersionId,
+                    today,
+                    except = application.change,
+                ),
             coreCapital =
                 capital.latest(organisationId, today)?.terms?.amount ?: conflict(
                     LoanApplicationErrors.CORE_CAPITAL_MISSING,

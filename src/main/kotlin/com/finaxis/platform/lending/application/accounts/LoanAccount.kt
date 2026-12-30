@@ -2,6 +2,7 @@ package com.finaxis.platform.lending.application.accounts
 
 import com.finaxis.platform.lending.application.CreatedRecord
 import com.finaxis.platform.lending.application.LendingPage
+import com.finaxis.platform.lending.domain.LoanChange
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.LoanStatus
@@ -326,12 +327,17 @@ interface LoanAccountStore {
         stem: String,
     ): List<LoanMovement>
 
-    /** The loans the member still has; [productVersionId] names the product asked for. */
+    /**
+     * The loans the member still has; [productVersionId] names the product asked for. The loan of
+     * [except] is about to be replaced and does not count, except that being late on it still
+     * does unless it only gets another schedule.
+     */
     fun running(
         organisationId: UUID,
         memberId: UUID,
         productVersionId: UUID,
         today: LocalDate,
+        except: LoanChange? = null,
     ): RunningLoans
 
     /** The repayment that [journalEntryId] posted, or null. */

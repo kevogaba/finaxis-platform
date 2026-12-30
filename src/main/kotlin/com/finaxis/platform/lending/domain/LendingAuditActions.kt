@@ -134,6 +134,9 @@ object LendingAuditActions {
     /** A loan got another schedule. */
     const val LOAN_RESCHEDULE = "loan_account.reschedule"
 
+    /** A decided new schedule was given to a loan. */
+    const val LOAN_CHANGE_APPLY = "loan_change.apply"
+
     /** A loan of which nothing reached the member was cancelled. */
     const val LOAN_CANCEL = "loan_account.cancel"
 

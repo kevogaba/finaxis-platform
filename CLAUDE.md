@@ -807,6 +807,13 @@ approves, rejects and withdraws (`LoanWaiverService`, `LoanWaiverApprovalService
 a penalty, a fee or interest, never insurance or principal, up to the approver's `LOAN_WAIVE` limit
 (no limit approves nothing) and never by somebody with an interest in the loan. The port
 `LoanPositions` (base package, no permission check) tells what a running loan owes and how late it is.
+#615 built the changes (`V146`): an application of another `kind` than `NEW` names a running loan.
+`TOP_UP` and `REFINANCE` are new loans whose payout clears the old one in the same posting
+(`LoanRefinancing`, through `MEMBER_PAYABLE`; undone with the payout). `RESCHEDULE` and `RESTRUCTURE`
+give the loan another schedule under its own terms (`LoanChangeService`, `POST .../new-schedule`,
+`loan.disburse`), recorded in `loan_restructure`. `GET
+/api/v1/loans/{id}/schedule?schedule_version=` reads any earlier schedule and `/changes` lists the
+decided ones.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2614,6 +2621,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`MEDIUM`, `47000000-…-023`) and `.approve` (`HIGH`, `…024`), requiring `loan.view`, `TENANT` scope,
   held by the administrators only. The catalogue is now 240 codes, 239 `ACTIVE`.
   `LoanWaiverPermissionMigrationTests` re-runs the permission section.
+- `V146__loan_restructure.sql` — **one table, one column, one widened CHECK, no permission, no
+  trigger** (#615, ADR 0069 N13): `loan_application.changes_loan_id` (set exactly when the kind is
+  not `NEW`; one open application for each loan) and `loan_restructure` (a schedule that a decision
+  replaced). The application role holds `SELECT, INSERT` on it and updates neither the kind nor the
+  loan of an application.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2770,6 +2782,7 @@ permissions).
 `V143` is the repayments of loans (one column, one permission).
 `V144` is the daily interest of loans (one table, two columns).
 `V145` is the waivers and penalties of loans (one table, one column, two permissions).
+`V146` is the changes to running loans (one table, one column).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

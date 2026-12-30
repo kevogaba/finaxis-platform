@@ -91,6 +91,26 @@ class LoanSchedulesTests {
     }
 
     @Test
+    fun `a new schedule starts today, is numbered on and has no grace again`() {
+        val terms =
+            TERMS.copy(repayment = TERMS.repayment.copy(principalGrace = 3, interestGrace = 2))
+        val today = START.plusMonths(4)
+        val asked = QuoteRequest(money("40000"), 8, today)
+        val quote = assertNotNull(LoanQuotes.of(terms, asked, KES))
+        val debt = RunningDebt(money("40000"), money("12.345"), KES)
+
+        val lines = assertNotNull(LoanSchedules.anew(terms, quote, debt, passed = 12))
+
+        assertEquals((13..20).toList(), lines.map { it.number })
+        assertEquals(today, lines.first().periodFrom)
+        assertEquals(money("40000.00"), lines.sumOf { it.principalDue })
+        assertTrue(lines.all { it.principalDue.signum() > 0 })
+        // One month of 12 % on 40,000, and what was earned before.
+        assertEquals(money("412.34"), lines.first().interestDue)
+        assertNull(LoanSchedules.anew(terms, quote, debt.copy(principal = BigDecimal.ZERO), 0))
+    }
+
+    @Test
     fun `a charge is held back from what the member gets or added to what they owe`() {
         val drawdown =
             LoanDrawdown(

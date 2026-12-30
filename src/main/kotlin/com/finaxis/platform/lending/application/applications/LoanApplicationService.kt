@@ -3,9 +3,12 @@ package com.finaxis.platform.lending.application.applications
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.lending.LendingTenantLookup
 import com.finaxis.platform.lending.application.LendingAuditCommands
+import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.invalid
+import com.finaxis.platform.lending.application.product.LoanProduct
 import com.finaxis.platform.lending.application.product.LoanProductStores
+import com.finaxis.platform.lending.application.product.LoanProductVersion
 import com.finaxis.platform.lending.application.query.LendingActor
 import com.finaxis.platform.lending.application.requireBusinessDate
 import com.finaxis.platform.lending.application.requireReason
@@ -17,7 +20,9 @@ import com.finaxis.platform.lending.domain.LendingAuditActions
 import com.finaxis.platform.lending.domain.LoanApplicationRules
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
 import com.finaxis.platform.lending.domain.LoanApplicationTransition
+import com.finaxis.platform.lending.domain.LoanChange
 import com.finaxis.platform.lending.domain.LoanRequest
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -29,6 +34,8 @@ class StartLoanApplicationCommand(
     val productId: UUID,
     val request: LoanRequest,
     val finances: ApplicantFinances?,
+    /** The running loan it is about; null for a loan of its own. */
+    val change: LoanChange? = null,
 )
 
 /** What a draft is to say from now on; with null [finances] those stay as they are. */
@@ -40,8 +47,8 @@ class AmendLoanApplicationCommand(
 
 /**
  * Writes loan applications down, changes them while they are drafts and takes them back (#608, ADR
- * 0069 N4): `loan_application.capture` at the member's home branch. Only the captor changes a
- * draft; anyone who may capture there takes it back.
+ * 0069 N4): `loan_application.capture` at the member's home branch, or at the branch of the loan
+ * that is to change. Only the captor changes a draft; anyone who may capture there takes it back.
  */
 @Service
 @Suppress("LongParameterList") // What an application is written down for, with and as.
@@ -49,6 +56,7 @@ class LoanApplicationService(
     private val access: LoanApplicationPermissionGuard,
     private val applicants: LoanApplicants,
     private val products: LoanProductStores,
+    private val changes: LoanChangeChecks,
     private val tenants: LendingTenantLookup,
     private val records: LoanApplicationRecords,
     private val pledges: LoanPledges,
@@ -62,10 +70,11 @@ class LoanApplicationService(
     ): LoanApplication {
         val organisationId = actor.organisationId
         val visibility = access.capturing(actor)
+        val loan = command.change?.let { changes.loanOf(organisationId, it) }
         val member =
             applicants
                 .hold(organisationId, command.memberId)
-                ?.takeIf { visibility.covers(it.homeBranchId) }
+                ?.takeIf { visibility.covers(loan?.branchId ?: it.homeBranchId) }
                 ?: throw unseen(visibility)
         applicants.requireKept(member)
         val product =
@@ -75,28 +84,45 @@ class LoanApplicationService(
                 "loan_product_id",
             )
         requireSound(command.request, command.finances, product.currencyCode)
-        val version =
-            products.versions.inForce(
-                organisationId,
-                product.id,
-                tenants.requireBusinessDate(organisationId),
-            ) ?: conflict(
-                LoanApplicationErrors.PRODUCT_NOT_IN_FORCE,
-                "No approved terms of the product are in force.",
+        val version = termsOf(command, loan, product)
+        val new =
+            NewLoanApplication(
+                organisationId = organisationId,
+                memberId = command.memberId,
+                branchId = loan?.branchId ?: member.homeBranchId,
+                productVersionId = version.id,
+                request = command.request,
+                finances = command.finances,
+                change = command.change,
             )
         val application =
-            records.applications.insert(
-                NewLoanApplication(
-                    organisationId = organisationId,
-                    memberId = command.memberId,
-                    branchId = member.homeBranchId,
-                    productVersionId = version.id,
-                    request = command.request,
-                    finances = command.finances,
-                ),
-                actor.actorId,
-            )
+            try {
+                records.applications.insert(new, actor.actorId)
+            } catch (ex: DuplicateKeyException) {
+                conflict(
+                    LoanApplicationErrors.CHANGE_PENDING,
+                    "Another open application is about the same loan.",
+                    ex,
+                )
+            }
         return recorded(LendingAuditActions.APPLICATION_START, actor, application)
+    }
+
+    private fun termsOf(
+        command: StartLoanApplicationCommand,
+        loan: LoanAccount?,
+        product: LoanProduct,
+    ): LoanProductVersion {
+        val today = tenants.requireBusinessDate(product.organisationId)
+        val change = command.change
+        if (change != null) {
+            val running = changes.requireRunning(loan, command.memberId)
+            return changes.termsFor(change, running, product.id, today)
+        }
+        return products.versions.inForce(product.organisationId, product.id, today) ?: conflict(
+            LoanApplicationErrors.PRODUCT_NOT_IN_FORCE,
+            "No approved terms of the product are in force.",
+        )
     }
 
     /** Replaces what a draft says, by the person who wrote it down. */

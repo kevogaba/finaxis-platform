@@ -116,6 +116,7 @@ val APPLICATION_TABLES =
         "loan_movement",
         "loan_product",
         "loan_product_version",
+        "loan_restructure",
         "loan_schedule_line",
         "maker_checker_switch_request",
         "manual_journal",

@@ -23,6 +23,11 @@ data class SecurityAsk(
     val currencyCode: String,
     /** The part of the principal to cover, above zero and at the currency's minor unit. */
     val amount: BigDecimal,
+    /**
+     * The running loan that the new one pays off, or null. What secures it is free for the new
+     * one from that moment on.
+     */
+    val replacedLoanId: UUID? = null,
 ) {
     override fun toString(): String = "SecurityAsk(applicationId=$applicationId)"
 }

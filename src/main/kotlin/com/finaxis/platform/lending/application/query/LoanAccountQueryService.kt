@@ -3,6 +3,7 @@ package com.finaxis.platform.lending.application.query
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.MissingPermissionException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.lending.LendingBranchVisibility
 import com.finaxis.platform.lending.LendingPermissionGuard
@@ -13,6 +14,8 @@ import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
+import com.finaxis.platform.lending.application.change.LoanRestructure
+import com.finaxis.platform.lending.application.change.LoanRestructureStore
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.payout.LoanDisbursement
 import com.finaxis.platform.lending.application.payout.LoanDisbursementStore
@@ -35,6 +38,7 @@ class LoanAccountQueryService(
     private val loans: LoanAccountStore,
     private val disbursements: LoanDisbursementStore,
     private val repayable: LoanRepaymentReader,
+    private val restructures: LoanRestructureStore,
 ) {
     /** A page of loans, the newest first. */
     @GatedRead
@@ -76,17 +80,39 @@ class LoanAccountQueryService(
         return loan to LoanRepaymentRules.clearanceOf(repayable.of(loan))
     }
 
-    /** A page of the running schedule of a loan. */
+    /** A page of the schedule [version] of a loan, or of the running one when it is null. */
     @GatedRead
     fun schedule(
         actor: LendingActor,
         id: UUID,
+        version: Int?,
         page: Int,
         size: Int,
     ): Pair<LoanAccount, LendingPage<LoanInstalment>> {
         val loan = get(actor, id)
         requireValidPage(page, size)
-        return loan to loans.schedule(loan, page, size)
+        val asked = loan.copy(scheduleVersion = version ?: loan.scheduleVersion)
+        val result = loans.schedule(asked, page, size)
+        if (version != null && result.totalItems == 0L) {
+            throw ResourceNotFoundException(
+                code = LoanAccountErrors.SCHEDULE_NOT_FOUND,
+                safeDetail = "The loan never had a schedule of this version.",
+            )
+        }
+        return loan to result
+    }
+
+    /** A page of the schedules that a decision replaced, the newest first. */
+    @GatedRead
+    fun changes(
+        actor: LendingActor,
+        id: UUID,
+        page: Int,
+        size: Int,
+    ): LendingPage<LoanRestructure> {
+        val loan = get(actor, id)
+        requireValidPage(page, size)
+        return restructures.list(loan, page, size)
     }
 
     /** A page of what happened to a loan, the newest first. */

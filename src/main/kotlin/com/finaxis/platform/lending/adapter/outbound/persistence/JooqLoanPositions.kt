@@ -4,6 +4,7 @@ import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.lending.LoanPositions
 import com.finaxis.platform.lending.LoanStanding
 import com.finaxis.platform.lending.application.accounts.LoanAccount
+import com.finaxis.platform.lending.application.change.LoanRestructureStore
 import com.finaxis.platform.lending.domain.LoanStatus
 import org.jooq.Condition
 import org.jooq.DSLContext
@@ -17,6 +18,7 @@ import java.util.UUID
 @Transactional(readOnly = true)
 class JooqLoanPositions(
     private val dsl: DSLContext,
+    private val restructures: LoanRestructureStore,
 ) : LoanPositions {
     override fun of(
         organisationId: UUID,
@@ -34,18 +36,21 @@ class JooqLoanPositions(
         organisationId: UUID,
         which: Condition,
         limit: Int,
-    ): List<LoanStanding> =
-        dsl
-            .selectLoans()
-            .where(LOAN_ACCOUNT.ORGANISATION_ID.eq(organisationId))
-            .and(LOAN_ACCOUNT.STATUS.eq(LoanStatus.ACTIVE.name))
-            .and(which)
-            .orderBy(LOAN_ACCOUNT.ID)
-            .limit(limit)
-            .fetch(::toLoanAccount)
-            .map { it.standing() }
+    ): List<LoanStanding> {
+        val loans =
+            dsl
+                .selectLoans()
+                .where(LOAN_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+                .and(LOAN_ACCOUNT.STATUS.eq(LoanStatus.ACTIVE.name))
+                .and(which)
+                .orderBy(LOAN_ACCOUNT.ID)
+                .limit(limit)
+                .fetch(::toLoanAccount)
+        val counts = restructures.countsOf(organisationId, loans.map { it.id })
+        return loans.map { it.standing(counts[it.id] ?: 0) }
+    }
 
-    private fun LoanAccount.standing() =
+    private fun LoanAccount.standing(timesRescheduled: Int) =
         LoanStanding(
             loanId = id,
             memberId = memberId,
@@ -56,5 +61,6 @@ class JooqLoanPositions(
             charges = position.owed.fees + position.owed.penalty,
             pastDueSince = position.pastDueSince,
             daysPastDue = position.daysPastDue,
+            timesRescheduled = timesRescheduled,
         )
 }

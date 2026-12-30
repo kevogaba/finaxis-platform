@@ -26,6 +26,12 @@ object LoanPayoutErrors {
     /** The product's accounts do not send a payout where payouts are taken from (409). */
     const val MAPPING_INVALID = "lending.payout_mapping_invalid"
 
+    /** The application is of a kind that is carried out another way (409). */
+    const val WRONG_KIND = "lending.application_wrong_kind"
+
+    /** The payout does not cover what clears the earlier loan (409). */
+    const val REFINANCE_TOO_LOW = "lending.refinance_amount_too_low"
+
     /** The member has no savings account that takes the money (409). */
     const val SAVINGS_UNAVAILABLE = "lending.savings_unavailable"
 

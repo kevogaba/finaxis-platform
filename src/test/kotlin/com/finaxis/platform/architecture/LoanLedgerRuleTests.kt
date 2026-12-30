@@ -6,6 +6,7 @@ import com.finaxis.platform.lending.application.accounts.LoanMovementService
 import com.finaxis.platform.lending.application.accounts.LoanPositionStore
 import com.finaxis.platform.lending.application.accounts.LoanToday
 import com.finaxis.platform.lending.application.accounts.LoanUpkeep
+import com.finaxis.platform.lending.application.applications.LoanApplicationQuotes
 import com.finaxis.platform.lending.application.interest.LoanAccrualStops
 import com.finaxis.platform.lending.application.interest.LoanInterestDays
 import com.tngtech.archunit.core.domain.JavaClass
@@ -33,8 +34,13 @@ class LoanLedgerRuleTests {
     @Test
     fun `only the upkeep and the suspension write what a loan earned`() {
         assertEquals(
-            setOf(LoanToday::class.java, LoanUpkeep::class.java, LoanAccrualStops::class.java)
-                .map { it.name }
+            setOf(
+                LoanToday::class.java,
+                LoanUpkeep::class.java,
+                LoanAccrualStops::class.java,
+                // It only reads what a loan to be changed had earned (#615).
+                LoanApplicationQuotes::class.java,
+            ).map { it.name }
                 .toSet(),
             usersOf(LoanEarningsStore::class.java),
         )

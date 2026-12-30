@@ -172,8 +172,12 @@ class LoanApplicationController(
         summary = "Start a loan application",
         description =
             "Writes a draft down for an admitted member, under the terms of the product in " +
-                "force today. It need not be complete. Requires `loan_application.capture` at " +
-                "the member's home branch.",
+                "force today. It need not be complete. With a `kind` other than NEW it is about " +
+                "a running loan of the member: a TOP_UP (of the same product) or REFINANCE is a " +
+                "new loan with a number of its own that pays that one off, and a RESCHEDULE or " +
+                "RESTRUCTURE gives that one another schedule under its own terms. Requires " +
+                "`loan_application.capture` at the member's home branch, or at the branch of " +
+                "the loan it is about.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -198,12 +202,14 @@ class LoanApplicationController(
         ApiResponse(
             responseCode = "409",
             description =
-                "No terms of the product are in force",
+                "No terms of the product are in force, they allow no top-up, the loan runs no " +
+                    "more, or another application about it is open",
         ),
         ApiResponse(
             responseCode = "422",
             description =
-                "Something it says cannot be right, or the tenant has no such product",
+                "Something it says cannot be right, the tenant has no such product, or the " +
+                    "member has no such loan",
         ),
     )
     fun start(

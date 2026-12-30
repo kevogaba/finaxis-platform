@@ -104,18 +104,22 @@ internal class LoanReviewFixture(
         return person
     }
 
-    /** An application of [member] that was handed in, with [changes] to a complete one. */
+    /**
+     * An application of [member] that was handed in, with [changes] to a complete one; [about]
+     * says which loan it changes and how.
+     */
     fun handedIn(
         at: Office,
         changes: Map<String, Any?> = emptyMap(),
         member: UUID = offices.lending.member(at.tenant),
+        about: Map<String, Any?> = emptyMap(),
     ): UUID {
         val body =
             mapOf(
                 "member_id" to member,
                 "loan_product_id" to at.product,
                 "answers" to ANSWERS + changes,
-            )
+            ) + about
         val id =
             api
                 .post(at.tenant.id, at.captor, PATH, body)

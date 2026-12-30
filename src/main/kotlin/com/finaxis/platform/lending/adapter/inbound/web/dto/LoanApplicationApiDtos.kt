@@ -3,13 +3,17 @@ package com.finaxis.platform.lending.adapter.inbound.web.dto
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.lending.application.applications.AmendLoanApplicationCommand
 import com.finaxis.platform.lending.application.applications.LoanApplication
+import com.finaxis.platform.lending.application.applications.LoanApplicationErrors
 import com.finaxis.platform.lending.application.applications.LoanApplicationTarget
 import com.finaxis.platform.lending.application.applications.RouteStage
 import com.finaxis.platform.lending.application.applications.StartLoanApplicationCommand
+import com.finaxis.platform.lending.application.invalid
 import com.finaxis.platform.lending.application.query.LoanApplicationDetail
 import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
+import com.finaxis.platform.lending.domain.LoanApplicationKind
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
+import com.finaxis.platform.lending.domain.LoanChange
 import com.finaxis.platform.lending.domain.LoanFlag
 import com.finaxis.platform.lending.domain.LoanRefusalCode
 import com.finaxis.platform.lending.domain.LoanRequest
@@ -103,6 +107,14 @@ data class StartLoanApplicationRequest(
     @field:NotNull
     @field:Valid
     val answers: LoanApplicationAnswers?,
+    @field:Schema(
+        description =
+            "TOP_UP and REFINANCE are new loans that pay off an earlier one; RESCHEDULE and " +
+                "RESTRUCTURE give a running loan another schedule.",
+    )
+    val kind: LoanApplicationKind = LoanApplicationKind.NEW,
+    @field:Schema(description = "The running loan it is about; left out for NEW alone.")
+    val changesLoanId: UUID? = null,
 )
 
 /** What a draft is to say from now on. */
@@ -135,6 +147,9 @@ data class WithdrawLoanApplicationRequest(
 data class LoanApplicationResponse(
     val id: UUID,
     val applicationNumber: Long,
+    val kind: LoanApplicationKind,
+    @field:Schema(description = "The running loan it pays off or gives another schedule.")
+    val changesLoanId: UUID?,
     val memberId: UUID,
     val branchId: UUID,
     val loanProductVersionId: UUID,
@@ -237,7 +252,23 @@ internal fun StartLoanApplicationRequest.toCommand(): StartLoanApplicationComman
         productId = checkNotNull(loanProductId),
         request = said.toRequest(),
         finances = said.finances?.toFinances(),
+        change = changeOf(kind, changesLoanId),
     )
+}
+
+/** An application is about a running loan exactly when its kind is one that changes a loan. */
+private fun changeOf(
+    kind: LoanApplicationKind,
+    loanId: UUID?,
+): LoanChange? {
+    if ((kind == LoanApplicationKind.NEW) != (loanId == null)) {
+        invalid(
+            LoanApplicationErrors.CHANGED_LOAN_INVALID,
+            "Name the loan to change, and only where one is to change.",
+            "changes_loan_id",
+        )
+    }
+    return loanId?.let { LoanChange(kind, it) }
 }
 
 internal fun AmendLoanApplicationRequest.toCommand(id: UUID): AmendLoanApplicationCommand {
@@ -284,6 +315,8 @@ internal fun LoanApplication.toResponse() =
     LoanApplicationResponse(
         id = id,
         applicationNumber = number,
+        kind = kind,
+        changesLoanId = change?.loanId,
         memberId = memberId,
         branchId = branchId,
         loanProductVersionId = productVersionId,

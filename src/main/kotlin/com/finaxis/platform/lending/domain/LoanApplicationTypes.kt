@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.domain
 
 import java.math.BigDecimal
+import java.util.UUID
 
 /** Where an application came from. Members who apply by themselves come with epic #911. */
 enum class LoanApplicationOrigin {
@@ -12,6 +13,40 @@ enum class LoanApplicationOrigin {
 enum class LoanApplicationKind {
     /** A loan of its own. */
     NEW,
+
+    /** More money on a product the member has a loan of; the new loan pays the earlier one off. */
+    TOP_UP,
+
+    /** A loan on other terms that pays an earlier one off. */
+    REFINANCE,
+
+    /** Other instalments for a running loan. */
+    RESCHEDULE,
+
+    /** Other instalments for a running loan, with what is overdue added to its principal. */
+    RESTRUCTURE,
+    ;
+
+    /** Whether it becomes a loan of its own that pays an earlier one off. */
+    val replaces: Boolean get() = this == TOP_UP || this == REFINANCE
+
+    /** Whether it gives a running loan another schedule and pays nothing out. */
+    val reschedules: Boolean get() = this == RESCHEDULE || this == RESTRUCTURE
+}
+
+/** The running loan that an application of any kind but `NEW` is about (ADR 0069 N13). */
+data class LoanChange(
+    val kind: LoanApplicationKind,
+    val loanId: UUID,
+) {
+    init {
+        require(kind != LoanApplicationKind.NEW) { "A new loan changes none." }
+    }
+
+    /** What the approval policy goes by: the rules of a regulator ask who agreed to it. */
+    val flag: LoanFlag
+        get() =
+            if (kind == LoanApplicationKind.TOP_UP) LoanFlag.TOP_UP else LoanFlag.RESTRUCTURE
 }
 
 /** Whether the applicant is married. */

@@ -13,6 +13,7 @@ import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
 import com.finaxis.platform.lending.application.accounts.runningSchedule
+import com.finaxis.platform.lending.domain.LoanChange
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanStatus
 import com.finaxis.platform.lending.domain.RunningLoans
@@ -138,16 +139,24 @@ class JooqLoanAccountStore(
         memberId: UUID,
         productVersionId: UUID,
         today: LocalDate,
+        except: LoanChange?,
     ): RunningLoans {
         val loans =
             dsl.selectLoans().where(activeOf(organisationId, memberId)).fetch(::toLoanAccount)
+        val staying =
+            activeOf(organisationId, memberId)
+                .and(except?.let { LOAN_ACCOUNT.ID.ne(it.loanId) } ?: DSL.noCondition())
+        val rescheduled = except?.takeIf { it.kind.reschedules }?.loanId
         return RunningLoans(
-            outstanding = loans.sumOf { it.position.owed.principal },
-            monthlyInstalments = heaviestMonths(organisationId, memberId, today),
-            ofProduct = ofProduct(organisationId, memberId, productVersionId),
+            outstanding =
+                loans.filter { it.id != except?.loanId }.sumOf { it.position.owed.principal },
+            monthlyInstalments = heaviestMonths(staying, today),
+            ofProduct = ofProduct(staying, productVersionId),
             // Not what the daily run last found: it may be behind the business date.
             inDefault =
-                loans.any { LoanDues.on(it, runningSchedule(it), today).daysPastDue > 0 },
+                loans.filter { it.id != rescheduled }.any {
+                    LoanDues.on(it, runningSchedule(it), today).daysPastDue > 0
+                },
         )
     }
 
@@ -177,8 +186,7 @@ class JooqLoanAccountStore(
 
     /** The most that each loan still asks for in one calendar month, added up. */
     private fun heaviestMonths(
-        organisationId: UUID,
-        memberId: UUID,
+        loans: Condition,
         today: LocalDate,
     ): BigDecimal {
         val month = DSL.trunc(LOAN_SCHEDULE_LINE.DUE_ON, DatePart.MONTH)
@@ -195,7 +203,7 @@ class JooqLoanAccountStore(
             .on(LOAN_SCHEDULE_LINE.ORGANISATION_ID.eq(LOAN_ACCOUNT.ORGANISATION_ID))
             .and(LOAN_SCHEDULE_LINE.LOAN_ACCOUNT_ID.eq(LOAN_ACCOUNT.ID))
             .and(LOAN_SCHEDULE_LINE.SCHEDULE_VERSION.eq(LOAN_ACCOUNT.SCHEDULE_VERSION))
-            .where(activeOf(organisationId, memberId))
+            .where(loans)
             .and(LOAN_SCHEDULE_LINE.DUE_ON.ge(today))
             .groupBy(LOAN_ACCOUNT.ID, month)
             .fetchGroups(LOAN_ACCOUNT.ID, due)
@@ -204,8 +212,7 @@ class JooqLoanAccountStore(
     }
 
     private fun ofProduct(
-        organisationId: UUID,
-        memberId: UUID,
+        loans: Condition,
         productVersionId: UUID,
     ): Int {
         val asked = LOAN_PRODUCT_VERSION.`as`("asked")
@@ -219,7 +226,7 @@ class JooqLoanAccountStore(
                 .join(asked)
                 .on(asked.ORGANISATION_ID.eq(LOAN_PRODUCT_VERSION.ORGANISATION_ID))
                 .and(asked.LOAN_PRODUCT_ID.eq(LOAN_PRODUCT_VERSION.LOAN_PRODUCT_ID))
-                .where(activeOf(organisationId, memberId))
+                .where(loans)
                 .and(asked.ID.eq(productVersionId)),
         )
     }

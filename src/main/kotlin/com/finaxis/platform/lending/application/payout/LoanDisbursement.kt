@@ -53,7 +53,8 @@ data class LoanDisbursement(
 data class NewLoanDisbursement(
     val id: UUID,
     val amounts: DisbursedAmounts,
-    val route: PayoutRoute,
+    /** Null when nothing was left for the member. */
+    val route: PayoutRoute?,
     val authorisedBy: UUID,
 )
 

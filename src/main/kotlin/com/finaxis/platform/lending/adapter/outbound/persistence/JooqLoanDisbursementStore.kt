@@ -39,9 +39,9 @@ class JooqLoanDisbursementStore(
         row.chargesAmount = new.amounts.charges
         row.clearedAmount = new.amounts.cleared
         row.netAmount = new.amounts.net
-        row.channel = new.route.channel.name
-        row.depositAccountId = new.route.depositAccountId
-        row.payoutId = new.route.payoutId
+        row.channel = new.route?.channel?.name
+        row.depositAccountId = new.route?.depositAccountId
+        row.payoutId = new.route?.payoutId
         row.authorisedBy = new.authorisedBy
         row.status = LoanDisbursementStatus.PAID.name
         row.createdAt = now

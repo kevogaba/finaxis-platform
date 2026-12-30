@@ -154,6 +154,7 @@ class ProbeSender(
                 "deposits.hold_account_unknown",
                 "deposits.product_unknown",
                 "iam.authority_limit_user_not_member",
+                "lending.changed_loan_invalid",
                 "lending.offset_not_waiting",
                 "lending.product_not_found",
                 "payments.reconciliation_journal_unknown",

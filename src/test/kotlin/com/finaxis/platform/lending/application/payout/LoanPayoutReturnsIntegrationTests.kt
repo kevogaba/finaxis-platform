@@ -151,6 +151,33 @@ class LoanPayoutReturnsIntegrationTests(
     }
 
     @Test
+    fun `the loan that a returned payout had cleared runs again`() {
+        val at = fixture.office { topUpAllowed = true }
+        val payer = fixture.payer(at)
+        val old = fixture.accepted(at)
+        val oldLoan = pay(at, old.id, payer).loanAccountId!!
+        val new =
+            fixture.accepted(
+                at,
+                old.member,
+                mapOf("amount" to "80000.00"),
+                fixture.about("TOP_UP", oldLoan),
+            )
+        val paid = pay(at, new.id, payer)
+        assertAmount("30000", paid.netAmount)
+        assertEquals("CLOSED", loan(oldLoan).status)
+
+        giveBack(at, new, paid)
+
+        assertEquals("CANCELLED", loan(paid.loanAccountId!!).status)
+        assertEquals("ACTIVE", loan(oldLoan).status)
+        assertOwed("50000", oldLoan)
+        assertEquals("ACCEPTED", application(new.id).status)
+        assertAmount("30000", pay(at, new.id, payer).netAmount)
+        assertEquals("CLOSED", loan(oldLoan).status)
+    }
+
+    @Test
     fun `a payout and its undoing are there together or not at all`() {
         val at = fixture.office()
         fixture.charge(at) { value = BigDecimal("2") }

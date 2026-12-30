@@ -18,6 +18,8 @@ data class LoanStanding(
     /** The due date of the oldest instalment that is not paid; null when none is late. */
     val pastDueSince: LocalDate?,
     val daysPastDue: Int,
+    /** How often a decision gave it another schedule (#615). */
+    val timesRescheduled: Int,
 ) {
     override fun toString(): String = "LoanStanding(loanId=$loanId, daysPastDue=$daysPastDue)"
 }
