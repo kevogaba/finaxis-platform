@@ -6,6 +6,7 @@ import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.deposits.application.account.ContributionPlan
 import com.finaxis.platform.deposits.application.account.DepositAccount
 import com.finaxis.platform.deposits.application.account.DepositAccountRequest
+import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositMovement
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
@@ -125,6 +126,23 @@ object DepositAuditCommands {
                 },
         )
 
+    /** An act of a lender on the pledge [hold] of [account]; never how much. */
+    fun hold(
+        action: String,
+        actorId: UUID,
+        account: DepositAccount,
+        hold: DepositHold,
+    ): AuditCommand =
+        aboutAccount(
+            action,
+            actorId,
+            account,
+            mapOf(
+                "depositHoldId" to hold.id.toString(),
+                "holdKind" to hold.kind.name,
+            ),
+        )
+
     /**
      * An act on [request]. It succeeded unless [refusalCode] says why not; it is marked when the
      * person who asked also approved (N13).
@@ -150,6 +168,7 @@ object DepositAuditCommands {
                     put("depositAccountId", request.depositAccountId.toString())
                     put("kind", request.kind.name)
                     put("status", request.status.name)
+                    request.holdId?.let { put("depositHoldId", it.toString()) }
                     if (request.selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },

@@ -7,6 +7,7 @@ import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositAccountMutationResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositAccountRequestMutationResponse
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositHoldResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositMovementResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.OpenSavingsAccountRequest
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.RequestDepositAccountActRequest
@@ -230,12 +231,42 @@ class SavingsAccountController(
         )
     }
 
+    /** Lists what holds money in one account, those in force first. */
+    @GetMapping("/{savings_account_id}/holds")
+    @Operation(
+        summary = "List the holds on a savings account",
+        description =
+            "Lists loan pledges, guarantees and legal orders, those in force first. Requires " +
+                "`savings.view` at the account's branch.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Hold page"),
+        ApiResponse(responseCode = "400", description = "The page or size is out of range"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No account has this id; only a tenant-wide caller is told so",
+        ),
+    )
+    fun holds(
+        @PathVariable("savings_account_id") accountId: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<DepositHoldResponse> {
+        val result = reads.holds(DepositCaller.tenant(), SavingsPolicy, accountId, page, size)
+        return apiPageOf(
+            items = result.page.items.map { it.toResponse(result.account.currencyCode) },
+            number = page,
+            size = size,
+            totalItems = result.page.totalItems,
+        )
+    }
+
     /** Asks for an act that a second person approves. */
     @PostMapping("/{savings_account_id}/requests")
     @PreAuthorize("hasAuthority('${DepositPermissions.SAVINGS_MAINTAIN}')")
     @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
     @Operation(
-        summary = "Ask to freeze or release a savings account",
+        summary = "Ask to freeze, hold or release a savings account",
         description =
             "Records the request; the account stays as it is until it is approved. Requires " +
                 "`savings.maintain` at the account's branch.",
@@ -266,7 +297,10 @@ class SavingsAccountController(
             responseCode = "409",
             description = "It cannot be done to the account now, or a request already waits",
         ),
-        ApiResponse(responseCode = "422", description = "The reason is missing or too long"),
+        ApiResponse(
+            responseCode = "422",
+            description = "The reason or what the kind of request needs is missing or invalid",
+        ),
     )
     fun request(
         @PathVariable("savings_account_id") accountId: UUID,
@@ -277,7 +311,7 @@ class SavingsAccountController(
                 DepositCaller.tenant(),
                 SavingsPolicy,
                 accountId,
-                checkNotNull(request.kind),
+                request.toAct(),
                 request.reason,
             ).let { ResponseEntity.status(HttpStatus.CREATED).body(it.toMutationResponse()) }
 }

@@ -576,6 +576,12 @@ movements, never stored; `DepositPayouts` (the `PayoutSource`; #595 dispatches);
 `DepositTransferService`, `savings.transfer` at the source branch, `SERIALIZABLE`, final):
 **nothing leaves BOSA** (`FamilyPolicy.transferTo`), and another member's savings are reached only
 where the pack's `member_to_member_transfer_allowed` (in no pack version yet) says so.
+#590 built the holds (`V128`): the ports `DepositHolds` (`MANDATORY`; lending places, lowers and
+ends a pledge in its own transaction, all of a loan's in one call, one pledge for each obligation)
+and `DepositPositions` (what a member has, each family apart). A legal hold is two more kinds of
+account request, with the switch `require_maker_checker_for_deposit_holds`. **What may leave an
+account is `DepositAccount.available`, never its balance**; a change of a hold moves the account's
+`row_version`, so a new write of holds goes through `DepositHoldStore`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2258,6 +2264,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`HIGH`, `…009`), the same three `savings.*` (`…010` to `…012`) and `savings.transfer` (`HIGH`,
   `…013`), `TENANT` scope, held by the administrators only. The catalogue is now 209 codes, 208
   `ACTIVE`. `DepositAccountPermissionMigrationTests` re-runs the permission section.
+- `V128__deposit_holds.sql` — **one table, three columns, no permission, no trigger** (#590,
+  ADR 0068 D7, N9): `deposit_hold` (`ACTIVE`, `RELEASED`, `OFFSET`; one active pledge for each kind
+  and obligation in the tenant, one active legal hold for each order and account) and the kinds
+  `PLACE_HOLD` and `RELEASE_HOLD` of `deposit_account_request`, with the order's amount, its
+  reference and the hold. The application role holds `SELECT, INSERT` and a column-level `UPDATE`
+  of what an act changes and of the order's reference, which erasure overwrites.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2396,6 +2408,7 @@ permissions).
 `V125` is the revocation of a reference rate and the reason of a retired tolerance (five columns).
 `V126` is the deposit products and the BOSA control class (two tables, six permissions).
 `V127` is the deposit accounts, their movements and requests (five tables, seven permissions).
+`V128` is the holds on deposit accounts (one table, three columns).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

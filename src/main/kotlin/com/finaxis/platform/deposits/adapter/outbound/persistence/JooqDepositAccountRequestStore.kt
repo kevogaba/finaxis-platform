@@ -1,14 +1,17 @@
 package com.finaxis.platform.deposits.adapter.outbound.persistence
 
 import com.finaxis.platform.deposits.application.account.DepositAccount
+import com.finaxis.platform.deposits.application.account.DepositAccountAct
 import com.finaxis.platform.deposits.application.account.DepositAccountRequest
 import com.finaxis.platform.deposits.application.account.DepositAccountRequestStore
+import com.finaxis.platform.deposits.application.account.LegalOrder
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositRequestKind
 import com.finaxis.platform.deposits.domain.DepositRequestStatus
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT_REQUEST
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Record
@@ -24,7 +27,7 @@ class JooqDepositAccountRequestStore(
 ) : DepositAccountRequestStore {
     override fun insert(
         account: DepositAccount,
-        kind: DepositRequestKind,
+        act: DepositAccountAct,
         requestedBy: UUID,
         reason: String,
     ): DepositAccountRequest? {
@@ -34,7 +37,10 @@ class JooqDepositAccountRequestStore(
                 .insertInto(DEPOSIT_ACCOUNT_REQUEST)
                 .set(DEPOSIT_ACCOUNT_REQUEST.ORGANISATION_ID, account.organisationId)
                 .set(DEPOSIT_ACCOUNT_REQUEST.DEPOSIT_ACCOUNT_ID, account.id)
-                .set(DEPOSIT_ACCOUNT_REQUEST.KIND, kind.name)
+                .set(DEPOSIT_ACCOUNT_REQUEST.KIND, act.kind.name)
+                .set(DEPOSIT_ACCOUNT_REQUEST.HOLD_AMOUNT, act.order?.amount)
+                .set(DEPOSIT_ACCOUNT_REQUEST.HOLD_REFERENCE, act.order?.reference)
+                .set(DEPOSIT_ACCOUNT_REQUEST.DEPOSIT_HOLD_ID, act.holdId)
                 .set(DEPOSIT_ACCOUNT_REQUEST.STATUS, DepositRequestStatus.PENDING.name)
                 .set(DEPOSIT_ACCOUNT_REQUEST.REQUEST_REASON, reason)
                 .set(DEPOSIT_ACCOUNT_REQUEST.REQUESTED_BY, requestedBy)
@@ -68,6 +74,7 @@ class JooqDepositAccountRequestStore(
         to: DepositRequestStatus,
         actorId: UUID,
         reason: String?,
+        holdId: UUID?,
     ): Boolean {
         val self = to == DepositRequestStatus.APPROVED && request.requestedBy == actorId
         val now = DSL.currentOffsetDateTime()
@@ -78,6 +85,7 @@ class JooqDepositAccountRequestStore(
             .set(DEPOSIT_ACCOUNT_REQUEST.DECIDED_AT, now)
             .set(DEPOSIT_ACCOUNT_REQUEST.DECISION_REASON, reason)
             .set(DEPOSIT_ACCOUNT_REQUEST.SELF_APPROVED, self)
+            .set(DEPOSIT_ACCOUNT_REQUEST.DEPOSIT_HOLD_ID, holdId ?: request.holdId)
             .set(DEPOSIT_ACCOUNT_REQUEST.UPDATED_AT, now)
             .set(DEPOSIT_ACCOUNT_REQUEST.UPDATED_BY, actorId)
             .set(DEPOSIT_ACCOUNT_REQUEST.ROW_VERSION, DEPOSIT_ACCOUNT_REQUEST.ROW_VERSION.plus(1))
@@ -132,10 +140,14 @@ internal fun DSLContext.selectAccountRequests(
         DEPOSIT_ACCOUNT.ACCOUNT_NUMBER,
         DEPOSIT_ACCOUNT.MEMBER_ID,
         DEPOSIT_ACCOUNT.BRANCH_ID,
+        DEPOSIT_PRODUCT.CURRENCY_CODE,
     ).from(DEPOSIT_ACCOUNT_REQUEST)
         .join(DEPOSIT_ACCOUNT)
         .on(DEPOSIT_ACCOUNT.ORGANISATION_ID.eq(DEPOSIT_ACCOUNT_REQUEST.ORGANISATION_ID))
         .and(DEPOSIT_ACCOUNT.ID.eq(DEPOSIT_ACCOUNT_REQUEST.DEPOSIT_ACCOUNT_ID))
+        .join(DEPOSIT_PRODUCT)
+        .on(DEPOSIT_PRODUCT.ORGANISATION_ID.eq(DEPOSIT_ACCOUNT.ORGANISATION_ID))
+        .and(DEPOSIT_PRODUCT.ID.eq(DEPOSIT_ACCOUNT.DEPOSIT_PRODUCT_ID))
         .where(DEPOSIT_ACCOUNT_REQUEST.ORGANISATION_ID.eq(organisationId))
         .and(condition)
 
@@ -148,7 +160,9 @@ internal fun Record.toAccountRequest() =
         accountNumber = checkNotNull(get(DEPOSIT_ACCOUNT.ACCOUNT_NUMBER)),
         memberId = checkNotNull(get(DEPOSIT_ACCOUNT.MEMBER_ID)),
         branchId = checkNotNull(get(DEPOSIT_ACCOUNT.BRANCH_ID)),
-        kind = DepositRequestKind.valueOf(checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.KIND))),
+        currencyCode = checkNotNull(get(DEPOSIT_PRODUCT.CURRENCY_CODE)),
+        act = toAccountAct(),
+        holdId = get(DEPOSIT_ACCOUNT_REQUEST.DEPOSIT_HOLD_ID),
         status = DepositRequestStatus.valueOf(checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.STATUS))),
         requestReason = checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.REQUEST_REASON)),
         requestedBy = checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.REQUESTED_BY)),
@@ -159,3 +173,17 @@ internal fun Record.toAccountRequest() =
         selfApproved = checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.SELF_APPROVED)),
         rowVersion = checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.ROW_VERSION)),
     )
+
+private fun Record.toAccountAct(): DepositAccountAct {
+    val kind = DepositRequestKind.valueOf(checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.KIND)))
+    return DepositAccountAct(
+        kind = kind,
+        order =
+            get(DEPOSIT_ACCOUNT_REQUEST.HOLD_AMOUNT)?.let {
+                LegalOrder(it, checkNotNull(get(DEPOSIT_ACCOUNT_REQUEST.HOLD_REFERENCE)))
+            },
+        holdId =
+            get(DEPOSIT_ACCOUNT_REQUEST.DEPOSIT_HOLD_ID)
+                ?.takeIf { kind == DepositRequestKind.RELEASE_HOLD },
+    )
+}

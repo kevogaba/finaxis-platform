@@ -487,6 +487,11 @@ object SegregationBodySamples {
                     }
                     """.trimIndent(),
                 ),
+            // A release names the hold it ends (#590).
+            "POST /api/{version}/deposits/bosa-accounts/{bosa_account_id}/requests" to
+                listOf(releaseHold("BOSA_HOLD")),
+            "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/requests" to
+                listOf(releaseHold("SAVINGS_HOLD")),
             "POST /api/{version}/suspense-items/{suspense_item_id}/resolutions" to
                 listOf(
                     """
@@ -610,4 +615,7 @@ object SegregationBodySamples {
     private const val ACCOUNT_MAPPING_AMEND_ROUTE =
         "PATCH /api/{version}/accounting/account-mapping-sets/{id}"
     private const val INVITE_USER_ROUTE = "POST /api/{version}/tenant/users"
+
+    private fun releaseHold(hold: String): String =
+        """{"kind": "RELEASE_HOLD", "deposit_hold_id": "{{$hold}}", "reason": "Segregation"}"""
 }

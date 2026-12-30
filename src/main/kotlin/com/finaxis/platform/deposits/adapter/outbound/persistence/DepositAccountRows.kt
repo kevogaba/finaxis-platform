@@ -5,23 +5,49 @@ import com.finaxis.platform.deposits.application.account.DepositMovement
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
 import com.finaxis.platform.deposits.domain.DepositFamily
+import com.finaxis.platform.deposits.domain.DepositHoldKind
+import com.finaxis.platform.deposits.domain.DepositHoldStatus
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.DepositTarget
+import com.finaxis.platform.deposits.domain.HeldMoney
 import com.finaxis.platform.deposits.domain.InterestRoute
 import com.finaxis.platform.jooq.tables.records.DepositMovementRecord
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.Record
 import org.jooq.SelectConditionStep
 import org.jooq.impl.DSL
+import java.math.BigDecimal
 import java.util.UUID
 
 private val REVERSED_BY = DEPOSIT_MOVEMENT.`as`("reversed_by")
+private val PLEDGED =
+    heldOfAccount(DEPOSIT_HOLD.HOLD_KIND.ne(DepositHoldKind.LEGAL.name), "pledged")
+private val ORDERED =
+    heldOfAccount(DEPOSIT_HOLD.HOLD_KIND.eq(DepositHoldKind.LEGAL.name), "ordered")
+
+/** What the `ACTIVE` holds of [kinds] add up to for the account of the row. */
+private fun heldOfAccount(
+    kinds: Condition,
+    alias: String,
+): Field<BigDecimal> =
+    DSL
+        .field(
+            DSL
+                .select(DSL.coalesce(DSL.sum(DEPOSIT_HOLD.AMOUNT), DSL.inline(BigDecimal.ZERO)))
+                .from(DEPOSIT_HOLD)
+                .where(DEPOSIT_HOLD.ORGANISATION_ID.eq(DEPOSIT_ACCOUNT.ORGANISATION_ID))
+                .and(DEPOSIT_HOLD.DEPOSIT_ACCOUNT_ID.eq(DEPOSIT_ACCOUNT.ID))
+                .and(DEPOSIT_HOLD.STATUS.eq(DepositHoldStatus.ACTIVE.name))
+                .and(kinds),
+        ).`as`(alias)
 
 /** Accounts with their product and balance, scoped to one tenant; their envelopes stay behind. */
 internal fun DSLContext.selectDepositAccounts(
@@ -52,6 +78,8 @@ internal fun DSLContext.selectDepositAccounts(
         DEPOSIT_BALANCE.LEDGER_BALANCE,
         DEPOSIT_BALANCE.ACCRUED_INTEREST,
         DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON,
+        PLEDGED,
+        ORDERED,
     ).from(DEPOSIT_ACCOUNT)
         .join(DEPOSIT_PRODUCT)
         .on(DEPOSIT_PRODUCT.ORGANISATION_ID.eq(DEPOSIT_ACCOUNT.ORGANISATION_ID))
@@ -88,11 +116,15 @@ internal fun Record.toDepositAccount() =
         closedOn = get(DEPOSIT_ACCOUNT.CLOSED_ON),
         ledgerBalance = checkNotNull(get(DEPOSIT_BALANCE.LEDGER_BALANCE)),
         accruedInterest = checkNotNull(get(DEPOSIT_BALANCE.ACCRUED_INTEREST)),
+        held = HeldMoney(checkNotNull(get(PLEDGED)), checkNotNull(get(ORDERED))),
         lastMemberActivityOn = get(DEPOSIT_BALANCE.LAST_MEMBER_ACTIVITY_ON),
         rowVersion = checkNotNull(get(DEPOSIT_ACCOUNT.ROW_VERSION)),
     )
 
-/** The one account that [condition] names, locked with its balance, or null. */
+/**
+ * The one account that [condition] names, locked with its balance, or null. It is read again once
+ * it is held: a statement that waited for the lock read the holds as they were before it waited.
+ */
 internal fun DSLContext.lockDepositAccount(
     organisationId: UUID,
     condition: Condition,
@@ -100,7 +132,11 @@ internal fun DSLContext.lockDepositAccount(
     selectDepositAccounts(organisationId, condition)
         .forUpdate()
         .of(DEPOSIT_ACCOUNT, DEPOSIT_BALANCE)
-        .fetchOne { it.toDepositAccount() }
+        .fetchOne(DEPOSIT_ACCOUNT.ID)
+        ?.let { id ->
+            selectDepositAccounts(organisationId, DEPOSIT_ACCOUNT.ID.eq(id))
+                .fetchOne { it.toDepositAccount() }
+        }
 
 /** Movements, each with the movement that reversed it, scoped to one tenant. */
 internal fun DSLContext.selectDepositMovements(

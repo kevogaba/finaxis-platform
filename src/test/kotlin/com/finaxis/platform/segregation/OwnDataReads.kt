@@ -108,11 +108,15 @@ internal object OwnDataReads {
                 ResourceKind.BOSA_MOVEMENT,
             "GET /api/{version}/deposits/bosa-accounts/{bosa_account_id}/contribution-plans" to
                 ResourceKind.BOSA_CONTRIBUTION_PLAN,
+            "GET /api/{version}/deposits/bosa-accounts/{bosa_account_id}/holds" to
+                ResourceKind.BOSA_HOLD,
             "GET /api/{version}/deposits/bosa-account-requests" to
                 ResourceKind.BOSA_ACCOUNT_REQUEST,
             "GET /api/{version}/deposits/savings-accounts" to ResourceKind.SAVINGS_ACCOUNT,
             "GET /api/{version}/deposits/savings-accounts/{savings_account_id}/movements" to
                 ResourceKind.SAVINGS_MOVEMENT,
+            "GET /api/{version}/deposits/savings-accounts/{savings_account_id}/holds" to
+                ResourceKind.SAVINGS_HOLD,
             "GET /api/{version}/deposits/savings-account-requests" to
                 ResourceKind.SAVINGS_ACCOUNT_REQUEST,
             "GET /api/{version}/share-accounts" to ResourceKind.SHARE_ACCOUNT,

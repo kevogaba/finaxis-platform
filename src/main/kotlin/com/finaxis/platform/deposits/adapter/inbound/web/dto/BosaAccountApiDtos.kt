@@ -10,6 +10,7 @@ import com.finaxis.platform.deposits.domain.InterestRoute
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -51,6 +52,11 @@ data class BosaAccountResponse(
     val currencyCode: String,
     @field:Schema(example = "25000.00")
     val balance: String,
+    @field:Schema(
+        example = "20000.00",
+        description = "The balance less what is held; zero when a legal order names more.",
+    )
+    val availableBalance: String,
     @field:Schema(description = "Null while the by-laws' default applies.")
     val interestRoute: InterestRoute?,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
@@ -75,6 +81,7 @@ internal fun DepositAccount.toBosaResponse() =
         status = status,
         currencyCode = currencyCode,
         balance = ledgerBalance.inCurrency(currencyCode),
+        availableBalance = available.max(BigDecimal.ZERO).inCurrency(currencyCode),
         interestRoute = interestRoute,
         openedOn = openedOn,
         closedOn = closedOn,

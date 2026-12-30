@@ -4,6 +4,7 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT_REQUEST
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import org.jooq.DSLContext
 import java.math.BigDecimal
@@ -11,8 +12,9 @@ import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * Plants one member's deposit account and savings account (#588), each with a movement and a
- * PENDING request, as rows: money comes in through a receipt, which says nothing about segregation.
+ * Plants one member's deposit account and savings account (#588), each with a movement, a
+ * legal hold and a PENDING request, as rows: money comes in through a receipt, which says
+ * nothing about segregation.
  */
 internal class DepositAccountSeeder(
     private val dsl: DSLContext,
@@ -30,9 +32,11 @@ internal class DepositAccountSeeder(
             ResourceKind.BOSA_ACCOUNT to bosa,
             ResourceKind.BOSA_MOVEMENT to movement(holder, bosa, "BOSA"),
             ResourceKind.BOSA_CONTRIBUTION_PLAN to plan(holder, bosa),
+            ResourceKind.BOSA_HOLD to hold(holder, bosa),
             ResourceKind.BOSA_ACCOUNT_REQUEST to request(holder, bosa),
             ResourceKind.SAVINGS_ACCOUNT to savings,
             ResourceKind.SAVINGS_MOVEMENT to movement(holder, savings, "FOSA"),
+            ResourceKind.SAVINGS_HOLD to hold(holder, savings),
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
         )
     }
@@ -108,6 +112,25 @@ internal class DepositAccountSeeder(
             .set(DEPOSIT_CONTRIBUTION_PLAN.CREATED_AT, now)
             .set(DEPOSIT_CONTRIBUTION_PLAN.CREATED_BY, holder.admin)
             .returning(DEPOSIT_CONTRIBUTION_PLAN.ID)
+            .fetchSingle()
+            .id!!
+
+    private fun hold(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(DEPOSIT_HOLD)
+            .set(DEPOSIT_HOLD.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_HOLD.DEPOSIT_ACCOUNT_ID, account)
+            .set(DEPOSIT_HOLD.HOLD_KIND, "LEGAL")
+            .set(DEPOSIT_HOLD.AMOUNT, BigDecimal.TEN)
+            .set(DEPOSIT_HOLD.OBLIGATION_REFERENCE, holder.marker)
+            .set(DEPOSIT_HOLD.STATUS, "ACTIVE")
+            .set(DEPOSIT_HOLD.CREATED_AT, now)
+            .set(DEPOSIT_HOLD.CREATED_BY, holder.admin)
+            .set(DEPOSIT_HOLD.UPDATED_AT, now)
+            .returning(DEPOSIT_HOLD.ID)
             .fetchSingle()
             .id!!
 

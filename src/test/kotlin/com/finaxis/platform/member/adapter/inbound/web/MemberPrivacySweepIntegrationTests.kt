@@ -785,6 +785,7 @@ class MemberPrivacySweepIntegrationTests
                     "deposit:child-born" to PrivacySweepDeposits.CHILD_BORN,
                     "deposit:request" to PrivacySweepDeposits.REQUEST_REASON,
                     "deposit:request-refused" to PrivacySweepDeposits.REQUEST_REFUSAL,
+                    "deposit:order" to PrivacySweepDeposits.LEGAL_ORDER,
                     "planted" to PLANTED,
                     "planted-bytes" to PLANTED_BYTES,
                 )
@@ -815,7 +816,8 @@ class MemberPrivacySweepIntegrationTests
                     "public.data_subject_request" to listOf("reason:privacy"),
                     "public.deposit_account" to listOf("deposit:name"),
                     "public.deposit_account_request" to
-                        listOf("deposit:request", "deposit:request-refused"),
+                        listOf("deposit:order", "deposit:request", "deposit:request-refused"),
+                    "public.deposit_hold" to listOf("deposit:order"),
                     "public.member" to
                         listOf(
                             "name:first",

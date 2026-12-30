@@ -308,12 +308,14 @@ there is nothing to take it from.
 
 - `deposit_hold` is unique on its obligation reference for as long as it is active, across accounts:
   a pledge backs one obligation. The available balance is worked out, never stored.
-- `LOAN_COLLATERAL` and `GUARANTEE_LIEN` are placed and released only through the port
-  `DepositHold`, in the lender's transaction. `LEGAL` is placed and released by staff with a second
-  person. `UNCLEARED` is not used: a cheque's money is not credited until it clears (ADR 0067 M12).
+- `LOAN_COLLATERAL` and `GUARANTEE_LIEN` are placed, lowered and released only through the port
+  `DepositHolds`, in the lender's transaction. `LEGAL` is placed and released by staff: it is one
+  more kind of account request (N13), asked with `maintain` and approved by a second person with
+  `approve`, and nothing is held before the approval. `UNCLEARED` is not used: a cheque's money is not credited until it clears (ADR 0067 M12).
   The kind stays in the list for a channel that credits first.
 - A hold for more than is available is refused. A legal order alone may hold more than there is,
-  because it also catches what arrives later.
+  because it also catches what arrives later. It does not stop a mistaken receipt from being undone:
+  that money was never the member's. A pledge does stop it.
 - A held account still takes credits and earns interest.
 
 ### N10. Dormancy and unclaimed money (O7; amends D11)
@@ -366,7 +368,7 @@ there is nothing to take it from.
 
 - `deposits` depends on `accounting`, `member`, `regulatory::policy`, `shares` (for
   `DividendPayout`) and `common`, never on `payments`. Its base package holds what E6 needs
-  (`DepositPosition`, `DepositHold`, `DepositOffsets`) and the ports `iam` and `lifecycle`
+  (`DepositPositions`, `DepositHolds`, `DepositOffsets`) and the ports `iam` and `lifecycle`
   implement.
 - BIAN 14.0.0 publishes **Savings Account** and **Term Deposit** (checked 2026-12-27). Both are
   adapted: BIAN has no domain for a deposit that backs loans and cannot be withdrawn.

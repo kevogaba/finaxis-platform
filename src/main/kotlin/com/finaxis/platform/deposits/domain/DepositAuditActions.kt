@@ -50,6 +50,15 @@ object DepositAuditActions {
     /** Money moved from one account to another; each account has its own row. */
     const val MOVEMENT_TRANSFER = "deposit_movement.transfer"
 
+    /** Money of an account was pledged; a legal order's record is its request. */
+    const val HOLD_PLACE = "deposit_hold.place"
+
+    /** A pledge was lowered. */
+    const val HOLD_LOWER = "deposit_hold.lower"
+
+    /** A pledge was ended. */
+    const val HOLD_RELEASE = "deposit_hold.release"
+
     /** A movement was undone. */
     const val MOVEMENT_REVERSE = "deposit_movement.reverse"
 }

@@ -8,6 +8,7 @@ import com.finaxis.platform.deposits.domain.DepositBeneficiary
 import com.finaxis.platform.deposits.domain.DepositFamily
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.DepositTarget
+import com.finaxis.platform.deposits.domain.HeldMoney
 import com.finaxis.platform.deposits.domain.InterestRoute
 import java.math.BigDecimal
 import java.time.Instant
@@ -39,10 +40,15 @@ data class DepositAccount(
     val dormantSince: LocalDate?,
     val closedOn: LocalDate?,
     val ledgerBalance: BigDecimal,
+    /** What holds keep in the account. */
+    val held: HeldMoney,
     val accruedInterest: BigDecimal,
     val lastMemberActivityOn: LocalDate?,
     val rowVersion: Long,
 ) {
+    /** The balance less everything held; below zero while a legal order names more than it. */
+    val available: BigDecimal get() = ledgerBalance - held.total
+
     override fun toString(): String = "DepositAccount(id=$id, status=$status)"
 }
 

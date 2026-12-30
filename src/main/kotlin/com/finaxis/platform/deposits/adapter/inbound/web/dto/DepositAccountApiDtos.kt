@@ -2,14 +2,21 @@ package com.finaxis.platform.deposits.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.deposits.application.account.DepositAccount
+import com.finaxis.platform.deposits.application.account.DepositAccountAct
 import com.finaxis.platform.deposits.application.account.DepositAccountRequest
+import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositMovement
+import com.finaxis.platform.deposits.application.account.LegalOrder
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
+import com.finaxis.platform.deposits.domain.DepositHoldKind
+import com.finaxis.platform.deposits.domain.DepositHoldStatus
 import com.finaxis.platform.deposits.domain.DepositMovementType
 import com.finaxis.platform.deposits.domain.DepositRequestKind
 import com.finaxis.platform.deposits.domain.DepositRequestStatus
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Pattern
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -66,13 +73,71 @@ data class RequestDepositAccountActRequest(
     @field:NotNull
     @field:Schema(
         description =
-            "FREEZE stops money leaving the account and UNFREEZE releases it. The other kinds " +
-                "are not possible yet.",
+            "FREEZE stops money leaving the account and UNFREEZE releases it. PLACE_HOLD keeps " +
+                "an amount in it under a legal order and RELEASE_HOLD ends that. The other " +
+                "kinds are not possible yet.",
     )
     val kind: DepositRequestKind?,
+    @field:Valid
+    @field:Schema(description = "Exactly for PLACE_HOLD.")
+    val legalOrder: LegalOrderRequest?,
+    @field:Schema(description = "Exactly for RELEASE_HOLD: the legal hold to end.")
+    val depositHoldId: UUID?,
     @field:Schema(description = "Why: 1 to 500 characters.")
     val reason: String?,
+) {
+    internal fun toAct() =
+        DepositAccountAct(checkNotNull(kind), legalOrder?.toOrder(), depositHoldId)
+
+    override fun toString(): String = "RequestDepositAccountActRequest(kind=$kind)"
+}
+
+/** A legal order to hold money of an account; it may name more than the account has. */
+data class LegalOrderRequest(
+    @field:NotNull
+    @field:Pattern(regexp = AMOUNT_PATTERN)
+    @field:Schema(example = "50000.00")
+    val amount: String?,
+    @field:NotNull
+    @field:Schema(description = "The order's own reference: 1 to 200 characters.")
+    val reference: String?,
+) {
+    internal fun toOrder() =
+        LegalOrder(checkNotNull(amount).toBigDecimal(), checkNotNull(reference))
+
+    override fun toString(): String = "LegalOrderRequest(redacted)"
+}
+
+/** Money of an account that may not leave it; [amount] is a string of [currencyCode]. */
+data class DepositHoldResponse(
+    val id: UUID,
+    val kind: DepositHoldKind,
+    @field:Schema(example = "50000.00")
+    val amount: String,
+    val currencyCode: String,
+    @field:Schema(description = "What it answers for: a loan, a guarantee or a legal order.")
+    val obligationReference: String,
+    val status: DepositHoldStatus,
+    val createdAt: OffsetDateTime,
+    val createdBy: UUID?,
+    val endedAt: OffsetDateTime?,
+    val endedBy: UUID?,
 )
+
+/** The response of one hold of an account in [currencyCode]. */
+internal fun DepositHold.toResponse(currencyCode: String) =
+    DepositHoldResponse(
+        id = id,
+        kind = kind,
+        amount = amount.inCurrency(currencyCode),
+        currencyCode = currencyCode,
+        obligationReference = obligationReference,
+        status = status,
+        createdAt = createdAt.atUtc(),
+        createdBy = createdBy,
+        endedAt = endedAt?.atUtc(),
+        endedBy = endedBy,
+    )
 
 /** The reason of a rejection; the service requires and bounds it. */
 data class DepositRequestReasonRequest(
@@ -88,6 +153,13 @@ data class DepositAccountRequestResponse(
     val memberId: UUID,
     val branchId: UUID,
     val kind: DepositRequestKind,
+    @field:Schema(example = "50000.00", description = "What a legal order holds.")
+    val holdAmount: String?,
+    val currencyCode: String,
+    @field:Schema(description = "The legal order's own reference.")
+    val holdReference: String?,
+    @field:Schema(description = "The legal hold it placed or asks to end.")
+    val depositHoldId: UUID?,
     val status: DepositRequestStatus,
     val requestReason: String,
     val requestedBy: UUID,
@@ -109,6 +181,10 @@ internal fun DepositAccountRequest.toResponse() =
         memberId = memberId,
         branchId = branchId,
         kind = kind,
+        holdAmount = act.order?.amount?.inCurrency(currencyCode),
+        currencyCode = currencyCode,
+        holdReference = act.order?.reference,
+        depositHoldId = holdId,
         status = status,
         requestReason = requestReason,
         requestedBy = requestedBy,

@@ -1,5 +1,6 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.deposits.application.account.MemberPositions
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -29,10 +30,10 @@ class DepositFamilyRuleTests {
     }
 
     @Test
-    fun `only a web adapter picks a policy`() {
+    fun `only a web adapter or an answer for every family picks a policy`() {
         val offenders =
             others
-                .filterNot { it.packageName.startsWith(WEB) }
+                .filterNot { it.packageName.startsWith(WEB) || it.name in BOTH_FAMILIES }
                 .flatMap { owner ->
                     owner.fieldAccessesFromSelf
                         .filter { it.targetOwner.name in POLICIES }
@@ -64,6 +65,8 @@ class DepositFamilyRuleTests {
         const val WEB = "com.finaxis.platform.deposits.adapter.inbound.web"
         const val FAMILY = "$DOMAIN.DepositFamily"
 
+        /** A lending module reads a member's positions of each family side by side. */
+        val BOTH_FAMILIES = setOf(MemberPositions::class.java.name)
         val FAMILIES = setOf("BOSA", "FOSA")
         val POLICIES = setOf("$DOMAIN.BosaPolicy", "$DOMAIN.SavingsPolicy")
         val HOMES = POLICIES + "$DOMAIN.FamilyPolicy" + FAMILY

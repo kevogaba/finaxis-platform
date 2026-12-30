@@ -149,10 +149,13 @@ class DepositMovementService(
         if (positions.movementBySource(account, reversalReference(movement)) != null) {
             conflict(DepositAccountErrors.ALREADY_REVERSED, "The movement is already reversed.")
         }
-        if (account.ledgerBalance < movement.amount) {
+        // A legal order does not keep money that was never the member's; a pledge was relied on.
+        if (movement.amount.signum() > 0 &&
+            account.ledgerBalance - account.held.pledged < movement.amount
+        ) {
             conflict(
                 DepositAccountErrors.REVERSAL_EXCEEDS_BALANCE,
-                "The account no longer holds the money this movement added.",
+                "The account no longer has the money this movement added, or it is pledged.",
             )
         }
         val receipt = ledger.reversal(account, movement, actorId)
@@ -248,10 +251,10 @@ class DepositMovementService(
                 "The product does not let money leave the account on this date.",
             )
         }
-        if (account.ledgerBalance - terms.minimumBalance < command.amount) {
+        if (account.available - terms.minimumBalance < command.amount) {
             conflict(
                 DepositAccountErrors.BALANCE_INSUFFICIENT,
-                "The account does not hold that much above its minimum balance.",
+                "The account does not have that much available above its minimum balance.",
             )
         }
         return terms

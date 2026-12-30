@@ -3298,10 +3298,11 @@ see; `409` `deposits.member_restricted`, `.member_not_eligible`, `.account_not_o
 | `GET /api/v1/deposits/bosa-accounts/{id}/contribution-plans?page&size` | `.view` | `200` page, newest first |
 | `POST /api/v1/deposits/bosa-accounts/{id}/contribution-plans` `{monthly_amount, effective_from}` | `.maintain` | `201`; from the first of this month or of one within a year |
 | `GET /api/v1/deposits/{family}-accounts/{id}/movements?page&size` | `.view` | `200` page, newest first |
-| `POST /api/v1/deposits/{family}-accounts/{id}/requests` `{kind, reason}` | `.maintain` | `201` the `PENDING` request; `FREEZE` or `UNFREEZE` |
+| `POST /api/v1/deposits/{family}-accounts/{id}/requests` `{kind, reason, legal_order, deposit_hold_id}` | `.maintain` | `201` the `PENDING` request; `FREEZE`, `UNFREEZE`, `PLACE_HOLD` with `legal_order` `{amount, reference}`, or `RELEASE_HOLD` with `deposit_hold_id` |
+| `GET /api/v1/deposits/{family}-accounts/{id}/holds?page&size` | `.view` | `200` page, those in force first |
 | `GET /api/v1/deposits/{family}-account-requests?status&page&size` | `.view` | `200` page |
 | `GET /api/v1/deposits/{family}-account-requests/{id}` | `.view` | `200` |
-| `POST /api/v1/deposits/{family}-account-requests/{id}/approve` | `.approve`; not the person who asked, unless the tenant switched `require_maker_checker_for_deposit_accounts` off | `200` |
+| `POST /api/v1/deposits/{family}-account-requests/{id}/approve` | `.approve`; not the person who asked, unless the tenant switched `require_maker_checker_for_deposit_accounts` (for a legal hold `require_maker_checker_for_deposit_holds`) off | `200` |
 | `POST /api/v1/deposits/{family}-account-requests/{id}/reject` `{reason}` | `.approve`; not the person who asked | `200` |
 | `POST /api/v1/deposits/{family}-account-requests/{id}/withdraw` | `.maintain`; the person who asked only | `200` |
 
@@ -3310,6 +3311,11 @@ member's second savings account of a product (`S-M-0001-SAV-2`). `interest_route
 `SAVINGS`, `CASH` or `PAYABLE`. `details.child` `{name, born_on}` is stated exactly for a `CHILDREN`
 product and `details.target` `{amount, target_on}` only for a `TARGET` one. A change answers with no
 typed text; only the reads show a name or a reason. A frozen account still takes money in.
+
+`balance` is what the account has and `available_balance` what is left of it after its holds
+(#590), before the product's minimum. `LOAN_COLLATERAL` and `GUARANTEE_LIEN` holds are placed and
+released by lending, `LEGAL` ones by an approved request; a legal order may name more than there
+is, so `available_balance` can be shown as zero while `balance` is not.
 
 | Status | Code | When |
 | --- | --- | --- |
@@ -3322,6 +3328,8 @@ typed text; only the reads show a name or a reason. A frozen account still takes
 | `409` | `deposits.request_not_possible` | The act does not suit the account's status, or is `REACTIVATE` or `END_TERM`, which come later |
 | `409` | `deposits.request_pending_exists`, `deposits.request_not_pending` | One request waits at a time for an account, and is decided once |
 | `422` | `deposits.product_unknown` | The tenant has no such product of this family |
+| `409` | `deposits.hold_reference_in_use`, `deposits.hold_not_active` | The account is held under this order already; it has no such legal hold in force |
+| `422` | `deposits.request_details_invalid` | The order or the hold is missing, or stated for another kind |
 | `422` | `deposits.account_details_invalid`, `deposits.amount_invalid`, `deposits.plan_start_invalid` | A value the product or the currency does not admit |
 | `422` | `deposits.reason_required`, `deposits.reason_too_long` | A reason is 1 to 500 characters |
 

@@ -63,6 +63,7 @@ val APPLICATION_TABLES =
         "deposit_account_request",
         "deposit_balance",
         "deposit_contribution_plan",
+        "deposit_hold",
         "deposit_movement",
         "deposit_product",
         "deposit_product_version",

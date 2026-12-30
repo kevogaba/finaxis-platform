@@ -68,6 +68,18 @@ object DepositAccountErrors {
     /** The account no longer holds what the movement added (409). */
     const val REVERSAL_EXCEEDS_BALANCE = "deposits.reversal_exceeds_balance"
 
+    /** The tenant has no such account to pledge money of (409). */
+    const val HOLD_ACCOUNT_UNKNOWN = "deposits.hold_account_unknown"
+
+    /** Money is already held for this obligation or order (409). */
+    const val HOLD_REFERENCE_IN_USE = "deposits.hold_reference_in_use"
+
+    /** No such hold is in force (409). */
+    const val HOLD_NOT_ACTIVE = "deposits.hold_not_active"
+
+    /** The request states what its kind does not need, or not what it needs (422). */
+    const val REQUEST_DETAILS_INVALID = "deposits.request_details_invalid"
+
     /** The act cannot be done to the account as it is now, or not yet at all (409). */
     const val REQUEST_NOT_POSSIBLE = "deposits.request_not_possible"
 
