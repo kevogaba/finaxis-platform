@@ -114,9 +114,12 @@ class MemberExitApiIntegrationTests
             dateOnly(society.tenant.id, TODAY.plusDays(NOTICE))
 
             val waiting = list(society.officer, member).single()
-            // Deposits, payouts and shares are asked and answer with no reason to wait.
+            // Every product is asked and answers with no reason to wait.
             val asked = waiting.required("clearance").toList()
-            assertEquals(listOf("deposits", "payments", "shares"), asked.map { it.text("product") })
+            assertEquals(
+                listOf("deposits", "lending", "payments", "shares"),
+                asked.map { it.text("product") },
+            )
             asked.forEach { assertEquals(0, it.required("reasons").size()) }
             assertTrue(waiting.required("ready_to_complete").asBoolean())
             val checker = society.holder(MemberPermissions.EXIT_APPROVE)

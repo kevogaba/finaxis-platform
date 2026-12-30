@@ -545,12 +545,17 @@ departs from SASRA's draft 12.a, and the setting says so.
 
 ### N15. Other ports
 
-- `MemberExitClearance`: a running loan or an open application holds the exit.
+- `MemberExitClearance`: a running loan or an open application holds the exit. A loan is repaid
+  first, from the member's deposits or shares if need be, so completing an exit settles nothing.
 - `MemberIndebtedness` of `shares`: whoever has a running loan.
 - `GuarantorCheck` of `member`: a member with a loan in arrears may not guarantee.
-- `MemberActivity`: a repayment by the member is their activity.
-- `DayEndChecks`: interest that is behind warns and does not stop the day.
-- `DeductionVariances` is shown with a loan, so that staff see an employer's stopped deduction.
+- `MemberActivity` is **not** implemented yet (#616). No product reports activity so far, so no
+  member becomes dormant. If loans reported alone, every member who only saves or holds shares would
+  count as inactive and become `DORMANT`. The deposits, shares and lending providers have to come
+  together.
+- `DayEndChecks` (`loan_interest_posted`): interest that is behind warns and does not stop the day.
+- `DeductionVariances` is shown with a loan (`GET /api/v1/loans/{loan_id}/deductions`), so that
+  staff see an employer's stopped deduction. Its amounts are the member's, not one loan's.
 - For E6B the base package holds `LoanSecurity`, `LoanAccrualSuspension` and `LoanPositions` (what
   is owed and the days past due since #614; how often a decision gave it another schedule since #615).
 

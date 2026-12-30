@@ -6,6 +6,7 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanAccountResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanChangeResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanClearanceResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanDeductionResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanDisbursementResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanInstalmentResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanMovementResponse
@@ -163,6 +164,35 @@ class LoanAccountController(
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<LoanChangeResponse> {
         val result = loans.changes(LendingCaller.tenant(), id, page, size)
+        return apiPageOf(
+            items = result.items.map { it.toResponse() },
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+
+    /** Reads where an employer deducted something else than asked. */
+    @GetMapping("/{loan_id}/deductions")
+    @Operation(
+        summary = "List an employer's deductions that differ",
+        description =
+            "Returns the months since the loan was paid out in which an employer of its member " +
+                "paid something else than it was asked to, latest first. The amounts are of all " +
+                "that was to be deducted for the member, not of this loan alone. Requires " +
+                "`loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "A page"),
+        ApiResponse(responseCode = "400", description = "The page or the size is not admissible"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+    )
+    fun deductions(
+        @PathVariable("loan_id") id: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<LoanDeductionResponse> {
+        val result = loans.deductions(LendingCaller.tenant(), id, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,

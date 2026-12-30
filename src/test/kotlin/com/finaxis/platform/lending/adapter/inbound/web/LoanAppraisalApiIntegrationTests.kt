@@ -12,6 +12,7 @@ import com.finaxis.platform.lending.LoanProductFixture
 import com.finaxis.platform.lending.LoanReviewFixture
 import com.finaxis.platform.lending.application.applications.LoanOfferExpiryTask
 import com.finaxis.platform.lending.asApiDate
+import com.finaxis.platform.lending.depositOf
 import com.finaxis.platform.lending.domain.LendingPermissions
 import com.finaxis.platform.lending.domain.LoanStageType
 import com.finaxis.platform.lending.text
@@ -102,6 +103,33 @@ class LoanAppraisalApiIntegrationTests
                 listOf("OVER_MULTIPLE"),
                 application.required("flags").values().map(JsonNode::asString),
             )
+        }
+
+        @Test
+        fun `a multiple of deposits goes by BOSA deposits and never by savings`() {
+            val at =
+                reviews.office {
+                    appraisalRules =
+                        JSONB.valueOf("""[{"type":"DEPOSIT_MULTIPLE","limit":"3"}]""")
+                }
+            val member = reviews.offices.lending.member(at.tenant)
+            dsl.depositOf(at, member, "FOSA", "900000")
+            dsl.depositOf(at, member, "BOSA", "15000")
+            val id = reviews.handedIn(at, member = member)
+            val viewer =
+                reviews.offices.lending.officer(
+                    at.tenant.id,
+                    LendingPermissions.LOAN_VIEW,
+                    LendingPermissions.LOAN_FINANCES_VIEW,
+                )
+
+            val appraisal = reviews.read(at, id, "/appraisal", viewer).expect(200)
+
+            assertEquals("15000.00", appraisal.required("figures").text("deposits"))
+            // Three times 15,000 carries no loan of 50,000.
+            assertTrue("DEPOSIT_MULTIPLE 3 PRODUCT false" in appraisal.findings())
+            val less = reviews.read(at, id, "/appraisal?amount=45000.00", viewer).expect(200)
+            assertTrue("DEPOSIT_MULTIPLE 3 PRODUCT true" in less.findings())
         }
 
         @Test
