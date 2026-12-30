@@ -1,0 +1,50 @@
+package com.finaxis.platform.segregation
+
+/** The entries of [SegregationRegistry.ROW_VERSION_VALUES]. */
+internal object RowVersionSamples {
+    /** Keyed as the registry says. */
+    val VALUES: Map<String, String> =
+        mapOf(
+            "AmendManualJournalRequest" to "manual_journal_row_version",
+            "AmendMemberRequest" to "member_row_version",
+            "MemberActRequest" to "member_row_version",
+            "MemberReasonRequest" to "member_row_version",
+            "ReplaceMemberIdentifiersRequest" to "member_row_version",
+            "RecordIdentityVerificationRequest" to "member_row_version",
+            "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
+            "ReplaceMemberEmploymentsRequest" to "employed_member_row_version",
+            "ProposeMemberChangeRequest" to "admitted_member_row_version",
+            "KycReviewVersionRequest" to "kyc_review_row_version",
+            "ReturnKycReviewRequest" to "kyc_review_row_version",
+            "MemberStatusChangeRequest" to "admitted_member_row_version",
+            "MemberStatusVersionRequest" to "status_request_row_version",
+            "RejectMemberStatusRequest" to "status_request_row_version",
+            "RequestMemberExitRequest" to "admitted_member_row_version",
+            "MemberExitResolutionRequest" to "exit_row_version",
+            "WithdrawMemberExitRequest" to "exit_row_version",
+            "MemberExitVersionRequest" to "exit_row_version",
+            "RejectMemberExitCancellationRequest" to "exit_row_version",
+            "AcknowledgementVersionRequest" to "acknowledgement_row_version",
+            "ConfirmAcknowledgementRequest" to "acknowledgement_row_version",
+            "MemberImportVersionRequest" to "import_row_version",
+            "RejectMemberImportRequest" to "import_row_version",
+            "MemberChangeVersionRequest" to "member_change_row_version",
+            "RejectMemberChangeRequest" to "member_change_row_version",
+            "ApproveMemberChangeRequest" to "member_change_row_version",
+            "UpdateMemberDocumentRequest" to "member_row_version",
+            "RemoveMemberDocumentRequest" to "member_row_version",
+            "ChangeEmployerRequest" to "employer_row_version",
+            "EmployerVersionRequest" to "employer_row_version",
+            "RejectEmployerRequest" to "employer_row_version",
+            "ReplaceMemberSignatoriesRequest" to "entity_member_row_version",
+            "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
+            "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
+            "AmendOpeningBatchRequest" to "opening_batch_row_version",
+            "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
+            "ImportOpeningCsvRequest" to "opening_batch_row_version",
+            "UpdateSettlementAccountRequest" to "settlement_account_row_version",
+            "ChoosePayoutChannelRequest" to "payout_row_version",
+            "UpdateTillRequest" to "till_row_version",
+            "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
+        )
+}

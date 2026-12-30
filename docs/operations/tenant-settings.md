@@ -174,6 +174,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_member_exit_completion` | Completing a member's exit (#547c) |
 | `require_maker_checker_for_member_import_verification` | Verifying the identity numbers of members one's own import brought in, by a check or a member change (#549c, #550); off, the uploader or approver may, if they hold `member_identity.verify` |
 | `require_maker_checker_for_deposit_products` | Approving the terms of a deposit or savings product (#587) |
+| `require_maker_checker_for_deposit_accounts` | Freezing or releasing a deposit or savings account (#588) |
 | `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
 | `require_maker_checker_for_share_reversals` | Approving the reversal of a share movement (#554); off, the reversal is one step |
 | `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
@@ -230,6 +231,10 @@ whoever posted (ADR 0064 S19).
 `require_maker_checker_for_deposit_products`: off, the person who proposed the terms of a deposit or
 savings product may approve them if they hold the family's approve permission, marked `selfApproved`
 and audited `HIGH` (ADR 0068 N13). One switch covers both families.
+
+`require_maker_checker_for_deposit_accounts`: off, the person who asked for an account to be frozen
+or released may approve it if they hold the family's approve permission, marked and audited the same
+way. The request and its approval stay two steps.
 
 `require_maker_checker_for_settlement_accounts`: off, the person who proposed a settlement account
 may approve it if they hold `settlement_account.approve`, marked `selfApproved` and audited `HIGH`

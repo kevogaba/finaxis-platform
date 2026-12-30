@@ -3249,6 +3249,58 @@ the interest kept when ended early). Amounts and percents are decimal strings; `
 | `422` | `deposits.effective_from_past`, `deposits.effective_from_too_far`, `deposits.starts_before_predecessor` | The start is out of range |
 | `422` | `deposits.reason_required`, `deposits.reason_too_long` | A rejection's reason is 1 to 500 characters |
 
+### Deposit and savings accounts (#588)
+
+**The members' accounts, their movements and the acts on them** (ADR 0068 D4, D5, N3, N4, N13). BOSA
+and savings accounts are two sets of routes over one engine, and neither finds the other's rows.
+Every read is target-aware: a tenant-wide holder reads every branch, a branch-scoped one its own
+branches, and an unknown or unseen id is one unnamed `403` to them (`404` only to a tenant-wide
+holder). Mutations are idempotent tenant mutations checked at the account's branch, which is the
+member's home branch when it opens.
+
+**No route takes money in or out.** Money comes in through a receipt (#589) and leaves through a
+payout, a transfer or an offset, each by its own issue.
+
+`{family}` is `bosa` or `savings`; the permissions are `bosa_deposit.*` or `savings.*`.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/{family}-accounts?member_id&{family}_product_id&branch_id&status&page&size` | `.view` | `200` page |
+| `GET /api/v1/deposits/{family}-accounts/{id}` | `.view` | `200`; a savings account `{account, child}`, the only read that names the child |
+| `POST /api/v1/deposits/bosa-accounts` `{member_id, bosa_product_id, monthly_amount, interest_route}` | `.maintain` | `201` |
+| `POST /api/v1/deposits/savings-accounts` `{member_id, savings_product_id, details}` | `.maintain` | `201` |
+| `PUT /api/v1/deposits/bosa-accounts/{id}/interest-route` `{interest_route}` | `.maintain` | `200`; null goes back to the by-laws' |
+| `PUT /api/v1/deposits/savings-accounts/{id}/details` `{name, child, target}` | `.maintain` | `200`; the whole set is replaced |
+| `GET /api/v1/deposits/bosa-accounts/{id}/contribution-plans?page&size` | `.view` | `200` page, newest first |
+| `POST /api/v1/deposits/bosa-accounts/{id}/contribution-plans` `{monthly_amount, effective_from}` | `.maintain` | `201`; from the first of this month or of one within a year |
+| `GET /api/v1/deposits/{family}-accounts/{id}/movements?page&size` | `.view` | `200` page, newest first |
+| `POST /api/v1/deposits/{family}-accounts/{id}/requests` `{kind, reason}` | `.maintain` | `201` the `PENDING` request; `FREEZE` or `UNFREEZE` |
+| `GET /api/v1/deposits/{family}-account-requests?status&page&size` | `.view` | `200` page |
+| `GET /api/v1/deposits/{family}-account-requests/{id}` | `.view` | `200` |
+| `POST /api/v1/deposits/{family}-account-requests/{id}/approve` | `.approve`; not the person who asked, unless the tenant switched `require_maker_checker_for_deposit_accounts` off | `200` |
+| `POST /api/v1/deposits/{family}-account-requests/{id}/reject` `{reason}` | `.approve`; not the person who asked | `200` |
+| `POST /api/v1/deposits/{family}-account-requests/{id}/withdraw` | `.maintain`; the person who asked only | `200` |
+
+An account number is `D-` or `S-`, the member number and the product's code, with a counter from the
+member's second savings account of a product (`S-M-0001-SAV-2`). `interest_route` is `DEPOSITS`,
+`SAVINGS`, `CASH` or `PAYABLE`. `details.child` `{name, born_on}` is stated exactly for a `CHILDREN`
+product and `details.target` `{amount, target_on}` only for a `TARGET` one. A change answers with no
+typed text; only the reads show a name or a reason. A frozen account still takes money in.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `deposits.request_self_decision` | The person who asked approves while a second person is required, or rejects; audited `DENIED` |
+| `403` | `deposits.request_not_requester` | Another person withdraws; audited `DENIED` |
+| `409` | `deposits.member_not_eligible`, `deposits.member_kyc_expired` | The person is no admitted member in good standing, or their identity documents or review have expired |
+| `409` | `deposits.product_not_in_force` | No approved terms of the product are in force |
+| `409` | `deposits.account_exists` | The member has an account of this BOSA product already |
+| `409` | `deposits.account_closed` | The account is closed |
+| `409` | `deposits.request_not_possible` | The act does not suit the account's status, or is `REACTIVATE` or `END_TERM`, which come later |
+| `409` | `deposits.request_pending_exists`, `deposits.request_not_pending` | One request waits at a time for an account, and is decided once |
+| `422` | `deposits.product_unknown` | The tenant has no such product of this family |
+| `422` | `deposits.account_details_invalid`, `deposits.amount_invalid`, `deposits.plan_start_invalid` | A value the product or the currency does not admit |
+| `422` | `deposits.reason_required`, `deposits.reason_too_long` | A reason is 1 to 500 characters |
+
 ### Share products (#553)
 
 **The tenant's share products and their versioned terms** (ADR 0064 S3, S11). A product states what

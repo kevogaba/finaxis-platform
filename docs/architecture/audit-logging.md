@@ -829,6 +829,19 @@ no amount, no rate, no reason and no typed text.
 The terms go to the change log (module `deposits`, entity types `deposit_product` and
 `deposit_product_version`), as a share product's do. A rejection's reason stays on the version.
 
+## Deposit and savings accounts (#588)
+
+- `deposit_account.open`, `.change`, `.interest_route` and `.contribution_plan`, resource type
+  `DEPOSIT_ACCOUNT`, with `family`, `memberId` and `depositProductId`, and for a plan its
+  `effectiveFrom`. The account's name, the child and the amounts are not facts.
+- `deposit_account_request.create`, `.approve`, `.reject` and `.withdraw`, resource type
+  `DEPOSIT_ACCOUNT_REQUEST`, severity `HIGH`, with `depositAccountId`, `kind` and `status`, and
+  `selfApproved` where the person who asked approved. A self-decision or a withdrawal by another
+  person is one `DENIED` row with `refusalCode`, written independently.
+- `deposit_movement.credit` and `.reverse`, resource type `DEPOSIT_MOVEMENT`, severity `HIGH`, with
+  `family`, `depositAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`, never
+  the amount.
+
 ## Share products (#553)
 
 `ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no

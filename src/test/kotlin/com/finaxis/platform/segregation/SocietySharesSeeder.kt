@@ -68,7 +68,8 @@ internal class SocietySharesSeeder(
                 shares.getValue(ResourceKind.SHARE_ACCOUNT),
             )
         attachEvidence(organisation, admin, dividend)
-        return products + deposits + shares +
+        val depositAccounts = DepositAccountSeeder(dsl).seed(holder, deposits)
+        return products + deposits + depositAccounts + shares +
             mapOf(
                 ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
                 ResourceKind.DIVIDEND_DECLARATION to dividend,

@@ -1,6 +1,6 @@
 package com.finaxis.platform.deposits.domain
 
-/** The permission codes of the deposits module (`V126`), one set for each family. */
+/** The permission codes of the deposits module (`V126`, `V127`), one set for each family. */
 object DepositPermissions {
     /** Read BOSA products and their versions. */
     const val BOSA_PRODUCT_VIEW = "bosa_product.view"
@@ -19,4 +19,25 @@ object DepositPermissions {
 
     /** Approve or reject savings terms another person proposed. */
     const val SAVINGS_PRODUCT_APPROVE = "savings_product.approve"
+
+    /** Read BOSA accounts and what moved them. */
+    const val BOSA_DEPOSIT_VIEW = "bosa_deposit.view"
+
+    /** Open a BOSA account, change it, and ask for an act a second person approves. */
+    const val BOSA_DEPOSIT_MAINTAIN = "bosa_deposit.maintain"
+
+    /** Approve or reject an act on a BOSA account. */
+    const val BOSA_DEPOSIT_APPROVE = "bosa_deposit.approve"
+
+    /** Read savings accounts and what moved them. */
+    const val SAVINGS_VIEW = "savings.view"
+
+    /** Open a savings account, change it, and ask for an act a second person approves. */
+    const val SAVINGS_MAINTAIN = "savings.maintain"
+
+    /** Approve or reject an act on a savings account. */
+    const val SAVINGS_APPROVE = "savings.approve"
+
+    /** Move money between savings accounts, or from one into BOSA deposits. */
+    const val SAVINGS_TRANSFER = "savings.transfer"
 }

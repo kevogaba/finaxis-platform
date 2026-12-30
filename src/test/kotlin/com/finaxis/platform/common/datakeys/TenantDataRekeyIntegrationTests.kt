@@ -140,6 +140,7 @@ class TenantDataRekeyIntegrationTests(
                 "receipt" to 0,
                 "cheque" to 0,
                 "checkoff_remittance_line" to 0,
+                "deposit_account" to 0,
             ),
             result.reencrypted,
         )
@@ -365,6 +366,7 @@ class TenantDataRekeyIntegrationTests(
                 "receipt" to 0,
                 "cheque" to 0,
                 "checkoff_remittance_line" to 0,
+                "deposit_account" to 0,
             ),
             second.reencrypted,
         )

@@ -289,6 +289,14 @@ same), each mutation requiring its own family's view. The proposer approves thei
 while the tenant's switch is off, never rejects them, and alone withdraws them. The catalogue is now
 202 codes, 201 `ACTIVE`.
 
+`V127__deposit_accounts.sql` (#588) adds seven `TENANT`-scope codes for the accounts, held by the same
+administrators only and checked at the account's branch: `bosa_deposit.view` (`…007`, `VIEW`, `LOW`),
+`.maintain` (`…008`, `MUTATION`, `MEDIUM`) and `.approve` (`…009`, `MUTATION`, `HIGH`), the same three
+`savings.*` (`…010` to `…012`), and `savings.transfer` (`…013`, `MUTATION`, `HIGH`), which no route
+checks until #589. Each mutation requires its own family's view. Opening an account needs no second
+person; freezing and releasing one do, while `require_maker_checker_for_deposit_accounts` is on. The
+catalogue is now 209 codes, 208 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

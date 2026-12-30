@@ -143,6 +143,18 @@ object ApiPaths {
         /** Versions of the terms of savings products (#587). */
         const val SAVINGS_PRODUCT_VERSIONS = "$TENANT/savings-product-versions"
 
+        /** Members' accounts of non-withdrawable deposits (#588). */
+        const val BOSA_ACCOUNTS = "/deposits/bosa-accounts"
+
+        /** Requests for acts on those accounts (#588). */
+        const val BOSA_ACCOUNT_REQUESTS = "/deposits/bosa-account-requests"
+
+        /** Members' savings accounts (#588). */
+        const val SAVINGS_ACCOUNTS = "/deposits/savings-accounts"
+
+        /** Requests for acts on savings accounts (#588). */
+        const val SAVINGS_ACCOUNT_REQUESTS = "/deposits/savings-account-requests"
+
         /** The accounts money moves through (#568, ADR 0067 M2). */
         const val SETTLEMENT_ACCOUNTS = "$TENANT/settlement-accounts"
 
@@ -431,6 +443,18 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.SAVINGS_PRODUCT_VERSIONS]. */
     const val SAVINGS_PRODUCT_VERSIONS = "$API_V1${Routes.SAVINGS_PRODUCT_VERSIONS}"
+
+    /** Absolute URL of [Routes.BOSA_ACCOUNTS]. */
+    const val BOSA_ACCOUNTS = "$API_V1${Routes.BOSA_ACCOUNTS}"
+
+    /** Absolute URL of [Routes.BOSA_ACCOUNT_REQUESTS]. */
+    const val BOSA_ACCOUNT_REQUESTS = "$API_V1${Routes.BOSA_ACCOUNT_REQUESTS}"
+
+    /** Absolute URL of [Routes.SAVINGS_ACCOUNTS]. */
+    const val SAVINGS_ACCOUNTS = "$API_V1${Routes.SAVINGS_ACCOUNTS}"
+
+    /** Absolute URL of [Routes.SAVINGS_ACCOUNT_REQUESTS]. */
+    const val SAVINGS_ACCOUNT_REQUESTS = "$API_V1${Routes.SAVINGS_ACCOUNT_REQUESTS}"
 
     /** The accounts money moves through (#568, ADR 0067 M2). */
     const val SETTLEMENT_ACCOUNTS = "$API_V1${Routes.SETTLEMENT_ACCOUNTS}"

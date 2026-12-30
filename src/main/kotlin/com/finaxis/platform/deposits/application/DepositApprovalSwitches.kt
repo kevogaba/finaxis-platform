@@ -27,3 +27,16 @@ class DepositProductSwitch :
                 "approve them. Turning it off lets them, if they may approve; each such " +
                 "approval is audited as high severity, and SASRA expects a second person.",
     )
+
+/** The switch of the acts on an account that a second person approves, for both families. */
+@Component
+class DepositAccountSwitch :
+    DepositApprovalSwitch(
+        act = DepositApprovalAct.ACCOUNT_REQUEST,
+        key = "require_maker_checker_for_deposit_accounts",
+        label = "Require maker-checker for freezing and releasing deposit accounts",
+        description =
+            "When on, the person who asked to freeze or release a deposit or savings account " +
+                "cannot approve it. Turning it off lets them, if they may approve; each such " +
+                "approval is audited as high severity, and SASRA expects a second person.",
+    )

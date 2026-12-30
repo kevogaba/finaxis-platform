@@ -1,0 +1,136 @@
+package com.finaxis.platform.segregation
+
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT_REQUEST
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
+import org.jooq.DSLContext
+import java.math.BigDecimal
+import java.time.OffsetDateTime
+import java.util.UUID
+
+/**
+ * Plants one member's deposit account and savings account (#588), each with a movement and a
+ * PENDING request, as rows: money comes in through a receipt, which says nothing about segregation.
+ */
+internal class DepositAccountSeeder(
+    private val dsl: DSLContext,
+) {
+    private val now: OffsetDateTime = OffsetDateTime.now()
+
+    /** The accounts of [holder] in the two products of [products]. */
+    fun seed(
+        holder: ShareAccountSeeder.Holder,
+        products: Map<ResourceKind, UUID>,
+    ): Map<ResourceKind, UUID> {
+        val bosa = account(holder, products.getValue(ResourceKind.BOSA_PRODUCT), "BOSA")
+        val savings = account(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA")
+        return mapOf(
+            ResourceKind.BOSA_ACCOUNT to bosa,
+            ResourceKind.BOSA_MOVEMENT to movement(holder, bosa, "BOSA"),
+            ResourceKind.BOSA_CONTRIBUTION_PLAN to plan(holder, bosa),
+            ResourceKind.BOSA_ACCOUNT_REQUEST to request(holder, bosa),
+            ResourceKind.SAVINGS_ACCOUNT to savings,
+            ResourceKind.SAVINGS_MOVEMENT to movement(holder, savings, "FOSA"),
+            ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
+        )
+    }
+
+    private fun account(
+        holder: ShareAccountSeeder.Holder,
+        product: UUID,
+        family: String,
+    ): UUID =
+        dsl
+            .insertInto(DEPOSIT_ACCOUNT)
+            .set(DEPOSIT_ACCOUNT.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_ACCOUNT.MEMBER_ID, holder.member)
+            .set(DEPOSIT_ACCOUNT.DEPOSIT_PRODUCT_ID, product)
+            .set(DEPOSIT_ACCOUNT.DEPOSIT_FAMILY, family)
+            .set(DEPOSIT_ACCOUNT.BRANCH_ID, holder.branch)
+            .set(DEPOSIT_ACCOUNT.ACCOUNT_NUMBER, "${holder.marker}-$family")
+            .set(DEPOSIT_ACCOUNT.STATUS, "OPEN")
+            .set(DEPOSIT_ACCOUNT.OPENED_ON, holder.today)
+            .set(DEPOSIT_ACCOUNT.CREATED_AT, now)
+            .set(DEPOSIT_ACCOUNT.CREATED_BY, holder.admin)
+            .set(DEPOSIT_ACCOUNT.UPDATED_AT, now)
+            .set(DEPOSIT_ACCOUNT.UPDATED_BY, holder.admin)
+            .returning(DEPOSIT_ACCOUNT.ID)
+            .fetchSingle()
+            .id!!
+
+    private fun movement(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+        family: String,
+    ): UUID {
+        val movement =
+            dsl
+                .insertInto(DEPOSIT_MOVEMENT)
+                .set(DEPOSIT_MOVEMENT.ORGANISATION_ID, holder.organisation)
+                .set(DEPOSIT_MOVEMENT.DEPOSIT_ACCOUNT_ID, account)
+                .set(DEPOSIT_MOVEMENT.DEPOSIT_FAMILY, family)
+                .set(DEPOSIT_MOVEMENT.MOVEMENT_TYPE, "CREDIT")
+                .set(DEPOSIT_MOVEMENT.AMOUNT, AMOUNT)
+                .set(DEPOSIT_MOVEMENT.VALUE_DATE, holder.today)
+                .set(DEPOSIT_MOVEMENT.SOURCE_REFERENCE, "seg")
+                .set(DEPOSIT_MOVEMENT.JOURNAL_ENTRY_ID, holder.journal)
+                .set(DEPOSIT_MOVEMENT.CREATED_AT, now)
+                .set(DEPOSIT_MOVEMENT.CREATED_BY, holder.admin)
+                .returning(DEPOSIT_MOVEMENT.ID)
+                .fetchSingle()
+                .id!!
+        dsl
+            .insertInto(DEPOSIT_BALANCE)
+            .set(DEPOSIT_BALANCE.DEPOSIT_ACCOUNT_ID, account)
+            .set(DEPOSIT_BALANCE.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_BALANCE.LEDGER_BALANCE, AMOUNT)
+            .set(DEPOSIT_BALANCE.ACCRUED_INTEREST, BigDecimal.ZERO)
+            .set(DEPOSIT_BALANCE.LAST_MOVEMENT_ID, movement)
+            .set(DEPOSIT_BALANCE.CREATED_AT, now)
+            .set(DEPOSIT_BALANCE.UPDATED_AT, now)
+            .execute()
+        return movement
+    }
+
+    private fun plan(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(DEPOSIT_CONTRIBUTION_PLAN)
+            .set(DEPOSIT_CONTRIBUTION_PLAN.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_CONTRIBUTION_PLAN.DEPOSIT_ACCOUNT_ID, account)
+            .set(DEPOSIT_CONTRIBUTION_PLAN.DEPOSIT_FAMILY, "BOSA")
+            .set(DEPOSIT_CONTRIBUTION_PLAN.MONTHLY_AMOUNT, AMOUNT)
+            .set(DEPOSIT_CONTRIBUTION_PLAN.EFFECTIVE_FROM, holder.today.withDayOfMonth(1))
+            .set(DEPOSIT_CONTRIBUTION_PLAN.CREATED_AT, now)
+            .set(DEPOSIT_CONTRIBUTION_PLAN.CREATED_BY, holder.admin)
+            .returning(DEPOSIT_CONTRIBUTION_PLAN.ID)
+            .fetchSingle()
+            .id!!
+
+    private fun request(
+        holder: ShareAccountSeeder.Holder,
+        account: UUID,
+    ): UUID =
+        dsl
+            .insertInto(DEPOSIT_ACCOUNT_REQUEST)
+            .set(DEPOSIT_ACCOUNT_REQUEST.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_ACCOUNT_REQUEST.DEPOSIT_ACCOUNT_ID, account)
+            .set(DEPOSIT_ACCOUNT_REQUEST.KIND, "FREEZE")
+            .set(DEPOSIT_ACCOUNT_REQUEST.STATUS, "PENDING")
+            .set(DEPOSIT_ACCOUNT_REQUEST.REQUEST_REASON, holder.marker)
+            .set(DEPOSIT_ACCOUNT_REQUEST.REQUESTED_BY, holder.admin)
+            .set(DEPOSIT_ACCOUNT_REQUEST.REQUESTED_AT, now)
+            .set(DEPOSIT_ACCOUNT_REQUEST.CREATED_AT, now)
+            .set(DEPOSIT_ACCOUNT_REQUEST.UPDATED_AT, now)
+            .returning(DEPOSIT_ACCOUNT_REQUEST.ID)
+            .fetchSingle()
+            .id!!
+
+    private companion object {
+        val AMOUNT = BigDecimal("1000")
+    }
+}
