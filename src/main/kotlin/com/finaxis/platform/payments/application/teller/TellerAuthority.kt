@@ -28,22 +28,29 @@ class TellerAuthority(
     private val approvals: TellerApprovalStore,
     private val auditService: AuditService,
 ) {
-    /** Whether [act] at the till is above the limit of [actorId]. */
+    /**
+     * Whether [act] at the till is above the limit of [actorId]. An act that requires a limit is
+     * also above that of a person who has none.
+     */
     fun isOver(
         actorId: UUID,
         held: HeldTill,
         act: TellerAct,
-    ): Boolean =
-        limits.check(
-            AuthorityLimitQuery(
-                organisationId = held.till.organisationId,
-                actorId = actorId,
-                branchId = held.till.branchId,
-                operationClass = act.operation.limitClass(),
-                amount = act.amount,
-                currencyCode = act.currencyCode,
-            ),
-        ) == AuthorityLimitOutcome.OVER
+    ): Boolean {
+        val outcome =
+            limits.check(
+                AuthorityLimitQuery(
+                    organisationId = held.till.organisationId,
+                    actorId = actorId,
+                    branchId = held.till.branchId,
+                    operationClass = act.operation.limitClass(),
+                    amount = act.amount,
+                    currencyCode = act.currencyCode,
+                ),
+            )
+        return outcome == AuthorityLimitOutcome.OVER ||
+            (act.limitRequired && outcome == AuthorityLimitOutcome.NONE_CONFIGURED)
+    }
 
     /** Requires [approvalId], when it is given, to be one of the tenant's own. */
     fun requireKnown(
@@ -78,7 +85,12 @@ class TellerAuthority(
         )
         throw ForbiddenOperationException(
             code = PaymentErrors.AUTHORITY_LIMIT,
-            safeDetail = "The amount is above your authority limit for this act.",
+            safeDetail =
+                if (act.limitRequired) {
+                    "The amount is above your authority limit for this act, or you have none."
+                } else {
+                    "The amount is above your authority limit for this act."
+                },
         )
     }
 

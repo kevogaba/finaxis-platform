@@ -127,6 +127,7 @@ internal object OwnDataReads {
                 ResourceKind.SAVINGS_MOVEMENT,
             "GET /api/{version}/deposits/savings-accounts/{savings_account_id}/holds" to
                 ResourceKind.SAVINGS_HOLD,
+            "GET /api/{version}/deposits/savings-withdrawals" to ResourceKind.SAVINGS_WITHDRAWAL,
             "GET /api/{version}/deposits/savings-account-requests" to
                 ResourceKind.SAVINGS_ACCOUNT_REQUEST,
             "GET /api/{version}/share-accounts" to ResourceKind.SHARE_ACCOUNT,

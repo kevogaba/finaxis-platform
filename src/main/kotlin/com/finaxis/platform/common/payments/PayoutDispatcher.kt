@@ -37,6 +37,11 @@ data class PayoutRequest(
     /** Null for the way the member prefers, which is cash until they have an account. */
     val channel: PayoutChannel?,
     val sourceJournalId: UUID,
+    /**
+     * Whether cash is paid without an approval of the payout itself: a teller pays it within their
+     * own limit, and above it, or without one, a second person approves the act at the till.
+     */
+    val tellerDecides: Boolean = false,
 ) {
     override fun toString(): String =
         "PayoutRequest(sourceModule=$sourceModule, sourceReference=$sourceReference)"

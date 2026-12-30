@@ -403,6 +403,7 @@ class ApplicationRolePrivilegesTests(
                 "interest_accrual_run",
                 "rebate_allocation",
                 "rebate_declaration",
+                "savings_withdrawal",
                 "share_product",
                 "share_product_version",
                 "share_reversal",

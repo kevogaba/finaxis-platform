@@ -9,6 +9,20 @@ import kotlin.test.assertTrue
 
 /** The typed rules of the by-law catalogue (#534, ADR 0062 D5, D6). */
 class BylawParameterCatalogTests {
+    @Test
+    fun `notice of a large withdrawal states both the amount and the days, or neither`() {
+        val above = "withdrawal_notice_above" to mapOf("amount" to "100000", "currency" to "KES")
+        val silent = valid - "withdrawal_notice_above" - "withdrawal_notice_days"
+        check(silent)
+        listOf(1, 90).forEach { check(silent + above + ("withdrawal_notice_days" to it)) }
+        listOf(0, 91).forEach {
+            val days = "withdrawal_notice_days" to it
+            assertRefused(BylawErrors.VALUE_INVALID, silent + above + days)
+        }
+        assertRefused(BylawErrors.PARAMETER_REQUIRED, silent + above)
+        assertRefused(BylawErrors.PARAMETER_REQUIRED, silent + ("withdrawal_notice_days" to 7))
+    }
+
     private val valid =
         mapOf<String, Any?>(
             "entrance_fee" to fee("500.00"),
@@ -28,6 +42,8 @@ class BylawParameterCatalogTests {
             "deposit_interest_source" to "EXPENSE",
             "deposit_interest_basis" to "WEIGHTED_AVERAGE",
             "deposit_interest_default_route" to "PAYABLE",
+            "withdrawal_notice_above" to fee("100000.00"),
+            "withdrawal_notice_days" to 7,
         )
 
     @Test

@@ -68,6 +68,21 @@ data class TransferDepositCommand(
     override fun toString(): String = "TransferDepositCommand(transferId=$transferId)"
 }
 
+/** Money to pay out of an account, whose member the caller has judged and holds. */
+data class WithdrawDepositCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val withdrawalId: UUID,
+    val accountId: UUID,
+    val amount: BigDecimal,
+    /** The business date the caller holds. */
+    val today: LocalDate,
+    /** Which signatories signed for the member, where some had to. */
+    val signedBy: Set<UUID>,
+) {
+    override fun toString(): String = "WithdrawDepositCommand(withdrawalId=$withdrawalId)"
+}
+
 /** Money of the member's own that arrives from elsewhere in the module, named for good. */
 data class ReceiveDepositCommand(
     val organisationId: UUID,
@@ -189,6 +204,50 @@ class DepositMovementService(
     }
 
     /**
+     * Takes money out of an account for its member (N8), who is owed it in payouts clearing until
+     * the payout the caller asks for in the same transaction reaches them. A repeat of the
+     * withdrawal's id answers as the first did.
+     */
+    fun withdraw(command: WithdrawDepositCommand): DepositMovement {
+        val account =
+            checkNotNull(positions.lockAccount(command.organisationId, command.accountId))
+        val reference = DepositReferences.withdrawal(command.withdrawalId)
+        positions.movementBySource(account, reference)?.let { return it }
+        val event =
+            FamilyPolicy.of(account.family).withdrawalEvent
+                ?: conflict(
+                    DepositAccountErrors.WITHDRAWAL_NOT_ALLOWED,
+                    "These deposits are not paid out before the member leaves.",
+                )
+        val terms = checks.requirePaysOut(account, command.amount, command.today)
+        val receipt =
+            ledger.post(
+                DepositPosting(
+                    account = account,
+                    event = event,
+                    amount = command.amount,
+                    reference = reference,
+                    mappingSetId = terms.mappingSetId,
+                    actorId = command.actorId,
+                ),
+            )
+        check(!receipt.replayed) { "The ledger holds a withdrawal that has no movement." }
+        return record(
+            DepositAuditActions.MOVEMENT_WITHDRAW,
+            account,
+            NewDepositMovement(
+                type = DepositMovementType.WITHDRAWAL,
+                amount = command.amount.negate(),
+                valueDate = receipt.businessDate,
+                sourceReference = reference,
+                journalEntryId = receipt.journalEntryId,
+                actorId = command.actorId,
+            ),
+            command.signedBy,
+        )
+    }
+
+    /**
      * Moves money from one account to another (N8): one posting, whose two facts are each in their
      * account's branch, and a movement of each account that names the journal of its branch. The
      * caller holds both members, in ascending order, and has authorised and judged the act but for
@@ -196,7 +255,7 @@ class DepositMovementService(
      */
     fun transfer(command: TransferDepositCommand): DepositTransfer {
         val (from, to) = lockBoth(command)
-        val terms = checks.requirePaysOut(command, from)
+        val terms = checks.requirePaysOut(from, command.amount, command.today)
         checks.requireNotClosed(to)
         val scope = FamilyScope(to.organisationId, to.family)
         checks.termsOn(scope, to.depositProductId, command.today)

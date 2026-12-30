@@ -35,6 +35,8 @@ data class Payout(
     val amount: BigDecimal,
     val currencyCode: String,
     val channel: PayoutChannel,
+    /** Whether a teller pays it in cash without its own approval ([PayoutRequest]). */
+    val tellerDecides: Boolean,
     val memberPayoutAccountId: UUID?,
     val batchId: UUID?,
     val issue: PayoutIssue?,

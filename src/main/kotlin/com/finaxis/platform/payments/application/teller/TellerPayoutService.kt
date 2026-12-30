@@ -57,15 +57,19 @@ class TellerPayouts(
 
     /** Requires a payout that waits to be paid in cash. */
     fun requirePayable(payout: Payout) {
-        if (payout.channel != PayoutChannel.CASH || payout.status != PayoutStatus.APPROVED) {
+        val ready =
+            payout.status == PayoutStatus.APPROVED ||
+                (payout.tellerDecides && payout.status == PayoutStatus.PENDING)
+        if (payout.channel != PayoutChannel.CASH || !ready) {
             conflict(PaymentErrors.PAYOUT_STATE, "The payout is not approved to be paid in cash.")
         }
     }
 }
 
 /**
- * Pays an approved payout in cash at the caller's open session (#578, ADR 0067 M4, M11). It has
- * reached the member once it is posted, so nothing confirms it later.
+ * Pays an approved payout in cash at the caller's open session (#578, ADR 0067 M4, M11), or one of
+ * savings that needs no approval of its own (ADR 0068 O8). It has reached the member once it is
+ * posted, so nothing confirms it later.
  *
  * Locks: the member, the session, the till, the payout, the business date, the approval.
  */
@@ -163,7 +167,13 @@ class TellerPayoutService(
             actorId,
         )
         val issue = PayoutIssue(journal, settlementAccountId = null, held.session.id)
-        return payouts.markConfirmed(payouts.markIssued(payout, issue, actorId), null, actorId)
+        val approved =
+            if (payout.status == PayoutStatus.PENDING) {
+                payouts.markApproved(payout, actorId)
+            } else {
+                payout
+            }
+        return payouts.markConfirmed(payouts.markIssued(approved, issue, actorId), null, actorId)
     }
 
     private companion object {
@@ -172,4 +182,12 @@ class TellerPayoutService(
 }
 
 /** What paying the payout at a till is. */
-internal fun Payout.asAct() = TellerAct(TellerOperation.PAYOUT, memberId, id, amount, currencyCode)
+internal fun Payout.asAct() =
+    TellerAct(
+        TellerOperation.PAYOUT,
+        memberId,
+        id,
+        amount,
+        currencyCode,
+        limitRequired = tellerDecides,
+    )

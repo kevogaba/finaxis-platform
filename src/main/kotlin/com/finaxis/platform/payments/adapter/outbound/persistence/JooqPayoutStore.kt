@@ -50,6 +50,7 @@ class JooqPayoutStore(
             .set(PAYOUT_INSTRUCTION.AMOUNT, request.amount)
             .set(PAYOUT_INSTRUCTION.CURRENCY_CODE, request.currencyCode)
             .set(PAYOUT_INSTRUCTION.CHANNEL, channel.name)
+            .set(PAYOUT_INSTRUCTION.TELLER_DECIDES, request.tellerDecides)
             .set(PAYOUT_INSTRUCTION.STATUS, PayoutStatus.PENDING.name)
             .set(PAYOUT_INSTRUCTION.PROPOSED_BY, request.actorId)
             .set(PAYOUT_INSTRUCTION.PROPOSED_AT, now)

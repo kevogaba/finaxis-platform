@@ -154,6 +154,7 @@ val APPLICATION_TABLES =
         "role",
         "role_permission",
         "role_transition_log",
+        "savings_withdrawal",
         "settlement_account",
         "share_account",
         "share_balance",

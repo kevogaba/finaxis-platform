@@ -1,6 +1,6 @@
 package com.finaxis.platform.deposits.domain
 
-/** The permission codes of the module (`V126`, `V127`, `V131`), one set for each family. */
+/** The permission codes of the module (`V126`, `V127`, `V131`, `V132`), one set for each family. */
 object DepositPermissions {
     /** Read BOSA products and their versions. */
     const val BOSA_PRODUCT_VIEW = "bosa_product.view"
@@ -40,6 +40,9 @@ object DepositPermissions {
 
     /** Move money between savings accounts, or from one into BOSA deposits. */
     const val SAVINGS_TRANSFER = "savings.transfer"
+
+    /** Pay savings out to their member, or record that they gave notice of a withdrawal. */
+    const val SAVINGS_WITHDRAW = "savings.withdraw"
 
     /** Declare the yearly interest on BOSA deposits, withdraw it and attach the minute. */
     const val BOSA_INTEREST_PREPARE = "bosa_interest.prepare"

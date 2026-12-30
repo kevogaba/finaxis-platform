@@ -131,6 +131,12 @@ data class PayoutResponse(
     val amount: String,
     val currencyCode: String,
     val channel: PayoutChannel,
+    @field:Schema(
+        description =
+            "True for savings withdrawn: in cash, a teller pays it while PENDING, within their " +
+                "own limit or with a teller approval.",
+    )
+    val tellerDecides: Boolean,
     val status: PayoutStatus,
     val memberPayoutAccountId: UUID?,
     val payoutBatchId: UUID?,
@@ -217,6 +223,7 @@ internal fun Payout.toResponse() =
         amount = amount.inCurrency(currencyCode),
         currencyCode = currencyCode,
         channel = channel,
+        tellerDecides = tellerDecides,
         status = status,
         memberPayoutAccountId = memberPayoutAccountId,
         payoutBatchId = batchId,

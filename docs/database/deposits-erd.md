@@ -437,6 +437,17 @@ STD, TENANT.
 Privileges: `SELECT, INSERT`, `UPDATE` of the state, the channel, the signatories, the ids and the
 stamps.
 
+**As built** (`V132`, #595). Beside what the table above lists:
+
+- `deposit_family` is always `FOSA` and part of the account's key, so no row can name BOSA deposits.
+- The by-laws `withdrawal_notice_above` and `withdrawal_notice_days` are stated together or not at
+  all. The amount of each withdrawal is compared, never the sum of several: a member who splits a
+  large one gives no notice, which the product's limit on withdrawals in a month is for.
+- A notice holds no money and is good for its own amount, once, from `available_on` on.
+- `payout_instruction.teller_decides` (E4's table) marks cash a teller pays without an approval of
+  the payout (O8).
+- A payout that fails moves the row to `RETURNED`, in the transaction that puts the money back.
+
 ## Fixed and call deposits (#596)
 
 ### `deposit_term`

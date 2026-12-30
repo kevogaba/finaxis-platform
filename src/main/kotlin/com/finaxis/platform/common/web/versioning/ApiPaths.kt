@@ -155,6 +155,9 @@ object ApiPaths {
         /** Requests for acts on savings accounts (#588). */
         const val SAVINGS_ACCOUNT_REQUESTS = "/deposits/savings-account-requests"
 
+        /** Withdrawals of savings and the notices of them (#595). */
+        const val SAVINGS_WITHDRAWALS = "/deposits/savings-withdrawals"
+
         /** All that a member holds in deposits and savings (#594). */
         const val MEMBER_DEPOSIT_STATEMENTS = "/deposits/member-statements"
 
@@ -467,6 +470,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.SAVINGS_ACCOUNT_REQUESTS]. */
     const val SAVINGS_ACCOUNT_REQUESTS = "$API_V1${Routes.SAVINGS_ACCOUNT_REQUESTS}"
+
+    /** Absolute URL of [Routes.SAVINGS_WITHDRAWALS]. */
+    const val SAVINGS_WITHDRAWALS = "$API_V1${Routes.SAVINGS_WITHDRAWALS}"
 
     /** Absolute URL of [Routes.MEMBER_DEPOSIT_STATEMENTS]. */
     const val MEMBER_DEPOSIT_STATEMENTS = "$API_V1${Routes.MEMBER_DEPOSIT_STATEMENTS}"

@@ -2541,6 +2541,10 @@ the year it was earned in, or `SURPLUS`, a share of what the year left over; wit
 names no route; without it, `DEPOSITS`. The by-laws in force on the year's last day decide the first
 two.
 
+Two ask for notice of a large withdrawal of savings (#595), and are stated together
+(`422` `member.bylaw_parameter_required`): `withdrawal_notice_above` (money, the most that is paid at
+once) and `withdrawal_notice_days` (1 to 90).
+
 A value may be stricter than the tenant's market allows, never looser: `exit_notice_days` may not
 pass the pack's `max_exit_notice_days`, nor `dormancy_months` fall below its `min_dormancy_months`,
 on the version's start date. The reads list each value the law has since overtaken in
@@ -3018,10 +3022,12 @@ A receipt works as any other (#573): a repeat of its reference with the same fac
 first receipt. A till above its limit accepts the cash that took it there, and then takes no more
 until some went to the vault. A receipt in cash is undone only while its session is open.
 
-A payout in cash is approved first (#572) and paid once. It cannot be undone. A part or a payout of
+A payout in cash is approved first (#572), unless its `teller_decides` is true (a savings
+withdrawal, #595), and paid once. It cannot be undone. A part or a payout of
 another branch also needs `journal.post_inter_branch`.
 
-An amount above the caller's own `TELLER_RECEIPT` or `TELLER_PAYOUT` limit needs an approval, named
+An amount above the caller's own `TELLER_RECEIPT` or `TELLER_PAYOUT` limit (and, for a payout with
+`teller_decides`, any amount while the caller has no such limit) needs an approval, named
 as `teller_approval_id` in the body. A request is `{operation, member_id, amount}` for a `RECEIPT`
 and `{operation, payout_id}` for a `PAYOUT`. The approver's own limit covers the amount. An approval
 is good once, at the same session, for exactly that member, payout and amount, and is `EXPIRED` when
@@ -3357,6 +3363,39 @@ is, so `available_balance` can be shown as zero while `balance` is not.
 | `422` | `deposits.request_details_invalid` | The order or the hold is missing, or stated for another kind |
 | `422` | `deposits.account_details_invalid`, `deposits.amount_invalid`, `deposits.plan_start_invalid` | A value the product or the currency does not admit |
 | `422` | `deposits.reason_required`, `deposits.reason_too_long` | A reason is 1 to 500 characters |
+
+### Withdrawals of savings (#595)
+
+**A member takes savings out** (ADR 0068 N8). The money leaves the account and the payout is made in
+one posting; a payout that later fails puts it back. BOSA deposits have no such route.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/deposits/savings-accounts/{id}/withdrawals` `{amount, channel, signed_by}` | `savings.withdraw` | `201`, `POSTED` |
+| `POST /api/v1/deposits/savings-accounts/{id}/withdrawal-notices` `{amount}` | `savings.withdraw` | `201`, `NOTICE` |
+| `POST /api/v1/deposits/savings-withdrawals/{id}/pay` `{channel, signed_by}` | `savings.withdraw` | `200`, `POSTED` |
+| `POST /api/v1/deposits/savings-withdrawals/{id}/cancel` | `savings.withdraw` | `200`, `CANCELLED` |
+| `GET /api/v1/deposits/savings-withdrawals?savings_account_id&status&page&size` | `savings.view` | `200` page, latest first |
+| `GET /api/v1/deposits/savings-withdrawals/{id}` | `savings.view` | `200` |
+
+All are checked at the account's branch. `channel` is `CASH`, `BANK`, `MOBILE_MONEY` or `CHEQUE`;
+without it the member's preferred way, and cash until they have one. `signed_by` names enough of the
+signatories of a joint, group or company member. The answer names the payout (`payout_id`), which is
+paid as any other (#572, #578, #580), except cash: its payout has `teller_decides`, stays `PENDING`,
+needs no approval of its own, and the teller pays it at
+`POST /api/v1/till-sessions/{till_session_id}/payouts` within their own `TELLER_PAYOUT` limit. Above
+it, or with no limit set, the teller asks for a teller approval first.
+
+A notice holds no money and is good for its amount, once, from `available_on` on.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `409` | `deposits.withdrawal_notice_required`, `deposits.withdrawal_notice_not_needed` | The by-laws ask for notice of this amount, or do not |
+| `409` | `deposits.withdrawal_notice_running`, `deposits.withdrawal_not_waiting` | The days are not over; it was paid or cancelled |
+| `409` | `deposits.not_withdrawable_now`, `deposits.withdrawal_limit_reached` | The product admits none now, or no more this month |
+| `409` | `deposits.not_cleared_by_payouts` | The product's mapping set does not pay through payouts clearing |
+| `409` | `deposits.balance_insufficient`, `deposits.account_not_open`, `deposits.member_restricted` | Holds and the product's minimum balance count |
+| `422` | `deposits.amount_invalid`, `deposits.signatories_insufficient` | |
 
 ### Deposit and savings openings (#591)
 

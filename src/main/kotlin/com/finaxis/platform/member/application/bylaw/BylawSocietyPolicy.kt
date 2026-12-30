@@ -96,6 +96,10 @@ class BylawSocietyPolicy(
                         stated[BylawParameterKey.DEPOSIT_INTEREST_BASIS] as String?,
                     depositInterestDefaultRoute =
                         stated[BylawParameterKey.DEPOSIT_INTEREST_DEFAULT_ROUTE] as String?,
+                    withdrawalNoticeAbove =
+                        money(stated[BylawParameterKey.WITHDRAWAL_NOTICE_ABOVE]),
+                    withdrawalNoticeDays =
+                        (stated[BylawParameterKey.WITHDRAWAL_NOTICE_DAYS] as Number?)?.toInt(),
                 ),
         )
     }

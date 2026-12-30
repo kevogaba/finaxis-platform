@@ -65,6 +65,27 @@ object DepositAccountErrors {
     /** The account does not hold that much above what it must keep (409). */
     const val BALANCE_INSUFFICIENT = "deposits.balance_insufficient"
 
+    /** Nothing is paid out of this family before the member leaves (409). */
+    const val WITHDRAWAL_NOT_ALLOWED = "deposits.withdrawal_not_allowed"
+
+    /** The product's withdrawals of the month are used up (409). */
+    const val WITHDRAWAL_LIMIT_REACHED = "deposits.withdrawal_limit_reached"
+
+    /** The by-laws ask for notice of a withdrawal this large (409). */
+    const val WITHDRAWAL_NOTICE_REQUIRED = "deposits.withdrawal_notice_required"
+
+    /** The by-laws ask for no notice of a withdrawal this small (409). */
+    const val WITHDRAWAL_NOTICE_NOT_NEEDED = "deposits.withdrawal_notice_not_needed"
+
+    /** The days of notice are not over (409). */
+    const val WITHDRAWAL_NOTICE_RUNNING = "deposits.withdrawal_notice_running"
+
+    /** The withdrawal is no notice that waits (409). */
+    const val WITHDRAWAL_NOT_WAITING = "deposits.withdrawal_not_waiting"
+
+    /** The product does not send its money to the payouts clearing account (409). */
+    const val NOT_CLEARED_BY_PAYOUTS = "deposits.not_cleared_by_payouts"
+
     /** The account no longer holds what the movement added (409). */
     const val REVERSAL_EXCEEDS_BALANCE = "deposits.reversal_exceeds_balance"
 

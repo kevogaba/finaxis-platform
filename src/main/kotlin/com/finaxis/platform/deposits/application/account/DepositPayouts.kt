@@ -15,12 +15,18 @@ import org.springframework.stereotype.Component
 class DepositPayouts(
     private val movements: DepositMovementService,
     private val declared: DeclaredInterestReturns,
+    private val withdrawals: WithdrawalStore,
 ) : PayoutSource {
     override val sourceModule: String = DepositLedgerPosting.SOURCE_MODULE
 
     override fun returned(payout: ReturnedPayout) {
         val share = DepositReferences.shareOf(payout.sourceReference)
         if (share == null) {
+            val withdrawal =
+                checkNotNull(DepositReferences.withdrawalOf(payout.sourceReference)) {
+                    "The payout is of no withdrawal and of no declared interest."
+                }
+            withdrawals.markReturned(payout.organisationId, withdrawal, payout.actorId)
             movements.undo(payout.organisationId, payout.actorId, payout.sourceJournalId)
         } else {
             declared.returned(payout, share)
