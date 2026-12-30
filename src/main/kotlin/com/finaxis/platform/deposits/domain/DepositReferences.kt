@@ -3,6 +3,7 @@ package com.finaxis.platform.deposits.domain
 import java.util.UUID
 
 /** The source references that deposits gives its own movements; no payment may use one. */
+@Suppress("TooManyFunctions") // One name for each kind.
 object DepositReferences {
     /** What the reference of an undoing starts with, before the movement's id. */
     const val REVERSAL = "reversal:"
@@ -11,10 +12,12 @@ object DepositReferences {
     private const val OPENING = "opening:"
     private const val INTEREST = "interest:"
     private const val DECLARED = "bosa-interest:"
+    private const val DIVIDEND = "dividend:"
+
+    private val RESERVED = listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED, DIVIDEND)
 
     /** Whether [reference] looks like one of these. */
-    fun isReserved(reference: String): Boolean =
-        listOf(REVERSAL, TRANSFER, OPENING, INTEREST, DECLARED).any(reference::startsWith)
+    fun isReserved(reference: String): Boolean = RESERVED.any(reference::startsWith)
 
     /** The undoing of the movement [movementId]. */
     fun reversalOf(movementId: UUID): String = "$REVERSAL$movementId"
@@ -36,6 +39,12 @@ object DepositReferences {
         allocationId: UUID,
         attempt: Int,
     ): String = "$DECLARED$allocationId:$attempt"
+
+    /** The [attempt] to pay the dividend [allocationId] into savings. */
+    fun dividend(
+        allocationId: UUID,
+        attempt: Long,
+    ): String = "$DIVIDEND$allocationId:$attempt"
 
     /** The share that [reference], made by [declaredShare], pays, or null for another one. */
     fun shareOf(reference: String): UUID? =

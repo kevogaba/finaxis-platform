@@ -1,7 +1,6 @@
 package com.finaxis.platform.shares
 
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import java.math.BigDecimal
 import java.util.UUID
 

@@ -28,6 +28,9 @@ internal object RoutePathKinds {
             "POST /api/{version}/members/{member_id}/payout-accounts" +
                 "/{payout_account_id}/end|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
+            // Only a member who has an account has a statement (#594).
+            "GET /api/{version}/deposits/member-statements/{member_id}|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
             // Another member, who has no proposal waiting.
             "POST /api/{version}/members/{member_id}/payout-accounts|{member_id}" to
                 resource(ResourceKind.ADMITTED_MEMBER),

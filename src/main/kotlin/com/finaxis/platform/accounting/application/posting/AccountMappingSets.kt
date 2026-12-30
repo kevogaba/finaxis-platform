@@ -89,6 +89,18 @@ interface AccountMappingSets {
     ): Boolean
 
     /**
+     * Whether every line of [posting], made on [date], would be on the account [glAccountId], as
+     * for a designated one. A product asks it where a posting that may not be refused has to draw
+     * on an account that an earlier one filled.
+     */
+    fun postsOnly(
+        organisationId: UUID,
+        posting: ProductPosting,
+        date: LocalDate,
+        glAccountId: UUID,
+    ): Boolean
+
+    /**
      * The account the posting behind [journalEntryId] used for [role], or null when it named no
      * mapping set or its set maps none. A set never changes once approved, so the answer holds
      * after the set was retired. A product asks it where a later posting has to draw on the very

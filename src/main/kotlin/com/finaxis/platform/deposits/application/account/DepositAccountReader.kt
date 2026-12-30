@@ -3,6 +3,8 @@ package com.finaxis.platform.deposits.application.account
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
+import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** Which accounts to list; a null filter leaves it open. */
@@ -12,6 +14,14 @@ data class DepositAccountFilter(
     val branchId: UUID? = null,
     val status: DepositAccountStatus? = null,
 )
+
+/** What an account held at the start and at the end of a window of days. */
+data class WindowBalances(
+    val opening: BigDecimal,
+    val closing: BigDecimal,
+) {
+    override fun toString(): String = "WindowBalances(redacted)"
+}
 
 /**
  * The reads of the deposit accounts, each within one tenant and family and, where it takes
@@ -49,4 +59,12 @@ interface DepositAccountReader {
         page: Int,
         size: Int,
     ): DepositPage<ContributionPlan>
+
+    /** What each of [accountIds] held before [from] and at the end of [to]. */
+    fun balances(
+        scope: FamilyScope,
+        accountIds: Set<UUID>,
+        from: LocalDate,
+        to: LocalDate,
+    ): Map<UUID, WindowBalances>
 }

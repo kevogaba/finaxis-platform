@@ -1,8 +1,8 @@
 package com.finaxis.platform.shares.application.dividend
 
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.product.SharePage
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.DividendSplit
 import java.math.BigDecimal
 import java.time.LocalDate

@@ -26,6 +26,7 @@ import com.finaxis.platform.shares.DividendFixture
 import com.finaxis.platform.shares.DividendFixture.Companion.YEAR_END
 import com.finaxis.platform.shares.DividendPayment
 import com.finaxis.platform.shares.DividendPayout
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.ShareAccountFixture.Society
 import com.finaxis.platform.shares.ShareProductFixture.PackFlags
 import com.finaxis.platform.shares.ShareTenantLookup
@@ -34,7 +35,6 @@ import com.finaxis.platform.shares.application.account.ShareMovementService
 import com.finaxis.platform.shares.application.query.DividendQueryService
 import com.finaxis.platform.shares.application.query.DividendTotalsQueryService
 import com.finaxis.platform.shares.application.query.ShareActor
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.jooq.DSLContext
@@ -337,7 +337,7 @@ class DividendPayoutIntegrationTests(
         assertEquals(checker.actorId, paid.actorId)
         assertTrue(paid.memberId.toString() !in paid.toString())
 
-        // Nobody serves savings in the platform itself yet, and asking again pays nobody twice.
+        // Neither member has a savings account, and asking again pays nobody twice.
         fixture.payOut(society, declaration, checker.actorId)
         assertEquals("SAVINGS", routed(society, declaration)[saver])
     }

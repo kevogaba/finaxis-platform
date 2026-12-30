@@ -1,6 +1,6 @@
 package com.finaxis.platform.shares.application.dividend
 
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
+import com.finaxis.platform.shares.DividendPayoutRoute
 import java.math.BigDecimal
 
 /** What some accounts come to together. */

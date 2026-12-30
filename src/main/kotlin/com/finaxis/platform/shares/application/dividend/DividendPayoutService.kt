@@ -6,6 +6,7 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.ShareAuditCommands
 import com.finaxis.platform.shares.application.account.ShareAccountErrors
@@ -14,7 +15,6 @@ import com.finaxis.platform.shares.application.conflict
 import com.finaxis.platform.shares.application.query.ShareActor
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
 import com.finaxis.platform.shares.domain.DividendPayoutRequested
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAuditActions
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.springframework.stereotype.Service

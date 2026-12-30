@@ -3,6 +3,7 @@ package com.finaxis.platform.shares.adapter.outbound.persistence
 import com.finaxis.platform.jooq.tables.references.DIVIDEND_ALLOCATION
 import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.dividend.DividendPayoutStore
 import com.finaxis.platform.shares.application.dividend.DividendPurchase
@@ -10,7 +11,6 @@ import com.finaxis.platform.shares.application.dividend.DividendReturnStore
 import com.finaxis.platform.shares.application.dividend.DividendRouteStore
 import com.finaxis.platform.shares.application.dividend.DividendToPay
 import com.finaxis.platform.shares.domain.DividendAllocationStatus
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
 import org.jooq.Condition

@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares.application.dividend
 
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.ShareAuditCommands
 import com.finaxis.platform.shares.application.account.ShareAccount
@@ -9,7 +10,6 @@ import com.finaxis.platform.shares.application.account.ShareAccountReader
 import com.finaxis.platform.shares.application.conflict
 import com.finaxis.platform.shares.application.query.ShareActor
 import com.finaxis.platform.shares.application.unseen
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

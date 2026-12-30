@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.account.ShareAccount
 import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.ShareOffset
@@ -12,7 +13,6 @@ import com.finaxis.platform.shares.application.account.ShareTransfer
 import com.finaxis.platform.shares.application.dividend.DividendDeclaration
 import com.finaxis.platform.shares.application.product.ShareProduct
 import com.finaxis.platform.shares.application.product.ShareProductVersion
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.ShareAuditActions
 import java.util.UUID
 

@@ -350,9 +350,9 @@ the gross, the tax at today's rate or the approved one, what members get, and wh
 caller), one posting transaction for each allocation. The route is the account's
 (`PUT /api/v1/share-accounts/{id}/dividend-payout-route`), else the optional by-law
 `dividend_default_payout_route`, else `PAYABLE`. **A module that keeps savings or cash serves its
-route through the port `DividendPayout`**; `CASH` is served (#583), and what cannot go its way stays
-payable (its allocation still `POSTED`, so the dividend stays reversible), is listed and is tried
-again when asked. `ShareMovementService.reinvest` is the write of what becomes shares
+route through the port `DividendPayout`**: `CASH` (#583) and `SAVINGS` (#594) are served, and what
+cannot go its way stays payable (its allocation still `POSTED`, so the dividend stays reversible),
+is listed and is tried again when asked. `ShareMovementService.reinvest` is the write of what becomes shares
 (`DIVIDEND_REINVESTMENT`); unpaid shares are bought of a compulsory product, and
 `DividendMapping.productToBuy` refuses a set that debits another account than the dividend credited.
 #560 built the build-up monitoring (`V107`): `ShareBuildupRules` is the one place that works out who
@@ -607,6 +607,14 @@ it once approved (`DeclaredInterestRunner`) and pay it once the general meeting'
 owed. Interest the year bears is an `ACCRUAL` dated its last day, whose period waits for it
 (`DeclaredInterestCloseCheck`). An `INTERIM` declaration is only the rate of members who leave
 (#600). `require_maker_checker_for_deposit_interest` is its switch.
+#594 built the statements, with no migration: `GET .../{account_id}/statement` for each family
+(`DepositStatementQueryService`, over the providers `BosaDepositStatements` and
+`SavingsDepositStatements`, each blind to the other family's accounts) and `GET
+/api/v1/deposits/member-statements/{member_id}` (`MemberDepositStatementQueryService`: a section for
+each family whose view the caller holds). `DividendToSavings` serves the `SAVINGS` route of a
+dividend, so `deposits` depends on `shares` (its base package only): it answers null, having written
+nothing, unless the savings product's rule takes the money from the very account the dividend was
+credited to (`AccountMappingSets.postsOnly` with an account).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

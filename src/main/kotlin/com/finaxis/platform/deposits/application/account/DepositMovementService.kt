@@ -79,6 +79,12 @@ data class ReceiveDepositCommand(
     override fun toString(): String = "ReceiveDepositCommand(accountId=$accountId)"
 }
 
+/** What was added, and the posting that moved it there. */
+data class ReceivedDeposit(
+    val movement: DepositMovement,
+    val receipt: PostingReceipt,
+)
+
 /** What a transfer made of each account. */
 data class DepositTransfer(
     val transferId: UUID,
@@ -234,32 +240,34 @@ class DepositMovementService(
     }
 
     /**
-     * Adds money that [post] moves to the account, such as declared interest (N6). The caller
-     * holds the member and has authorised and judged the act; [post] answers one journal for each
-     * branch, the account's own among them.
+     * Adds money that [post] moves to the account, such as declared interest or a dividend. The
+     * caller holds the member and has authorised and judged the act; [post] answers one journal
+     * for each branch, the account's own among them.
      */
     fun receive(
         command: ReceiveDepositCommand,
         post: (DepositAccount) -> PostingReceipt,
-    ): DepositMovement {
+    ): ReceivedDeposit {
         val account =
             checkNotNull(positions.lockAccount(command.organisationId, command.accountId))
         checks.requireNotClosed(account)
         checks.requireAmount(command.amount, account.currencyCode)
         val receipt = post(account)
         check(!receipt.replayed) { "The ledger holds a transfer that has no movement." }
-        return record(
-            DepositAuditActions.MOVEMENT_TRANSFER,
-            account,
-            NewDepositMovement(
-                type = DepositMovementType.TRANSFER_IN,
-                amount = command.amount,
-                valueDate = receipt.businessDate,
-                sourceReference = command.sourceReference,
-                journalEntryId = receipt.journalIn(account),
-                actorId = command.actorId,
-            ),
-        )
+        val movement =
+            record(
+                DepositAuditActions.MOVEMENT_TRANSFER,
+                account,
+                NewDepositMovement(
+                    type = DepositMovementType.TRANSFER_IN,
+                    amount = command.amount,
+                    valueDate = receipt.businessDate,
+                    sourceReference = command.sourceReference,
+                    journalEntryId = receipt.journalIn(account),
+                    actorId = command.actorId,
+                ),
+            )
+        return ReceivedDeposit(movement, receipt)
     }
 
     private fun lockBoth(command: TransferDepositCommand): Pair<DepositAccount, DepositAccount> {

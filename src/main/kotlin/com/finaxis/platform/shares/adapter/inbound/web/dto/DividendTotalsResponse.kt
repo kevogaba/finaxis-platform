@@ -1,8 +1,8 @@
 package com.finaxis.platform.shares.adapter.inbound.web.dto
 
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.application.dividend.DividendSum
 import com.finaxis.platform.shares.application.query.DividendTotals
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import io.swagger.v3.oas.annotations.media.Schema
 
 /** What some accounts come to together. */

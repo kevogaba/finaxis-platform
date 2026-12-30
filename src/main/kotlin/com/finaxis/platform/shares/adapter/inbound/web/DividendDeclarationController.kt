@@ -5,6 +5,7 @@ import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.shares.DividendPayoutRoute
 import com.finaxis.platform.shares.adapter.inbound.web.dto.DeclareDividendRequest
 import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendAllocationResponse
 import com.finaxis.platform.shares.adapter.inbound.web.dto.DividendDeclarationResponse
@@ -18,7 +19,6 @@ import com.finaxis.platform.shares.application.dividend.DividendDeclarationServi
 import com.finaxis.platform.shares.application.query.DividendQueryService
 import com.finaxis.platform.shares.application.query.DividendTotalsQueryService
 import com.finaxis.platform.shares.domain.DividendDeclarationStatus
-import com.finaxis.platform.shares.domain.DividendPayoutRoute
 import com.finaxis.platform.shares.domain.SharePermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter

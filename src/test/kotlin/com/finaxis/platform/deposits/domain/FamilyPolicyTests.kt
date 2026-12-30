@@ -216,6 +216,7 @@ class FamilyPolicyTests {
                 DepositPostingEvent.BOSA_INTEREST_TO_SAVINGS,
                 DepositPostingEvent.BOSA_INTEREST_PAYOUT,
                 DepositPostingEvent.BOSA_INTEREST_TAX,
+                DepositPostingEvent.DIVIDEND_TO_SAVINGS,
             )
 
         fun tier(
