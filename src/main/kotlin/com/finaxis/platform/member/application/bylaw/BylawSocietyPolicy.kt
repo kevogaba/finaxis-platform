@@ -90,6 +90,12 @@ class BylawSocietyPolicy(
                             ?.map { ObligationType.valueOf(it as String) },
                     excessMoneyRoute = stated[BylawParameterKey.EXCESS_MONEY_ROUTE] as String?,
                     chequeBounceFee = money(stated[BylawParameterKey.CHEQUE_BOUNCE_FEE]),
+                    depositInterestSource =
+                        stated[BylawParameterKey.DEPOSIT_INTEREST_SOURCE] as String?,
+                    depositInterestBasis =
+                        stated[BylawParameterKey.DEPOSIT_INTEREST_BASIS] as String?,
+                    depositInterestDefaultRoute =
+                        stated[BylawParameterKey.DEPOSIT_INTEREST_DEFAULT_ROUTE] as String?,
                 ),
         )
     }

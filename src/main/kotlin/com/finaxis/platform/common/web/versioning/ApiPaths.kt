@@ -158,6 +158,9 @@ object ApiPaths {
         /** What members' non-withdrawable deposits held, behind an opening batch (#591). */
         const val BOSA_OPENINGS = "/deposits/bosa-openings"
 
+        /** The yearly interest declared on non-withdrawable member deposits (#593). */
+        const val BOSA_INTEREST_DECLARATIONS = "/deposits/bosa-interest-declarations"
+
         /** What members' savings accounts held, behind an opening batch (#591). */
         const val SAVINGS_OPENINGS = "/deposits/savings-openings"
 
@@ -461,6 +464,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.SAVINGS_ACCOUNT_REQUESTS]. */
     const val SAVINGS_ACCOUNT_REQUESTS = "$API_V1${Routes.SAVINGS_ACCOUNT_REQUESTS}"
+
+    /** Absolute URL of [Routes.BOSA_INTEREST_DECLARATIONS]. */
+    const val BOSA_INTEREST_DECLARATIONS = "$API_V1${Routes.BOSA_INTEREST_DECLARATIONS}"
 
     /** Absolute URL of [Routes.BOSA_OPENINGS]. */
     const val BOSA_OPENINGS = "$API_V1${Routes.BOSA_OPENINGS}"

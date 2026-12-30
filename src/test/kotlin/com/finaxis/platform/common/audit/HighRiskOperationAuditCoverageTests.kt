@@ -457,6 +457,7 @@ class HighRiskOperationAuditCoverageTests(
                 "bosa_product.approve" to "deposit_product.approve",
                 "savings_product.approve" to "deposit_product.approve",
                 "bosa_deposit.approve" to "deposit_account_request.approve",
+                "bosa_interest.approve" to "deposit_interest_declaration.approve",
                 "savings.approve" to "deposit_account_request.approve",
                 "savings.transfer" to "deposit_movement.transfer",
                 "share_movement.post" to "share_movement.contribute",

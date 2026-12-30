@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares.application.dividend
 
-import com.finaxis.platform.accounting.AppropriatedDividends
+import com.finaxis.platform.accounting.AppropriatedFunds
+import com.finaxis.platform.accounting.AppropriationPurpose
 import com.finaxis.platform.shares.domain.DividendAmounts
 import com.finaxis.platform.shares.domain.DividendEligibility
 import org.springframework.stereotype.Service
@@ -23,7 +24,7 @@ import java.util.UUID
 class DividendComputationService(
     private val declarations: DividendDeclarationStore,
     private val allocations: DividendAllocationStore,
-    private val appropriated: AppropriatedDividends,
+    private val appropriated: AppropriatedFunds,
 ) {
     /** Computes [run] of [declarationId], unless it is done or no longer asked for. */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -36,8 +37,11 @@ class DividendComputationService(
         if (!declaration.computing || declaration.requestedRun != run) return
         val source =
             appropriated
-                .find(organisationId, setOf(declaration.appropriationId))
-                .values
+                .find(
+                    organisationId,
+                    setOf(declaration.appropriationId),
+                    AppropriationPurpose.DIVIDEND,
+                ).values
                 .singleOrNull()
                 ?: return
         val dates = declaration.terms.basis.balanceDates(source.yearEndDate)

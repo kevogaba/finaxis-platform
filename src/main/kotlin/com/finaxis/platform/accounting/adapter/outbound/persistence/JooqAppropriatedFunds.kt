@@ -1,7 +1,8 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
-import com.finaxis.platform.accounting.AppropriatedDividend
-import com.finaxis.platform.accounting.AppropriatedDividends
+import com.finaxis.platform.accounting.AppropriatedFund
+import com.finaxis.platform.accounting.AppropriatedFunds
+import com.finaxis.platform.accounting.AppropriationPurpose
 import com.finaxis.platform.accounting.domain.AppropriationLineKind
 import com.finaxis.platform.accounting.domain.AppropriationStatus
 import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION
@@ -12,15 +13,16 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
-/** Reads the `DIVIDEND` line of a posted appropriation (#559). */
+/** Reads what a posted appropriation set aside for one purpose (#559, #593). */
 @Component
-class JooqAppropriatedDividends(
+class JooqAppropriatedFunds(
     private val dsl: DSLContext,
-) : AppropriatedDividends {
+) : AppropriatedFunds {
     override fun find(
         organisationId: UUID,
         appropriationIds: Set<UUID>,
-    ): Map<UUID, AppropriatedDividend> =
+        purpose: AppropriationPurpose,
+    ): Map<UUID, AppropriatedFund> =
         dsl
             .select(
                 SURPLUS_APPROPRIATION.ID,
@@ -36,12 +38,12 @@ class JooqAppropriatedDividends(
                     SURPLUS_APPROPRIATION.ORGANISATION_ID,
                 ),
             ).and(SURPLUS_APPROPRIATION_LINE.APPROPRIATION_ID.eq(SURPLUS_APPROPRIATION.ID))
-            .and(SURPLUS_APPROPRIATION_LINE.KIND.eq(AppropriationLineKind.DIVIDEND.name))
+            .and(SURPLUS_APPROPRIATION_LINE.KIND.eq(purpose.line.name))
             .where(SURPLUS_APPROPRIATION.ORGANISATION_ID.eq(organisationId))
             .and(SURPLUS_APPROPRIATION.ID.`in`(appropriationIds))
             .and(SURPLUS_APPROPRIATION.STATUS.eq(AppropriationStatus.POSTED.name))
             .fetch {
-                AppropriatedDividend(
+                AppropriatedFund(
                     appropriationId = it.value1().requireValue(),
                     yearEndDate = it.value2().requireValue(),
                     agmDate = it.value3().requireValue(),
@@ -55,7 +57,8 @@ class JooqAppropriatedDividends(
     override fun lock(
         organisationId: UUID,
         appropriationId: UUID,
-    ): AppropriatedDividend? {
+        purpose: AppropriationPurpose,
+    ): AppropriatedFund? {
         dsl
             .select(SURPLUS_APPROPRIATION.ID)
             .from(SURPLUS_APPROPRIATION)
@@ -63,25 +66,33 @@ class JooqAppropriatedDividends(
             .and(SURPLUS_APPROPRIATION.ID.eq(appropriationId))
             .forShare()
             .fetch()
-        return find(organisationId, setOf(appropriationId))[appropriationId]
+        return find(organisationId, setOf(appropriationId), purpose)[appropriationId]
     }
 
     /**
      * Writes the row without changing it. The reversal runs `SERIALIZABLE` on a snapshot that may
-     * be older than the new dividend; locking a row written since then fails with `40001`, which
+     * be older than the new declaration; locking a row written since then fails with `40001`, which
      * the posting boundary retries on a fresh snapshot. A lock alone would let it pass.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     override fun claim(
         organisationId: UUID,
         appropriationId: UUID,
-    ): AppropriatedDividend? {
+        purpose: AppropriationPurpose,
+    ): AppropriatedFund? {
         dsl
             .update(SURPLUS_APPROPRIATION)
             .set(SURPLUS_APPROPRIATION.ROW_VERSION, SURPLUS_APPROPRIATION.ROW_VERSION)
             .where(SURPLUS_APPROPRIATION.ORGANISATION_ID.eq(organisationId))
             .and(SURPLUS_APPROPRIATION.ID.eq(appropriationId))
             .execute()
-        return find(organisationId, setOf(appropriationId))[appropriationId]
+        return find(organisationId, setOf(appropriationId), purpose)[appropriationId]
     }
 }
+
+private val AppropriationPurpose.line: AppropriationLineKind
+    get() =
+        when (this) {
+            AppropriationPurpose.DIVIDEND -> AppropriationLineKind.DIVIDEND
+            AppropriationPurpose.DEPOSIT_INTEREST -> AppropriationLineKind.DEPOSIT_INTEREST
+        }

@@ -64,6 +64,11 @@ data class CreateSurplusAppropriationRequest(
     @field:Valid
     @field:Schema(description = "The most the members' dividend may take, and its reserve.")
     val dividend: AppropriationTransferRequest? = null,
+    @field:Valid
+    @field:Schema(
+        description = "The most the interest on members' deposits may take, and its reserve.",
+    )
+    val depositInterest: AppropriationTransferRequest? = null,
     val narrative: String? = null,
 )
 
@@ -91,6 +96,11 @@ data class AmendSurplusAppropriationRequest(
     @field:Valid
     @field:Schema(description = "The most the members' dividend may take, and its reserve.")
     val dividend: AppropriationTransferRequest? = null,
+    @field:Valid
+    @field:Schema(
+        description = "The most the interest on members' deposits may take, and its reserve.",
+    )
+    val depositInterest: AppropriationTransferRequest? = null,
     val narrative: String? = null,
 )
 
@@ -254,6 +264,7 @@ fun CreateSurplusAppropriationRequest.toInput(): AppropriationInput =
         statutoryReserveAmount = statutoryReserveAmount?.let(::BigDecimal),
         transfers = transfers.map { it.toTransfer() },
         dividend = dividend?.toTransfer(),
+        depositInterest = depositInterest?.toTransfer(),
         narrative = narrative,
     )
 
@@ -268,6 +279,7 @@ fun AmendSurplusAppropriationRequest.toInput(): AppropriationInput =
         statutoryReserveAmount = statutoryReserveAmount?.let(::BigDecimal),
         transfers = transfers.map { it.toTransfer() },
         dividend = dividend?.toTransfer(),
+        depositInterest = depositInterest?.toTransfer(),
         narrative = narrative,
     )
 

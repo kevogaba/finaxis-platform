@@ -34,10 +34,14 @@ Only an event that something consumes is published. Every other fact is in the t
 | `DividendComputationRequested` | `shares.compute-dividend` | What each share account earns (#559) |
 | `DividendApproved` | `shares.post-dividend` | The journals of an approved dividend (#562) |
 | `DividendPayoutRequested` | `shares.pay-dividend-out` | Each member's dividend, by their route (#564) |
+| `InterestDeclared` | `deposits.compute-interest` | What each BOSA account gets for a year (#593) |
+| `InterestApproved` | `deposits.post-interest` | The journals of approved BOSA interest (#593) |
+| `InterestPaymentRequested` | `deposits.pay-interest` | Each member's BOSA interest, by their route (#593) |
 
 The lifecycle events are declared in `LifecycleEvents.kt` and handled in `LifecycleOutboxHandlers`;
 the data-key event in `TenantDataKeys.kt` and `DataKeyOutboxHandlers`, the dividend events in
-`DividendEvents.kt` and `ShareOutboxHandlers`.
+`DividendEvents.kt` and `ShareOutboxHandlers`, and the deposit events in `InterestDeclarationEvents.kt` and
+`DepositOutboxHandlers`.
 
 ## Adding one
 

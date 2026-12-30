@@ -10,6 +10,7 @@ import com.finaxis.platform.deposits.application.account.DepositAccount
 import com.finaxis.platform.deposits.application.account.DepositAccountRequest
 import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositMovement
+import com.finaxis.platform.deposits.application.declaration.InterestDeclaration
 import com.finaxis.platform.deposits.application.interest.InterestRun
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
@@ -231,6 +232,35 @@ object DepositAuditCommands {
                     "valueDate" to run.accruedOn.toString(),
                     "accounts" to accounts,
                 ),
+        )
+
+    /**
+     * An act on [declaration], without its rate or what it comes to. It succeeded unless
+     * [refusalCode] says why not.
+     */
+    fun declaration(
+        action: String,
+        actorId: UUID,
+        declaration: InterestDeclaration,
+        refusalCode: String? = null,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = declaration.organisationId.toString(),
+            action = action,
+            resourceType = "DEPOSIT_INTEREST_DECLARATION",
+            resourceId = declaration.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            metadata =
+                buildMap {
+                    put("depositProductId", declaration.product.id.toString())
+                    put("kind", declaration.terms.kind.name)
+                    put("status", declaration.status.name)
+                    if (declaration.decision?.selfApproved == true) put("selfApproved", true)
+                    refusalCode?.let { put("refusalCode", it) }
+                },
         )
 
     private fun aboutOpening(

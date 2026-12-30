@@ -9,19 +9,26 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT
 import com.finaxis.platform.jooq.tables.references.INTEREST_ACCRUAL_RUN
+import com.finaxis.platform.jooq.tables.references.REBATE_ALLOCATION
+import com.finaxis.platform.jooq.tables.references.REBATE_DECLARATION
+import com.finaxis.platform.jooq.tables.references.REBATE_PAYMENT_RETURN
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.impl.DSL
 import org.jooq.impl.SQLDataType
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /**
  * Proves the interest accounts have earned and not been paid against the control account for
  * interest payable (#592, ADR 0068 D2, N5). What the ledger owes is what the days posted, whole
  * minor units each, moved by what movements paid out or an opening brought in; the fractions the
- * days carry on are on no account of the ledger. [positionViolations] compares what is kept
+ * days carry on are on no account of the ledger. Interest declared for a year (N6) is owed from the
+ * day it was posted until it is withheld as tax or paid; a payment that came back counts from its
+ * day until the day it was taken back. [positionViolations] compares what is kept
  * beside the balances with the days themselves, fractions included.
  */
 @Component
@@ -66,17 +73,73 @@ class InterestProof(
                 .and(DEPOSIT_PRODUCT.CURRENCY_CODE.eq(query.currencyCode))
                 .and(query.branchId?.let(DEPOSIT_ACCOUNT.BRANCH_ID::eq) ?: DSL.noCondition())
                 .fetchSingle()
+        val (declared, shares) = declared(query)
+        val positions = posted.value2().toLong() + moved.value2() + shares
         // The scope has no positions.
-        if (posted.value2() + moved.value2() == 0) return null
+        if (positions == 0L) return null
         return SubledgerAggregate(
             balance =
                 (posted.value1() ?: BigDecimal.ZERO)
                     .plus(moved.value1() ?: BigDecimal.ZERO)
+                    .plus(declared)
                     .negate(),
             currencyCode = query.currencyCode,
-            positionCount = posted.value2().toLong() + moved.value2(),
+            positionCount = positions,
         )
     }
+
+    /** What declared interest still owed at the end of the day, and to how many shares of it. */
+    private fun declared(query: SubledgerProofQuery): Pair<BigDecimal, Int> {
+        val share = REBATE_ALLOCATION
+
+        fun until(
+            day: Field<LocalDate?>,
+            amount: Field<BigDecimal?>,
+        ) = DSL.`when`(day.le(query.asOfDate), amount).otherwise(BigDecimal.ZERO)
+
+        return dsl
+            .select(
+                DSL.sum(
+                    share.GROSS
+                        .minus(until(share.TAXED_ON, share.WITHHOLDING_TAX))
+                        .minus(until(share.PAID_ON, share.NET))
+                        .minus(
+                            DSL
+                                .`when`(DSL.exists(paidThen(query.asOfDate)), share.NET)
+                                .otherwise(BigDecimal.ZERO),
+                        ),
+                ),
+                DSL.count(),
+            ).from(share)
+            .join(REBATE_DECLARATION)
+            .on(REBATE_DECLARATION.ORGANISATION_ID.eq(share.ORGANISATION_ID))
+            .and(REBATE_DECLARATION.ID.eq(share.REBATE_DECLARATION_ID))
+            .join(DEPOSIT_ACCOUNT)
+            .on(DEPOSIT_ACCOUNT.ORGANISATION_ID.eq(share.ORGANISATION_ID))
+            .and(DEPOSIT_ACCOUNT.ID.eq(share.DEPOSIT_ACCOUNT_ID))
+            .join(DEPOSIT_PRODUCT)
+            .on(DEPOSIT_PRODUCT.ORGANISATION_ID.eq(REBATE_DECLARATION.ORGANISATION_ID))
+            .and(DEPOSIT_PRODUCT.ID.eq(REBATE_DECLARATION.DEPOSIT_PRODUCT_ID))
+            .where(share.ORGANISATION_ID.eq(query.organisationId))
+            .and(share.POSTED_ON.le(query.asOfDate))
+            .and(
+                REBATE_DECLARATION.REVERSED_ON.isNull
+                    .or(REBATE_DECLARATION.REVERSED_ON.gt(query.asOfDate)),
+            ).and(DEPOSIT_PRODUCT.CURRENCY_CODE.eq(query.currencyCode))
+            .and(query.branchId?.let(DEPOSIT_ACCOUNT.BRANCH_ID::eq) ?: DSL.noCondition())
+            .fetchSingle()
+            .let { (it.value1() ?: BigDecimal.ZERO) to it.value2() }
+    }
+
+    /** A payment of the share that was out on [day] and came back later. */
+    private fun paidThen(day: LocalDate) =
+        dsl
+            .selectOne()
+            .from(REBATE_PAYMENT_RETURN)
+            .where(REBATE_PAYMENT_RETURN.ORGANISATION_ID.eq(REBATE_ALLOCATION.ORGANISATION_ID))
+            .and(REBATE_PAYMENT_RETURN.REBATE_ALLOCATION_ID.eq(REBATE_ALLOCATION.ID))
+            .and(REBATE_PAYMENT_RETURN.PAID_ON.le(day))
+            .and(REBATE_PAYMENT_RETURN.RETURNED_ON.gt(day))
 
     /**
      * Products and branches whose accounts are not owed what their days earned and their movements

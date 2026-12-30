@@ -73,6 +73,7 @@ erDiagram
     surplus_appropriation |o--o{ rebate_declaration : "may fund"
     rebate_declaration ||--o{ rebate_allocation : "allocates"
     deposit_account ||--o{ rebate_allocation : "earns"
+    rebate_allocation ||--o{ rebate_payment_return : "came back"
 ```
 
 ## Products (#587)
@@ -206,8 +207,8 @@ the request or the receipt that caused it.
 
 Each event of `DepositPostingEvent` states one amount as the fact `DEPOSIT`. An event that may
 arrive in an account of another branch states two, each in its own branch: `DEPOSIT_OUT`, which the
-rule debits, and `DEPOSIT_IN`, which it credits. Those events are `SAVINGS_TRANSFER` and
-`SAVINGS_TO_BOSA`.
+rule debits, and `DEPOSIT_IN`, which it credits. Those events are `SAVINGS_TRANSFER`,
+`SAVINGS_TO_BOSA` and `BOSA_INTEREST_TO_SAVINGS`.
 
 ### `deposit_contribution_plan`
 
@@ -384,6 +385,38 @@ STD, TENANT. One row for each account of a `YEAR` declaration, changed by its ow
 | `paid_route` | `TEXT` | yes | As the account's `interest_route` |
 
 Privileges: `SELECT, INSERT`, `UPDATE` of what posting and paying set.
+
+**As built** (`V131`, #593). Beside what the tables above list:
+
+- `year_start_date`, `year_end_date` copy the fiscal year. `WEIGHTED_AVERAGE` is the average of the
+  balances at the ends of the year's months, and a short first year has fewer of them.
+- `declared_by`, `declared_at` and the DECISION columns follow N13; `reversed_by`, `reversed_at`,
+  `reversed_on` and `reversal_reason` are set exactly for `REVERSED`.
+- `rebate_allocation` has `posted_on`, `tax_journal_id`, `taxed_on`, `payment_attempt` and `paid_on`.
+  The tax is withheld once, with the first payment. A payout that comes back clears the payment and
+  leaves the tax; the next payment is another attempt. `rebate_payment_return` (append-only:
+  `SELECT, INSERT`) keeps the share, the payment's journal and day and the reversal's, because the
+  proof of a day in between must know that the share was paid then.
+- A payment goes the way the member's account says when it is made: the account is locked with its
+  share, and one whose route changed after the run began stays owed.
+- An account closed before the shares were worked out gets none: it was paid when it closed. One
+  that closes afterwards keeps its share, which `DEPOSITS` cannot pay (#600 pays it at the exit).
+- A year is refused while a product's accounts came in with an opening balance after the first day
+  its basis reads, because the balances before it are not known.
+
+Who acts: `bosa_interest.prepare` declares, withdraws and attaches the minute;
+`bosa_interest.approve` rejects, approves, pays and reverses. Computing, posting and paying are
+background jobs (`InterestComputation`, `DeclaredInterestRunner`, `InterestPaymentRunner`) that a
+retry continues where they were. Interest that a year bears is dated its last day, so the closing of
+that period waits for it (`DeclaredInterestCloseCheck`), and posting it needs that period open.
+Interest out of the surplus is dated the business date, and its appropriation cannot be reversed
+while the declaration stands.
+
+What an operator needs before the first declaration: the by-law `deposit_interest_basis`, and where
+the defaults do not suit, `deposit_interest_source` and `deposit_interest_default_route`; a mapping
+set and rules that cover the events `BOSA_INTEREST_ACCRUED` or `BOSA_INTEREST_APPROPRIATED`,
+`BOSA_INTEREST_TAX` and the routes in use; and before the first payment, the pack key
+`interest_withholding_tax_percent`, which may be zero but is never assumed.
 
 ## Withdrawals (#595)
 

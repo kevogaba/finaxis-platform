@@ -449,7 +449,7 @@ migrations, and no sub-issue.
 | #590 | `deposit_hold` |
 | #591 | `deposit_opening_line` (its accrued interest with #592, its term with #596) |
 | #592 | `interest_accrual_run`, the entry type `ACCRUAL` |
-| #593 | `rebate_declaration`, `rebate_allocation`, the appropriation line `DEPOSIT_INTEREST` |
+| #593 | `rebate_declaration`, `rebate_allocation`, `rebate_payment_return`, the appropriation line `DEPOSIT_INTEREST` |
 | #595 | `savings_withdrawal` |
 | #596 | `deposit_term` |
 | #597 | `standing_instruction`, `standing_instruction_run` |

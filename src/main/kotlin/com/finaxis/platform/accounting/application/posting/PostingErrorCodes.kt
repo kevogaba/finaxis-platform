@@ -1161,7 +1161,7 @@ object PostingErrorCodes {
     /** The cash over and short account cannot be deactivated (#568): tills post there. */
     const val CASH_OVER_SHORT_ACCOUNT_IN_USE = "accounting.cash_over_short_account_in_use"
 
-    /** A dividend that is neither cancelled nor reversed rests on the appropriation (409, #559). */
+    /** A live declaration of a dividend or deposit interest rests on the appropriation (409). */
     const val APPROPRIATION_HAS_DIVIDEND = "accounting.appropriation_has_dividend"
 
     /** The appropriation transfers to the statutory reserve and no account is designated (409). */

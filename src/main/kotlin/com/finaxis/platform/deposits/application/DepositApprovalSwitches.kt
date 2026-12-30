@@ -54,3 +54,17 @@ class DepositHoldSwitch :
                 "approve; each such approval is audited as high severity, and SASRA expects a " +
                 "second person.",
     )
+
+/** The switch of the interest declared on BOSA deposits. */
+@Component
+class DepositInterestSwitch :
+    DepositApprovalSwitch(
+        act = DepositApprovalAct.INTEREST,
+        key = "require_maker_checker_for_deposit_interest",
+        label = "Require maker-checker for the yearly interest on member deposits",
+        description =
+            "When on, the person who declared the yearly interest on member deposits, or the " +
+                "interim rate for members who leave, cannot approve it. Turning it off lets " +
+                "them, if they may approve; each such approval is audited as high severity, " +
+                "and SASRA expects a second person.",
+    )

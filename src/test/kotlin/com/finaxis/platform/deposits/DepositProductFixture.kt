@@ -164,6 +164,7 @@ internal class DepositProductFixture(
         tenant: Tenant,
         monthly: String?,
         from: LocalDate = BUSINESS_DATE,
+        more: Map<String, Any> = emptyMap(),
     ) {
         val values =
             mapOf(
@@ -172,7 +173,7 @@ internal class DepositProductFixture(
                 "exit_notice_days" to 60,
                 "dormancy_months" to 12,
                 "allowed_member_types" to listOf("INDIVIDUAL"),
-            ) + listOfNotNull(monthly?.let { "minimum_monthly_deposit" to money(it) })
+            ) + listOfNotNull(monthly?.let { "minimum_monthly_deposit" to money(it) }) + more
         val bylaws = bean<BylawPolicyService>()
         val version =
             withRequestContext {
@@ -254,6 +255,8 @@ internal class DepositProductFixture(
             AccountRole.TAX_PAYABLE to schema.insertAccount(organisation, "2030", "LIABILITY"),
             AccountRole.PAYOUTS_CLEARING to
                 clearing(organisation, "2090", "LIABILITY", "PAYOUTS_CLEARING"),
+            AccountRole.DEPOSIT_INTEREST_RESERVE to
+                schema.insertAccount(organisation, "3010", "EQUITY"),
             AccountRole.FEES to schema.insertAccount(organisation, "4010", "INCOME"),
             AccountRole.INTEREST_EXPENSE to schema.insertAccount(organisation, "5010", "EXPENSE"),
             AccountRole.MEMBER_DEPOSITS to
@@ -318,7 +321,7 @@ internal class DepositProductFixture(
                     ),
                 )
             }
-        // What moves between two deposit accounts is stated once for each; the rest is one amount.
+        // What may arrive in another branch is stated once for each side; the rest is one amount.
         val (debit, credit) =
             if (event in BETWEEN_ACCOUNTS) "${FACT}_OUT" to "${FACT}_IN" else FACT to FACT
         val legs =
@@ -360,6 +363,7 @@ internal class DepositProductFixture(
             setOf(
                 DepositPostingEvent.SAVINGS_TRANSFER,
                 DepositPostingEvent.SAVINGS_TO_BOSA,
+                DepositPostingEvent.BOSA_INTEREST_TO_SAVINGS,
             )
         private const val FACT = "DEPOSIT"
 

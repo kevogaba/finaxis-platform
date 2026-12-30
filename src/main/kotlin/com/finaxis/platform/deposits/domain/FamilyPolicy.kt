@@ -75,6 +75,9 @@ sealed interface FamilyPolicy {
     /** The types whose accounts earn interest day by day (ADR 0068 N5). */
     val accruingTypes: Set<DepositProductType>
 
+    /** Whether the family's interest is declared for a whole year (ADR 0068 N6). */
+    val declaresInterest: Boolean
+
     /** What the accounts are called where all that a member holds is listed. */
     val holdingKind: String
 
@@ -135,6 +138,7 @@ data object BosaPolicy : FamilyPolicy {
     override val creditEvent = DepositPostingEvent.BOSA_CONTRIBUTION
     override val askedMonthly = true
     override val accruingTypes = emptySet<DepositProductType>()
+    override val declaresInterest = true
     override val holdingKind = "MEMBER_DEPOSITS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent? = null
@@ -212,6 +216,7 @@ data object SavingsPolicy : FamilyPolicy {
     override val creditEvent = DepositPostingEvent.SAVINGS_DEPOSIT
     override val askedMonthly = false
     override val accruingTypes = productTypes - TERM_TYPES
+    override val declaresInterest = false
     override val holdingKind = "SAVINGS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent =

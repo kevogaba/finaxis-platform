@@ -62,6 +62,27 @@ object DepositAuditActions {
     /** The interest accounts had earned was added to them. */
     const val INTEREST_PAY = "deposit_interest.pay"
 
+    /** The interest of a year, or an interim rate, was declared. */
+    const val DECLARATION_CREATE = "deposit_interest_declaration.create"
+
+    /** A declaration was withdrawn, or a withdrawal was refused. */
+    const val DECLARATION_WITHDRAW = "deposit_interest_declaration.withdraw"
+
+    /** A declaration was rejected, or a rejection was refused. */
+    const val DECLARATION_REJECT = "deposit_interest_declaration.reject"
+
+    /** A declaration was approved, or an approval was refused. */
+    const val DECLARATION_APPROVE = "deposit_interest_declaration.approve"
+
+    /** The minute of the general meeting was attached to a declaration. */
+    const val DECLARATION_ATTACH_MINUTE = "deposit_interest_declaration.attach_minute"
+
+    /** The members were asked to be paid what was declared. */
+    const val DECLARATION_PAY = "deposit_interest_declaration.pay"
+
+    /** A declaration was taken back whole, or a reversal was refused. */
+    const val DECLARATION_REVERSE = "deposit_interest_declaration.reverse"
+
     /** What accounts held was stated for a draft opening batch. */
     const val OPENING_STATE = "deposit_opening.state"
 

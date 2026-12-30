@@ -1,7 +1,8 @@
 package com.finaxis.platform.shares.application.query
 
-import com.finaxis.platform.accounting.AppropriatedDividend
-import com.finaxis.platform.accounting.AppropriatedDividends
+import com.finaxis.platform.accounting.AppropriatedFund
+import com.finaxis.platform.accounting.AppropriatedFunds
+import com.finaxis.platform.accounting.AppropriationPurpose
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.documents.DocumentStore
@@ -26,7 +27,7 @@ import java.util.UUID
 data class DividendDeclarationView(
     val declaration: DividendDeclaration,
     val rates: List<DividendRate>,
-    val source: AppropriatedDividend?,
+    val source: AppropriatedFund?,
 )
 
 /** The gated reads of dividends: `dividend.view` tenant-wide, their routes' only gate. */
@@ -36,7 +37,7 @@ class DividendQueryService(
     private val guard: SharePermissionGuard,
     private val declarations: DividendDeclarationStore,
     private val allocations: DividendAllocationStore,
-    private val appropriated: AppropriatedDividends,
+    private val appropriated: AppropriatedFunds,
     private val documents: DocumentStore,
 ) {
     /** One declaration; another tenant's is not found. */
@@ -105,7 +106,11 @@ class DividendQueryService(
     ): List<DividendDeclarationView> {
         val rates = declarations.rates(actor.organisationId, found.map { it.id }.toSet())
         val sources =
-            appropriated.find(actor.organisationId, found.map { it.appropriationId }.toSet())
+            appropriated.find(
+                actor.organisationId,
+                found.map { it.appropriationId }.toSet(),
+                AppropriationPurpose.DIVIDEND,
+            )
         return found.map {
             DividendDeclarationView(it, rates[it.id].orEmpty(), sources[it.appropriationId])
         }

@@ -951,6 +951,50 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V131 (#593): nobody rewrites a declared rate, its product or its year, or what an
+            // account earns by it.
+            "rebate_declaration" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "total_gross",
+                            "meeting_document_id",
+                            "withholding_tax_percent",
+                            "pack_version_id",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "reversed_by",
+                            "reversed_at",
+                            "reversed_on",
+                            "reversal_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "rebate_allocation" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "posting_journal_id",
+                            "posted_on",
+                            "withholding_tax",
+                            "net",
+                            "tax_journal_id",
+                            "taxed_on",
+                            "payment_attempt",
+                            "payment_journal_id",
+                            "paid_on",
+                            "paid_route",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "rebate_payment_return" to appendOnly,
             // V130 (#592): whose day a run is, and what it began with, is never rewritten.
             "interest_accrual_run" to
                 appendOnly.copy(

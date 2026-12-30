@@ -46,9 +46,12 @@ data class AppropriationInput(
     val transfers: List<AppropriationTransfer>,
     val narrative: String?,
     val dividend: AppropriationTransfer? = null,
+    /** What the interest on members' deposits may draw on (#593), and the reserve holding it. */
+    val depositInterest: AppropriationTransfer? = null,
 ) {
     /** Every line whose account the maker names. */
-    internal val named: List<AppropriationTransfer> get() = transfers + listOfNotNull(dividend)
+    internal val named: List<AppropriationTransfer>
+        get() = transfers + listOfNotNull(dividend, depositInterest)
 }
 
 /** An input that passed [AppropriationValidator.judge]: its lines and the year's figures. */
@@ -76,11 +79,14 @@ internal fun SurplusAppropriation.toInput() =
                 .filter { it.kind == AppropriationLineKind.RESERVE_TRANSFER }
                 .map { AppropriationTransfer(it.accountId, it.amount) },
         narrative = narrative,
-        dividend =
-            lines
-                .firstOrNull { it.kind == AppropriationLineKind.DIVIDEND }
-                ?.let { AppropriationTransfer(it.accountId, it.amount) },
+        dividend = transferOf(AppropriationLineKind.DIVIDEND),
+        depositInterest = transferOf(AppropriationLineKind.DEPOSIT_INTEREST),
     )
+
+private fun SurplusAppropriation.transferOf(kind: AppropriationLineKind) =
+    lines
+        .firstOrNull { it.kind == kind }
+        ?.let { AppropriationTransfer(it.accountId, it.amount) }
 
 /**
  * The checks of a surplus appropriation (#524, ADR 0061 D11). [judge] is what every write runs:
@@ -235,9 +241,10 @@ class AppropriationValidator(
                 input.transfers.map {
                     Triple(AppropriationLineKind.RESERVE_TRANSFER, it.accountId, it.amount)
                 } +
-                listOfNotNull(input.dividend).map {
-                    Triple(AppropriationLineKind.DIVIDEND, it.accountId, it.amount)
-                }
+                listOf(
+                    AppropriationLineKind.DIVIDEND to input.dividend,
+                    AppropriationLineKind.DEPOSIT_INTEREST to input.depositInterest,
+                ).mapNotNull { (kind, set) -> set?.let { Triple(kind, it.accountId, it.amount) } }
         val lines =
             requested.mapIndexed { index, (kind, accountId, amount) ->
                 AppropriationLine(index + 1, kind, accountId, amount)

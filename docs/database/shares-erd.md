@@ -437,7 +437,7 @@ cannot be rewritten (S9).
 `uq_surplus_appropriation_line_dividend`) and seeds `dividend.view` (`LOW`, `44000000-…-011`) and
 `dividend.prepare` (`MEDIUM`, `…012`). `dividend.approve` comes with the approval (#562).
 
-- `shares` reads the appropriation through accounting's base-package port `AppropriatedDividends`,
+- `shares` reads the appropriation through accounting's base-package port `AppropriatedFunds`,
   and answers `AppropriationDependants`, which refuses to reverse an appropriation that a live
   dividend rests on. Declaring takes the appropriation with `claim`, which writes its row, so
   a reversal whose snapshot is older than the dividend is retried and then refused.

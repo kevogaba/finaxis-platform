@@ -98,6 +98,9 @@ enum class AccountRole(
     /** Surplus an appropriation has set aside for dividends (ADR 0064 S10). */
     DIVIDEND_RESERVE(setOf(AccountClass.EQUITY), admitsControlAccount = false),
 
+    /** Surplus an appropriation has set aside for interest on deposits (ADR 0068 N6). */
+    DEPOSIT_INTEREST_RESERVE(setOf(AccountClass.EQUITY), admitsControlAccount = false),
+
     /** What the society owes a member until it is paid out: a refund or a net dividend. */
     MEMBER_PAYABLE(setOf(AccountClass.LIABILITY), admitsControlAccount = true),
 
