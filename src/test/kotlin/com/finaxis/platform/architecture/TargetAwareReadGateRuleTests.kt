@@ -11,6 +11,9 @@ import com.finaxis.platform.deposits.adapter.inbound.web.SavingsAccountRequestCo
 import com.finaxis.platform.deposits.adapter.inbound.web.SavingsProductController
 import com.finaxis.platform.deposits.adapter.inbound.web.SavingsProductVersionController
 import com.finaxis.platform.iam.adapter.inbound.web.RoleAssignmentController
+import com.finaxis.platform.lending.adapter.inbound.web.CoreCapitalController
+import com.finaxis.platform.lending.adapter.inbound.web.LoanApprovalPolicyController
+import com.finaxis.platform.lending.adapter.inbound.web.LoanInsiderController
 import com.finaxis.platform.lifecycle.adapter.inbound.web.BranchAssignmentController
 import com.finaxis.platform.lifecycle.adapter.inbound.web.BranchController
 import com.finaxis.platform.member.adapter.inbound.web.BylawPolicyController
@@ -83,6 +86,9 @@ class TargetAwareReadGateRuleTests {
                 SavingsAccountRequestController::class.java to listOf("list", "get"),
                 ShareProductController::class.java to listOf("list", "get", "listVersions"),
                 ShareProductVersionController::class.java to listOf("get"),
+                LoanApprovalPolicyController::class.java to listOf("list", "get", "route"),
+                LoanInsiderController::class.java to listOf("list", "get"),
+                CoreCapitalController::class.java to listOf("list", "get"),
                 ShareAccountController::class.java to listOf("list", "get", "movements"),
                 ShareReversalController::class.java to listOf("list", "get"),
                 ShareTransferController::class.java to listOf("list", "get"),

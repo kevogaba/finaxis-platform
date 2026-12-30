@@ -285,6 +285,11 @@ class SegregationSeederIntegrationTests(
                     Locator("deposit_movement", "id", "organisation_id"),
                 ResourceKind.BOSA_CONTRIBUTION_PLAN to
                     Locator("deposit_contribution_plan", "id", "organisation_id"),
+                ResourceKind.LOAN_APPROVAL_POLICY to
+                    Locator("approval_policy", "id", "organisation_id"),
+                ResourceKind.LOAN_INSIDER to Locator("loan_insider", "id", "organisation_id"),
+                ResourceKind.CORE_CAPITAL_FIGURE to
+                    Locator("core_capital_figure", "id", "organisation_id"),
                 ResourceKind.BOSA_HOLD to Locator("deposit_hold", "id", "organisation_id"),
                 ResourceKind.BOSA_INTEREST_DECLARATION to
                     Locator("rebate_declaration", "id", "organisation_id"),

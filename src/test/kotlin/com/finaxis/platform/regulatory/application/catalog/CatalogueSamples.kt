@@ -314,6 +314,7 @@ object CatalogueSamples {
                 refused = listOf("""["CURRENT"]""", "\"ORDINARY\"", "[]"),
             ),
             flag(RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED, OWNER_DECISION),
+            flag(RegulatoryParameterCatalog.LOAN_COMMITTEE_REQUIRED, OWNER_DECISION),
             percent(
                 RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT,
                 sample = "15",

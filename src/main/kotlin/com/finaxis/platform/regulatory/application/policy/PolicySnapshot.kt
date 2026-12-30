@@ -23,8 +23,8 @@ import java.util.UUID
  *
  * Accessors are functions, not properties, because they throw. They are grouped to stay within
  * detekt's `allowedFunctionsPerClass`: the member identity and KYC keys are on [identity], the
- * share rules on [shares], the deposit rules on [deposits], how long money may wait unexplained on
- * [reconciliation], and a further group gets a view of its own.
+ * share rules on [shares], the deposit rules on [deposits], the loan rules on [lending], how long
+ * money may wait unexplained on [reconciliation], and a further group gets a view of its own.
  */
 class PolicySnapshot internal constructor(
     /** The approved version the values were read from (ADR 0060 D4). */
@@ -53,6 +53,9 @@ class PolicySnapshot internal constructor(
 
     /** The rules on deposits and savings (ADR 0068 N1). */
     val deposits: DepositsPolicy = DepositsPolicy(this.values)
+
+    /** The rules on loans (ADR 0069). */
+    val lending: LendingPolicy = LendingPolicy(this.values)
 
     /** How long money that does not match may wait (ADR 0067 M8). */
     val reconciliation: ReconciliationPolicy = ReconciliationPolicy(this.values)

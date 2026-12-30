@@ -1007,6 +1007,59 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V138 (#606): nobody rewrites what a policy, an insider entry or a core capital figure
+            // says; erasure alone overwrites how two members are related.
+            "approval_policy" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "approval_policy_stage" to appendOnly,
+            "loan_insider" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "relationship",
+                            "end_proposed_by",
+                            "end_proposed_at",
+                            "ends_on",
+                            "ended_by",
+                            "ended_at",
+                            "end_self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "core_capital_figure" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V136 (#600): nobody rewrites whom a refund is for or its amount, nor what an offset
             // pays, how much was asked and when the member was told.
             "deposit_refund" to

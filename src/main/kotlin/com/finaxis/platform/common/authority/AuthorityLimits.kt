@@ -27,6 +27,9 @@ enum class AuthorityOperationClass {
 
     /** Paying cash to a member out of a till. */
     TELLER_PAYOUT,
+
+    /** Approving a loan at an `APPROVAL` stage (ADR 0069 N3). */
+    LOAN_APPROVE,
 }
 
 /**

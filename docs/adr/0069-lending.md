@@ -516,7 +516,7 @@ reason or amount is in an audit row, a log line, a metric or a job argument.
 | By-law, optional | `loan_deposit_multiple`, `loan_minimum_net_pay_percent`, `loan_minimum_membership_months`, `loan_minimum_share_capital` | #605 |
 
 A pack key is a catalogue entry, its samples and a row in the regulatory schema, in the same change.
-None is in any pack version until it is published. `docs/operations/publish-loan-keys.md` (#605,
+None is in any pack version until it is published. `docs/operations/publish-loan-keys.md` (#606,
 extended by each) says which value to publish, from which text, and who confirms it first.
 
 ## The loan listing (SASRA draft, Appendix 2)

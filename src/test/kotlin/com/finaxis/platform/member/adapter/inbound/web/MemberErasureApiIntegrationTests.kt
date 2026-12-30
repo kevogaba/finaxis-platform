@@ -206,6 +206,7 @@ class MemberErasureApiIntegrationTests
                     "teller_approval",
                     "checkoff_remittance_line",
                     "deposit_account",
+                    "loan_insider",
                 )
             // What a person typed about shares is on the account's movements and reversals.
             val nothingPersonal =

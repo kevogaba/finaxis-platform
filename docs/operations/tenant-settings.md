@@ -176,6 +176,9 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_deposit_products` | Approving the terms of a deposit or savings product (#587) |
 | `require_maker_checker_for_deposit_accounts` | Freezing or releasing a deposit or savings account (#588) |
 | `require_maker_checker_for_deposit_holds` | Placing or releasing a legal hold on a deposit or savings account (#590) |
+| `require_maker_checker_for_loan_policies` | Approving who decides on which loans (#606) |
+| `require_maker_checker_for_loan_insiders` | Approving an entry of the insider register, or its end (#606) |
+| `require_maker_checker_for_core_capital` | Approving a core capital figure (#606) |
 | `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
 | `require_maker_checker_for_share_reversals` | Approving the reversal of a share movement (#554); off, the reversal is one step |
 | `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
@@ -237,6 +240,12 @@ and audited `HIGH` (ADR 0068 N13). One switch covers both families.
 or released may approve it if they hold the family's approve permission, marked and audited the same
 way. The request and its approval stay two steps. `require_maker_checker_for_deposit_holds` does the
 same for a legal hold and its release.
+
+`require_maker_checker_for_loan_policies`, `require_maker_checker_for_loan_insiders` and
+`require_maker_checker_for_core_capital`: off, the person who proposed may approve if they hold the
+matching approve permission, marked `selfApproved` and audited `HIGH`. **They cover the set-up of
+lending only: a decision on a loan and its payout always take another person, and no setting changes
+that** (ADR 0069 N14).
 
 `require_maker_checker_for_settlement_accounts`: off, the person who proposed a settlement account
 may approve it if they hold `settlement_account.approve`, marked `selfApproved` and audited `HIGH`

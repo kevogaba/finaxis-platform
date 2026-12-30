@@ -191,6 +191,15 @@ object ApiPaths {
         /** What members' savings accounts held, behind an opening batch (#591). */
         const val SAVINGS_OPENINGS = "/deposits/savings-openings"
 
+        /** Who approves which loans (#606). */
+        const val LOAN_APPROVAL_POLICIES = "$TENANT/loan-approval-policies"
+
+        /** The register of insiders (#606). */
+        const val LOAN_INSIDERS = "/loan-insiders"
+
+        /** The society's core capital (#606). */
+        const val CORE_CAPITAL_FIGURES = "$TENANT/core-capital-figures"
+
         /** The accounts money moves through (#568, ADR 0067 M2). */
         const val SETTLEMENT_ACCOUNTS = "$TENANT/settlement-accounts"
 
@@ -530,6 +539,15 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.SAVINGS_OPENINGS]. */
     const val SAVINGS_OPENINGS = "$API_V1${Routes.SAVINGS_OPENINGS}"
+
+    /** Absolute URL of [Routes.LOAN_APPROVAL_POLICIES]. */
+    const val LOAN_APPROVAL_POLICIES = "$API_V1${Routes.LOAN_APPROVAL_POLICIES}"
+
+    /** Absolute URL of [Routes.LOAN_INSIDERS]. */
+    const val LOAN_INSIDERS = "$API_V1${Routes.LOAN_INSIDERS}"
+
+    /** Absolute URL of [Routes.CORE_CAPITAL_FIGURES]. */
+    const val CORE_CAPITAL_FIGURES = "$API_V1${Routes.CORE_CAPITAL_FIGURES}"
 
     /** The accounts money moves through (#568, ADR 0067 M2). */
     const val SETTLEMENT_ACCOUNTS = "$API_V1${Routes.SETTLEMENT_ACCOUNTS}"

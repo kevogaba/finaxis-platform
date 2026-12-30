@@ -193,6 +193,8 @@ class DeniedAccessAuditor(
                 "deposits.version_not_proposer",
                 "deposits.request_self_decision",
                 "deposits.request_not_requester",
+                "lending.self_decision",
+                "lending.not_proposer",
             )
         const val UNMATCHED_ROUTE = "unmatched"
     }

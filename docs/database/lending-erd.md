@@ -2,7 +2,8 @@
 
 This document is the database-design authority for epic #603 (E6 Lending).
 [ADR 0069](../adr/0069-lending.md) records the decisions (D1-D14), the owner decisions (O1-O7) and
-the design points (N1-N18) it implements. Nothing below is built.
+the design points (N1-N18) it implements. Built so far: "Policies and set-up" and the first 17
+permissions, by `V138__loan_approval_policies.sql` (#606).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0069 where a decision moves) first, then write the forward-only migration.
@@ -131,7 +132,7 @@ STD, TENANT, DECISION. An entry of the insider register.
 | `capacity` | `TEXT` | no | `BOARD`, `COMMITTEE`, `MANAGER`, `EMPLOYEE`, `RELATED` |
 | `related_to_member_id` | `UUID` | yes | FK(member), not the member itself; set exactly for `RELATED` |
 | `relationship` | `TEXT` | yes | `SPOUSE`, `CHILD`, `PARENT`, `SIBLING`, `BUSINESS`, `OTHER`; set exactly for `RELATED` |
-| `app_user_id` | `UUID` | yes | FK `app_user (id)`: the member's own staff login, with a membership of this tenant (service rule) |
+| `user_account_id` | `UUID` | yes | FK `user_account (id)`: the member's own staff login, with a membership of this tenant (service rule) |
 | `effective_from` | `DATE` | no | |
 | `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` |
 | `end_proposed_by`, `end_proposed_at`, `ends_on` | `UUID`, `TIMESTAMPTZ`, `DATE` | yes | All or none: somebody asks for the entry to end. `ends_on >= effective_from` |
@@ -139,7 +140,7 @@ STD, TENANT, DECISION. An entry of the insider register.
 | `end_self_approved` | `BOOLEAN` | no | True exactly when both are the same person |
 
 An entry counts from its approval and `effective_from` until `ends_on`, once the end was agreed.
-`uq_loan_insider_login`: `(organisation_id, member_id, app_user_id, capacity, related_to_member_id)`
+`uq_loan_insider_login`: `(organisation_id, member_id, user_account_id, capacity, related_to_member_id)`
 over entries `PENDING` or `APPROVED` that have not ended, `NULLS NOT DISTINCT`. One login belongs to
 one member (service rule, under a lock on the login's rows).
 
@@ -588,7 +589,7 @@ planted violation.
 | `loan_application` | Finances, appraisal figures | The envelopes are removed |
 | `loan_application`, `loan_decision`, `loan_adjustment` | Purpose and reasons | Overwritten with a fixed text |
 | `loan_document` | The files | Purged from the document store |
-| `loan_insider` | That a person is an insider and whose relative | Kept while the entry counts; then the relationship is overwritten with `OTHER` |
+| `loan_insider` | That a person is an insider and whose relative | When either member is erased, the relationship is overwritten with `OTHER` and a rejection's reason with a mark |
 
 A member with a running loan cannot be erased, because they cannot leave. `lending` registers a
 `MemberDataEraser` for each, a `TenantCiphertextSource` for the envelopes, and a `MemberHoldings`

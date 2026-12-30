@@ -187,6 +187,8 @@ class DeniedAccessAuditorTests {
                 "deposits.version_not_proposer",
                 "deposits.request_self_decision",
                 "deposits.request_not_requester",
+                "lending.self_decision",
+                "lending.not_proposer",
             ).forEach {
                 auditor().applicationDenial(request, ForbiddenOperationException(it, "no"))
             }

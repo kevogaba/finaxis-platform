@@ -217,6 +217,9 @@ object RegulatoryParameterCatalog {
     /** The days of notice before a member's deposits pay their loan (ADR 0068 N11). */
     const val DEPOSIT_OFFSET_NOTICE_DAYS = "deposit_offset_notice_days"
 
+    /** Whether a committee has to approve every loan (ADR 0069 N2). */
+    const val LOAN_COMMITTEE_REQUIRED = "loan_committee_required"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

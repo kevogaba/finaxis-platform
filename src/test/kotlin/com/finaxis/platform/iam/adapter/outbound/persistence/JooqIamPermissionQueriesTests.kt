@@ -51,7 +51,7 @@ class JooqIamPermissionQueriesTests(
                 PermissionFilter(page = 4, size = 30, sortBy = "permissionCode", sortDir = "ASC"),
             )
 
-        assertEquals(216, first.page.totalItems)
+        assertEquals(233, first.page.totalItems)
         assertEquals(30, first.items.size)
         assertEquals(30, last.items.size)
         assertEquals("accounting_draft.cancel", first.items.first().permissionCode)
@@ -70,8 +70,9 @@ class JooqIamPermissionQueriesTests(
         val high = queries.searchPermissions(PermissionFilter(riskLevel = "HIGH", size = 100))
         assertTrue(high.items.isNotEmpty())
         assertTrue(high.items.all { it.riskLevel == "HIGH" })
-        assertTrue(high.items.any { it.permissionCode == "user.invite" })
-        assertTrue(high.page.totalItems < 170)
+        // The first page, by code: there are more than 100 HIGH codes.
+        assertTrue(high.items.any { it.permissionCode == "branch.update" })
+        assertTrue(high.page.totalItems < 190)
     }
 
     @Test
