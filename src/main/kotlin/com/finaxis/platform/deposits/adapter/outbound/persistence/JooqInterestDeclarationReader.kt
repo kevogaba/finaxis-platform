@@ -1,5 +1,6 @@
 package com.finaxis.platform.deposits.adapter.outbound.persistence
 
+import com.finaxis.platform.deposits.application.declaration.DeclarationFilter
 import com.finaxis.platform.deposits.application.declaration.DeclarationTotals
 import com.finaxis.platform.deposits.application.declaration.InterestAllocation
 import com.finaxis.platform.deposits.application.declaration.InterestDeclaration
@@ -18,6 +19,7 @@ import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.util.Currency
 import java.util.UUID
 
 /** What `rebate_declaration` and `rebate_allocation` (`V131`) come to; it takes no lock. */
@@ -27,8 +29,7 @@ class JooqInterestDeclarationReader(
 ) : InterestDeclarationReader {
     override fun page(
         scope: FamilyScope,
-        productId: UUID?,
-        status: DeclarationStatus?,
+        filter: DeclarationFilter,
         page: Int,
         size: Int,
     ): DepositPage<InterestDeclaration> {
@@ -36,9 +37,15 @@ class JooqInterestDeclarationReader(
             REBATE_DECLARATION.DEPOSIT_FAMILY
                 .eq(scope.family.name)
                 .and(
-                    productId?.let(REBATE_DECLARATION.DEPOSIT_PRODUCT_ID::eq)
+                    filter.productId?.let(REBATE_DECLARATION.DEPOSIT_PRODUCT_ID::eq)
                         ?: DSL.noCondition(),
-                ).and(status?.let { REBATE_DECLARATION.STATUS.eq(it.name) } ?: DSL.noCondition())
+                ).and(
+                    filter.kind?.let { REBATE_DECLARATION.KIND.eq(it.name) }
+                        ?: DSL.noCondition(),
+                ).and(
+                    filter.status?.let { REBATE_DECLARATION.STATUS.eq(it.name) }
+                        ?: DSL.noCondition(),
+                )
         return DepositPage(
             items =
                 dsl
@@ -123,6 +130,23 @@ class JooqInterestDeclarationReader(
             paid = row.value4() ?: BigDecimal.ZERO,
             owed = row.value5().takeUnless { reversed } ?: BigDecimal.ZERO,
         )
+    }
+
+    override fun taxAt(
+        declaration: InterestDeclaration,
+        taxPercent: BigDecimal,
+    ): BigDecimal {
+        val minorUnit =
+            Currency.getInstance(declaration.product.currencyCode).defaultFractionDigits
+        // A product, not a division: exact in `numeric`, whose ROUND is half up above zero.
+        val expected =
+            DSL.round(REBATE_ALLOCATION.GROSS.mul(taxPercent.movePointLeft(2)), minorUnit)
+        return dsl
+            .select(DSL.sum(DSL.coalesce(REBATE_ALLOCATION.WITHHOLDING_TAX, expected)))
+            .from(REBATE_ALLOCATION)
+            .where(sharesOf(declaration))
+            .fetchSingle()
+            .value1() ?: BigDecimal.ZERO
     }
 
     override fun committed(

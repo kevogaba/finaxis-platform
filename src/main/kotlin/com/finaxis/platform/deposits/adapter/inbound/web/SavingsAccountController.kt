@@ -20,6 +20,7 @@ import com.finaxis.platform.deposits.adapter.inbound.web.dto.toSavingsResponse
 import com.finaxis.platform.deposits.application.account.DepositAccountFilter
 import com.finaxis.platform.deposits.application.account.DepositAccountRequestService
 import com.finaxis.platform.deposits.application.account.DepositAccountService
+import com.finaxis.platform.deposits.application.account.DepositNumberFilter
 import com.finaxis.platform.deposits.application.query.DepositAccountQueryService
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
 import com.finaxis.platform.deposits.domain.DepositPermissions
@@ -68,7 +69,8 @@ class SavingsAccountController(
     @Operation(
         summary = "List savings accounts",
         description =
-            "Lists the accounts by number, for one member, product, branch or status when given. " +
+            "Lists the accounts by number, for one member, product, branch, status or " +
+                "number when given: an account's number or a member's, matched whole. " +
                 "Requires `savings.view`; a branch-scoped caller sees their branches.",
     )
     @ApiResponses(
@@ -81,10 +83,18 @@ class SavingsAccountController(
         @RequestParam("savings_product_id", required = false) productId: UUID?,
         @RequestParam("branch_id", required = false) branchId: UUID?,
         @RequestParam(required = false) status: DepositAccountStatus?,
+        @RequestParam(required = false) number: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<SavingsAccountResponse> {
-        val filter = DepositAccountFilter(memberId, productId, branchId, status)
+        val filter =
+            DepositAccountFilter(
+                memberId = memberId,
+                productId = productId,
+                branchId = branchId,
+                status = status,
+                number = DepositNumberFilter.of(SavingsPolicy, number),
+            )
         val result = reads.list(DepositCaller.tenant(), SavingsPolicy, filter, page, size)
         return apiPageOf(
             items = result.items.map { it.toSavingsResponse() },

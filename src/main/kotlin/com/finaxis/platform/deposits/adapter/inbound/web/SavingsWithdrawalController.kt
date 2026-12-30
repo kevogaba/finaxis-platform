@@ -7,8 +7,10 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.GiveWithdrawalNoticeRequest
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.SavingsWithdrawalResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.WithdrawSavingsRequest
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.WithdrawalOutlookResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.deposits.application.account.DepositWithdrawalService
+import com.finaxis.platform.deposits.application.query.WithdrawalOutlookService
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import com.finaxis.platform.deposits.domain.SavingsPolicy
 import io.swagger.v3.oas.annotations.Operation
@@ -25,6 +27,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -34,7 +37,8 @@ import java.util.UUID
 
 /**
  * Pays members their savings (#595, ADR 0068 N8). Non-withdrawable deposits have no such route:
- * they are paid out only when their member leaves.
+ * they are paid out only when their member leaves. The read carries no `@PreAuthorize`: the
+ * target-aware `@GatedRead` service method is its only gate.
  */
 @RestController
 @RequestMapping(ApiPaths.Routes.SAVINGS_ACCOUNTS, version = ApiPaths.VERSION)
@@ -43,7 +47,34 @@ import java.util.UUID
 @Validated
 class SavingsWithdrawalController(
     private val withdrawals: DepositWithdrawalService,
+    private val outlooks: WithdrawalOutlookService,
 ) {
+    /** Tells what a withdrawal would meet, before one is made. */
+    @GetMapping("/{savings_account_id}/withdrawal-outlook")
+    @Operation(
+        summary = "Read what a withdrawal would meet",
+        description =
+            "Returns the most that can be taken out now, the charge, how many withdrawals are " +
+                "left this month, the by-laws' rule of notice, who signs, and the codes that any " +
+                "withdrawal would be refused with. Nothing is stored or held: the withdrawal " +
+                "judges it all again. Requires `savings.view` at the account's branch.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What a withdrawal would meet"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No account has this id; only a tenant-wide caller is told so",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "The tenant has no business date or no by-laws in force",
+        ),
+    )
+    fun outlook(
+        @PathVariable("savings_account_id") accountId: UUID,
+    ): WithdrawalOutlookResponse =
+        outlooks.of(DepositCaller.tenant(), SavingsPolicy, accountId).toResponse()
+
     /** Takes money out of the account and has the member paid. */
     @PostMapping("/{savings_account_id}/withdrawals")
     @PreAuthorize("hasAuthority('${DepositPermissions.SAVINGS_WITHDRAW}')")

@@ -66,6 +66,10 @@ class DepositObligationsIntegrationTests(
         val account = accountOf(member)
         val held = owed(society, member, society.today.plusMonths(1)).single()
         assertEquals("$account", held.reference)
+        // The product's name, then the number that tells the member's accounts apart.
+        val number =
+            dsl.fetchSingle(DEPOSIT_ACCOUNT, DEPOSIT_ACCOUNT.ID.eq(account)).accountNumber
+        assertEquals("${offered.name}, $number", held.name)
         assertOwes("0", "400", null, held)
         assertOwes(
             "400",

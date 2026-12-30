@@ -122,6 +122,12 @@ class BosaInterestApiIntegrationTests
                 ).map { read.text(it) },
             )
             assertEquals("31-12-2093", read.text("year_end_date"))
+            // The tax and what members get are told before the decision, at today's rate.
+            assertEquals(EXPECTED, expected(at, path))
+            assertEquals(
+                "0.00",
+                get(at.checker, "$path/totals").expect(200).text("withholding_tax_amount"),
+            )
             refused(409, "deposits.interest_not_posted") { send(at.checker, "$path/pay") }
             assertEquals("APPROVED", send(at.checker, "$path/approve").expect(200).text("status"))
             fixture.post(at.books, read.id())
@@ -146,6 +152,7 @@ class BosaInterestApiIntegrationTests
                     "owed_amount",
                 ).map { totals.text(it) },
             )
+            assertEquals(EXPECTED, expected(at, path))
             val share = items(at.checker, "$path/allocations").single()
             assertEquals("DEPOSITS", share.text("paid_route"))
             assertEquals("850.00", share.text("net_amount"))
@@ -253,6 +260,9 @@ class BosaInterestApiIntegrationTests
         fun `nobody is paid while the pack states no tax`() {
             val at = Setting(interestTax = null)
             val path = at.posted()
+            val totals = get(at.checker, "$path/totals").expect(200)
+            assertTrue(totals.required("tax_percent").isNull)
+            assertTrue(totals.required("expected_net_amount").isNull)
             fixture.attachMinute(at.books, UUID.fromString(path.substringAfterLast('/')))
 
             refused(409, "regulatory.parameter_missing") { send(at.checker, "$path/pay") }
@@ -294,6 +304,8 @@ class BosaInterestApiIntegrationTests
 
             val read = get(at.checker, "$PATH/$id").expect(200)
             assertEquals("INTERIM" to "APPROVED", read.text("kind") to read.text("status"))
+            assertEquals(2, items(at.checker, "$PATH?kind=INTERIM").size)
+            assertEquals(emptyList(), items(at.checker, "$PATH?kind=YEAR"))
             refused(409, "deposits.interest_minute_fixed") { attach(at.maker, "$PATH/$id") }
         }
 
@@ -308,6 +320,16 @@ class BosaInterestApiIntegrationTests
             get(stranger.checker, path).expect(404)
             get(stranger.checker, "$path/allocations").expect(404)
         }
+
+        /** The rate, the tax and the net of everything, as the totals tell them. */
+        private fun expected(
+            at: Setting,
+            path: String,
+        ): List<String> =
+            get(at.checker, "$path/totals").expect(200).let { totals ->
+                listOf("tax_percent", "expected_tax_amount", "expected_net_amount")
+                    .map { totals.text(it) }
+            }
 
         /** Each of the two asks for what only the other may do; the route lets them through. */
         private fun sendAs(
@@ -394,6 +416,7 @@ class BosaInterestApiIntegrationTests
         private companion object {
             const val PATH = ApiPaths.BOSA_INTEREST_DECLARATIONS
             const val REASON = "The meeting agreed another rate"
+            val EXPECTED = listOf("15", "150.00", "850.00")
             val PDF = "%PDF-1.7 minute of the general meeting".toByteArray()
             val BOTH =
                 arrayOf(

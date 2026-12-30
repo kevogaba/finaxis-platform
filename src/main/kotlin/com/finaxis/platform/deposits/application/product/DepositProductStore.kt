@@ -55,6 +55,7 @@ data class DepositProductVersion(
 /** The terms of a product in force on a date, and since when it has had any. */
 data class ProductInForce(
     val version: DepositProductVersion,
+    val productName: String,
     val firstTermsFrom: LocalDate,
 )
 

@@ -7,10 +7,12 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositTermResponse
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.EarlyEndingOutlookResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.PlaceTermRequest
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.TermMaturityRequest
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.deposits.application.query.DepositTermQueryService
+import com.finaxis.platform.deposits.application.query.EarlyEndingOutlookService
 import com.finaxis.platform.deposits.application.term.DepositTermService
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import com.finaxis.platform.deposits.domain.SavingsPolicy
@@ -50,6 +52,7 @@ import java.util.UUID
 class DepositTermController(
     private val terms: DepositTermService,
     private val reads: DepositTermQueryService,
+    private val endings: EarlyEndingOutlookService,
 ) {
     /** Lists the terms of an account. */
     @GetMapping("/{savings_account_id}/terms")
@@ -80,6 +83,29 @@ class DepositTermController(
             totalItems = result.totalItems,
         )
     }
+
+    /** Says what ending the running term early would come to. */
+    @GetMapping("/{savings_account_id}/running-term/early-ending")
+    @Operation(
+        summary = "Read what ending a term early would cost",
+        description =
+            "What the member earned, would give up and would pay in tax if the term that runs " +
+                "were ended on the business date, and what the account would hold. Nothing is " +
+                "reserved: it is worked out again on the day the request is approved. Requires " +
+                "`savings.view` at the account's branch.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What it would come to"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No account has this id; only a tenant-wide caller is told so",
+        ),
+        ApiResponse(responseCode = "409", description = "No term runs on the account"),
+    )
+    fun earlyEnding(
+        @PathVariable("savings_account_id") accountId: UUID,
+    ): EarlyEndingOutlookResponse =
+        endings.of(DepositCaller.tenant(), SavingsPolicy, accountId).toResponse()
 
     /** Places a term with what the account holds. */
     @PostMapping("/{savings_account_id}/terms")

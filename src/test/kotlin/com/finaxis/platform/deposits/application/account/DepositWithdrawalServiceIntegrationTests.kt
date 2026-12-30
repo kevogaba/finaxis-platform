@@ -16,6 +16,8 @@ import com.finaxis.platform.deposits.DepositHolds
 import com.finaxis.platform.deposits.DepositPledge
 import com.finaxis.platform.deposits.PledgeKind
 import com.finaxis.platform.deposits.application.query.DepositActor
+import com.finaxis.platform.deposits.application.query.WithdrawalOutlook
+import com.finaxis.platform.deposits.application.query.WithdrawalOutlookService
 import com.finaxis.platform.deposits.domain.BosaPolicy
 import com.finaxis.platform.deposits.domain.DepositCharges
 import com.finaxis.platform.deposits.domain.DepositPermissions
@@ -64,6 +66,7 @@ class DepositWithdrawalServiceIntegrationTests(
     private val withdrawals: DepositWithdrawalService,
     private val holds: DepositHolds,
     private val payouts: DepositPayouts,
+    private val outlooks: WithdrawalOutlookService,
     private val transactionManager: PlatformTransactionManager,
     private val context: ApplicationContext,
     database: IsolatedPostgresDatabase,
@@ -113,6 +116,11 @@ class DepositWithdrawalServiceIntegrationTests(
                     command,
                 )
             }
+
+        fun outlook(
+            of: UUID = savings,
+            policy: FamilyPolicy = SavingsPolicy,
+        ): WithdrawalOutlook = outlooks.of(DepositActor(officer, society.id), policy, of)
 
         fun notice(
             amount: String,
@@ -218,7 +226,9 @@ class DepositWithdrawalServiceIntegrationTests(
         val minimum = kept.product { it.copy(minimumBalance = BigDecimal("200")) }
         val account = kept.funded(product = minimum)
         refused("deposits.balance_insufficient") { kept.withdraw("800.01", account) }
+        assertAmount("800", kept.outlook(account).maximum)
         kept.withdraw("800", account)
+        assertAmount("0", kept.outlook(account).maximum)
 
         val holiday = Setting()
         val december =
@@ -226,8 +236,11 @@ class DepositWithdrawalServiceIntegrationTests(
                 it.copy(withdrawalsFrom = 11, withdrawalsTo = 1)
             }
         // The business date is in June.
-        refused("deposits.not_withdrawable_now") {
-            holiday.withdraw("1", holiday.funded(product = december))
+        val closed = holiday.funded(product = december)
+        refused("deposits.not_withdrawable_now") { holiday.withdraw("1", closed) }
+        holiday.outlook(closed).let {
+            assertEquals(listOf("deposits.not_withdrawable_now"), it.refusals)
+            assertAmount("0", it.maximum)
         }
 
         val counted = Setting()
@@ -235,6 +248,10 @@ class DepositWithdrawalServiceIntegrationTests(
         val first = counted.withdraw("1", twice)
         counted.withdraw("1", twice)
         refused("deposits.withdrawal_limit_reached") { counted.withdraw("1", twice) }
+        counted.outlook(twice).let {
+            assertEquals(2 to 2, it.monthlyLimit to it.madeThisMonth)
+            assertEquals(listOf("deposits.withdrawal_limit_reached"), it.refusals)
+        }
         giveBack(counted, first)
         counted.withdraw("1", twice)
         fixture.moveTo(counted.society, counted.society.today.plusMonths(1))
@@ -261,6 +278,7 @@ class DepositWithdrawalServiceIntegrationTests(
             at.product { it.copy(charges = DepositCharges(withdrawal = BigDecimal("50"))) }
         val account = at.funded(product = charged)
 
+        assertAmount("50", checkNotNull(at.outlook(account).charge))
         val paid = at.withdraw("400", account)
         assertAmount("550", balanceOf(account))
         val rest = at.withdraw("530", account)
@@ -280,6 +298,7 @@ class DepositWithdrawalServiceIntegrationTests(
     fun `a large withdrawal is announced first, and paid once when its day has come`() {
         val at = Setting(NOTICE)
 
+        assertEquals(7, at.outlook().notice?.days)
         at.withdraw("500")
         refused("deposits.withdrawal_notice_required") { at.withdraw("500.01") }
         refused("deposits.withdrawal_notice_not_needed") { at.notice("500") }
@@ -337,6 +356,10 @@ class DepositWithdrawalServiceIntegrationTests(
                 at.withdraw("1", theirs, PayWithdrawalCommand(PayoutChannel.CASH, signed))
             }
         }
+        at.outlook(theirs).mandate.let {
+            assertEquals(signatories.toSet(), it?.signatoryMemberIds)
+            assertEquals(2, it?.requiredSignatories)
+        }
         val signed = setOf(first, second)
         val paid = at.withdraw("1", theirs, PayWithdrawalCommand(PayoutChannel.CASH, signed))
         assertEquals(signed, paid.payment?.signedBy)
@@ -344,6 +367,7 @@ class DepositWithdrawalServiceIntegrationTests(
 
         fixture.setMemberStatus(at.member, "SUSPENDED")
         refused("deposits.member_restricted") { at.withdraw("1") }
+        assertEquals(listOf("deposits.member_restricted"), at.outlook().refusals)
     }
 
     @Test
@@ -358,6 +382,9 @@ class DepositWithdrawalServiceIntegrationTests(
 
         assertFailsWith<ApplicationException> { at.withdraw("1", person = elsewhere) }
         assertFailsWith<ApplicationException> { at.withdraw("1", uuidV7(), person = elsewhere) }
+        assertFailsWith<ApplicationException> {
+            outlooks.of(DepositActor(elsewhere, at.society.id), SavingsPolicy, at.savings)
+        }
         assertAmount("1000", balanceOf(at.savings))
     }
 
@@ -375,6 +402,7 @@ class DepositWithdrawalServiceIntegrationTests(
             ).execute()
 
         refused("deposits.not_cleared_by_payouts") { at.withdraw("1") }
+        assertEquals(listOf("deposits.not_cleared_by_payouts"), at.outlook().refusals)
     }
 
     @Test

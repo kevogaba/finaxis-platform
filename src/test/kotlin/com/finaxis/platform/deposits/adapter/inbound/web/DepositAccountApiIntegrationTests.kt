@@ -90,6 +90,33 @@ class DepositAccountApiIntegrationTests
         }
 
         @Test
+        fun `an account is found by its number or by its member's`() {
+            val society = fixture.society()
+            val officer = society.officer(BOSA_MAINTAIN, SAVINGS_MAINTAIN)
+            val member = fixture.member(society, "M-0001")
+            // A number that only starts as the member's does is another member's.
+            val other = fixture.member(society, "M-00012")
+            listOf(member, member, other).forEach {
+                openSavings(officer, society, it).expect(201)
+            }
+            openBosa(officer, society, member).expect(201)
+
+            fun found(
+                list: String,
+                number: String,
+            ) = get(officer, "$list?number=$number").expect(200).items().map {
+                it.text("account_number")
+            }
+            assertEquals(listOf("S-M-0001-SAV", "S-M-0001-SAV-2"), found(SAVINGS, "m-0001"))
+            assertEquals(listOf("S-M-0001-SAV-2"), found(SAVINGS, " S-M-0001-SAV-2 "))
+            assertEquals(listOf("D-M-0001-DEP"), found(BOSA, "M-0001"))
+            listOf("M-000", "D-M-0001-DEP", "M_0001", "%").forEach {
+                assertEquals(emptyList(), found(SAVINGS, it), it)
+            }
+            assertEquals(3, found(SAVINGS, "").size)
+        }
+
+        @Test
         fun `an account is opened for an active member and a product in force only`() {
             val society = fixture.society()
             val officer = society.officer(BOSA_MAINTAIN, SAVINGS_MAINTAIN)

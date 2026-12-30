@@ -120,8 +120,12 @@ class JooqDepositProductVersionStore(
                 .and(earlier.STATUS.`in`(APPLIED))
                 .asField<LocalDate>()
         return dsl
-            .select(DEPOSIT_PRODUCT_VERSION, DEPOSIT_PRODUCT.CURRENCY_CODE, first)
-            .from(DEPOSIT_PRODUCT_VERSION)
+            .select(
+                DEPOSIT_PRODUCT_VERSION,
+                DEPOSIT_PRODUCT.CURRENCY_CODE,
+                DEPOSIT_PRODUCT.NAME,
+                first,
+            ).from(DEPOSIT_PRODUCT_VERSION)
             .join(DEPOSIT_PRODUCT)
             .on(DEPOSIT_PRODUCT.ORGANISATION_ID.eq(DEPOSIT_PRODUCT_VERSION.ORGANISATION_ID))
             .and(DEPOSIT_PRODUCT.ID.eq(DEPOSIT_PRODUCT_VERSION.DEPOSIT_PRODUCT_ID))
@@ -132,6 +136,7 @@ class JooqDepositProductVersionStore(
                 ProductInForce(
                     toVersion(it.value1(), checkNotNull(it.value2())),
                     checkNotNull(it.value3()),
+                    checkNotNull(it.value4()),
                 )
             }
     }

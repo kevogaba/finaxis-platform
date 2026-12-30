@@ -3357,7 +3357,7 @@ see; `409` `deposits.member_restricted`, `.member_not_eligible`, `.account_not_o
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
-| `GET /api/v1/deposits/{family}-accounts?member_id&{family}_product_id&branch_id&status&page&size` | `.view` | `200` page |
+| `GET /api/v1/deposits/{family}-accounts?member_id&{family}_product_id&branch_id&status&number&page&size` | `.view` | `200` page; `number` is an account's number or a member's, matched whole |
 | `GET /api/v1/deposits/{family}-accounts/{id}` | `.view` | `200`; a savings account `{account, child}`, the only read that names the child |
 | `POST /api/v1/deposits/bosa-accounts` `{member_id, bosa_product_id, monthly_amount, interest_route}` | `.maintain` | `201` |
 | `POST /api/v1/deposits/savings-accounts` `{member_id, savings_product_id, details}` | `.maintain` | `201` |
@@ -3417,6 +3417,30 @@ is, so `available_balance` can be shown as zero while `balance` is not.
 | `422` | `deposits.account_details_invalid`, `deposits.amount_invalid`, `deposits.plan_start_invalid` | A value the product or the currency does not admit |
 | `422` | `deposits.reason_required`, `deposits.reason_too_long` | A reason is 1 to 500 characters |
 
+### What waits for a decision in deposits and savings
+
+**One list of every request in deposits and savings that the caller may decide.** The decision
+itself stays on the record's own route.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/deposits/approvals?type&branch_id&own&page&size` | any one of the approve permissions below | `200` page, the oldest request first |
+| `GET /api/v1/deposits/approvals/pending-count?own` | the same | `200` `total` and `by_type` |
+
+| Type | Permission | `parent_record_id` |
+| --- | --- | --- |
+| `BOSA_ACCOUNT_REQUEST` | `bosa_deposit.approve` | the account |
+| `SAVINGS_ACCOUNT_REQUEST` | `savings.approve` | the account |
+| `UNCLAIMED_SAVINGS` (proposed) | `unclaimed_asset.approve` | the account |
+| `BOSA_INTEREST` | `bosa_interest.approve`, tenant-wide | the product |
+| `BOSA_PRODUCT_TERMS` | `bosa_product.approve`, tenant-wide | the product |
+| `SAVINGS_PRODUCT_TERMS` | `savings_product.approve`, tenant-wide | the product |
+
+A branch-scoped caller sees the requests of their branches. What the caller asked for themselves is
+left out, and `own=true` lists only that. `label` is an account's number or a product's name and
+never a member's; no typed reason is shown. Paying a loan from an account (#600) is decided with the
+loan and is not listed.
+
 ### Withdrawals of savings (#595)
 
 **A member takes savings out** (ADR 0068 N8). The money leaves the account and the payout is made in
@@ -3430,6 +3454,7 @@ one posting; a payout that later fails puts it back. BOSA deposits have no such 
 | `POST /api/v1/deposits/savings-withdrawals/{id}/cancel` | `savings.withdraw` | `200`, `CANCELLED` |
 | `GET /api/v1/deposits/savings-withdrawals?savings_account_id&status&page&size` | `savings.view` | `200` page, latest first |
 | `GET /api/v1/deposits/savings-withdrawals/{id}` | `savings.view` | `200` |
+| `GET /api/v1/deposits/savings-accounts/{id}/withdrawal-outlook` | `savings.view` | `200` |
 
 All are checked at the account's branch. `channel` is `CASH`, `BANK`, `MOBILE_MONEY` or `CHEQUE`;
 without it the member's preferred way, and cash until they have one. `signed_by` names enough of the
@@ -3438,6 +3463,11 @@ paid as any other (#572, #578, #580), except cash: its payout has `teller_decide
 needs no approval of its own, and the teller pays it at
 `POST /api/v1/till-sessions/{till_session_id}/payouts` within their own `TELLER_PAYOUT` limit. Above
 it, or with no limit set, the teller asks for a teller approval first.
+
+The outlook tells what a withdrawal would meet before one is made: the `maximum`, the `charge` (taken
+out of what is left), `made_this_month` of the `monthly_limit`, `notice_above` with `notice_days`, how
+many of `signatory_member_ids` must sign, and `refusals`, the codes any withdrawal is refused with now.
+It holds nothing, so the withdrawal itself may still be refused.
 
 A notice holds no money and is good for its amount, once, from `available_on` on.
 
@@ -3462,6 +3492,7 @@ its end, and while it runs no money enters or leaves the account.
 | `POST /api/v1/deposits/savings-accounts/{id}/terms` `{months, maturity, funding}` | `savings.maintain`, and `savings.transfer` for `funding` | `201`, `RUNNING` |
 | `PUT /api/v1/deposits/savings-accounts/{id}/running-term/maturity` `{instruction, transfer_to_savings_account_id, signed_by}` | `savings.maintain` | `200` |
 | `POST /api/v1/deposits/savings-accounts/{id}/running-term/call`, the same body | `savings.maintain` | `200`, with the day it ends |
+| `GET /api/v1/deposits/savings-accounts/{id}/running-term/early-ending` | `savings.view` | `200`, what ending it today would come to |
 | `POST /api/v1/deposits/savings-accounts/{id}/requests` `{kind: "END_TERM", reason}` | `savings.maintain`, then `savings.approve` | `201`, `PENDING` |
 
 `maturity` says what becomes of the money: `ROLL_PRINCIPAL` places the principal again and leaves the
@@ -3485,6 +3516,12 @@ gets a message. Ending early costs the part of the interest the product states
 | `409` | `deposits.interest_tax_not_stated` | The pack states no tax on interest, so none could be paid |
 | `409` | `deposits.interest_behind` | An early ending waits until yesterday's interest is worked out |
 | `422` | `deposits.term_length_invalid`, `deposits.term_instruction_invalid`, `deposits.signatories_insufficient` | |
+
+`GET .../running-term/early-ending` tells beforehand what `END_TERM` would come to today: the
+`interest_amount` earned, the `forfeited_amount` of it, the `withholding_tax_amount` at
+`tax_percent`, and the `balance_after`. `interest_behind` is true while a day that is over has not
+earned its interest yet, so the ending itself would be refused. It asks for nothing and stores
+nothing, and is a `409` `deposits.term_not_running` when no term runs.
 
 ### Members behind with their monthly deposits (#598)
 
@@ -3666,9 +3703,9 @@ The interest a BOSA product earned in a year (ADR 0068 N6), under
 | --- | --- | --- |
 | `POST` `{bosa_product_id, fiscal_year_id, rate_percent, appropriation_id?}` | `bosa_interest.prepare` | `201`, `DRAFT` until the background has worked it out, then `PENDING` |
 | `POST /interim` `{bosa_product_id, rate_percent, effective_from}` | `.prepare` | `201`, `PENDING` |
-| `GET ?bosa_product_id&status&page&size` | view | `200` page, newest first |
+| `GET ?bosa_product_id&kind&status&page&size` | view | `200` page, newest first; `kind` is `YEAR` or `INTERIM` |
 | `GET /{id}` | view | `200` |
-| `GET /{id}/totals` | view | `200` accounts, gross, tax withheld, paid and owed: what an approver reads first |
+| `GET /{id}/totals` | view | `200` accounts, gross, tax withheld, paid and owed, and what tax and members would get at today's rate (`tax_percent`, `expected_tax_amount`, `expected_net_amount`, null while the pack states no rate): what an approver reads first |
 | `GET /{id}/allocations?owed&page&size` | view | `200` page by account number; `owed=true` lists what is posted and not paid |
 | `POST /{id}/withdraw` | `.prepare`, the declarer | `200`, `WITHDRAWN` |
 | `POST /{id}/reject` `{reason}` | `.approve`, not the declarer | `200`, `REJECTED` |

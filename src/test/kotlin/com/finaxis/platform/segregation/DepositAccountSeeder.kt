@@ -45,6 +45,7 @@ internal class DepositAccountSeeder(
         val instruction = instruction(holder, savings)
         opens(holder, products.getValue(ResourceKind.BOSA_PRODUCT), "BOSA", null)
         opens(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA", "OLD-1")
+        val fixed = fixed(holder, products)
         val exit = products.getValue(ResourceKind.MEMBER_EXIT)
         val paidIn = movement(holder, bosa, "BOSA")
         val saved = movement(holder, savings, "FOSA")
@@ -59,6 +60,7 @@ internal class DepositAccountSeeder(
             ResourceKind.BOSA_ACCOUNT_REQUEST to request(holder, bosa),
             ResourceKind.BOSA_INTEREST_DECLARATION to declaration(holder, products, bosa),
             ResourceKind.SAVINGS_ACCOUNT to savings,
+            ResourceKind.FIXED_SAVINGS_ACCOUNT to fixed,
             ResourceKind.SAVINGS_INTEREST_RUN to
                 interestRun(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT)),
             ResourceKind.SAVINGS_MOVEMENT to saved,
@@ -73,6 +75,18 @@ internal class DepositAccountSeeder(
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
             ResourceKind.UNCLAIMED_CASE to unclaimed(holder, savings),
         )
+    }
+
+    /** A second savings account, on which a term runs: only one of those can be ended early. */
+    private fun fixed(
+        holder: ShareAccountSeeder.Holder,
+        products: Map<ResourceKind, UUID>,
+    ): UUID {
+        val owner = holder.copy(marker = "${holder.marker}-T")
+        val account = account(owner, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA")
+        movement(owner, account, "FOSA")
+        term(owner, account, products.getValue(ResourceKind.SAVINGS_PRODUCT_VERSION), "RUNNING")
+        return account
     }
 
     private fun opens(
@@ -154,11 +168,12 @@ internal class DepositAccountSeeder(
         return movement
     }
 
-    /** A term of [account] that ended, so that the account behaves like any other. */
+    /** A term of [account], which behaves like any other account once the term [status] ENDED. */
     private fun term(
         holder: ShareAccountSeeder.Holder,
         account: UUID,
         version: UUID,
+        status: String = "ENDED",
     ): UUID =
         dsl
             .insertInto(DEPOSIT_TERM)
@@ -174,8 +189,8 @@ internal class DepositAccountSeeder(
             .set(DEPOSIT_TERM.PLACED_ON, holder.today.minusMonths(1))
             .set(DEPOSIT_TERM.MATURES_ON, holder.today)
             .set(DEPOSIT_TERM.INSTRUCTION, "PAY_OUT")
-            .set(DEPOSIT_TERM.STATUS, "ENDED")
-            .set(DEPOSIT_TERM.ENDED_ON, holder.today)
+            .set(DEPOSIT_TERM.STATUS, status)
+            .set(DEPOSIT_TERM.ENDED_ON, holder.today.takeIf { status == "ENDED" })
             .set(DEPOSIT_TERM.CREATED_AT, now)
             .set(DEPOSIT_TERM.UPDATED_AT, now)
             .returning(DEPOSIT_TERM.ID)

@@ -54,6 +54,11 @@ class JooqDepositAccountReader(
                     filter.productId?.let(DEPOSIT_ACCOUNT.DEPOSIT_PRODUCT_ID::eq),
                     filter.branchId?.let(DEPOSIT_ACCOUNT.BRANCH_ID::eq),
                     filter.status?.let { DEPOSIT_ACCOUNT.STATUS.eq(it.name) },
+                    filter.number?.let {
+                        DEPOSIT_ACCOUNT.ACCOUNT_NUMBER
+                            .eq(it.number)
+                            .or(DEPOSIT_ACCOUNT.ACCOUNT_NUMBER.startsWith(it.memberStem))
+                    },
                 ),
             )
         return DepositPage(

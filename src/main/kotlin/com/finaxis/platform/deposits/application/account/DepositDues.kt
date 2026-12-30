@@ -134,22 +134,22 @@ class DepositDues(
             val id = it.account.id
             val product = sold.getValue(it.account.depositProductId)
             if (it.isMonthly()) {
-                monthly(asking.on, id, it, terms(member, product, least.takeIf { id == asked }, it))
+                monthly(asking.on, it, terms(member, product, least.takeIf { id == asked }, it))
             } else {
-                open(id, it.account.branchId)
+                open(it.account)
             }
         } +
             offered.map {
                 val id = it.version.depositProductId
                 val branch = member.homeBranchId
                 val asks = terms(member, it, least.takeIf { id == asked }, null)
-                open(id, branch).owing(asks, asking.on, BigDecimal.ZERO)
+                open(id, branch, it.productName).owing(asks, asking.on, BigDecimal.ZERO)
             }
     }
 
     /** The member's oldest ordinary savings account that is open, or null (N3). */
     fun excessTarget(query: ObligationQuery): Obligation? =
-        savingsOf(query.organisationId, query.memberId, query.on)?.let { open(it.id, it.branchId) }
+        savingsOf(query.organisationId, query.memberId, query.on)?.let(::open)
 
     /** The account of [memberId] that money for their savings goes to on [on], or null. */
     fun savingsOf(
@@ -174,10 +174,9 @@ class DepositDues(
 
     private fun monthly(
         on: LocalDate,
-        id: UUID,
         deposit: MemberDeposit,
         terms: ContributionTerms,
-    ) = open(id, deposit.account.branchId).owing(terms, on, deposit.contributed)
+    ) = open(deposit.account).owing(terms, on, deposit.contributed)
 
     private fun terms(
         member: AdmittedMember,
@@ -212,10 +211,14 @@ class DepositDues(
 
     private fun ProductInForce.isMonthly() = FamilyPolicy.of(version.family).askedMonthly
 
-    /** An account that takes money although none is due. */
+    /** An account that takes money although none is due, named by its product and number. */
+    private fun open(account: DepositAccount) =
+        open(account.id, account.branchId, "${account.productName}, ${account.accountNumber}")
+
     private fun open(
         id: UUID,
         branchId: UUID,
+        name: String,
     ) = Obligation(
         reference = id.toString(),
         branchId = branchId,
@@ -223,6 +226,7 @@ class DepositDues(
         expected = BigDecimal.ZERO,
         dueSince = null,
         accepts = null,
+        name = name,
     )
 
     private fun firstFullMonth(date: LocalDate): YearMonth =

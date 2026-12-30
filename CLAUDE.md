@@ -686,6 +686,11 @@ part of the loan its own event, and what was pledged for that loan freed by as m
 (`DepositOpeningImportService`, `DepositOpeningCsv`, the columns from `FamilyPolicy.openingColumns`)
 checks a CSV and loads it into the draft opening batch, all or nothing. `DepositOpeningJudge` holds
 the rules of a line for both ways in; it has no approval of its own.
+`GET /api/v1/deposits/approvals` (`DepositApprovalQueryService`) is the one list of what waits for a
+decision in deposits, of the kinds the caller may decide: **a new maker-checker act in deposits joins
+`DepositApprovalType` and its store** (a loan offset does not: the lending module decides it). Three
+reads tell what an act would come to before it is asked, and store nothing: `WithdrawalOutlookService`,
+`EarlyEndingOutlookService` and the expected tax on a declaration's totals.
 #602 recorded the gate in `docs/architecture/deposits-readiness-report.md` (**GO for product work**
 since 2026-12-30, **not a go-live approval**: its go-live conditions are open) and the
 daily-interest peak test, `./gradlew savingsInterestPeak`

@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.post
 import tools.jackson.databind.JsonNode
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Withdrawals through the routes (#595): what is asked and answered, who sees it, and that the
@@ -108,6 +109,30 @@ class SavingsWithdrawalApiIntegrationTests
                     .required("items")
                     .size(),
             )
+        }
+
+        @Test
+        fun `what a withdrawal would meet is told before one is made`() {
+            val at = Setting()
+            val outlook = "$SAVINGS/${at.account}/withdrawal-outlook"
+
+            val before = get(at.officer, outlook).expect(200)
+            assertEquals(
+                listOf("01-06-2093", "KES", "1000.00", "1000.00", "1000.00", "500.00"),
+                listOf("as_of", "currency_code", "balance", "available", "maximum", "notice_above")
+                    .map { before.text(it) },
+            )
+            assertEquals(1, before.required("notice_days").asInt())
+            assertEquals(0, before.required("made_this_month").asInt())
+            assertEquals(0, before.required("refusals").size())
+            assertTrue(before.required("required_signatories").isNull)
+
+            at.ask("withdrawals", "amount" to "400.00", "channel" to "CASH").expect(201)
+            val after = get(at.officer, outlook).expect(200)
+            assertEquals("600.00", after.text("maximum"))
+            assertEquals(1, after.required("made_this_month").asInt())
+
+            get(at.officer, "$SAVINGS/${uuidV7()}/withdrawal-outlook").expect(404)
         }
 
         @Test

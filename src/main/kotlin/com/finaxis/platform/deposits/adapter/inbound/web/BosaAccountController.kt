@@ -22,6 +22,7 @@ import com.finaxis.platform.deposits.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.deposits.application.account.DepositAccountFilter
 import com.finaxis.platform.deposits.application.account.DepositAccountRequestService
 import com.finaxis.platform.deposits.application.account.DepositAccountService
+import com.finaxis.platform.deposits.application.account.DepositNumberFilter
 import com.finaxis.platform.deposits.application.query.DepositAccountQueryService
 import com.finaxis.platform.deposits.domain.BosaPolicy
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
@@ -70,7 +71,8 @@ class BosaAccountController(
     @Operation(
         summary = "List BOSA deposit accounts",
         description =
-            "Lists the accounts by number, for one member, product, branch or status when given. " +
+            "Lists the accounts by number, for one member, product, branch, status or " +
+                "number when given: an account's number or a member's, matched whole. " +
                 "Requires `bosa_deposit.view`; a branch-scoped caller sees their branches.",
     )
     @ApiResponses(
@@ -83,10 +85,18 @@ class BosaAccountController(
         @RequestParam("bosa_product_id", required = false) productId: UUID?,
         @RequestParam("branch_id", required = false) branchId: UUID?,
         @RequestParam(required = false) status: DepositAccountStatus?,
+        @RequestParam(required = false) number: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<BosaAccountResponse> {
-        val filter = DepositAccountFilter(memberId, productId, branchId, status)
+        val filter =
+            DepositAccountFilter(
+                memberId = memberId,
+                productId = productId,
+                branchId = branchId,
+                status = status,
+                number = DepositNumberFilter.of(BosaPolicy, number),
+            )
         val result = reads.list(DepositCaller.tenant(), BosaPolicy, filter, page, size)
         return apiPageOf(
             items = result.items.map { it.toBosaResponse() },

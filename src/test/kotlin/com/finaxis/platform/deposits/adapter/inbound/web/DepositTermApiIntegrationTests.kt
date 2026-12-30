@@ -9,6 +9,7 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.DepositAccountFixture
 import com.finaxis.platform.deposits.DepositAccountFixture.Society
 import com.finaxis.platform.deposits.application.account.CreditTarget
+import com.finaxis.platform.deposits.application.interest.DepositInterestTask
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import com.finaxis.platform.deposits.domain.DepositProductType
 import com.finaxis.platform.deposits.domain.InterestPayment
@@ -44,6 +45,7 @@ class DepositTermApiIntegrationTests
     constructor(
         private val mockMvc: MockMvc,
         private val apiJsonCodec: ApiJsonCodec,
+        private val interest: DepositInterestTask,
         dsl: DSLContext,
         database: IsolatedPostgresDatabase,
         context: ApplicationContext,
@@ -134,6 +136,48 @@ class DepositTermApiIntegrationTests
             refused(409, "deposits.term_call_state") {
                 send(at.officer, "$SAVINGS/${at.account}/running-term/call", transfer)
             }
+        }
+
+        @Test
+        fun `what ending a term early costs is told before anybody asks for it`() {
+            val at = Setting()
+            val path = "$SAVINGS/${at.account}/running-term/early-ending"
+            refused(409, "deposits.term_not_running") { get(at.officer, path) }
+            at.place(mapOf("instruction" to "ROLL_ALL")).expect(201)
+            // Ten days of 10% a year on 100,000.
+            repeat(DAYS) { day ->
+                val over = at.society.today.plusDays(day.toLong())
+                fixture.moveTo(at.society, over.plusDays(1))
+                interest.dayLeft(at.society.id, over)
+            }
+
+            val told = get(at.officer, path).expect(200)
+
+            assertEquals(
+                listOf("11-06-2093", "KES", "100000.00", "273.97", "136.98", "15", "20.55"),
+                listOf(
+                    "as_of",
+                    "currency_code",
+                    "principal",
+                    "interest_amount",
+                    "forfeited_amount",
+                    "tax_percent",
+                    "withholding_tax_amount",
+                ).map { told.text(it) },
+            )
+            assertEquals("100116.44", told.text("balance_after"))
+            assertEquals(false, told.required("interest_behind").asBoolean())
+            val asked =
+                send(
+                    at.officer,
+                    "$SAVINGS/${at.account}/requests",
+                    mapOf("kind" to "END_TERM", "reason" to "The member asked"),
+                ).expect(201).text("id")
+            val checker = officer(at.society, DepositPermissions.SAVINGS_APPROVE)
+            send(checker, "${ApiPaths.SAVINGS_ACCOUNT_REQUESTS}/$asked/approve").expect(200)
+            val ended = get(at.officer, "$SAVINGS/${at.account}").expect(200).required("account")
+            assertEquals(told.text("balance_after"), ended.text("balance"))
+            get(officer(Setting().society), path).expect(404)
         }
 
         @Test
@@ -230,5 +274,6 @@ class DepositTermApiIntegrationTests
 
         private companion object {
             const val SAVINGS = ApiPaths.SAVINGS_ACCOUNTS
+            const val DAYS = 10
         }
     }

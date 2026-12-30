@@ -1,6 +1,7 @@
 package com.finaxis.platform.deposits.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.deposits.application.query.EarlyEndingOutlook
 import com.finaxis.platform.deposits.application.term.DepositTerm
 import com.finaxis.platform.deposits.application.term.PlaceTermCommand
 import com.finaxis.platform.deposits.application.term.TermFunding
@@ -126,6 +127,62 @@ data class DepositTermResponse(
     val rolledFromTermId: UUID?,
     val rowVersion: Long,
 )
+
+/** What ending the term that runs would come to if it were approved today. */
+data class EarlyEndingOutlookResponse(
+    val savingsAccountId: UUID,
+    val termId: UUID,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(example = DATE_EXAMPLE, type = "string")
+    val asOf: LocalDate,
+    val currencyCode: String,
+    @field:Schema(example = "100000.00")
+    val principal: String,
+    @field:Schema(example = "2465.75", description = "Earned so far and not paid yet.")
+    val interestAmount: String,
+    @field:Schema(example = "1232.87", description = "The part of it the member gives up.")
+    val forfeitedAmount: String,
+    @field:Schema(
+        nullable = true,
+        example = "15",
+        description =
+            "The tax on interest in force. Null when the regulatory pack states none: the " +
+                "ending is then refused, because the interest can't be paid.",
+    )
+    val taxPercent: String?,
+    @field:Schema(nullable = true, example = "184.93", description = "On what the member keeps.")
+    val withholdingTaxAmount: String?,
+    @field:Schema(
+        nullable = true,
+        example = "101047.95",
+        description = "What the account would hold, free to use.",
+    )
+    val balanceAfter: String?,
+    @field:Schema(
+        description =
+            "Whether the interest up to yesterday is not worked out yet. The figures are then " +
+                "too low, and the ending is refused until it is.",
+    )
+    val interestBehind: Boolean,
+) {
+    override fun toString(): String = "EarlyEndingOutlookResponse(termId=$termId)"
+}
+
+/** The response of one outlook. */
+internal fun EarlyEndingOutlook.toResponse() =
+    EarlyEndingOutlookResponse(
+        savingsAccountId = account.id,
+        termId = term.id,
+        asOf = asOf,
+        currencyCode = term.currencyCode,
+        principal = term.principal.inCurrency(term.currencyCode),
+        interestAmount = interest.inCurrency(term.currencyCode),
+        forfeitedAmount = forfeited.inCurrency(term.currencyCode),
+        taxPercent = taxPercent?.asPercent(),
+        withholdingTaxAmount = withholdingTax?.inCurrency(term.currencyCode),
+        balanceAfter = balanceAfter?.inCurrency(term.currencyCode),
+        interestBehind = interestBehind,
+    )
 
 /** The response of one term. */
 internal fun DepositTerm.toResponse() =

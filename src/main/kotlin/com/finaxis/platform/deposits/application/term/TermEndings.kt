@@ -55,9 +55,7 @@ class TermEndings(
                     "The organisation has no business date.",
                 )
         interest.requireWorkedOut(account, today)
-        val isOver = term.maturesOn?.let { it <= today } == true
-        val forfeited =
-            if (keepsAll || isOver) BigDecimal.ZERO else forfeited(account, term, today)
+        val forfeited = if (keepsAll) BigDecimal.ZERO else term.forfeitedOn(account, today)
         interest.settle(account, term.id, today, actorId, forfeited)
         val ended =
             terms.end(term, TermEnding(DepositTermStatus.ENDED_EARLY, today, forfeited), actorId)
@@ -66,22 +64,20 @@ class TermEndings(
         )
         return ended
     }
-
-    /** In whole minor units, for the member's good, and never more than what is still owed. */
-    private fun forfeited(
-        account: DepositAccount,
-        term: DepositTerm,
-        today: LocalDate,
-    ): BigDecimal {
-        val earned = term.earning().between(term.placedOn, today.minusDays(1))
-        val lost = earned * (HUNDRED - term.earlyInterestPercent).movePointLeft(2)
-        return DepositAmounts.postable(
-            lost.min(account.accruedInterest),
-            account.currencyCode,
-        )
-    }
-
-    private companion object {
-        val HUNDRED = BigDecimal(100)
-    }
 }
+
+/**
+ * What the member gives up when this term of [account] ends on [today]: nothing once the term is
+ * over. In whole minor units, for the member's good, and never more than what is still owed.
+ */
+internal fun DepositTerm.forfeitedOn(
+    account: DepositAccount,
+    today: LocalDate,
+): BigDecimal {
+    if (maturesOn?.let { it <= today } == true) return BigDecimal.ZERO
+    val earned = earning().between(placedOn, today.minusDays(1))
+    val lost = earned * (HUNDRED - earlyInterestPercent).movePointLeft(2)
+    return DepositAmounts.postable(lost.min(account.accruedInterest), account.currencyCode)
+}
+
+private val HUNDRED = BigDecimal(100)

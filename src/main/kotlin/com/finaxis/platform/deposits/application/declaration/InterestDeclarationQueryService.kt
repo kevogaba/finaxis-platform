@@ -7,15 +7,17 @@ import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.documents.StoredDocument
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.deposits.DepositPermissionGuard
+import com.finaxis.platform.deposits.DepositTenantLookup
+import com.finaxis.platform.deposits.application.interest.InterestPayments
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.application.query.DepositActor
-import com.finaxis.platform.deposits.domain.DeclarationStatus
 import com.finaxis.platform.deposits.domain.FamilyPolicy
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -24,6 +26,20 @@ data class DeclarationView<T>(
     val declaration: InterestDeclaration,
     val content: T,
 )
+
+/** What a declaration came to, and what its tax is or would be. */
+data class DeclarationOutcome(
+    val totals: DeclarationTotals,
+    /** The rate the first payment fixed, or today's; null when the pack in force states none. */
+    val taxPercent: BigDecimal?,
+    /** The tax of every share, paid or not; null with [taxPercent]. */
+    val expectedTax: BigDecimal?,
+) {
+    /** What the members get of the whole, once it is all paid; null with [taxPercent]. */
+    val expectedNet: BigDecimal? = expectedTax?.let { totals.gross - it }
+
+    override fun toString(): String = "DeclarationOutcome(totals=$totals)"
+}
 
 /**
  * The gated reads of declared interest (#593): the family's account `view` code, tenant-wide,
@@ -36,22 +52,22 @@ class InterestDeclarationQueryService(
     private val declarations: InterestDeclarationStore,
     private val reader: InterestDeclarationReader,
     private val documents: DocumentStore,
+    private val payments: InterestPayments,
+    private val tenants: DepositTenantLookup,
 ) {
     /** A page of the declarations, newest first. */
     @GatedRead
-    @Suppress("LongParameterList") // The caller, two filters and the page.
     fun list(
         actor: DepositActor,
         policy: FamilyPolicy,
-        productId: UUID?,
-        status: DeclarationStatus?,
+        filter: DeclarationFilter,
         page: Int,
         size: Int,
     ): DepositPage<InterestDeclaration> {
         requireView(actor, policy)
         requireValidPage(page, size)
         val scope = FamilyScope(actor.organisationId, policy.family)
-        return reader.page(scope, productId, status, page, size)
+        return reader.page(scope, filter, page, size)
     }
 
     /** One declaration. */
@@ -65,16 +81,31 @@ class InterestDeclarationQueryService(
         return seen(actor, policy, id)
     }
 
-    /** What the declaration came to, which its approver reads first. */
+    /**
+     * What the declaration came to, which its approver reads first, with the tax the members would
+     * bear if it were paid today.
+     */
     @GatedRead
     fun totals(
         actor: DepositActor,
         policy: FamilyPolicy,
         id: UUID,
-    ): DeclarationView<DeclarationTotals> {
+    ): DeclarationView<DeclarationOutcome> {
         requireView(actor, policy)
         val declaration = seen(actor, policy, id)
-        return DeclarationView(declaration, reader.totals(declaration))
+        val taxPercent =
+            declaration.tax?.percent
+                ?: tenants
+                    .currentBusinessDate(actor.organisationId)
+                    ?.let { payments.taxPercent(actor.organisationId, it) }
+        return DeclarationView(
+            declaration,
+            DeclarationOutcome(
+                totals = reader.totals(declaration),
+                taxPercent = taxPercent,
+                expectedTax = taxPercent?.let { reader.taxAt(declaration, it) },
+            ),
+        )
     }
 
     /** A page of what the accounts get, or only of what is still owed. */

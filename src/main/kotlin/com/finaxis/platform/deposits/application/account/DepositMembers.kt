@@ -27,9 +27,7 @@ data class LockedDepositor(
     val mandate: MemberMandate?,
 ) {
     /** Whether money may leave an account of theirs: not while they are suspended or leave. */
-    val mayTakeOut: Boolean =
-        (status == MemberStandingStatus.ACTIVE || status == MemberStandingStatus.DORMANT) &&
-            restrictions.none { it in NOTHING_LEAVES }
+    val mayTakeOut: Boolean = mayTakeOut(status, restrictions)
 
     /** Whether [signed] are enough of the member's signatories, and nobody else. */
     fun isSignedBy(signed: Set<UUID>): Boolean =
@@ -46,9 +44,18 @@ data class LockedDepositor(
             status == MemberStandingStatus.DORMANT ||
             status == MemberStandingStatus.SUSPENDED
 
-    private companion object {
-        val NOTHING_LEAVES =
+    /** The rule itself, for a read that locks nobody. */
+    companion object {
+        private val NOTHING_LEAVES =
             setOf(StandingReason.KYC_EXPIRED, StandingReason.SIGNATORIES_INSUFFICIENT)
+
+        /** Whether money may leave an account of a member who stands so. */
+        fun mayTakeOut(
+            status: MemberStandingStatus,
+            restrictions: Set<StandingReason>,
+        ): Boolean =
+            (status == MemberStandingStatus.ACTIVE || status == MemberStandingStatus.DORMANT) &&
+                restrictions.none { it in NOTHING_LEAVES }
     }
 }
 

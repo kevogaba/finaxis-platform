@@ -4,11 +4,15 @@ import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.deposits.application.declaration.InterestPaymentService
 import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.deposits.application.unclaimed.UnclaimedCaseService
+import com.finaxis.platform.jooq.tables.references.BYLAW_PARAMETER
+import com.finaxis.platform.jooq.tables.references.BYLAW_POLICY_VERSION
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.shares.application.dividend.DividendApprovalService
 import com.finaxis.platform.shares.application.query.ShareActor
 import org.jooq.DSLContext
+import org.jooq.JSONB
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
 
 /** Seeds what one tenant holds in the shares (#551) and deposits (#585) modules. */
@@ -70,6 +74,7 @@ internal class SocietySharesSeeder(
                         it == ResourceKind.FISCAL_YEAR || it == ResourceKind.MEMBER_EXIT
                     },
             )
+        approveBylaws(organisation, admin)
         attachEvidence(
             DepositActor(admin, organisation),
             dividend,
@@ -81,6 +86,41 @@ internal class SocietySharesSeeder(
                 ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
                 ResourceKind.DIVIDEND_DECLARATION to dividend,
             )
+    }
+
+    /**
+     * By-laws in force, which what a withdrawal would meet is read against. They state who may
+     * join, because a member is captured only of a type that they allow.
+     */
+    private fun approveBylaws(
+        organisation: UUID,
+        admin: UUID,
+    ) {
+        val now = OffsetDateTime.now()
+        val version =
+            dsl
+                .insertInto(BYLAW_POLICY_VERSION)
+                .set(BYLAW_POLICY_VERSION.ORGANISATION_ID, organisation)
+                .set(BYLAW_POLICY_VERSION.VERSION_NUMBER, BYLAWS_IN_FORCE)
+                .set(BYLAW_POLICY_VERSION.STATUS, "APPROVED")
+                .set(BYLAW_POLICY_VERSION.EFFECTIVE_FROM, LocalDate.of(2020, 1, 1))
+                .set(BYLAW_POLICY_VERSION.PROPOSED_BY, admin)
+                .set(BYLAW_POLICY_VERSION.PROPOSED_AT, now)
+                .set(BYLAW_POLICY_VERSION.DECIDED_BY, admin)
+                .set(BYLAW_POLICY_VERSION.DECIDED_AT, now)
+                .set(BYLAW_POLICY_VERSION.CREATED_AT, now)
+                .set(BYLAW_POLICY_VERSION.UPDATED_AT, now)
+                .returning(BYLAW_POLICY_VERSION.ID)
+                .fetchSingle()
+                .id!!
+        dsl
+            .insertInto(BYLAW_PARAMETER)
+            .set(BYLAW_PARAMETER.ORGANISATION_ID, organisation)
+            .set(BYLAW_PARAMETER.POLICY_VERSION_ID, version)
+            .set(BYLAW_PARAMETER.PARAMETER_KEY, "allowed_member_types")
+            .set(BYLAW_PARAMETER.VALUE, JSONB.jsonb("""["INDIVIDUAL"]"""))
+            .set(BYLAW_PARAMETER.CREATED_AT, now)
+            .execute()
     }
 
     /** Whose shares and deposits are seeded, and what they hang on. */
@@ -132,5 +172,10 @@ internal class SocietySharesSeeder(
                 "application/pdf",
             )
         }
+    }
+
+    private companion object {
+        /** After version 1, which [seedBylaw] proposed and which waits for a decision. */
+        const val BYLAWS_IN_FORCE = 2
     }
 }
