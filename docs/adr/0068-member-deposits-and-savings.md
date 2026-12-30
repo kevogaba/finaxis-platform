@@ -2,10 +2,10 @@
 
 ## Status
 
-**Proposed until #586 is merged.** Decisions D1-D13, workflows W1-W8 and the epic's seven open
-decisions (option A each) were signed off by the owner on 2026-12-17. They are recorded here
-unchanged, except where a design point below amends one and says so. The
-[owner decisions](#owner-decisions) O1-O8 were made on 2026-12-27.
+**Accepted** (2026-12-30, #586, epic #585): the owner merged it. Decisions D1-D13, workflows W1-W8
+and the epic's seven open decisions (option A each) were signed off by the owner on 2026-12-17. They
+are recorded here unchanged, except where a design point below amends one and says so. The [owner
+decisions](#owner-decisions) O1-O8 were made on 2026-12-27.
 
 It is built by #587 to #602. The column-level design is [the deposit
 schema](../database/deposits-erd.md), which every E5 migration implements.
