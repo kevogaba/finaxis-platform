@@ -3572,6 +3572,7 @@ and the batch is submitted only when these totals equal its `MEMBER_DEPOSITS` li
 | `GET /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/totals` | `opening_balance.view` | `200` `{opening_balance_batch_id, totals}`, as the `PUT` answers |
 | `PUT /api/v1/deposits/bosa-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, bosa_product_id, amount, monthly_amount}]}` | `opening_balance.prepare`; the batch's maker only | `200` `{opening_balance_batch_id, totals: [{branch_id, currency_code, amount, accounts}]}` |
 | `PUT /api/v1/deposits/savings-openings/{opening_balance_batch_id}/lines` `{lines: [{member_id, savings_product_id, old_account_number, amount, last_activity_on, accrued_interest, term}]}` | `opening_balance.prepare`; the batch's maker only | `200`, the same, each total with its `accrued_interest` |
+| `POST /api/v1/deposits/{family}-openings/{opening_balance_batch_id}/import` `{csv, check_only}` (#601) | `opening_balance.prepare`; the batch's maker only | `200` `{loaded, row_count, problem_count, problems, file_totals, totals}` |
 
 A `PUT` states 1 to 500 accounts. An account stated before is replaced, `amount` `"0"` takes it out,
 and every other stays. One bad line refuses them all. `monthly_amount`, `last_activity_on`
@@ -3580,6 +3581,10 @@ matures_on, instruction}` is stated exactly for a fixed or call deposit (#596). 
 and writes one `deposit_opening.state` audit row with a count. The accounts open with the batch's
 approval, so `bosa_account_id`, `savings_account_id` and `account_number` are null until then for an
 account the member did not have.
+
+An import reads a CSV of at most 2,000 rows, matched by member number and product code. It loads all
+of them or, when any is at fault, none, and lists every row at fault with a code; the forms and the
+codes are in [the runbook](../operations/opening-member-deposits.md).
 
 | Status | Code | When |
 | --- | --- | --- |

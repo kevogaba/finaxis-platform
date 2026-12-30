@@ -93,6 +93,9 @@ sealed interface FamilyPolicy {
     /** Whether an account nobody uses turns dormant, and its money unclaimed (ADR 0068 N10). */
     val goesUnclaimed: Boolean
 
+    /** The columns of a file of the family's opening balances, in order (ADR 0068 N14). */
+    val openingColumns: List<OpeningColumn>
+
     /** What the accounts are called where all that a member holds is listed. */
     val holdingKind: String
 
@@ -169,6 +172,13 @@ data object BosaPolicy : FamilyPolicy {
     override val accruingTypes = emptySet<DepositProductType>()
     override val declaresInterest = true
     override val goesUnclaimed = false
+    override val openingColumns =
+        listOf(
+            OpeningColumn.MEMBER_NUMBER,
+            OpeningColumn.PRODUCT_CODE,
+            OpeningColumn.AMOUNT,
+            OpeningColumn.MONTHLY_AMOUNT,
+        )
     override val holdingKind = "MEMBER_DEPOSITS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent? = null
@@ -247,6 +257,7 @@ data object SavingsPolicy : FamilyPolicy {
     override val accruingTypes = productTypes
     override val declaresInterest = false
     override val goesUnclaimed = true
+    override val openingColumns = OpeningColumn.entries - OpeningColumn.MONTHLY_AMOUNT
     override val holdingKind = "SAVINGS"
 
     override fun transferTo(other: FamilyPolicy): DepositPostingEvent =

@@ -10,6 +10,8 @@ import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.deposits.DepositAccountFixture.Society
 import com.finaxis.platform.deposits.application.opening.AccountOpeningBalance
+import com.finaxis.platform.deposits.application.opening.DepositImportReport
+import com.finaxis.platform.deposits.application.opening.DepositOpeningImportService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningTotal
 import com.finaxis.platform.deposits.application.query.DepositActor
@@ -56,6 +58,18 @@ internal class DepositOpeningBooks(
         act(by) {
             bean<DepositOpeningService>()
                 .state(DepositActor(by, society.id), policy, batch, lines.toList())
+        }
+
+    /** Loads the file [csv] of [policy]'s family, or only checks it. */
+    fun load(
+        batch: UUID,
+        policy: FamilyPolicy,
+        csv: String,
+        checkOnly: Boolean = false,
+    ): DepositImportReport =
+        act(maker) {
+            bean<DepositOpeningImportService>()
+                .import(DepositActor(maker, society.id), policy, batch, csv, checkOnly)
         }
 
     /** An asset against each control account of [amounts], in its branch. */

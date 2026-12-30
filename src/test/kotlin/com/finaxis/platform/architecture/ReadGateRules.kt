@@ -10,6 +10,7 @@ import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayHandler
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.DepositCaller
+import com.finaxis.platform.deposits.application.opening.DepositOpeningImportService
 import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.iam.application.context.ActiveOrganisationContextService
 import com.finaxis.platform.iam.application.profile.UserProfileService
@@ -134,6 +135,8 @@ internal object ReadGateRules {
             // checks `opening_balance.prepare` and that the caller made the batch. A
             // `SharePermissionGuard` beside it would hold no rule of its own.
             ShareOpeningImportService::class.java.name,
+            // The same for members' deposits and savings (#601).
+            DepositOpeningImportService::class.java.name,
         )
 
     private const val WEB_ADAPTERS = "..adapter.inbound.web.."

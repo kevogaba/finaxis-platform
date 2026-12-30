@@ -8,11 +8,14 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.BosaOpeningLineResponse
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositImportReportResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.DepositOpeningTotalsResponse
+import com.finaxis.platform.deposits.adapter.inbound.web.dto.ImportDepositOpeningsRequest
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.StateBosaOpeningLinesRequest
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.toBosaResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.toOpening
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.deposits.application.opening.DepositOpeningImportService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningService
 import com.finaxis.platform.deposits.domain.BosaPolicy
 import io.swagger.v3.oas.annotations.Operation
@@ -27,6 +30,7 @@ import jakarta.validation.Valid
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -44,6 +48,7 @@ import java.util.UUID
 @SecurityRequirement(name = "bearer-key")
 class BosaOpeningController(
     private val openings: DepositOpeningService,
+    private val imports: DepositOpeningImportService,
 ) {
     /** Lists the detail of a batch, by account number. */
     @GetMapping("/{opening_balance_batch_id}/lines")
@@ -136,4 +141,50 @@ class BosaOpeningController(
             .state(DepositCaller.tenant(), BosaPolicy, batchId, lines)
             .toResponse(batchId)
     }
+
+    /** Checks a file of what the accounts held and, when asked, loads it. */
+    @PostMapping("/{opening_balance_batch_id}/import")
+    @PreAuthorize("hasAuthority('${AccountingPermissions.OPENING_BALANCE_PREPARE}')")
+    @IdempotentMutation(
+        scope = IdempotencyScopeKind.TENANT,
+        transaction = IdempotencyTransactionMode.SERIALIZABLE,
+    )
+    @Operation(
+        summary = "Load the members' BOSA deposits of an opening batch from a file",
+        description =
+            "Reads a CSV document in the `csv` field, of at most 2,000 rows under the header " +
+                "`member_number,product_code,amount,monthly_amount`, " +
+                "for a DRAFT batch and by its maker only. With `check_only` it loads nothing " +
+                "and says what the file holds. Otherwise it loads all of the rows or, when any " +
+                "is at fault, none: read `loaded`. Rows replace what was stated for the same " +
+                "account, so a large society sends several files and a file can be sent again. " +
+                "The file has no approval of its own; the batch's checker approves the " +
+                "figures. Requires `opening_balance.prepare`.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What the file holds; see `loaded`"),
+        ApiResponse(responseCode = "403", description = "Another person made the batch"),
+        ApiResponse(responseCode = "404", description = "The tenant has no such batch"),
+        ApiResponse(responseCode = "409", description = "The batch is not a draft"),
+    )
+    fun import(
+        @PathVariable("opening_balance_batch_id") batchId: UUID,
+        @RequestBody @Valid request: ImportDepositOpeningsRequest,
+    ): DepositImportReportResponse =
+        imports
+            .import(
+                DepositCaller.tenant(),
+                BosaPolicy,
+                batchId,
+                checkNotNull(request.csv),
+                checkNotNull(request.checkOnly),
+            ).toResponse()
 }

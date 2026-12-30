@@ -403,7 +403,9 @@ description says so.
   accrued interest is added by #592 and the term by #596, each with what uses it.
 - The import (#601) checks a CSV and loads it into a **draft** batch, all or nothing. It has no
   approval of its own: the batch's second person covers it, as ADR 0064 O29 decided for shares. This
-  amends the epic's "then a checker's approval".
+  amends the epic's "then a checker's approval". A file holds one family and at most 2,000 rows, so
+  it is read in the request and not in a job, which amends the epic too; a large society sends
+  several. The rules are those of the lines, and every row at fault is named.
 - Pledges of a legacy loan are imported with the loan, by E6. Until then the society does not use
   exits for such members; #602 states it as a limit.
 

@@ -51,6 +51,17 @@ class JooqDepositProductStore(
         return row?.let(::toProduct)
     }
 
+    override fun findByCode(
+        scope: FamilyScope,
+        codes: Set<String>,
+    ): Map<String, DepositProduct> =
+        dsl
+            .selectFrom(DEPOSIT_PRODUCT)
+            .where(within(scope))
+            .and(DEPOSIT_PRODUCT.CODE.`in`(codes))
+            .fetch(::toProduct)
+            .associateBy { it.code }
+
     override fun list(
         scope: FamilyScope,
         page: Int,

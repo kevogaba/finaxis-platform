@@ -34,6 +34,7 @@ import com.finaxis.platform.deposits.application.leaving.OffsetPayment
 import com.finaxis.platform.deposits.application.leaving.RefundReturns
 import com.finaxis.platform.deposits.application.opening.BosaOpeningDetail
 import com.finaxis.platform.deposits.application.opening.DepositOpeningDetail
+import com.finaxis.platform.deposits.application.opening.DepositOpeningJudge
 import com.finaxis.platform.deposits.application.opening.DepositOpeningService
 import com.finaxis.platform.deposits.application.opening.DepositOpeningStore
 import com.finaxis.platform.deposits.application.opening.SavingsInterestOpeningDetail
@@ -78,6 +79,7 @@ class DepositLedgerRuleTests {
         val opening =
             setOf(
                 DepositOpeningService::class.java.name,
+                DepositOpeningJudge::class.java.name,
                 DepositOpeningDetail::class.java.name,
                 BosaOpeningDetail::class.java.name,
                 SavingsOpeningDetail::class.java.name,

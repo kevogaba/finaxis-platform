@@ -161,15 +161,17 @@ data class DepositOpeningTotalResponse(
 internal fun List<DepositOpeningTotal>.toResponse(batchId: UUID) =
     DepositOpeningTotalsResponse(
         batchId,
-        map {
-            DepositOpeningTotalResponse(
-                branchId = it.branchId,
-                currencyCode = it.currencyCode,
-                amount = it.amount.inCurrency(it.currencyCode),
-                accounts = it.accounts,
-                accruedInterest = it.accruedInterest.inCurrency(it.currencyCode),
-            )
-        },
+        map { it.toResponse() },
+    )
+
+/** The response of one total. */
+internal fun DepositOpeningTotal.toResponse() =
+    DepositOpeningTotalResponse(
+        branchId = branchId,
+        currencyCode = currencyCode,
+        amount = amount.inCurrency(currencyCode),
+        accounts = accounts,
+        accruedInterest = accruedInterest.inCurrency(currencyCode),
     )
 
 /** What one member's non-withdrawable deposit opens with. */

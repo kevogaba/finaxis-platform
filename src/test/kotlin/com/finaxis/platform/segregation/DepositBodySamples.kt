@@ -137,6 +137,8 @@ object DepositBodySamples {
             "RejectDepositOffsetRequest" to """{"reason": "Segregation"}""",
             "UnclaimedReclaimRequest" to """{"external_reference": "SEG-1"}""",
             "DepositRequestReasonRequest" to """{"reason": "Segregation"}""",
+            // It names members by number, so it carries no id to probe with.
+            "ImportDepositOpeningsRequest" to """{"check_only": true, "csv": "SEG-UNKNOWN\n"}""",
             "DepositVersionReasonRequest" to """{"reason": "Segregation"}""",
         )
 }
