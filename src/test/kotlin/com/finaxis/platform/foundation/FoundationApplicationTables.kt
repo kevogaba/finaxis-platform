@@ -102,6 +102,7 @@ val APPLICATION_TABLES =
         "keycloak_identity_link",
         "kyc_review",
         "loan_account",
+        "loan_accrual_run",
         "loan_application",
         "loan_application_stage",
         "loan_application_transition_log",

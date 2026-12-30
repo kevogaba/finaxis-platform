@@ -34,7 +34,7 @@ class LoanOffsetPermissionGuard(
     ): RepayableLoan {
         val seen = find(actor, loanId)
         standings.lockForAct(actor.organisationId, seen.memberId)
-        val held = checkNotNull(movements.hold(actor.organisationId, loanId))
+        val held = checkNotNull(movements.hold(actor.organisationId, loanId, actor.actorId))
         return reader.of(requireRunning(held))
     }
 

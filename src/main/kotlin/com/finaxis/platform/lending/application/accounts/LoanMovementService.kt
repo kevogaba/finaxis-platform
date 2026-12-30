@@ -78,14 +78,17 @@ data class RescheduleLoanCommand(
  * The one writer of loan accounts, movements and balances (ADR 0069 N9): every movement is a posted
  * journal, a movement row and the loan's balance, together or not at all. Each method joins the
  * posting transaction of its caller and checks no permission. The caller holds the member, and the
- * method then locks the loan's balance (N16).
+ * method then locks the loan's balance (N16) through [LoanUpkeep], so that what happens to a loan
+ * always finds the interest of yesterday and the charges of today on it.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
+@Suppress("LongParameterList") // What a movement writes, and what it goes by.
 class LoanMovementService(
     private val members: MemberRegisterLookup,
     private val products: LoanProductStores,
     private val positions: LoanPositionStore,
+    private val upkeep: LoanUpkeep,
     private val ledger: LoanLedgerPosting,
     private val progress: LoanProgress,
     private val auditService: AuditService,
@@ -128,7 +131,7 @@ class LoanMovementService(
      */
     fun move(command: MoveLoanCommand): LoanMovement {
         requireReference(command.reference)
-        val loan = checkNotNull(positions.lock(command.organisationId, command.loanId))
+        val loan = lock(command.organisationId, command.loanId, command.actorId)
         positions.movementBySource(loan, command.reference)?.let {
             return repeated(loan, it, command)
         }
@@ -173,17 +176,25 @@ class LoanMovementService(
     fun hold(
         organisationId: UUID,
         loanId: UUID,
-    ): LoanAccount? = positions.lock(organisationId, loanId)
+        actorId: UUID,
+    ): LoanAccount? = upkeep.lock(organisationId, loanId, actorId)
+
+    private fun lock(
+        organisationId: UUID,
+        loanId: UUID,
+        actorId: UUID,
+    ): LoanAccount = checkNotNull(upkeep.lock(organisationId, loanId, actorId))
 
     /** The loan of an application whose payout still stands, locked, or null. */
     fun ofApplication(
         organisationId: UUID,
         applicationId: UUID,
-    ): LoanAccount? = positions.lockOfApplication(organisationId, applicationId)
+        actorId: UUID,
+    ): LoanAccount? = upkeep.lockOfApplication(organisationId, applicationId, actorId)
 
     /** Gives a loan another schedule; it posts nothing. */
     fun reschedule(command: RescheduleLoanCommand): LoanAccount {
-        val loan = checkNotNull(positions.lock(command.organisationId, command.loanId))
+        val loan = lock(command.organisationId, command.loanId, command.actorId)
         check(loan.status == LoanStatus.ACTIVE) { "Only a running loan has a schedule." }
         val version = progress.nextScheduleVersion(loan)
         val after = positions.reschedule(loan, version, command.schedule, command.actorId)
@@ -205,7 +216,7 @@ class LoanMovementService(
         loanId: UUID,
         today: LocalDate,
     ) {
-        val loan = checkNotNull(positions.lock(organisationId, loanId))
+        val loan = lock(organisationId, loanId, actorId)
         check(
             loan.position.owed.total
                 .signum() == 0,
@@ -218,7 +229,8 @@ class LoanMovementService(
 
     /**
      * Undoes the movement of a loan that [reference] names, with its journal. A closed loan runs
-     * again, and one that a repayment gave another schedule returns to the earlier one.
+     * again, and one that a repayment gave another schedule returns to the earlier one. Money that
+     * is taken back earned nothing, so its interest goes with it.
      */
     fun reverse(
         organisationId: UUID,
@@ -226,16 +238,19 @@ class LoanMovementService(
         loanId: UUID,
         reference: String,
     ): LoanMovement {
-        val held = checkNotNull(positions.lock(organisationId, loanId))
+        val held = lock(organisationId, loanId, actorId)
         val movement = checkNotNull(positions.movementBySource(held, reference))
         check(movement.reversesMovementId == null) { "An undoing is not undone." }
+        // Its journal may be of many loans; a charge that is not owed after all is waived.
+        check(!LoanReferences.isOfInstalment(reference)) { "A charge that fell due is waived." }
         if (isReversed(held, movement)) {
             conflict(LoanAccountErrors.ALREADY_REVERSED, "The movement is already undone.")
         }
         val loan = progress.backTo(held, movement, actorId)
         val parts = -movement.parts
-        val adjustment = movement.interestAdjustment?.negate()
-        requireOwed(loan, parts, adjustment)
+        val adjustment = progress.earnedBy(loan, movement) ?: movement.interestAdjustment
+        val given = adjustment?.negate()
+        requireOwed(loan, parts, given)
         val receipt = ledger.reversal(loan, movement, actorId)
         val undoing =
             record(
@@ -248,7 +263,7 @@ class LoanMovementService(
                     sourceReference = LoanReferences.reversalOf(movement.id),
                     journalEntryId = receipt.journalEntryId,
                     actorId = actorId,
-                    interestAdjustment = adjustment,
+                    interestAdjustment = given,
                     reversesMovementId = movement.id,
                     settles = LoanProgress.settledBy(movement.type, parts),
                 ),

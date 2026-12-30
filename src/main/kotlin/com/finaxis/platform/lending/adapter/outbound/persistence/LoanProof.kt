@@ -6,13 +6,17 @@ import com.finaxis.platform.accounting.SubledgerAggregate
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.SubledgerProofQuery
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.LOAN_ACCRUAL_RUN
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
 import com.finaxis.platform.jooq.tables.references.LOAN_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT_VERSION
 import com.finaxis.platform.lending.application.accounts.LoanLedgerPosting
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
 import org.jooq.impl.DSL
+import org.jooq.impl.SQLDataType
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -99,10 +103,15 @@ class LoanPrincipalProof(
             .or(LOAN_BALANCE.PENALTY_DUE.isDistinctFrom(moved(LOAN_MOVEMENT.PENALTY)))
 }
 
-/** The proof of the interest that was earned and is not paid. */
+/**
+ * The proof of the interest that was earned and is not paid (#612, ADR 0069 N7). The ledger holds
+ * what the days posted, whole minor units each, moved by what movements posted; the fractions the
+ * days carry on are on no account of the ledger. Which loan earned a day's interest is on no row,
+ * so the loans of a product version in a branch are compared with its days together.
+ */
 @Component
 class LoanInterestProof(
-    dsl: DSLContext,
+    private val dsl: DSLContext,
 ) : LoanProof(
         dsl,
         ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
@@ -110,21 +119,116 @@ class LoanInterestProof(
     ) {
     override val providerName = "loan-interest"
 
-    override fun wrong(): Condition =
-        LOAN_BALANCE.INTEREST_ACCRUED.isDistinctFrom(
-            moved(
-                LOAN_MOVEMENT.INTEREST.plus(
-                    DSL.coalesce(LOAN_MOVEMENT.INTEREST_ADJUSTMENT, BigDecimal.ZERO),
-                ),
-            ),
+    override fun aggregate(query: SubledgerProofQuery): SubledgerAggregate? {
+        val run = LOAN_ACCRUAL_RUN
+        val (posted, days) =
+            dsl
+                .select(
+                    DSL.sum(run.CARRIED_IN.plus(run.TOTAL_ACCRUED).minus(run.CARRIED_OUT)),
+                    DSL.count(),
+                ).from(run)
+                .join(LOAN_PRODUCT_VERSION)
+                .on(LOAN_PRODUCT_VERSION.ORGANISATION_ID.eq(run.ORGANISATION_ID))
+                .and(LOAN_PRODUCT_VERSION.ID.eq(run.LOAN_PRODUCT_VERSION_ID))
+                .join(LOAN_PRODUCT)
+                .on(LOAN_PRODUCT.ORGANISATION_ID.eq(run.ORGANISATION_ID))
+                .and(LOAN_PRODUCT.ID.eq(LOAN_PRODUCT_VERSION.LOAN_PRODUCT_ID))
+                .where(run.ORGANISATION_ID.eq(query.organisationId))
+                // A day still being worked out has posted nothing.
+                .and(run.CARRIED_OUT.isNotNull)
+                .and(run.ACCRUED_ON.le(query.asOfDate))
+                .and(LOAN_PRODUCT.CURRENCY_CODE.eq(query.currencyCode))
+                .and(query.branchId?.let(run.BRANCH_ID::eq) ?: DSL.noCondition())
+                .fetchSingle { it.value1() to it.value2() }
+        val moved = super.aggregate(query)
+        if (days == 0 && moved == null) return null
+        return SubledgerAggregate(
+            balance = (posted ?: BigDecimal.ZERO) + (moved?.balance ?: BigDecimal.ZERO),
+            currencyCode = query.currencyCode,
+            positionCount = days + (moved?.positionCount ?: 0),
         )
+    }
+
+    /** A loan without a balance; the interest of the others is compared by scope. */
+    override fun wrong(): Condition = LOAN_BALANCE.INTEREST_ACCRUED.isNull
+
+    /**
+     * Also counts the product versions and branches whose loans do not owe what their days earned
+     * and their movements moved, and those with a day left out between their first and their last.
+     */
+    override fun positionViolations(organisationId: UUID): Int =
+        super.positionViolations(organisationId) +
+            dsl.fetchCount(wrongScopes(organisationId)) +
+            dsl.fetchCount(brokenDays(organisationId))
+
+    private fun wrongScopes(organisationId: UUID) =
+        dsl
+            .select(VERSION, BRANCH)
+            .from(
+                dsl
+                    .select(
+                        LOAN_ACCOUNT.LOAN_PRODUCT_VERSION_ID.`as`(VERSION),
+                        LOAN_ACCOUNT.BRANCH_ID.`as`(BRANCH),
+                        LOAN_BALANCE.INTEREST_ACCRUED
+                            .minus(LOAN_BALANCE.ACCRUED_AHEAD)
+                            .`as`(DIFFERENCE),
+                    ).from(LOAN_ACCOUNT)
+                    .join(LOAN_BALANCE)
+                    .on(LOAN_BALANCE.ORGANISATION_ID.eq(LOAN_ACCOUNT.ORGANISATION_ID))
+                    .and(LOAN_BALANCE.LOAN_ACCOUNT_ID.eq(LOAN_ACCOUNT.ID))
+                    .where(LOAN_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+                    .unionAll(
+                        dsl
+                            .select(
+                                LOAN_ACCRUAL_RUN.LOAN_PRODUCT_VERSION_ID,
+                                LOAN_ACCRUAL_RUN.BRANCH_ID,
+                                LOAN_ACCRUAL_RUN.TOTAL_ACCRUED.neg(),
+                            ).from(LOAN_ACCRUAL_RUN)
+                            .where(LOAN_ACCRUAL_RUN.ORGANISATION_ID.eq(organisationId)),
+                    ).unionAll(
+                        dsl
+                            .select(
+                                LOAN_ACCOUNT.LOAN_PRODUCT_VERSION_ID,
+                                LOAN_ACCOUNT.BRANCH_ID,
+                                LOAN_MOVEMENT.INTEREST.neg(),
+                            ).from(LOAN_MOVEMENT)
+                            .join(LOAN_ACCOUNT)
+                            .on(LOAN_ACCOUNT.ORGANISATION_ID.eq(LOAN_MOVEMENT.ORGANISATION_ID))
+                            .and(LOAN_ACCOUNT.ID.eq(LOAN_MOVEMENT.LOAN_ACCOUNT_ID))
+                            .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(organisationId)),
+                    ),
+            ).groupBy(VERSION, BRANCH)
+            .having(DSL.sum(DIFFERENCE).ne(BigDecimal.ZERO))
+
+    private fun brokenDays(organisationId: UUID) =
+        dsl
+            .select(LOAN_ACCRUAL_RUN.LOAN_PRODUCT_VERSION_ID, LOAN_ACCRUAL_RUN.BRANCH_ID)
+            .from(LOAN_ACCRUAL_RUN)
+            .where(LOAN_ACCRUAL_RUN.ORGANISATION_ID.eq(organisationId))
+            .groupBy(LOAN_ACCRUAL_RUN.LOAN_PRODUCT_VERSION_ID, LOAN_ACCRUAL_RUN.BRANCH_ID)
+            .having(
+                DSL.count().ne(
+                    DSL
+                        .localDateDiff(
+                            DSL.max(LOAN_ACCRUAL_RUN.ACCRUED_ON),
+                            DSL.min(LOAN_ACCRUAL_RUN.ACCRUED_ON),
+                        ).plus(1),
+                ),
+            )
+
+    private companion object {
+        val VERSION = DSL.field(DSL.name("version_id"), SQLDataType.UUID)
+        val BRANCH = DSL.field(DSL.name("branch_id"), SQLDataType.UUID)
+        val DIFFERENCE = DSL.field(DSL.name("difference"), SQLDataType.NUMERIC(23, 6))
+    }
 }
 
 /**
  * Proves the fees and penalties that members owe (#609, ADR 0069 N9). Many products and modules may
  * share that account, so no control account reconciles it. Every journal of a loan movement must
- * put there exactly what its movements say, and every journal of lending must have a movement. The
- * query is `docs/operations/sql/loan-positions.sql`, which names what this counts.
+ * put there exactly what its movements say, and every journal of lending must have a movement, or
+ * be of a day's interest. The query is `docs/operations/sql/loan-positions.sql`, which names what
+ * this counts.
  */
 @Component
 class LoanFeesProof(
@@ -192,6 +296,12 @@ class LoanFeesProof(
                   FROM public.loan_movement lm
                   WHERE lm.organisation_id = je.organisation_id
                     AND lm.journal_entry_id = je.id
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.loan_accrual_run ar
+                  WHERE ar.organisation_id = je.organisation_id
+                    AND ar.journal_entry_id = je.id
               )
             """
     }

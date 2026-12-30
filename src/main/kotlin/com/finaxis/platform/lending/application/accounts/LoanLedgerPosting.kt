@@ -10,9 +10,14 @@ import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.accounting.domain.PostingDateRequest
+import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.lending.application.actingFor
 import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.LoanPostingEvent
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** What one [event] does to [loan]; [reference] names the posting for good. */
@@ -25,6 +30,24 @@ data class LoanPosting(
     val actorId: UUID,
 ) {
     override fun toString(): String = "LoanPosting(event=$event)"
+}
+
+/** The [amount] that one [event] adds to many loans of a branch, on a day that is over or today. */
+data class LoanBatchPosting(
+    val organisationId: UUID,
+    val branchId: UUID,
+    val event: LoanPostingEvent,
+    val amount: BigDecimal,
+    val currencyCode: String,
+    val mappingSetId: UUID,
+    /** The day it belongs to. */
+    val on: LocalDate,
+    /** What the ledger says it is for: the run of a day, or the first loan of a batch. */
+    val sourceId: UUID,
+    /** Names the posting for good, beside its event. */
+    val reference: String,
+) {
+    override fun toString(): String = "LoanBatchPosting(event=$event)"
 }
 
 /**
@@ -74,6 +97,44 @@ class LoanLedgerPosting(
             ),
         )
     }
+
+    /**
+     * Posts [posted], in the system's name, on the day it is for, or returns the receipt of the
+     * posting it already made. Nobody asked for it: it follows from terms that were approved.
+     */
+    fun accrue(posted: LoanBatchPosting): PostingReceipt =
+        // A job has no request, and accounting posts only for who it is posted by.
+        actingFor(posted.organisationId, SystemActor.ID, posted.branchId) {
+            posting.accrue(commandOf(posted))
+        }
+
+    private fun commandOf(posted: LoanBatchPosting) =
+        PostFinancialFactsCommand(
+            context =
+                AccountingContext(posted.organisationId, posted.branchId, SystemActor.ID),
+            source =
+                AccountingSourceReference(
+                    sourceModule = SOURCE_MODULE,
+                    sourceType = posted.event.name,
+                    sourceId = posted.sourceId,
+                    idempotencyKey = "${posted.event.name.lowercase()}:${posted.reference}",
+                ),
+            intent =
+                PostingIntent.Facts(
+                    eventCode = posted.event.name,
+                    facts =
+                        posted.event.facts.map { fact ->
+                            FinancialFact(
+                                fact.name,
+                                MonetaryAmount(posted.amount, posted.currencyCode),
+                                positionReference = posted.sourceId.toString(),
+                            )
+                        },
+                    mappingSetId = posted.mappingSetId,
+                ),
+            narrative = "Loans on ${posted.on}",
+            dates = PostingDateRequest(posted.on, posted.on, posted.on),
+        )
 
     /** Reverses the journal of [movement] in the loan's branch. */
     fun reversal(

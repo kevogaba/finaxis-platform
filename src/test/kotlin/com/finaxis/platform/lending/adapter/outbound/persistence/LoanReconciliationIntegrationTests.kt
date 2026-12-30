@@ -109,7 +109,7 @@ class LoanReconciliationIntegrationTests(
         assertEquals(ScheduledProofOutcome.MATCHED, principal(setting.at).outcome)
         assertEquals(
             listOf(
-                "BALANCE_NOT_MOVEMENTS INTEREST",
+                "INTEREST_NOT_DAYS ${setting.at.version}",
                 "MOVEMENTS_NOT_CONTROL ACCRUED_INTEREST_RECEIVABLE",
             ),
             findings(setting.at),

@@ -91,7 +91,7 @@ class LoanMovementServiceIntegrationTests(
     fun `each part of a repayment lands on its own account, and a part of zero on none`() {
         val at = fixture.office()
         val loan = fixture.paidOut(at)
-        interest(at, loan, "100.50")
+        fixture.earn(loan, "100.50")
         fixture.move(at, loan, LOAN_CHARGE_DUE, LoanParts(fees = BigDecimal("40")))
         fixture.move(at, loan, LOAN_PENALTY, LoanParts(penalty = BigDecimal("10")))
 
@@ -258,20 +258,6 @@ class LoanMovementServiceIntegrationTests(
         assertEquals("HIGH", row.severity)
         assertTrue("DISBURSEMENT" in text)
         listOf("7777.77", "secret-payout").forEach { assertTrue(it !in text, it) }
-    }
-
-    /** Interest a loan earned, as the daily run will leave it on the balance. */
-    private fun interest(
-        at: Office,
-        loan: LoanAccount,
-        amount: String,
-    ) {
-        dsl
-            .update(LOAN_BALANCE)
-            .set(LOAN_BALANCE.INTEREST_ACCRUED, BigDecimal(amount))
-            .where(LOAN_BALANCE.LOAN_ACCOUNT_ID.eq(loan.id))
-            .and(LOAN_BALANCE.ORGANISATION_ID.eq(at.tenant.id))
-            .execute()
     }
 
     private fun application(

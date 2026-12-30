@@ -157,6 +157,11 @@ class JooqLoanPositionStore(
                 ).set(
                     LOAN_BALANCE.INTEREST_ACCRUED,
                     LOAN_BALANCE.INTEREST_ACCRUED.plus(effect.interest),
+                ).set(
+                    // The daily run counts what no journal says (V144).
+                    LOAN_BALANCE.ACCRUED_AHEAD,
+                    LOAN_BALANCE.ACCRUED_AHEAD
+                        .plus(movement.interestAdjustment ?: BigDecimal.ZERO),
                 ).set(LOAN_BALANCE.FEES_DUE, LOAN_BALANCE.FEES_DUE.plus(effect.fees))
                 .set(LOAN_BALANCE.PENALTY_DUE, LOAN_BALANCE.PENALTY_DUE.plus(effect.penalty))
                 .set(
@@ -280,6 +285,7 @@ class JooqLoanPositionStore(
         row.principalDue = BigDecimal.ZERO
         row.interestDue = BigDecimal.ZERO
         row.daysPastDue = 0
+        row.accruedAhead = BigDecimal.ZERO
         row.createdAt = now
         row.createdBy = loan.openedBy
         row.updatedAt = now

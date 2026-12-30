@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.domain
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Currency
 
 /** What an amount of a loan may be. */
@@ -22,5 +23,16 @@ object LoanAmounts {
     fun atMinorUnit(
         amount: BigDecimal,
         currencyCode: String,
-    ): BigDecimal = amount.setScale(Currency.getInstance(currencyCode).defaultFractionDigits)
+    ): BigDecimal = amount.setScale(decimalsOf(currencyCode))
+
+    /** The part of [amount] that can be posted: whole minor units, and nothing below zero. */
+    fun postable(
+        amount: BigDecimal,
+        currencyCode: String,
+    ): BigDecimal =
+        amount.max(BigDecimal.ZERO).setScale(decimalsOf(currencyCode), RoundingMode.DOWN)
+
+    /** The decimals of the minor unit of [currencyCode]. */
+    fun decimalsOf(currencyCode: String): Int =
+        Currency.getInstance(currencyCode).defaultFractionDigits
 }

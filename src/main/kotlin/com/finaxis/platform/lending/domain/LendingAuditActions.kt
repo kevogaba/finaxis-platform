@@ -125,6 +125,9 @@ object LendingAuditActions {
     /** A loan of which nothing reached the member was cancelled. */
     const val LOAN_CANCEL = "loan_account.cancel"
 
+    /** A loan stopped earning interest, or earns it again. */
+    const val LOAN_ACCRUAL = "loan_account.accrual"
+
     /** Something was posted to a loan. */
     const val LOAN_MOVE = "loan_account.move"
 

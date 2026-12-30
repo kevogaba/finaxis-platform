@@ -21,8 +21,11 @@ class LoanPayoutPostings(
     private val movements: LoanMovementService,
 ) {
     /** The loan of the application of [held], locked, or null before its first payout. */
-    fun loanOf(held: HeldPayout): LoanAccount? =
-        movements.ofApplication(held.application.organisationId, held.application.id)
+    fun loanOf(
+        held: HeldPayout,
+        actorId: UUID,
+    ): LoanAccount? =
+        movements.ofApplication(held.application.organisationId, held.application.id, actorId)
 
     /** The loan [planned] is paid to: a new one, or [loan] on its next schedule. */
     fun prepare(

@@ -308,6 +308,11 @@ of #619.
   carried to the next day. D11 said one for each tenant and day; a version names its accounts, which
   the next version may change, and a loan keeps its version and its branch.
 - **Interest runs from the day of the payout to the day before a repayment.**
+- **A run's day is what its loans gained that day**, so the days of a version and branch add up to
+  what its loans hold, whatever a loan's own rounding does. `loan_balance.accrued_ahead` is what an
+  act worked out before the run reached those days; the first run after it takes it in, and it is
+  never posted twice. An undone payout gives back what it had earned: the next days then post
+  nothing until their loans have made up for it.
 - `late_interest` on the product version (O4):
 
 | | `ACTUAL_BALANCE` | `AS_SCHEDULED` |
@@ -325,16 +330,19 @@ of #619.
   and rounded once, never by adding up rounded days. So a member who pays on time owes exactly the
   schedule, to the cent.
 - **A payment does not wait for the run.** Before it changes a loan, any act first brings that one
-  loan up to yesterday with the same function. The run finds it done, and still counts its interest
-  in the day's journal.
+  loan up to yesterday with the same function, and charges what fell due up to today. The run finds
+  both done, and still counts the interest in the day's journal.
 - **The limit on a delinquent loan.** Where the pack's `delinquent_interest_capped` is true, the
   loan keeps what was owed on the day it became delinquent (`loan_delinquent_after_days` after an
   unpaid due date). Interest and penalties earned since then never exceed that amount.
 - **The suspension hook** is the port `LoanAccrualSuspension`: E6B stops and resumes a loan's
   interest from a date. A stopped loan earns nothing in the books. What becomes of interest already
   accrued, and whether the member still owes the rest, are E6B's rules.
-- The same run then charges the fees that fall due and the penalties (N8), and records what is due
-  and the days past due (N10).
+- Resuming starts a new day: what a stopped loan would have earned is never earned later.
+- Once the days that are over are posted, the same task charges the fees that fall due on the new
+  business date and the penalties (N8), and records what is due and the days past due (N10). A
+  batch of loans is one journal for each charge, a movement for each loan, so the write path of N9
+  holds for them too and the run itself is about interest alone.
 
 ### N8. Charges and penalties (settles D8)
 
@@ -524,7 +532,8 @@ departs from SASRA's draft 12.a, and the setting says so.
 4. The deposit and share accounts and their holds, by their own ports.
 5. The business date and the posting's own locks.
 
-The run of N7 takes no member lock: it locks the balances of a batch in ascending id.
+The run of N7 takes no member lock: it locks the balances of a batch in ascending id. Whoever
+stops or resumes a loan's interest holds that loan's balance too, so neither overtakes the other.
 
 ### N17. Opening loans and the import (#618)
 

@@ -1,6 +1,5 @@
 package com.finaxis.platform.lending.adapter.outbound.persistence
 
-import com.finaxis.platform.jooq.tables.records.LoanScheduleLineRecord
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
 import com.finaxis.platform.jooq.tables.references.LOAN_MOVEMENT
@@ -9,9 +8,11 @@ import com.finaxis.platform.jooq.tables.references.LOAN_SCHEDULE_LINE
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.LoanAccountStore
+import com.finaxis.platform.lending.application.accounts.LoanDues
 import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
+import com.finaxis.platform.lending.application.accounts.runningSchedule
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanStatus
 import com.finaxis.platform.lending.domain.RunningLoans
@@ -144,7 +145,9 @@ class JooqLoanAccountStore(
             outstanding = loans.sumOf { it.position.owed.principal },
             monthlyInstalments = heaviestMonths(organisationId, memberId, today),
             ofProduct = ofProduct(organisationId, memberId, productVersionId),
-            inDefault = loans.any { it.position.daysPastDue > 0 },
+            // Not what the daily run last found: it may be behind the business date.
+            inDefault =
+                loans.any { LoanDues.on(it, runningSchedule(it), today).daysPastDue > 0 },
         )
     }
 
@@ -229,15 +232,4 @@ class JooqLoanAccountStore(
             .eq(organisationId)
             .and(LOAN_ACCOUNT.MEMBER_ID.eq(memberId))
             .and(LOAN_ACCOUNT.STATUS.eq(LoanStatus.ACTIVE.name))
-
-    private fun toInstalment(row: LoanScheduleLineRecord) =
-        LoanInstalment(
-            number = checkNotNull(row.instalmentNumber).toInt(),
-            periodFrom = checkNotNull(row.periodFrom),
-            dueOn = checkNotNull(row.dueOn),
-            principalDue = checkNotNull(row.principalDue),
-            interestDue = checkNotNull(row.interestDue),
-            feesDue = checkNotNull(row.feesDue),
-            interestEarned = checkNotNull(row.interestEarned),
-        )
 }

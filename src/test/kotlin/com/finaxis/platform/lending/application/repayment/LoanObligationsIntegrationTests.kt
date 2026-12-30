@@ -75,8 +75,8 @@ class LoanObligationsIntegrationTests(
         // The next instalment, for a check-off list made before it falls due.
         assertOwes("1120", "1120", first, owed(at, member, first).first())
 
+        // 12,000 at 12 % for 30 of 365 days, without waiting for the daily run.
         fixture.moveTo(at, first)
-        fixture.earn(loan, "118.356164")
         val due = owed(at, member, first).single { it.reference == "${loan.id}" }
         assertOwes("1120", "1120", first, due)
         assertEquals(at.tenant.branch, due.branchId)
@@ -104,7 +104,6 @@ class LoanObligationsIntegrationTests(
         val loan = fixture.paidOut(at)
         val first = at.tenant.today.plusMonths(1)
         fixture.moveTo(at, first)
-        fixture.earn(loan, "118.356164")
 
         fixture.asOfficer(at) {
             atomicity(at).assertRollsBackAtomically(IllegalStateException::class) {
@@ -118,10 +117,11 @@ class LoanObligationsIntegrationTests(
 
         val row = dsl.fetchSingle(LOAN_MOVEMENT, repaymentOf(loan))
         assertEquals("RECEIPT", row.paidFrom)
-        // Interest first: what is not a whole cent stays owed.
-        assertAmount("-118.35", row.interest)
-        assertAmount("-1001.65", row.principal)
-        assertAmount("0.006164", balance(loan).interestAccrued)
+        // Interest first; at the end of a period it is a whole amount.
+        assertAmount("-118.36", row.interest)
+        assertAmount("-1001.64", row.principal)
+        assertAmount("0", balance(loan).interestAccrued)
+        assertAmount("118.36", balance(loan).accruedAhead)
         assertOwes("0", "0", null, owed(at, loan.memberId, first).single())
         assertEquals(1, scheduleOf(loan))
     }

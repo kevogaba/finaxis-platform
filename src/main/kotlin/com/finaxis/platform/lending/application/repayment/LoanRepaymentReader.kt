@@ -1,12 +1,11 @@
 package com.finaxis.platform.lending.application.repayment
 
-import com.finaxis.platform.lending.LendingTenantLookup
 import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.accounts.LoanFilter
+import com.finaxis.platform.lending.application.accounts.LoanToday
 import com.finaxis.platform.lending.application.accounts.runningSchedule
 import com.finaxis.platform.lending.application.product.LoanProductVersionStore
-import com.finaxis.platform.lending.application.requireBusinessDate
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanReferences
 import com.finaxis.platform.lending.domain.LoanStatus
@@ -18,7 +17,7 @@ import java.util.UUID
 class LoanRepaymentReader(
     private val loans: LoanAccountStore,
     private val versions: LoanProductVersionStore,
-    private val tenants: LendingTenantLookup,
+    private val today: LoanToday,
 ) {
     /** The running loans of a member, the oldest first. */
     fun ofMember(
@@ -41,10 +40,11 @@ class LoanRepaymentReader(
         id: UUID,
     ): LoanAccount? = loans.find(organisationId, id)
 
-    /** [loan] as it stands on the business date. */
-    fun of(loan: LoanAccount): RepayableLoan =
-        RepayableLoan(
-            loan = loan,
+    /** [loan] as it stands on the business date, even if the daily run is behind. */
+    fun of(loan: LoanAccount): RepayableLoan {
+        val now = today.of(loan)
+        return RepayableLoan(
+            loan = now.loan,
             terms =
                 checkNotNull(versions.find(loan.organisationId, loan.productVersionId)).terms,
             schedule = loans.runningSchedule(loan),
@@ -55,8 +55,9 @@ class LoanRepaymentReader(
                     .filter {
                         loans.movementsNamed(loan, LoanReferences.reversalOf(it.id)).isEmpty()
                     }.mapTo(mutableSetOf()) { it.sourceReference.split(':')[1] },
-            today = tenants.requireBusinessDate(loan.organisationId),
+            today = now.today,
         )
+    }
 
     private companion object {
         const val PAGE = 100

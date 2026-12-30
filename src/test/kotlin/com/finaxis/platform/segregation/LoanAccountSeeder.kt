@@ -2,6 +2,7 @@ package com.finaxis.platform.segregation
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.LOAN_ACCRUAL_RUN
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
 import com.finaxis.platform.jooq.tables.references.LOAN_DISBURSEMENT
 import com.finaxis.platform.jooq.tables.references.LOAN_MOVEMENT
@@ -45,6 +46,7 @@ internal class LoanAccountSeeder(
         line(holder, loan.id!!, now)
         val movement = payout(holder, loan.id!!, now)
         balance(holder, loan.id!!, movement, now)
+        accrual(holder, version, now)
         return mapOf(
             ResourceKind.LOAN to loan.id!!,
             ResourceKind.LOAN_MOVEMENT to movement,
@@ -77,6 +79,28 @@ internal class LoanAccountSeeder(
                 updatedBy = holder.admin
                 insert()
             }.id!!
+
+    /** A day on which nothing was earned, so that nothing had to be posted. */
+    private fun accrual(
+        holder: ShareAccountSeeder.Holder,
+        version: UUID,
+        now: OffsetDateTime,
+    ) {
+        dsl.newRecord(LOAN_ACCRUAL_RUN).apply {
+            organisationId = holder.organisation
+            accruedOn = holder.today.minusDays(1)
+            loanProductVersionId = version
+            branchId = holder.branch
+            status = "POSTED"
+            loans = 0
+            totalAccrued = BigDecimal.ZERO
+            carriedIn = BigDecimal.ZERO
+            carriedOut = BigDecimal.ZERO
+            createdAt = now
+            updatedAt = now
+            insert()
+        }
+    }
 
     private fun line(
         holder: ShareAccountSeeder.Holder,
