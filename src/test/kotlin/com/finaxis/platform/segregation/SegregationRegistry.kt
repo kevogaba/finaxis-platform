@@ -578,6 +578,8 @@ object SegregationRegistry {
             // Any version: the upload's probes are refused at the member lookup before it.
             "row_version" to "0",
             "amount" to "1000",
+            // The seeded loan product takes one to twelve (#607).
+            "instalments" to "12",
             "period_from" to "{{TODAY}}",
             "period_to" to "{{TODAY}}",
             // The seeded cheque is one a member paid with (#580).

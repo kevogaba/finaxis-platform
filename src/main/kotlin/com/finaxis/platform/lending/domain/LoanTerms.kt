@@ -12,18 +12,21 @@ private val LONGEST_TENURE = BigDecimal(120)
 private val MOST_LOANS = BigDecimal(20)
 
 /** How interest is worked out (ADR 0069 N6). */
-enum class InterestMethod {
+enum class InterestMethod(
+    /** Whether the principal and the interest of every instalment add up to the same. */
+    val equalInstalments: Boolean,
+) {
     /** On the original principal for the whole term. */
-    FLAT,
+    FLAT(true),
 
     /** On what is still owed, in equal instalments. */
-    REDUCING_ANNUITY,
+    REDUCING_ANNUITY(true),
 
     /** On what is still owed, with equal parts of the principal. */
-    REDUCING_EQUAL_PRINCIPAL,
+    REDUCING_EQUAL_PRINCIPAL(false),
 
     /** Interest with each instalment and the principal with the last. */
-    BULLET,
+    BULLET(false),
 }
 
 /** What a member who pays late owes in interest (ADR 0069 N7, O4). */
@@ -208,7 +211,7 @@ enum class ChargeRole {
     INSURANCE_PAYABLE,
 }
 
-/** One charge of a product; a percent is of the principal. */
+/** One charge of a product; a percent is of the amount asked for, or cleared early. */
 data class LoanCharge(
     val code: String,
     val name: String,
@@ -271,7 +274,7 @@ data class RepaymentTerms(
     val dueDay: Int?,
     /** The least days from the payout to the first instalment. */
     val firstInstalmentDays: Int,
-    /** What every instalment is a multiple of. */
+    /** What the equal instalment, or the equal part of the principal, is a multiple of. */
     val roundingStep: BigDecimal,
     val allocationOrder: List<LoanComponent>,
     val prepaymentMode: PrepaymentMode,

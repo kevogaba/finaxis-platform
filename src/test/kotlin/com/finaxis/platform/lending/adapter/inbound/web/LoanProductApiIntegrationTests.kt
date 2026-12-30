@@ -291,6 +291,58 @@ class LoanProductApiIntegrationTests
             )
         }
 
+        @Test
+        fun `the calculator shows a loan under a version of any status`() {
+            val at = fixture.society()
+            val charges = listOf(charge("FEE", "DEDUCTED"), charge("LEDGER", "PERIODIC"))
+            val version =
+                propose(at, create(at, "DEVELOPMENT"), terms(at) + ("charges" to charges))
+                    .expect(201)
+                    .id()
+            val quote = "$VERSIONS/$version/quote"
+
+            val shown = get(at, "$quote?amount=10000&instalments=4").expect(200)
+            assertStates(
+                mapOf(
+                    "amount" to "10000.00",
+                    "deducted_charges" to "250.00",
+                    "capitalised_charges" to "0.00",
+                    "net_payout" to "9750.00",
+                    "principal" to "10000.00",
+                    "total_instalment_charges" to "750.00",
+                ),
+                shown,
+            )
+            val lines = shown.required("schedule").values()
+            val totals = lines.map { it.text("total_due").toBigDecimal() }
+            assertEquals("0.00", "${totals.first()}")
+            assertEquals(shown.text("total_payable"), "${totals.sumOf { it }}")
+            assertEquals("0.00", lines.last().text("principal_after"))
+            val tomorrow =
+                at.tenant.today
+                    .plusDays(1)
+                    .asApiDate()
+            get(at, "$quote?amount=10000&instalments=4&starts_on=$tomorrow").expect(200)
+
+            mapOf(
+                "amount=999&instalments=4" to "amount",
+                "amount=10000&instalments=13" to "instalments",
+                "amount=10000&instalments=4&starts_on=01-01-2020" to "starts_on",
+            ).forEach { (asked, field) ->
+                val refused = get(at, "$quote?$asked").expect(422)
+                assertEquals("lending.quote_invalid", refused.text("code"))
+                val violation = refused.required("violations").values().single()
+                assertEquals(field, violation.text("field"))
+            }
+            get(at, "$quote?amount=x&instalments=4").expect(400)
+            get(at, "$quote?amount=10000&instalments=4&starts_on=2027-01-01").expect(400)
+            val nobody = fixture.lending.officer(at.tenant.id)
+            api
+                .get(at.tenant.id, nobody, "$quote?amount=10000&instalments=4")
+                .refused(403, "forbidden")
+            get(fixture.society(), "$quote?amount=10000&instalments=4").expect(404)
+        }
+
         private fun createAs(
             at: Society,
             code: String,

@@ -3327,6 +3327,23 @@ be stricter. The terms are checked when proposed and again when approved.
 
 A mapping set that does not cover what the terms will post is refused with accounting's own codes.
 
+**The calculator (#607)** works out a loan under one version, of any status, and stores nothing:
+`GET /api/v1/tenant/loan-product-versions/{loan_product_version_id}/quote?amount&instalments&starts_on`
+(`loan_product.view`; `starts_on` is `dd-MM-yyyy`, the business date if left out and at most a year
+after it). It answers:
+
+- `amount`, `deducted_charges`, `capitalised_charges`, `net_payout` (what the member gets),
+  `principal` (what they owe from the first day), `total_interest`, `total_instalment_charges` and
+  `total_payable`.
+- `effective_annual_rate`: what the loan costs a year in percent, with its interest and its charges.
+- `charges`, each with what it comes to each time, without the one for clearing a loan early.
+- `schedule`: for each instalment `instalment_number`, `due_on`, `principal_due`, `interest_due`,
+  `charges_due`, `total_due` and `principal_after`, when every one is paid on its day.
+
+It doesn't say whether a member may have the loan. A loan the product does not have, and an amount
+too small for its charges or for so many instalments, is `422` `lending.quote_invalid` with the
+`field`.
+
 ### Lending set-up (#606)
 
 **Who decides on which loans, who is an insider, and the society's core capital** (ADR 0069 N2, N3,
