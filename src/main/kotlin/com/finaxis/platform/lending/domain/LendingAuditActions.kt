@@ -103,4 +103,13 @@ object LendingAuditActions {
 
     /** What an applicant said of their money was read. */
     const val FINANCES_VIEW = "loan_finances.view"
+
+    /** A loan account was opened. */
+    const val LOAN_OPEN = "loan_account.open"
+
+    /** Something was posted to a loan. */
+    const val LOAN_MOVE = "loan_account.move"
+
+    /** What was posted to a loan was undone. */
+    const val LOAN_MOVE_REVERSE = "loan_account.reverse"
 }

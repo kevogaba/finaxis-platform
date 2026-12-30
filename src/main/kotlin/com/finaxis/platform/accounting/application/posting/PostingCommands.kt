@@ -110,6 +110,9 @@ sealed interface PostingIntent {
  * positions - a repayment's principal and the interest accrued against it - and a reference on the
  * command could only be copied onto all of them or none.
  *
+ * [amount] is never negative. It may be zero: a caller that always states every fact of its event
+ * says so of the parts this posting leaves alone, and the rule writes no line for them (#609).
+ *
  * [functionalPerUnitRate] is the rate the product module declares for a fact outside the tenant's
  * functional currency (ADR 0050 decisions 3, 4 and 12): functional units per one unit of the
  * fact's currency, so `1 USD = 129.5 KES` in a KES tenant is `129.5`. Required when the fact's

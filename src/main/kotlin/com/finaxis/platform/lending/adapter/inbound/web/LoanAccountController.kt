@@ -1,0 +1,148 @@
+package com.finaxis.platform.lending.adapter.inbound.web
+
+import com.finaxis.platform.common.web.api.ApiPage
+import com.finaxis.platform.common.web.api.apiPageOf
+import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanAccountResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanInstalmentResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanMovementResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.lending.application.accounts.LoanFilter
+import com.finaxis.platform.lending.application.query.LoanAccountQueryService
+import com.finaxis.platform.lending.domain.LoanStatus
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.responses.ApiResponses
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
+
+private const val NOT_FOUND =
+    "No such loan; answered only to a tenant-wide holder. Any other caller gets the 403 for an " +
+        "unknown or invisible one."
+
+/**
+ * The loans of a society (#609, ADR 0069 N9). The reads carry no `@PreAuthorize`: the
+ * target-aware `@GatedRead` service methods are their only gate.
+ */
+@RestController
+@RequestMapping(ApiPaths.Routes.LOANS, version = ApiPaths.VERSION)
+@Tag(name = "Loans", description = "Loans, their schedules and what happened to them (#609)")
+@SecurityRequirement(name = "bearer-key")
+@Validated
+class LoanAccountController(
+    private val loans: LoanAccountQueryService,
+) {
+    /** Lists them. */
+    @GetMapping
+    @Operation(
+        summary = "List loans",
+        description =
+            "Lists the loans of the branches you may see, newest first, each with what is owed. " +
+                "Requires `loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "A page"),
+        ApiResponse(
+            responseCode = "400",
+            description = "A filter, the page or the size is not admissible",
+        ),
+    )
+    @Suppress("LongParameterList") // One query parameter each.
+    fun list(
+        @RequestParam(required = false) status: LoanStatus?,
+        @RequestParam("member_id", required = false) memberId: UUID?,
+        @RequestParam("branch_id", required = false) branchId: UUID?,
+        @Parameter(description = "Only those with an instalment that is late.")
+        @RequestParam(defaultValue = "false") late: Boolean,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<LoanAccountResponse> {
+        val filter = LoanFilter(status, memberId, branchId, late)
+        val result = loans.list(LendingCaller.tenant(), filter, page, size)
+        return apiPageOf(
+            items = result.items.map { it.toResponse() },
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+
+    /** Reads one. */
+    @GetMapping("/{loan_id}")
+    @Operation(
+        summary = "Read a loan",
+        description =
+            "Returns a loan with what is owed on it and how late it is. Requires `loan.view`, " +
+                "target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The loan"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+    )
+    fun get(
+        @PathVariable("loan_id") id: UUID,
+    ): LoanAccountResponse = loans.get(LendingCaller.tenant(), id).toResponse()
+
+    /** Reads its schedule. */
+    @GetMapping("/{loan_id}/schedule")
+    @Operation(
+        summary = "Read a loan's schedule",
+        description =
+            "Returns the instalments of the schedule that runs, in order. Requires `loan.view`, " +
+                "target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "A page"),
+        ApiResponse(responseCode = "400", description = "The page or the size is not admissible"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+    )
+    fun schedule(
+        @PathVariable("loan_id") id: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<LoanInstalmentResponse> {
+        val (loan, result) = loans.schedule(LendingCaller.tenant(), id, page, size)
+        return apiPageOf(
+            items = result.items.map { it.toResponse(loan.currencyCode) },
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+
+    /** Reads its movements. */
+    @GetMapping("/{loan_id}/movements")
+    @Operation(
+        summary = "List what happened to a loan",
+        description =
+            "Returns payouts, repayments, charges and whatever was undone, newest first, each " +
+                "with its journal. The interest of each day is not among them. Requires " +
+                "`loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "A page"),
+        ApiResponse(responseCode = "400", description = "The page or the size is not admissible"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+    )
+    fun movements(
+        @PathVariable("loan_id") id: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<LoanMovementResponse> {
+        val (loan, result) = loans.movements(LendingCaller.tenant(), id, page, size)
+        return apiPageOf(
+            items = result.items.map { it.toResponse(loan.currencyCode) },
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+}

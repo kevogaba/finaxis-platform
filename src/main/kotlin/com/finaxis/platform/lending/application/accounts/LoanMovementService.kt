@@ -1,0 +1,280 @@
+package com.finaxis.platform.lending.application.accounts
+
+import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.lending.application.LendingAuditCommands
+import com.finaxis.platform.lending.application.conflict
+import com.finaxis.platform.lending.application.product.LoanProductStores
+import com.finaxis.platform.lending.domain.LendingAuditActions
+import com.finaxis.platform.lending.domain.LoanMovementType
+import com.finaxis.platform.lending.domain.LoanParts
+import com.finaxis.platform.lending.domain.LoanPostingEvent
+import com.finaxis.platform.lending.domain.LoanReferences
+import com.finaxis.platform.lending.domain.LoanStatus
+import com.finaxis.platform.lending.domain.RepaymentSource
+import com.finaxis.platform.member.MemberRegisterLookup
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.util.UUID
+
+/** A loan to open for a member whom the caller has judged and holds. */
+data class OpenLoanCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val memberId: UUID,
+    /** The branch its application was made in. */
+    val branchId: UUID,
+    /** The accepted application, which has one loan; null for an opening balance. */
+    val applicationId: UUID?,
+    val productVersionId: UUID,
+    val terms: AgreedLoan,
+    val schedule: List<LoanInstalment>,
+) {
+    override fun toString(): String = "OpenLoanCommand(applicationId=$applicationId)"
+}
+
+/** What happens to a loan. [reference] names it for good: a repeat changes nothing. */
+data class MoveLoanCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val loanId: UUID,
+    /** What is posted, which also says what kind of movement it is. */
+    val event: LoanPostingEvent,
+    /** What it adds to each part of the debt, or takes off when negative. */
+    val parts: LoanParts,
+    val reference: String,
+    /** Where a repayment comes from; set for nothing else. */
+    val paidFrom: RepaymentSource? = null,
+    /** What it does to the accrued interest that the ledger is not told, such as rounding. */
+    val interestAdjustment: BigDecimal? = null,
+) {
+    override fun toString(): String = "MoveLoanCommand(event=$event)"
+}
+
+/**
+ * The one writer of loan accounts, movements and balances (ADR 0069 N9): every movement is a posted
+ * journal, a movement row and the loan's balance, together or not at all. Each method joins the
+ * posting transaction of its caller and checks no permission. The caller holds the member, and the
+ * method then locks the loan's balance (N16).
+ */
+@Service
+@Transactional(propagation = Propagation.MANDATORY)
+class LoanMovementService(
+    private val members: MemberRegisterLookup,
+    private val products: LoanProductStores,
+    private val positions: LoanPositionStore,
+    private val ledger: LoanLedgerPosting,
+    private val auditService: AuditService,
+) {
+    /**
+     * Opens a loan, with its schedule and nothing owed on it yet, or answers the one the
+     * application already has.
+     */
+    fun open(command: OpenLoanCommand): LoanAccount {
+        val organisationId = command.organisationId
+        command.applicationId
+            ?.let { positions.lockOfApplication(organisationId, it) }
+            ?.let { return it }
+        val version =
+            checkNotNull(products.versions.find(organisationId, command.productVersionId))
+        val loan =
+            positions.open(
+                NewLoanAccount(
+                    organisationId = organisationId,
+                    loanNumber = nextNumber(command, version.productId),
+                    memberId = command.memberId,
+                    branchId = command.branchId,
+                    applicationId = command.applicationId,
+                    productVersionId = version.id,
+                    currencyCode = version.currencyCode,
+                    terms = command.terms,
+                    schedule = command.schedule,
+                    openedBy = command.actorId,
+                ),
+            )
+        auditService.record(
+            LendingAuditCommands.created(LendingAuditActions.LOAN_OPEN, command.actorId, loan),
+        )
+        return loan
+    }
+
+    /**
+     * Posts what happens to a loan and applies it to its balance, once for each reference. It
+     * never takes off more than is owed.
+     */
+    fun move(command: MoveLoanCommand): LoanMovement {
+        requireReference(command.reference)
+        val loan = checkNotNull(positions.lock(command.organisationId, command.loanId))
+        positions.movementBySource(loan, command.reference)?.let {
+            return repeated(loan, it, command)
+        }
+        if (loan.status != LoanStatus.ACTIVE) {
+            conflict(LoanAccountErrors.NOT_ACTIVE, "The loan is closed or cancelled.")
+        }
+        requireOwed(loan, command.parts, command.interestAdjustment)
+        val receipt = post(loan, command)
+        check(!receipt.replayed) { "The ledger holds a loan posting that has no movement." }
+        return record(
+            LendingAuditActions.LOAN_MOVE,
+            loan,
+            NewLoanMovement(
+                type = checkNotNull(command.event.movement) { "The event is no movement." },
+                parts = command.parts,
+                valueDate = receipt.businessDate,
+                sourceReference = command.reference,
+                journalEntryId = receipt.journalEntryId,
+                actorId = command.actorId,
+                paidFrom = command.paidFrom,
+                interestAdjustment = command.interestAdjustment,
+            ),
+        )
+    }
+
+    /** Undoes the movement of a loan that [reference] names, with its journal. */
+    fun reverse(
+        organisationId: UUID,
+        actorId: UUID,
+        loanId: UUID,
+        reference: String,
+    ): LoanMovement {
+        val loan = checkNotNull(positions.lock(organisationId, loanId))
+        val movement = checkNotNull(positions.movementBySource(loan, reference))
+        check(movement.reversesMovementId == null) { "An undoing is not undone." }
+        if (isReversed(loan, movement)) {
+            conflict(LoanAccountErrors.ALREADY_REVERSED, "The movement is already undone.")
+        }
+        val parts = -movement.parts
+        val adjustment = movement.interestAdjustment?.negate()
+        requireOwed(loan, parts, adjustment)
+        val receipt = ledger.reversal(loan, movement, actorId)
+        return record(
+            LendingAuditActions.LOAN_MOVE_REVERSE,
+            loan,
+            NewLoanMovement(
+                type = LoanMovementType.REVERSAL,
+                parts = parts,
+                valueDate = receipt.businessDate,
+                sourceReference = LoanReferences.reversalOf(movement.id),
+                journalEntryId = receipt.journalEntryId,
+                actorId = actorId,
+                interestAdjustment = adjustment,
+                reversesMovementId = movement.id,
+            ),
+        )
+    }
+
+    private fun post(
+        loan: LoanAccount,
+        command: MoveLoanCommand,
+    ): PostingReceipt {
+        val version =
+            checkNotNull(products.versions.find(loan.organisationId, loan.productVersionId))
+        return ledger.post(
+            LoanPosting(
+                loan = loan,
+                event = command.event,
+                parts = command.parts,
+                reference = command.reference,
+                mappingSetId = version.terms.mappingSetId,
+                actorId = command.actorId,
+            ),
+        )
+    }
+
+    /**
+     * A repeat answers as the first did, unless that was undone or was something else. The ledger
+     * is asked too: only the same event finds the journal of the first.
+     */
+    private fun repeated(
+        loan: LoanAccount,
+        earlier: LoanMovement,
+        command: MoveLoanCommand,
+    ): LoanMovement {
+        check(earlier.type == command.event.movement && earlier.parts.isSameAs(command.parts)) {
+            "The reference already names another movement of the loan."
+        }
+        if (isReversed(loan, earlier)) {
+            conflict(
+                LoanAccountErrors.MOVEMENT_REVERSED,
+                "The movement with this reference was undone; use a new reference.",
+            )
+        }
+        check(post(loan, command).journalEntryId == earlier.journalEntryId) {
+            "The reference already names a movement of another event."
+        }
+        return earlier
+    }
+
+    private fun isReversed(
+        loan: LoanAccount,
+        movement: LoanMovement,
+    ): Boolean = positions.movementBySource(loan, LoanReferences.reversalOf(movement.id)) != null
+
+    private fun requireOwed(
+        loan: LoanAccount,
+        parts: LoanParts,
+        interestAdjustment: BigDecimal?,
+    ) {
+        val left =
+            loan.position.owed + parts +
+                LoanParts(interest = interestAdjustment ?: BigDecimal.ZERO)
+        if (!left.isOwed) {
+            conflict(
+                LoanAccountErrors.EXCEEDS_BALANCE,
+                "This takes more off the loan than is owed on it.",
+            )
+        }
+    }
+
+    /** `L-`, the member's number, the product's code and a counter of the two (N9). */
+    private fun nextNumber(
+        command: OpenLoanCommand,
+        productId: UUID,
+    ): String {
+        val member =
+            checkNotNull(members.find(command.organisationId, command.memberId)) {
+                "A loan is for an admitted member."
+            }
+        val product = checkNotNull(products.products.find(command.organisationId, productId))
+        val stem = "L-${member.memberNumber}-${product.code}-"
+        val taken = positions.countNumbered(command.organisationId, command.memberId, stem)
+        return "$stem${taken + 1}"
+    }
+
+    private fun requireReference(reference: String) {
+        require(
+            reference.isNotBlank() &&
+                reference.length <= MAX_REFERENCE &&
+                !LoanReferences.isReserved(reference),
+        ) { "The source reference is reserved, blank or too long." }
+    }
+
+    private fun record(
+        action: String,
+        loan: LoanAccount,
+        movement: NewLoanMovement,
+    ): LoanMovement {
+        val applied = positions.apply(loan, movement)
+        auditService.record(
+            LendingAuditCommands.created(
+                action,
+                movement.actorId,
+                loan,
+                mapOf(
+                    "movementId" to applied.id.toString(),
+                    "movementType" to applied.type.name,
+                    "valueDate" to applied.valueDate.toString(),
+                    "journalEntryId" to applied.journalEntryId.toString(),
+                ),
+            ),
+        )
+        return applied
+    }
+
+    private companion object {
+        /** Leaves room for the event and the loan in the ledger's own 200-character key. */
+        const val MAX_REFERENCE = 120
+    }
+}

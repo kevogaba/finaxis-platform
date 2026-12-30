@@ -33,6 +33,8 @@ class ProductCodeRuleTests {
         val PRODUCT: String = LoanProduct::class.java.name
         val ALLOWED =
             setOf(
+                // A loan's number names its product.
+                "com.finaxis.platform.lending.application.accounts.LoanMovementService",
                 "com.finaxis.platform.lending.application.product.LoanProductService",
                 "com.finaxis.platform.lending.adapter.inbound.web.dto.LoanProductApiDtosKt",
             )

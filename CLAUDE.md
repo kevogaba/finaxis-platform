@@ -749,6 +749,16 @@ law's and are never overridden. It needs by-laws in force and a core capital fig
 picks the stages ahead again (`stagesAhead`); a higher one needs a return. The last stage makes the
 offer, kept whole with its digest (`LoanOfferJson`), and the day's end lets it lapse
 (`LoanOfferExpiryTask`).
+#609 built the loan accounts (`V141`; `/api/v1/loans`, its `/schedule` and `/movements`, reads only,
+target-aware `loan.view`; `LoanAccountQueryService`): **`LoanMovementService` is the one writer of
+`loan_movement` and `loan_balance`** (`LoanLedgerRuleTests`; `MANDATORY`, inside
+`PostingTransactions`; locks: the member, then the loan), every movement a posted journal in the
+loan's own branch. A repeated reference replays. A command names the event and the four parts of the
+debt it changes; the signs each type may have are `LoanMovements`' and a CHECK. A repayment is one
+journal although it may pay no fee: **a fact of zero gives no line** (`PostingRulePolicy`), for any
+module, and stays part of the fingerprint. `LoanPrincipalProof` and `LoanInterestProof` prove their
+control accounts and `LoanFeesProof` (a `ModuleLedgerProof`) the fees and penalties
+(`docs/operations/sql/loan-positions.sql`). Nothing pays a loan out yet (#610).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2528,6 +2538,13 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `47000000-…-021`, requires `loan.view` and `member.view`), `TENANT` scope, held by the
   administrators only. The catalogue is now 237 codes, 236 `ACTIVE`.
   `LoanApplicationPermissionMigrationTests` re-runs the permission section.
+- `V141__loan_accounts.sql` — **four tables, no permission, no trigger** (#609, ADR 0069 N7, N9,
+  N16): `loan_account` (one loan of one member in its branch; its number, product version, rate and
+  approved principal never change), `loan_schedule_line` (the instalments of one version of its
+  schedule), `loan_movement` (what one posting did to each part of the debt, signed; the signs of
+  each type are a CHECK) and `loan_balance` (what is owed and how late it is). The application role
+  holds `SELECT, INSERT` on all four, a column-level `UPDATE` of how far a loan is and of its
+  running schedule, and `UPDATE` on the balance; a schedule line and a movement are append-only.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2679,6 +2696,7 @@ permissions).
 `V138` is the approval policies, insider register and core capital (four tables, 17 permissions).
 `V139` is the loan products and their versioned terms (three tables, three permissions).
 `V140` is the loan applications, their route, decisions and files (five tables, one permission).
+`V141` is the loan accounts, their schedules, movements and balances (four tables).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

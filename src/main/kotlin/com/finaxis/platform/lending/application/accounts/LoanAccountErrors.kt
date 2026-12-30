@@ -1,0 +1,16 @@
+package com.finaxis.platform.lending.application.accounts
+
+/** The stable refusal codes of loan accounts (#609); a detail echoes no value or id. */
+object LoanAccountErrors {
+    /** The loan is closed or cancelled (409). */
+    const val NOT_ACTIVE = "lending.loan_not_active"
+
+    /** The movement takes off more than is owed (409). */
+    const val EXCEEDS_BALANCE = "lending.loan_movement_exceeds_balance"
+
+    /** The movement is already undone (409). */
+    const val ALREADY_REVERSED = "lending.loan_movement_already_reversed"
+
+    /** The reference names a movement that was undone (409). */
+    const val MOVEMENT_REVERSED = "lending.loan_movement_reversed"
+}

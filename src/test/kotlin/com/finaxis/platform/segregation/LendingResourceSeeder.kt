@@ -41,6 +41,7 @@ class LendingResourceSeeder internal constructor(
             }
         rows.charge(version)
         val application = application(holder, version.id!!)
+        val loan = LoanAccountSeeder(dsl).seed(holder, version.id!!)
         return mapOf(
             ResourceKind.LOAN_APPROVAL_POLICY to policy,
             ResourceKind.LOAN_PRODUCT to product.id!!,
@@ -50,7 +51,7 @@ class LendingResourceSeeder internal constructor(
             ResourceKind.OFFERED_LOAN_APPLICATION to offered.seed(holder, version.id!!, policy),
             ResourceKind.LOAN_DOCUMENT to file(holder, application),
             ResourceKind.CORE_CAPITAL_FIGURE to figure(holder),
-        )
+        ) + loan
     }
 
     /** A mapping set of the tenant in any state; the row only refers to it. */

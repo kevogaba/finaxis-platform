@@ -461,6 +461,30 @@ class PostingRulePolicyTests {
         )
     }
 
+    /** A repayment that pays no fee this time states it as zero, and gets no line for it (#609). */
+    @Test
+    fun `a fact of zero gives no leg, and a negative one is refused`() {
+        val legs =
+            listOf(
+                leg(1, PostingSide.DEBIT, cash),
+                leg(2, PostingSide.CREDIT, liability),
+                leg(3, PostingSide.DEBIT, cash, source = "FEE"),
+                leg(4, PostingSide.CREDIT, fee, source = "FEE"),
+            )
+
+        fun allocated(charged: String) =
+            allocate(legs, mapOf("PRINCIPAL" to kes("10.00"), "FEE" to kes(charged)))
+
+        assertEquals(listOf(cash, liability), allocated("0").map { it.accountId })
+        assertEquals(legs.size, allocated("0.01").size)
+        assertFailsWith<InvalidOperationException> { allocated("-0.01") }
+        assertEquals(
+            emptyList(),
+            allocate(legs, mapOf("PRINCIPAL" to kes("0"), "FEE" to kes("0.00"))),
+            "a posting of nothing has no legs, which the engine refuses",
+        )
+    }
+
     @Test
     fun `a residual with nothing left to absorb is refused, not approved and left unpostable`() {
         // 40 + 60 leaves the residual zero, and a zero leg is refused at posting time. A version
