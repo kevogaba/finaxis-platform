@@ -928,6 +928,11 @@ finaxis:
     buildup:
       schedule: ${FINAXIS_SHARES_BUILDUP_SCHEDULE:0 30 4 * * *}
 
+  # The nightly reminder of members behind with their monthly deposits (#598).
+  deposits:
+    contributions:
+      schedule: ${FINAXIS_DEPOSITS_CONTRIBUTIONS_SCHEDULE:0 0 5 * * *}
+
   # The nightly escalation of money that waits too long to be recognised (#577).
   payments:
     suspense:

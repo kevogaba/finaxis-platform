@@ -844,7 +844,7 @@ last_reminder, updated_at, updated_by, row_version`.
 `MemberStandings` (#546a) needs no table: it reads the member's status, signatories and the
 `expires_on` of current identifiers and documents (ADR 0062, "Member standing"). Another module adds
 a reason of its own through `MemberStandingContributor`: `shares` answers `SHARE_BUILDUP_OVERDUE`
-(#560).
+(#560) and `deposits` `BOSA_CONTRIBUTION_OVERDUE` (#598).
 
 ### `member_consent`
 

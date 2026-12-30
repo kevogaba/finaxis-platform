@@ -13,31 +13,32 @@ import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.util.UUID
 
-/** Reads all that one member holds (`V127`): three queries, however many accounts. */
+/** Reads all that members hold (`V127`): three queries, however many members and accounts. */
 @Component
 class JooqMemberDepositReader(
     private val dsl: DSLContext,
 ) : MemberDepositReader {
-    override fun of(
+    override fun ofEach(
         organisationId: UUID,
-        memberId: UUID,
-    ): List<MemberDeposit> {
+        memberIds: Set<UUID>,
+    ): Map<UUID, List<MemberDeposit>> {
         val accounts =
             dsl
-                .selectDepositAccounts(organisationId, DEPOSIT_ACCOUNT.MEMBER_ID.eq(memberId))
+                .selectDepositAccounts(organisationId, DEPOSIT_ACCOUNT.MEMBER_ID.`in`(memberIds))
                 .orderBy(DEPOSIT_ACCOUNT.ID)
                 .fetch { it.toDepositAccount() }
-        if (accounts.isEmpty()) return emptyList()
+        if (accounts.isEmpty()) return emptyMap()
         val ids = accounts.map { it.id }
         val plans = plans(organisationId, ids)
         val contributed = contributed(organisationId, ids)
-        return accounts.map {
-            MemberDeposit(
-                it,
-                plans[it.id].orEmpty(),
-                contributed[it.id] ?: BigDecimal.ZERO,
-            )
-        }
+        return accounts
+            .map {
+                MemberDeposit(
+                    it,
+                    plans[it.id].orEmpty(),
+                    contributed[it.id] ?: BigDecimal.ZERO,
+                )
+            }.groupBy { it.account.memberId }
     }
 
     private fun plans(

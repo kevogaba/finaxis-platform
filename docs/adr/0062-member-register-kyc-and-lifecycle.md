@@ -812,7 +812,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 | Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `ADMISSION_PERMISSION`, `DEATH_RECORD`, `SIGNED_FORM`, `GUARANTOR_FORM` |
 | Relation kind | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
 | Mandate rule | `ANY_ONE`, `ANY_TWO`, `ALL` |
-| Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT`, `SHARE_BUILDUP_OVERDUE` (#560) |
+| Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT`, `SHARE_BUILDUP_OVERDUE` (#560), `BOSA_CONTRIBUTION_OVERDUE` (#598) |
 | Notification event | `member.application.submitted`, `.returned`, `.rejected`, `.approved`, `member.admitted`, `member.kyc.due`, `member.kyc.expired`, `member.suspended`, `member.dormant`, `member.exit.requested`, `member.exited`, `member.acknowledgement.requested` |
 
 **By-law keys (E2):** `entrance_fee` (money), `exit_notice_days` (integer), `dormancy_months`

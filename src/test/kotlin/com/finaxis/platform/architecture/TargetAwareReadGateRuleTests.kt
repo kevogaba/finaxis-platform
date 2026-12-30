@@ -5,6 +5,7 @@ import com.finaxis.platform.deposits.adapter.inbound.web.BosaAccountController
 import com.finaxis.platform.deposits.adapter.inbound.web.BosaAccountRequestController
 import com.finaxis.platform.deposits.adapter.inbound.web.BosaProductController
 import com.finaxis.platform.deposits.adapter.inbound.web.BosaProductVersionController
+import com.finaxis.platform.deposits.adapter.inbound.web.ContributionArrearsController
 import com.finaxis.platform.deposits.adapter.inbound.web.SavingsAccountController
 import com.finaxis.platform.deposits.adapter.inbound.web.SavingsAccountRequestController
 import com.finaxis.platform.deposits.adapter.inbound.web.SavingsProductController
@@ -77,6 +78,7 @@ class TargetAwareReadGateRuleTests {
                 BosaAccountController::class.java to
                     listOf("list", "get", "movements", "contributionPlans"),
                 BosaAccountRequestController::class.java to listOf("list", "get"),
+                ContributionArrearsController::class.java to listOf("overdue"),
                 SavingsAccountController::class.java to listOf("list", "get", "movements"),
                 SavingsAccountRequestController::class.java to listOf("list", "get"),
                 ShareProductController::class.java to listOf("list", "get", "listVersions"),

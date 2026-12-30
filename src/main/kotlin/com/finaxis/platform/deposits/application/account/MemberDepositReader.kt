@@ -17,9 +17,15 @@ data class MemberDeposit(
 
 /** All that one member holds, for the module's own rules; it checks no permission. */
 fun interface MemberDepositReader {
+    /** The accounts of each of [memberIds] as [of] answers them; who has none is absent. */
+    fun ofEach(
+        organisationId: UUID,
+        memberIds: Set<UUID>,
+    ): Map<UUID, List<MemberDeposit>>
+
     /** The member's accounts of both families, the closed ones too, the oldest first. */
     fun of(
         organisationId: UUID,
         memberId: UUID,
-    ): List<MemberDeposit>
+    ): List<MemberDeposit> = ofEach(organisationId, setOf(memberId))[memberId].orEmpty()
 }
