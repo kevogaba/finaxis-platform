@@ -1,6 +1,10 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.deposits.adapter.outbound.persistence.BosaDepositProof
+import com.finaxis.platform.deposits.adapter.outbound.persistence.SavingsDepositProof
 import com.finaxis.platform.deposits.application.account.MemberPositions
+import com.finaxis.platform.deposits.application.opening.BosaOpeningDetail
+import com.finaxis.platform.deposits.application.opening.SavingsOpeningDetail
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -8,8 +12,9 @@ import kotlin.test.assertTrue
 
 /**
  * One engine serves two families (ADR 0068 D3), so what differs between them has one home: only
- * the family policies name a family, and only the web adapter picks a policy. A service that asked
- * "is this BOSA?" would be a second place where the families' rules live.
+ * the family policies name a family, and only the web adapter and what answers accounting for one
+ * control account pick a policy. A service that asked "is this BOSA?" would be a second place where
+ * the families' rules live.
  */
 class DepositFamilyRuleTests {
     private val others: List<JavaClass> =
@@ -30,10 +35,11 @@ class DepositFamilyRuleTests {
     }
 
     @Test
-    fun `only a web adapter or an answer for every family picks a policy`() {
+    fun `only a web adapter or a control account's answer picks a policy`() {
         val offenders =
             others
-                .filterNot { it.packageName.startsWith(WEB) || it.name in BOTH_FAMILIES }
+                .filterNot { it.packageName.startsWith(WEB) }
+                .filterNot { it.name in CONTROL_ANSWERS || it.name in BOTH_FAMILIES }
                 .flatMap { owner ->
                     owner.fieldAccessesFromSelf
                         .filter { it.targetOwner.name in POLICIES }
@@ -64,6 +70,15 @@ class DepositFamilyRuleTests {
         const val DOMAIN = "com.finaxis.platform.deposits.domain"
         const val WEB = "com.finaxis.platform.deposits.adapter.inbound.web"
         const val FAMILY = "$DOMAIN.DepositFamily"
+
+        /** Accounting asks one bean for each control class, so each is of one family. */
+        val CONTROL_ANSWERS =
+            setOf(
+                BosaOpeningDetail::class.java.name,
+                SavingsOpeningDetail::class.java.name,
+                BosaDepositProof::class.java.name,
+                SavingsDepositProof::class.java.name,
+            )
 
         /** A lending module reads a member's positions of each family side by side. */
         val BOTH_FAMILIES = setOf(MemberPositions::class.java.name)

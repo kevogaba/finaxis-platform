@@ -288,16 +288,25 @@ STD, TENANT.
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `opening_balance_batch_id` | `UUID` | no | FK to the batch |
-| `member_id`, `deposit_product_id` | `UUID` | no | |
-| `line_reference` | `TEXT` | no | 1-60; the old account number; unique with the batch and product |
+| `member_id` | `UUID` | no | FK to the member |
+| `deposit_product_id`, `deposit_family` | `UUID`, `TEXT` | no | FK to the product's own key and family |
 | `branch_id` | `UUID` | no | Where the account opens |
-| `amount`, `accrued_interest` | Money | no | `>= 0`, not both zero |
-| `monthly_amount` | Money | yes | A BOSA plan |
-| `last_activity_on` | `DATE` | yes | For dormancy; not after the opening |
-| `term_placed_on`, `term_matures_on`, `term_rate`, `term_instruction` | | yes | All or none; a fixed deposit's |
+| `account_number_stem` | `TEXT` | no | 1-65; the start of the number the account gets |
+| `line_reference` | `TEXT` | yes | 1-60; the old account number; set exactly for `FOSA` |
+| `amount` | Money | no | `> 0` |
+| `monthly_amount` | Money | yes | `>= 0`; a BOSA plan |
+| `last_activity_on` | `DATE` | yes | `FOSA`, for dormancy; not after the opening |
+
+One line for each batch, product and member (`BOSA`), or batch, product and old number (`FOSA`).
 
 Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps. Without `last_activity_on` the opening
 date counts as activity, so nobody turns dormant for want of history.
+
+**As built** (`V129`, #591). A line is read only while its batch is a draft or waits for approval;
+the account's `OPENING` movement is the lasting record. Two columns wait for what they feed:
+`accrued_interest` comes with #592's migration, and a fixed deposit's `term_placed_on`,
+`term_matures_on`, `term_rate` and `term_instruction` with #596's; until then fixed and call deposits
+are refused. A `CHILDREN` account opens without its child, who is named afterwards.
 
 ## Savings interest (#592)
 

@@ -63,6 +63,12 @@ sealed interface FamilyPolicy {
         date: LocalDate,
     ): Boolean
 
+    /**
+     * Whether an opening balance can bring in accounts of [type]. A term deposit waits until its
+     * term can be stated with it (#596).
+     */
+    fun opensWith(type: DepositProductType): Boolean
+
     /** What the accounts are called where all that a member holds is listed. */
     val holdingKind: String
 
@@ -130,6 +136,8 @@ data object BosaPolicy : FamilyPolicy {
         terms: DepositTerms,
         date: LocalDate,
     ): Boolean = false
+
+    override fun opensWith(type: DepositProductType) = true
 
     override fun problemWithDetails(
         type: DepositProductType,
@@ -218,6 +226,8 @@ data object SavingsPolicy : FamilyPolicy {
                 else -> month >= from || month <= to
             }
     }
+
+    override fun opensWith(type: DepositProductType) = type !in TERM_TYPES
 
     override fun problemWithDetails(
         type: DepositProductType,

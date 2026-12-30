@@ -6,6 +6,7 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_CONTRIBUTION_PLAN
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_HOLD
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_MOVEMENT
+import com.finaxis.platform.jooq.tables.references.DEPOSIT_OPENING_LINE
 import org.jooq.DSLContext
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -13,8 +14,8 @@ import java.util.UUID
 
 /**
  * Plants one member's deposit account and savings account (#588), each with a movement, a
- * legal hold and a PENDING request, as rows: money comes in through a receipt, which says
- * nothing about segregation.
+ * legal hold, a PENDING request and a line of the tenant's draft opening batch (#591), as rows:
+ * money comes in through a receipt, which says nothing about segregation.
  */
 internal class DepositAccountSeeder(
     private val dsl: DSLContext,
@@ -28,6 +29,8 @@ internal class DepositAccountSeeder(
     ): Map<ResourceKind, UUID> {
         val bosa = account(holder, products.getValue(ResourceKind.BOSA_PRODUCT), "BOSA")
         val savings = account(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA")
+        opens(holder, products.getValue(ResourceKind.BOSA_PRODUCT), "BOSA", null)
+        opens(holder, products.getValue(ResourceKind.SAVINGS_PRODUCT), "FOSA", "OLD-1")
         return mapOf(
             ResourceKind.BOSA_ACCOUNT to bosa,
             ResourceKind.BOSA_MOVEMENT to movement(holder, bosa, "BOSA"),
@@ -39,6 +42,28 @@ internal class DepositAccountSeeder(
             ResourceKind.SAVINGS_HOLD to hold(holder, savings),
             ResourceKind.SAVINGS_ACCOUNT_REQUEST to request(holder, savings),
         )
+    }
+
+    private fun opens(
+        holder: ShareAccountSeeder.Holder,
+        product: UUID,
+        family: String,
+        oldNumber: String?,
+    ) {
+        dsl
+            .insertInto(DEPOSIT_OPENING_LINE)
+            .set(DEPOSIT_OPENING_LINE.ORGANISATION_ID, holder.organisation)
+            .set(DEPOSIT_OPENING_LINE.OPENING_BALANCE_BATCH_ID, holder.openingBatch)
+            .set(DEPOSIT_OPENING_LINE.MEMBER_ID, holder.member)
+            .set(DEPOSIT_OPENING_LINE.DEPOSIT_PRODUCT_ID, product)
+            .set(DEPOSIT_OPENING_LINE.DEPOSIT_FAMILY, family)
+            .set(DEPOSIT_OPENING_LINE.BRANCH_ID, holder.branch)
+            .set(DEPOSIT_OPENING_LINE.ACCOUNT_NUMBER_STEM, "${holder.marker}-$family")
+            .set(DEPOSIT_OPENING_LINE.LINE_REFERENCE, oldNumber)
+            .set(DEPOSIT_OPENING_LINE.AMOUNT, AMOUNT)
+            .set(DEPOSIT_OPENING_LINE.CREATED_AT, now)
+            .set(DEPOSIT_OPENING_LINE.UPDATED_AT, now)
+            .execute()
     }
 
     private fun account(

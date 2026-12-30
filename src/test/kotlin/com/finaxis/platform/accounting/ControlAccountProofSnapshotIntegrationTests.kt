@@ -98,7 +98,7 @@ class ControlAccountProofSnapshotIntegrationTests(
         val query = assertNotNull(savings.lastQuery)
         assertTrue(query.snapshotId.isNotBlank(), "the provider was given a snapshot to adopt")
         assertEquals(tenant.organisationId, query.organisationId)
-        assertEquals(ControlSubledgerKind.SAVINGS_DEPOSITS, query.kind)
+        assertEquals(ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE, query.kind)
 
         // And the run row says which snapshot it was, so the evidence describes its own
         // provenance rather than asking a reader to take the two numbers on trust.

@@ -1,5 +1,6 @@
 package com.finaxis.platform.deposits.application
 
+import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
@@ -10,7 +11,9 @@ import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositMovement
 import com.finaxis.platform.deposits.application.product.DepositProduct
 import com.finaxis.platform.deposits.application.product.DepositProductVersion
+import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAuditActions
+import com.finaxis.platform.deposits.domain.DepositFamily
 import java.util.UUID
 
 /**
@@ -18,6 +21,7 @@ import java.util.UUID
  * text (ADR 0007): there is no `reason`, `before` or `after`, and the facts are ids, enumeration
  * names, dates and counts. `DepositAuditFreeTextRuleTests` makes this the only way in.
  */
+@Suppress("TooManyFunctions") // One builder for each act.
 object DepositAuditCommands {
     /** The creation of [product]. */
     fun productCreated(
@@ -172,6 +176,55 @@ object DepositAuditCommands {
                     if (request.selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** What [lines] accounts held was stated for the draft [batchId]. */
+    fun openingStated(
+        actorId: UUID,
+        scope: FamilyScope,
+        batchId: UUID,
+        lines: Int,
+    ): AuditCommand =
+        aboutOpening(
+            DepositAuditActions.OPENING_STATE,
+            actorId,
+            scope,
+            batchId,
+            mapOf("lines" to lines),
+        )
+
+    /** An opening batch that opened [accounts] accounts, or took back what they held. */
+    fun opening(
+        action: String,
+        family: DepositFamily,
+        posting: OpeningDetailPosting,
+        accounts: Int,
+    ): AuditCommand =
+        aboutOpening(
+            action,
+            posting.actorId,
+            FamilyScope(posting.organisationId, family),
+            posting.batchId,
+            mapOf("accounts" to accounts, "valueDate" to posting.openingDate.toString()),
+        )
+
+    private fun aboutOpening(
+        action: String,
+        actorId: UUID,
+        scope: FamilyScope,
+        batchId: UUID,
+        facts: Map<String, Any>,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = scope.organisationId.toString(),
+            action = action,
+            resourceType = "OPENING_BALANCE_BATCH",
+            resourceId = batchId.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            metadata = mapOf("family" to scope.family.name) + facts,
         )
 
     private fun aboutAccount(

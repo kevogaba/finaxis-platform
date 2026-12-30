@@ -397,6 +397,7 @@ class ApplicationRolePrivilegesTests(
                 "deposit_account_request",
                 "deposit_balance",
                 "deposit_hold",
+                "deposit_opening_line",
                 "deposit_product",
                 "deposit_product_version",
                 "share_product",

@@ -20,8 +20,10 @@ authorization.md`
    `SHARE_CAPITAL` line in each branch must equal the members' lines of the batch, which its maker
    states ([`opening-member-shares.md`](opening-member-shares.md)), and a reversal is refused once a
    member holds less than the batch gave them. Cash in tills and vaults (`TELLER_CASH`) has one too
-   (#574): count it before the batch, see [`opening-till-cash.md`](opening-till-cash.md). No other
-   control class can be opened yet.
+   (#574): count it before the batch, see [`opening-till-cash.md`](opening-till-cash.md). So have
+   members' deposits and savings (`MEMBER_DEPOSITS` and `SAVINGS_DEPOSITS`, #591), see
+   [`opening-member-deposits.md`](opening-member-deposits.md). No other control class can be opened
+   yet.
 3. **A multi-branch batch needs the tenant's `INTER_BRANCH` account.** The batch's lines span more
    than one branch, head office counting as one. Each branch may net to any amount: the engine posts
    a balancing line for a branch whose net is not zero on the `INTER_BRANCH` account. Without that
@@ -137,6 +139,6 @@ reason's text. The configuration change log is not written: approval is not a co
 ## What this runbook does not cover
 
 - Control-account openings of a class whose product module does not provide its
-  `OpeningSubledgerDetail` yet (ADR 0061 B5); share capital's does. The port's contract is in `docs/architecture/accounting-module-boundary.md`.
+  `OpeningSubledgerDetail` yet (ADR 0061 B5); share capital's, the tills' and the deposits' do. The port's contract is in `docs/architecture/accounting-module-boundary.md`.
 - A second opening for the same tenant. There is no route for one after a batch is `POSTED`, except
   by reversal.

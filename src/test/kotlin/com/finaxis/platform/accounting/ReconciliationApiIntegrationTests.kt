@@ -102,7 +102,7 @@ class ReconciliationApiIntegrationTests(
         assertEquals("0.000000", matched.text("gl_balance"))
         assertEquals("0.000000", matched.text("subledger_balance"))
         assertEquals(sc.control.toString(), matched.text("account_id"))
-        assertEquals("SAVINGS_DEPOSITS", matched.text("subledger_kind"))
+        assertEquals("ACCRUED_INTEREST_RECEIVABLE", matched.text("subledger_kind"))
         assertNull(matched.optText("branch_id"))
 
         savings.balance = BigDecimal("5.00")
@@ -596,7 +596,7 @@ class ReconciliationApiIntegrationTests(
                     tenant.organisationId,
                     "2100",
                     "LIABILITY",
-                    ControlSubledgerKind.SAVINGS_DEPOSITS,
+                    ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
                 ),
             cash = tenant.cashAccountId,
             runner = fx.newAdministrator(tenant, "$label-runner"),

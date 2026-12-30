@@ -70,8 +70,7 @@ class ControlAccountClassificationIntegrationTests(
     fun `a control account is created through the chart service, classification enforced`() {
         val tenant = fx.provisionTenant("control-classify")
 
-        // SHARE_CAPITAL rather than SAVINGS_DEPOSITS: the fixture already gave this tenant its one
-        // deposits control account, and a tenant has at most one control account per class.
+        // A class the fixture did not use: a tenant has at most one control account per class.
         val control =
             withRequestContext {
                 chart.create(
@@ -140,11 +139,11 @@ class ControlAccountClassificationIntegrationTests(
                             organisationId = tenant.organisationId,
                             actorId = MAKER,
                             code = AccountCode("2199"),
-                            name = "Second deposits control",
+                            name = "Second control of the class",
                             accountClass = AccountClass.LIABILITY,
                             usage = AccountUsage.POSTABLE,
                             isControlAccount = true,
-                            controlSubledgerKind = ControlSubledgerKind.SAVINGS_DEPOSITS,
+                            controlSubledgerKind = ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
                         ),
                     )
                 }

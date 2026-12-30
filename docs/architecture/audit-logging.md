@@ -842,6 +842,10 @@ The terms go to the change log (module `deposits`, entity types `deposit_product
 - `deposit_hold.place`, `.lower` and `.release` (#590), for a pledge, resource type
   `DEPOSIT_ACCOUNT`, with `depositHoldId` and `holdKind`, in the lender's name; never the amount or
   the obligation. A legal hold's record is its request's.
+- `deposit_opening.state`, `.post` and `.reverse` (#591), resource type `OPENING_BALANCE_BATCH` and no
+  branch, one row for each `family`: what accounts held was stated for a draft batch, with
+  `lineCount`; its approval opened them, or its reversal took the money back, with `accounts` and
+  `valueDate`.
 - `deposit_movement.credit`, `.reverse` and `.transfer` (one row for each account), resource type
   `DEPOSIT_MOVEMENT`, severity `HIGH`, with
   `family`, `depositAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`, and

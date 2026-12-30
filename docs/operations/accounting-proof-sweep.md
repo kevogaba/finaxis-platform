@@ -170,7 +170,7 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `balanceWatchAccounts` | the run read none while tagged accounts with an approved threshold exist (the step is not running) |
 | `suspenseOverThreshold`, `clearingOverThreshold` | > 0 for two sweeps (alert W13): a tagged account's balance is above its approved threshold; an account count, no tenant or amount |
 | `balanceWatchFailed` | > 0: a watched account's balance read threw; nothing was measured for it |
-| `subledgerPositionsUnsound`, `subledgerPositionViolations` | > 0 (#557): a sub-ledger stores a balance its own movements contradict; for shares, [`sql/share-capital-positions.sql`](sql/share-capital-positions.sql) names the rows, and for tills [`sql/teller-cash.sql`](sql/teller-cash.sql) (#574). Correct the balance from the movements, never the movements |
+| `subledgerPositionsUnsound`, `subledgerPositionViolations` | > 0 (#557): a sub-ledger stores a balance its own movements contradict; for shares, [`sql/share-capital-positions.sql`](sql/share-capital-positions.sql) names the rows, for tills [`sql/teller-cash.sql`](sql/teller-cash.sql) (#574), and for deposits and savings [`sql/deposit-positions.sql`](sql/deposit-positions.sql) (#591). Correct the balance from the movements, never the movements |
 | `postingRuleWindowOrganisations`, `postingRuleWindowViolations` | > 0: warning (alert W11). A rule version's window moved under a posting already made |
 | `journalProofsFailed` | > 0: a tenant's journal proof threw |
 | `foreignAccounts` | the run considered none while foreign-currency accounts exist (the foreign step is not running) |

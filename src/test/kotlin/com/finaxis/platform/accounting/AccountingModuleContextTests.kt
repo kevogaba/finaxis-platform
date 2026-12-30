@@ -88,15 +88,15 @@ class AccountingModuleContextTests(
     }
 
     @Test
-    fun `the sub-ledger provider registry is wired and empty, and says so per run`() {
-        // No product module exists, so the registry validates an empty set and starts. The absence
-        // is reported when a proof asks for a class, not by refusing to boot - which is the
-        // distinction that lets the platform run before any sub-ledger does.
+    fun `the sub-ledger provider registry is wired, and says per run which class has no owner`() {
+        // No loans module exists yet. The absence is reported when a proof asks for the class, not
+        // by refusing to boot - which is the distinction that lets the platform run before every
+        // sub-ledger does.
         val registry = applicationContext.getBean(SubledgerProofProviderRegistry::class.java)
 
         val missing =
             assertFailsWith<ConflictException> {
-                registry.providerFor(ControlSubledgerKind.SAVINGS_DEPOSITS)
+                registry.providerFor(ControlSubledgerKind.LOAN_PRINCIPAL)
             }
         assertEquals(PostingErrorCodes.SUBLEDGER_PROVIDER_MISSING, missing.code)
     }

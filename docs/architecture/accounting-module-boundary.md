@@ -97,8 +97,8 @@ on `lifecycle` and no module depends on `iam`.
 | `AccountingBusinessDateLookup` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingBusinessDateAdapter` |
 | `AccountingTenantLookup` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingTenantAdapter` |
 | `AccountingCloseControls` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingCloseControlsAdapter` |
-| `SubledgerProofProvider` | `shares` (`SHARE_CAPITAL`, #557), then each product module | `shares.adapter.outbound.persistence.JooqShareCapitalProof` |
-| `OpeningSubledgerDetail` (#520, ADR 0061 B5) | `shares` (`SHARE_CAPITAL`, #557), then each product module, one per control class | `shares.application.account.ShareOpeningDetail` |
+| `SubledgerProofProvider` | `shares` (`SHARE_CAPITAL`, #557), `deposits` (`MEMBER_DEPOSITS` and `SAVINGS_DEPOSITS`, #591), then each product module | `shares.adapter.outbound.persistence.JooqShareCapitalProof` |
+| `OpeningSubledgerDetail` (#520, ADR 0061 B5) | `shares` (`SHARE_CAPITAL`, #557), `deposits` (`MEMBER_DEPOSITS` and `SAVINGS_DEPOSITS`, #591), then each product module, one per control class | `shares.application.account.ShareOpeningDetail`, `deposits.application.opening.DepositOpeningDetail` |
 | `SubledgerStatementProvider` | future product modules | `accounting.adapter.outbound.persistence.JooqGeneralLedgerPositionStatements` implements it for the **general ledger's own** view of a position, which is the reconciliation drill-down and the contract's proof of implementability - never a substitute for the owning module's own statement |
 
 `AccountingTenantLookup` also answers the tenant's **functional currency**, read from

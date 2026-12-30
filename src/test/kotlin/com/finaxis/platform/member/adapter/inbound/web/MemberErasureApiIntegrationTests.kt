@@ -213,6 +213,7 @@ class MemberErasureApiIntegrationTests
                     "member_consent",
                     "member_transition_log",
                     "share_account",
+                    "deposit_opening_line",
                     "checkoff_schedule_line",
                     "suspense_item",
                 )
