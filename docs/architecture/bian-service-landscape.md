@@ -119,7 +119,8 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Planned modules
 
-savings/deposits, loans, billing/fees and financial statements as the product phases land.
+deposits (BOSA deposits and FOSA savings, see [below](#deposits-planned)), loans, billing/fees and
+financial statements as the product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -148,7 +149,7 @@ flowchart TB
 
     subgraph planned["Planned product modules - not yet built"]
       member["member<br/>BIAN: Party Reference Data Directory,<br/>Party Lifecycle Management"]
-      savings["savings<br/>BIAN: Savings Account, Current Account"]
+      deposits["deposits<br/>BIAN: Savings Account,<br/>Term Deposit (adapted)"]
       shares["shares<br/>BIAN: Position Keeping,<br/>Corporate Action (adapted)"]
       loans["loans<br/>BIAN: Consumer Loan"]
       payments["payments<br/>BIAN: Payment Order Initiation,<br/>Branch Currency Management,<br/>Account Reconciliation,<br/>Cheque Processing (adapted)"]
@@ -159,7 +160,7 @@ flowchart TB
   end
 
   member -->|accounting::posting| accounting
-  savings -->|accounting::posting| accounting
+  deposits -->|accounting::posting| accounting
   shares -->|accounting::posting| accounting
   loans -->|accounting::posting| accounting
   payments -->|accounting::posting| accounting
@@ -350,6 +351,23 @@ the day-end checks (`V124`) and #583 the cut-over to receipts.
 Tills, treasury, channel reconciliation and check-off are one module, not four: they share one
 receipt and one clearing account. BIAN has no domain for payroll check-off.
 
+### deposits (planned)
+
+Designed by #586 (epic #585, [ADR 0068](../adr/0068-member-deposits-and-savings.md)), to be declared
+by #587. Nothing of it is built.
+
+| Field | Value |
+| --- | --- |
+| BIAN Service Domain(s) | Savings Account; Term Deposit |
+| Qualifier | **adapted** |
+| Accounting relationship | Every movement and every day's interest is a journal posted through `accounting::posting`; each family has its own control account |
+| Tenant scoping | Every row is tenant-scoped |
+| `package-info.java` BIAN line | `BIAN: Savings Account (adapted), Term Deposit (adapted)` |
+
+BOSA deposits and FOSA savings are one module: they share one engine and differ by product family.
+BIAN has no domain for a deposit that backs loans and cannot be withdrawn. No current account is
+offered.
+
 ## Accounting semantic anchor: BIAN Financial Accounting
 
 ### BIAN definition, quoted
@@ -424,9 +442,9 @@ would institutionalise the very staging-then-reconcile flow the platform refuses
 
 ### Where subsidiary-ledger positions live
 
-In the **product module that owns them**. A savings position belongs to `savings`, a loan position
-to `loans`, a share position to `shares`. Accounting owns the general ledger and nothing else.
-Product modules never write accounting persistence, and accounting holds no foreign key into a
+In the **product module that owns them**. A savings position belongs to `deposits`, a loan
+position to `loans`, a share position to `shares`. Accounting owns the general ledger and nothing
+else. Product modules never write accounting persistence, and accounting holds no foreign key into a
 product-owned table.
 
 ### Real-time journal versus interval booking
@@ -512,7 +530,8 @@ Names verified to exist in v14.0.0 (2026-08-31): `FinancialAccounting`, `Positio
 `BranchCurrencyManagement`, `BranchLocationOperations`, `CustomerBilling`, `ProductDirectory`,
 `FinancialStatementAssessment`, `FinancialInstrumentValuation`, `RegulatoryReporting`,
 `ContactHandler`, `CorporateTreasury`. Verified on 2026-12-23: `CorporateAction`. Verified on
-2026-12-26: `AccountReconciliation`, `ChequeProcessing`.
+2026-12-26: `AccountReconciliation`, `ChequeProcessing`. Verified again on 2026-12-27:
+`SavingsAccount`, `TermDeposit`.
 
 Names verified **not** to exist in v14.0.0 — do not invent them: `TellerOperations`,
 `CashManagement`, `CashHandling`, `FinancialStatements`, `FinancialControl`, `SubLedgerAccounting`,
