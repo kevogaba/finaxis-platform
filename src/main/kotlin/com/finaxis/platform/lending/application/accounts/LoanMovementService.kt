@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** A loan to open for a member whom the caller has judged and holds. */
@@ -51,6 +52,16 @@ data class MoveLoanCommand(
     val interestAdjustment: BigDecimal? = null,
 ) {
     override fun toString(): String = "MoveLoanCommand(event=$event)"
+}
+
+/** Another schedule for a loan, over the instalments it has left. */
+data class RescheduleLoanCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val loanId: UUID,
+    val schedule: List<LoanInstalment>,
+) {
+    override fun toString(): String = "RescheduleLoanCommand(loanId=$loanId)"
 }
 
 /**
@@ -129,6 +140,46 @@ class LoanMovementService(
                 paidFrom = command.paidFrom,
                 interestAdjustment = command.interestAdjustment,
             ),
+        )
+    }
+
+    /** The loan of an application whose payout still stands, locked, or null. */
+    fun ofApplication(
+        organisationId: UUID,
+        applicationId: UUID,
+    ): LoanAccount? = positions.lockOfApplication(organisationId, applicationId)
+
+    /** Gives a loan another schedule; it posts nothing. */
+    fun reschedule(command: RescheduleLoanCommand): LoanAccount {
+        val loan = checkNotNull(positions.lock(command.organisationId, command.loanId))
+        check(loan.status == LoanStatus.ACTIVE) { "Only a running loan has a schedule." }
+        val after = positions.reschedule(loan, command.schedule, command.actorId)
+        auditService.record(
+            LendingAuditCommands.created(
+                LendingAuditActions.LOAN_RESCHEDULE,
+                command.actorId,
+                after,
+                mapOf("scheduleVersion" to after.scheduleVersion),
+            ),
+        )
+        return after
+    }
+
+    /** Cancels a loan of which nothing is owed, because nothing of it reached the member. */
+    fun cancel(
+        organisationId: UUID,
+        actorId: UUID,
+        loanId: UUID,
+        today: LocalDate,
+    ) {
+        val loan = checkNotNull(positions.lock(organisationId, loanId))
+        check(
+            loan.position.owed.total
+                .signum() == 0,
+        ) { "Something is owed on the loan." }
+        positions.cancel(loan, today, actorId)
+        auditService.record(
+            LendingAuditCommands.created(LendingAuditActions.LOAN_CANCEL, actorId, loan),
         )
     }
 

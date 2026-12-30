@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.payments.application.actingFor
 import com.finaxis.platform.payments.application.settlement.SettlementAccount
 import com.finaxis.platform.payments.application.settlement.SettlementAccountStore
@@ -136,6 +137,12 @@ class PayoutReturns(
         check(!receipt.replayed) { "The posting of a payout that had not failed was reversed." }
         return receipt.journalEntryId
     }
+
+    /** Whether the product of [payout] lets it be paid by [channel]. */
+    fun allows(
+        payout: Payout,
+        channel: PayoutChannel,
+    ): Boolean = sources.allows(payout, channel)
 
     /** Has the product of [payout] take its money back. */
     fun toSource(

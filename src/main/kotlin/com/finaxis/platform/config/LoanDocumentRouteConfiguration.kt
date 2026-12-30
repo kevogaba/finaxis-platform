@@ -22,4 +22,15 @@ class LoanDocumentRouteConfiguration {
                     "/documents/{document_type}",
             maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
         )
+
+    /** The same for the signed agreement that accepts an offer (#610). */
+    @Bean
+    fun loanAcceptanceRoute(): RawBodyRoute =
+        RawBodyRoute(
+            method = "POST",
+            pathPattern =
+                "/api/{version}${ApiPaths.Routes.LOAN_APPLICATIONS}/{loan_application_id}" +
+                    "/acceptance",
+            maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
+        )
 }

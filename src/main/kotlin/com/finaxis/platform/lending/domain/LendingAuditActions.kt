@@ -92,6 +92,15 @@ object LendingAuditActions {
     /** Nobody accepted an offer in time. */
     const val OFFER_EXPIRE = "loan_offer.expire"
 
+    /** The applicant accepted the offer. */
+    const val OFFER_ACCEPT = "loan_offer.accept"
+
+    /** A loan, or a part of it, was paid out, or paying it was refused. */
+    const val LOAN_PAY_OUT = "loan.disburse"
+
+    /** A payout never reached the member. */
+    const val LOAN_PAYOUT_RETURN = "loan_payout.return"
+
     /** A file was added to an application. */
     const val DOCUMENT_ADD = "loan_document.add"
 
@@ -106,6 +115,12 @@ object LendingAuditActions {
 
     /** A loan account was opened. */
     const val LOAN_OPEN = "loan_account.open"
+
+    /** A loan got another schedule. */
+    const val LOAN_RESCHEDULE = "loan_account.reschedule"
+
+    /** A loan of which nothing reached the member was cancelled. */
+    const val LOAN_CANCEL = "loan_account.cancel"
 
     /** Something was posted to a loan. */
     const val LOAN_MOVE = "loan_account.move"

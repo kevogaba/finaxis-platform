@@ -1125,6 +1125,18 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V142 (#610): of a payout only that it came back is ever written.
+            "loan_disbursement" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "returned_on",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "loan_schedule_line" to appendOnly,
             "loan_movement" to appendOnly,
             "loan_balance" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),

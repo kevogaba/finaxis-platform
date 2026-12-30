@@ -12,7 +12,8 @@ import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
-import com.finaxis.platform.lending.application.query.LendingActor
+import com.finaxis.platform.lending.application.payout.LoanDisbursement
+import com.finaxis.platform.lending.application.payout.LoanDisbursementStore
 import com.finaxis.platform.lending.application.unseen
 import com.finaxis.platform.lending.domain.LendingPermissions
 import org.springframework.stereotype.Service
@@ -26,6 +27,7 @@ import java.util.UUID
 class LoanAccountQueryService(
     private val guard: LendingPermissionGuard,
     private val loans: LoanAccountStore,
+    private val disbursements: LoanDisbursementStore,
 ) {
     /** A page of loans, the newest first. */
     @GatedRead
@@ -78,6 +80,19 @@ class LoanAccountQueryService(
         val loan = get(actor, id)
         requireValidPage(page, size)
         return loan to loans.movements(loan, page, size)
+    }
+
+    /** A page of the payouts of a loan, the newest first. */
+    @GatedRead
+    fun disbursements(
+        actor: LendingActor,
+        id: UUID,
+        page: Int,
+        size: Int,
+    ): Pair<LoanAccount, LendingPage<LoanDisbursement>> {
+        val loan = get(actor, id)
+        requireValidPage(page, size)
+        return loan to disbursements.list(loan, page, size)
     }
 
     private fun visibility(actor: LendingActor): LendingBranchVisibility {

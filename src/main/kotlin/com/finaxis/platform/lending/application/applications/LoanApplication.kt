@@ -2,6 +2,7 @@ package com.finaxis.platform.lending.application.applications
 
 import com.finaxis.platform.lending.application.CreatedRecord
 import com.finaxis.platform.lending.application.LendingPage
+import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
 import com.finaxis.platform.lending.domain.AppraisalFigures
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
@@ -54,6 +55,16 @@ data class MadeOffer(
     override fun toString(): String = "MadeOffer(expiresOn=$expiresOn)"
 }
 
+/** That the applicant accepted the offer, kept when the payout comes back. */
+data class LoanAcceptance(
+    val method: AcceptanceMethod,
+    val acceptedAt: Instant,
+    /** Who wrote it down. */
+    val recordedBy: UUID,
+    /** Who signed for a member that is not an individual. */
+    val signedByMemberIds: Set<UUID>,
+)
+
 /** A request for a loan (`loan_application`), without the applicant's finances. */
 data class LoanApplication(
     override val id: UUID,
@@ -73,6 +84,7 @@ data class LoanApplication(
     val submission: LoanSubmission?,
     val review: LoanReview,
     val offer: MadeOffer?,
+    val acceptance: LoanAcceptance?,
     val statusReason: String?,
     val createdAt: Instant,
     val rowVersion: Long,

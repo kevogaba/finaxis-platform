@@ -7,6 +7,7 @@ import com.finaxis.platform.lending.application.applications.LoanApplicationTarg
 import com.finaxis.platform.lending.application.applications.RouteStage
 import com.finaxis.platform.lending.application.applications.StartLoanApplicationCommand
 import com.finaxis.platform.lending.application.query.LoanApplicationDetail
+import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
 import com.finaxis.platform.lending.domain.LoanFlag
@@ -179,6 +180,12 @@ data class LoanApplicationResponse(
         type = "string",
     )
     val offerExpiresOn: LocalDate?,
+    @field:Schema(description = "How the offer was accepted; null until it is.")
+    val acceptanceMethod: AcceptanceMethod?,
+    val acceptedAt: OffsetDateTime?,
+    val acceptanceRecordedBy: UUID?,
+    @field:Schema(description = "The members who signed for a joint, group or corporate one.")
+    val signedByMemberIds: List<UUID>,
     val rowVersion: Long,
 )
 
@@ -300,6 +307,10 @@ internal fun LoanApplication.toResponse() =
         decidedOn = review.decidedOn,
         refusalCode = review.refusalCode,
         offerExpiresOn = offer?.expiresOn,
+        acceptanceMethod = acceptance?.method,
+        acceptedAt = acceptance?.acceptedAt?.atUtc(),
+        acceptanceRecordedBy = acceptance?.recordedBy,
+        signedByMemberIds = acceptance?.signedByMemberIds.orEmpty().sorted(),
         rowVersion = rowVersion,
     )
 

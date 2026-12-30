@@ -116,6 +116,21 @@ class JooqLoanAccountStore(
         )
     }
 
+    override fun movementsNamed(
+        loan: LoanAccount,
+        stem: String,
+    ): List<LoanMovement> =
+        dsl
+            .selectFrom(LOAN_MOVEMENT)
+            .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(loan.organisationId))
+            .and(LOAN_MOVEMENT.LOAN_ACCOUNT_ID.eq(loan.id))
+            .and(
+                LOAN_MOVEMENT.SOURCE_REFERENCE
+                    .eq(stem)
+                    .or(LOAN_MOVEMENT.SOURCE_REFERENCE.startsWith("$stem:")),
+            ).orderBy(LOAN_MOVEMENT.ID)
+            .fetch(::toLoanMovement)
+
     override fun running(
         organisationId: UUID,
         memberId: UUID,

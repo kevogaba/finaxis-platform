@@ -9,6 +9,7 @@ import com.finaxis.platform.jooq.tables.records.LoanApplicationRecord
 import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION
 import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION_STAGE
 import com.finaxis.platform.lending.application.LendingPage
+import com.finaxis.platform.lending.application.applications.LoanAcceptance
 import com.finaxis.platform.lending.application.applications.LoanApplication
 import com.finaxis.platform.lending.application.applications.LoanApplicationFilter
 import com.finaxis.platform.lending.application.applications.LoanApplicationStore
@@ -17,6 +18,7 @@ import com.finaxis.platform.lending.application.applications.LoanReviewStore
 import com.finaxis.platform.lending.application.applications.LoanSubmission
 import com.finaxis.platform.lending.application.applications.MadeOffer
 import com.finaxis.platform.lending.application.applications.NewLoanApplication
+import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
 import com.finaxis.platform.lending.domain.AppraisalFigures
 import com.finaxis.platform.lending.domain.LoanApplicationKind
@@ -228,6 +230,7 @@ class JooqLoanApplicationStore(
                 .set(LOAN_APPLICATION.APPROVAL_POLICY_ID, desired.submission?.approvalPolicyId)
                 .set(LOAN_APPLICATION.STATUS_REASON, desired.statusReason)
                 .set(reviewOf(desired.review))
+                .set(acceptanceOf(desired.acceptance))
         val reviewed =
             if (desired.review.appraisal == null) {
                 moved.setNull(LOAN_APPLICATION.APPRAISAL_FACTS_ENC)
@@ -395,6 +398,19 @@ class JooqLoanApplicationStore(
             row.offerDigest?.let {
                 MadeOffer(null, it, checkNotNull(row.offerExpiresOn))
             },
+        acceptance =
+            row.acceptanceMethod?.let { method ->
+                LoanAcceptance(
+                    method = AcceptanceMethod.valueOf(method),
+                    acceptedAt = checkNotNull(row.acceptedAt).toInstant(),
+                    recordedBy = checkNotNull(row.acceptanceRecordedBy),
+                    signedByMemberIds =
+                        row.signedByMemberIds
+                            .orEmpty()
+                            .filterNotNull()
+                            .toSet(),
+                )
+            },
         statusReason = row.statusReason,
         createdAt = checkNotNull(row.createdAt).toInstant(),
         rowVersion = checkNotNull(row.rowVersion),
@@ -406,3 +422,12 @@ class JooqLoanApplicationStore(
             listOf(LoanApplicationStatus.SUBMITTED.name, LoanApplicationStatus.IN_REVIEW.name)
     }
 }
+
+private fun acceptanceOf(acceptance: LoanAcceptance?) =
+    mapOf(
+        LOAN_APPLICATION.ACCEPTANCE_METHOD to acceptance?.method?.name,
+        LOAN_APPLICATION.ACCEPTED_AT to acceptance?.acceptedAt?.atOffset(ZoneOffset.UTC),
+        LOAN_APPLICATION.ACCEPTANCE_RECORDED_BY to acceptance?.recordedBy,
+        LOAN_APPLICATION.SIGNED_BY_MEMBER_IDS to
+            acceptance?.signedByMemberIds?.sorted()?.toTypedArray(),
+    )

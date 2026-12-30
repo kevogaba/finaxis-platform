@@ -322,9 +322,9 @@ and held by the administrators only: `loan_policy`, `loan_insider` and `core_cap
 `.view`, `.propose` (`MEDIUM`) and `.approve` (`HIGH`), all checked tenant-wide, and the codes that
 the stages of a policy ask for, `loan.view`, `loan_finances.view`, `loan.appraise`,
 `loan.recommend`, `loan.approve`, `loan.committee_approve`, `loan.board_approve` and
-`loan.disburse`, which no route checks until #609 to #612 use them. A society gives the committee
-and board codes to roles of its own. `docs/database/lending-erd.md` ("Permissions") lists each with
-its risk and views. The catalogue is now 233 codes, 232 `ACTIVE`.
+`loan.disburse`, which the stages of an application (#608), the reads of a loan (#609)
+and its payout (#610) check. A society gives the committee and board codes to roles of its own.
+`docs/database/lending-erd.md` ("Permissions") lists each with its risk and views. The catalogue is now 233 codes, 232 `ACTIVE`.
 
 `V139__loan_products.sql` (#605) adds `loan_product.view` (`LOW`, `47000000-…-018`), `.propose`
 (`MEDIUM`, `…019`) and `.approve` (`HIGH`, `…020`), `TENANT` scope, checked tenant-wide and held by

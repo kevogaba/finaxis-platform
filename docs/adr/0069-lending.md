@@ -450,12 +450,20 @@ an offset is not a decision to lend, so O2 does not cover it.
 ### N13. Payout and changes to a loan (#610, #615; settles W2, W5, D12)
 
 - A payout goes to a savings account, a bank, a mobile wallet or by cheque. **There is no cash
-  payout.** To savings it passes `MEMBER_PAYABLE` through a new port of `deposits`,
+  payout**, and staff cannot turn one that waits into cash: each `PayoutSource` says how its payouts
+  may be paid. To savings it passes `MEMBER_PAYABLE` through a new port of `deposits`,
   `SavingsCredits`, which refuses an account it is not mapped to, as a dividend's does.
 - **A payout that never arrives** is undone once: the disbursement and the interest since are taken
   back, the loan becomes `CANCELLED` if nothing else was paid out, and the application is `ACCEPTED`
   again. If the member has repaid something meanwhile, the return is refused until that is undone.
+  As built (#610): it is refused while it would take off more than is owed, so a part whose earlier
+  parts still cover what was repaid does come back. The same people may then pay again. Taking the
+  interest back is #612's, which makes that interest.
 - **Tranches.** Each is paid out by its own act, and makes a new schedule for the instalments left.
+  As built (#610): the first payout works the appraisal out again, and only the limits of the law
+  can refuse it then; a later one needs the member in good standing and nothing overdue on the
+  loan. The charges are worked out on the approved amount and taken once, by the first payout that
+  stands.
 - **A top-up or refinancing** is a new application that names the old loan. At payout the old loan
   is cleared from the new one first, in one transaction, through `MEMBER_PAYABLE`; the member gets
   the rest.

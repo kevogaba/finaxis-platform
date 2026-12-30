@@ -156,7 +156,9 @@ class PayoutController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "The payout is not PENDING, is in a batch, or changed since it was read",
+            description =
+                "The payout is not PENDING, is in a batch, changed since it was read, or is for " +
+                    "something never paid that way, such as a loan in cash",
         ),
     )
     fun chooseChannel(

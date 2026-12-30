@@ -409,6 +409,7 @@ class ApplicationRolePrivilegesTests(
                 "loan_application",
                 "loan_application_stage",
                 "loan_decision",
+                "loan_disbursement",
                 "loan_document",
                 "loan_insider",
                 "loan_product",

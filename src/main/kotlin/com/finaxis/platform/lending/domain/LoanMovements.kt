@@ -130,10 +130,26 @@ data class LoanParts(
 /** The source references that lending gives its own movements; no payment may use one. */
 object LoanReferences {
     private const val REVERSAL = "reversal:"
+    private const val PAYOUT = "payout:"
 
     /** Whether [reference] looks like one of these. */
     fun isReserved(reference: String): Boolean = reference.startsWith(REVERSAL)
 
     /** The undoing of the movement [movementId]. */
     fun reversalOf(movementId: UUID): String = "$REVERSAL$movementId"
+
+    /** The payout [disbursementId] of a loan. */
+    fun payout(disbursementId: UUID): String = "$PAYOUT$disbursementId"
+
+    /** The charge [chargeCode] that the payout [disbursementId] took. */
+    fun payoutCharge(
+        disbursementId: UUID,
+        chargeCode: String,
+    ): String = "${payout(disbursementId)}:$chargeCode"
+
+    /** The payout that [reference], made by [payout], names. */
+    fun payoutOf(reference: String): UUID {
+        require(reference.startsWith(PAYOUT)) { "The payout is of nothing that lending pays." }
+        return UUID.fromString(reference.removePrefix(PAYOUT))
+    }
 }

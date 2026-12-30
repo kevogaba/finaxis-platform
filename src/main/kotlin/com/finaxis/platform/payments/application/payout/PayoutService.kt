@@ -55,6 +55,12 @@ class PayoutService(
                 "A nominee is paid in cash or by cheque.",
             )
         }
+        if (!returns.allows(waiting, channel)) {
+            conflict(
+                PaymentErrors.PAYOUT_CHANNEL_NOT_ALLOWED,
+                "What this payout is for is never paid that way.",
+            )
+        }
         val after = payouts.chooseChannel(waiting, channel, actor.actorId)
         audit(PaymentAuditActions.PAYOUT_CHANNEL, actor, after)
         return after

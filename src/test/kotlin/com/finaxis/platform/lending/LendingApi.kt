@@ -26,6 +26,8 @@ internal class LendingApi(
     private val mockMvc: MockMvc,
     private val codec: ApiJsonCodec,
     private val authorities: Set<String>,
+    /** The branch a person of a tenant has selected; none unless a test posts to the ledger. */
+    private val branchOf: (UUID) -> UUID? = { null },
 ) {
     /** `POST` [path] as [person] of [organisation], under the idempotency key [key]. */
     fun post(
@@ -120,6 +122,7 @@ internal class LendingApi(
             keycloakSubject = "subject-$person",
             organisationId = organisation,
             membershipId = uuidV7(),
+            branchId = branchOf(organisation),
             email = "$person@lending.test",
             fullName = "Lending test",
             permissions = authorities,

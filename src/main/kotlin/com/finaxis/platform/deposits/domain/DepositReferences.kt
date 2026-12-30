@@ -19,6 +19,7 @@ object DepositReferences {
     private const val UNCLAIMED = "unclaimed:"
     private const val REFUND = "refund:"
     private const val OFFSET = "offset:"
+    private const val LOAN = "loan:"
     private const val LEAVER_INTEREST = "leaver-interest:"
 
     private val RESERVED =
@@ -35,6 +36,7 @@ object DepositReferences {
             REFUND,
             OFFSET,
             LEAVER_INTEREST,
+            LOAN,
         )
 
     /** Whether [reference] looks like one of these. */
@@ -66,6 +68,9 @@ object DepositReferences {
         allocationId: UUID,
         attempt: Long,
     ): String = "$DIVIDEND$allocationId:$attempt"
+
+    /** The payout [disbursementId] of a loan into savings. */
+    fun loan(disbursementId: UUID): String = "$LOAN$disbursementId"
 
     /** The withdrawal [withdrawalId] and its payout. */
     fun withdrawal(withdrawalId: UUID): String = "$WITHDRAWAL$withdrawalId"

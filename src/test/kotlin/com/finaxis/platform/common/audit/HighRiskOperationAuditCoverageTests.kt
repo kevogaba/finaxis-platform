@@ -328,10 +328,7 @@ class HighRiskOperationAuditCoverageTests(
          * its entry is deleted. The accounting entries had to reach empty before the
          * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> =
-            mapOf(
-                "loan.disburse" to "#612",
-            )
+        val pendingEnforcement: Map<String, String> = emptyMap()
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
@@ -349,12 +346,12 @@ class HighRiskOperationAuditCoverageTests(
          *
          * Raised to 4 by #606 for the decisions on a loan and its payout (`V138`): the owner's
          * administrators get every lending code with the module's first migration (ADR 0069).
-         * #610 discharges the three decisions and #612 the payout.
+         * #608 discharged the three decisions and #610 the payout, so the ceiling is back to 0.
          *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 1
+        const val MAXIMUM_PENDING_ENFORCEMENT = 0
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"
