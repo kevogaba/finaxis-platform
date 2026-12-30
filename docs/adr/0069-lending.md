@@ -417,10 +417,18 @@ and every posting of it is there.
   N12.
 - **Early repayment.** Money a person states for the loan above the next instalment makes a new
   schedule from that day: with fewer instalments (`REDUCE_TERM`) or lower ones
-  (`REDUCE_INSTALMENT`). Less than that only counts towards the next instalment.
+  (`REDUCE_INSTALMENT`). Less than that only counts towards the next instalment. As built (#611):
+  "the next instalment" is everything the schedule asks for up to the next due date or the end of
+  the month, whichever is later, because check-off sends the whole month's money at once. With one
+  instalment left there is no new schedule to make. `loan_movement.made_schedule_version` names
+  what the payment made.
 - **Clearance** is the principal, the interest up to yesterday, the charges due and an `AT_PAYOFF`
   charge. Interest for the time left is never asked, for a flat loan either. Paying it closes the
-  loan with nothing left and frees the pledges.
+  loan with nothing left and frees the pledges. As built (#611): the charge is asked only while at
+  least two instalments are still to come, once for each code, and comes with any payment of all
+  that is owed, also when that money does not cover the charge itself. Interest is cleared at the
+  currency's minor unit, and what rounding leaves is taken off the accrued interest. `accepts` is
+  never less than `expected`, or check-off could not send the last instalment.
 - **Undoing** a repayment gives back exactly its parts. It is refused once a later schedule exists,
   and when it closed the loan and the deposits can no longer be pledged again.
 
@@ -446,6 +454,11 @@ Staff ask and approve through `DepositOffsets` and `ShareOffsets`, which keep th
 notice the pack asks for and both officers. `lending` says how the amount divides, by N10's order,
 and moves the loan in the same transaction. The switches of those ports apply (ADR 0064, ADR 0068):
 an offset is not a decision to lend, so O2 does not cover it.
+
+As built (#611): `loan.offset` is needed at the loan's branch, beside the code of the account that
+pays, both to ask and to approve. The account has to be the borrower's own. The parts are worked out
+when it is approved, on what is owed then. Rejecting and withdrawing stay with the module that keeps
+the request. An approved offset is not undone.
 
 ### N13. Payout and changes to a loan (#610, #615; settles W2, W5, D12)
 
@@ -568,7 +581,7 @@ E8 makes the file. Every column has a source from the start.
 
 The epic planned eight migrations and sixteen tables. The points above add five tables (the insider
 register, core capital, an application's documents and its transition log, the opening lines) and
-two migrations (the messages of #617, the lines of #618), and no sub-issue.
+three migrations (the column of #611, the messages of #617, the lines of #618), and no sub-issue.
 
 | Sub-issue | Migration creates |
 | --- | --- |
@@ -577,14 +590,15 @@ two migrations (the messages of #617, the lines of #618), and no sub-issue.
 | #608 | `loan_application`, `loan_application_stage`, `loan_decision`, `loan_document`, `loan_application_transition_log` |
 | #609 | `loan_account`, `loan_schedule_line`, `loan_balance`, `loan_movement` |
 | #610 | `loan_disbursement` |
+| #611 | `loan_movement.made_schedule_version`, `loan.offset` |
 | #612 | `loan_accrual_run` |
 | #614 | `loan_adjustment` |
 | #615 | `loan_restructure`, the kinds of application that change a loan |
 | #617 | Default messages |
 | #618 | `loan_opening_line` |
 
-#605 refers to the policy, so **#606 is built before #605**. #607, #611, #613, #616 and #619 have
-no migration. The first number is `V138`; each is checked again when its branch is cut. Every
+#605 refers to the policy, so **#606 is built before #605**. #607, #613, #616 and #619 have no
+migration. The first number is `V138`; each is checked again when its branch is cut. Every
 migration only adds, and is safe on a tenant in use.
 
 ## Consequences

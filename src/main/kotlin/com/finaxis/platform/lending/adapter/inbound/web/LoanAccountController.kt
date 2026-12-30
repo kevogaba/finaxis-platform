@@ -4,6 +4,7 @@ import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanAccountResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanClearanceResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanDisbursementResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanInstalmentResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanMovementResponse
@@ -91,6 +92,26 @@ class LoanAccountController(
     fun get(
         @PathVariable("loan_id") id: UUID,
     ): LoanAccountResponse = loans.get(LendingCaller.tenant(), id).toResponse()
+
+    /** Reads what clears it. */
+    @GetMapping("/{loan_id}/clearance")
+    @Operation(
+        summary = "Read what clears a loan today",
+        description =
+            "Returns what the member pays today to be rid of the loan. Interest for the time " +
+                "that is left is never in it. Requires `loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The amount and its parts"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+        ApiResponse(responseCode = "409", description = "The loan is closed or cancelled"),
+    )
+    fun clearance(
+        @PathVariable("loan_id") id: UUID,
+    ): LoanClearanceResponse {
+        val (loan, clearance) = loans.clearance(LendingCaller.tenant(), id)
+        return clearance.toResponse(loan.id, loan.currencyCode)
+    }
 
     /** Reads its schedule. */
     @GetMapping("/{loan_id}/schedule")

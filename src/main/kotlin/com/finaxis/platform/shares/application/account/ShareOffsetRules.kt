@@ -2,11 +2,11 @@ package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
+import com.finaxis.platform.shares.ShareOffsetKind
 import com.finaxis.platform.shares.application.conflict
 import com.finaxis.platform.shares.application.invalid
 import com.finaxis.platform.shares.application.product.ShareTerms
 import com.finaxis.platform.shares.domain.ShareClass
-import com.finaxis.platform.shares.domain.ShareOffsetKind
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 

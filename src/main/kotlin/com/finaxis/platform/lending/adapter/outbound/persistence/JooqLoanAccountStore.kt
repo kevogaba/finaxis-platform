@@ -12,6 +12,7 @@ import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
+import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanStatus
 import com.finaxis.platform.lending.domain.RunningLoans
 import com.finaxis.platform.shares.MemberIndebtedness
@@ -146,6 +147,25 @@ class JooqLoanAccountStore(
             inDefault = loans.any { it.position.daysPastDue > 0 },
         )
     }
+
+    override fun repaymentBy(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): LoanMovement? =
+        dsl
+            .selectFrom(LOAN_MOVEMENT)
+            .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(organisationId))
+            .and(LOAN_MOVEMENT.JOURNAL_ENTRY_ID.eq(journalEntryId))
+            .and(LOAN_MOVEMENT.MOVEMENT_TYPE.eq(LoanMovementType.REPAYMENT.name))
+            .fetchOne(::toLoanMovement)
+
+    override fun runningVersions(organisationId: UUID): Set<UUID> =
+        dsl
+            .selectDistinct(LOAN_ACCOUNT.LOAN_PRODUCT_VERSION_ID)
+            .from(LOAN_ACCOUNT)
+            .where(LOAN_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(LOAN_ACCOUNT.STATUS.eq(LoanStatus.ACTIVE.name))
+            .fetchSet { checkNotNull(it.value1()) }
 
     override fun isIndebted(
         organisationId: UUID,

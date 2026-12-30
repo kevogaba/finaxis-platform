@@ -9,6 +9,7 @@ import com.finaxis.platform.deposits.application.account.DepositAccountErrors
 import com.finaxis.platform.deposits.application.account.DepositHold
 import com.finaxis.platform.deposits.application.account.DepositHoldStore
 import com.finaxis.platform.deposits.application.account.DepositRemovals
+import com.finaxis.platform.deposits.application.account.PaidLoan
 import com.finaxis.platform.deposits.application.conflict
 import com.finaxis.platform.deposits.application.invalid
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
@@ -111,7 +112,7 @@ class OffsetPayment(
                     today = today,
                     actorId = actorId,
                 ),
-                division.loanBranchId,
+                PaidLoan(offset.obligationReference, division.loanBranchId),
             )
         }
     }

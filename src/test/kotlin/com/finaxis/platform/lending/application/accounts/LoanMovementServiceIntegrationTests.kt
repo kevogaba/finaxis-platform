@@ -410,6 +410,7 @@ class LoanMovementServiceIntegrationTests(
                 .associateBy { it.name }
         val MOVED: Map<String, Long> =
             listOf("journal_entry", "loan_movement", "loan_balance", "audit_event")
-                .associateWith { 1L }
+                // The balance row is written twice: what is owed, and what of it is due.
+                .associateWith { if (it == "loan_balance") 2L else 1L }
     }
 }

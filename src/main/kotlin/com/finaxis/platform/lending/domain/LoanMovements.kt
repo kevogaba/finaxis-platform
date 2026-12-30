@@ -124,6 +124,14 @@ data class LoanParts(
                 if (fees.signum() != 0 || penalty.signum() != 0) add(LoanFact.FEES)
             }
 
+    /** The part that [fact] names, and nothing of the others. */
+    fun only(fact: LoanFact): LoanParts =
+        when (fact) {
+            LoanFact.PRINCIPAL -> LoanParts(principal = principal)
+            LoanFact.INTEREST -> LoanParts(interest = interest)
+            LoanFact.FEES -> LoanParts(fees = fees, penalty = penalty)
+        }
+
     override fun toString(): String = "LoanParts([redacted])"
 }
 
@@ -131,6 +139,11 @@ data class LoanParts(
 object LoanReferences {
     private const val REVERSAL = "reversal:"
     private const val PAYOUT = "payout:"
+    private const val PAYMENT = "payment:"
+    private const val OFFSET = "offset:"
+
+    /** What the name of every charge for clearing a loan early starts with, before a colon. */
+    const val PAYOFF = "payoff"
 
     /** Whether [reference] looks like one of these. */
     fun isReserved(reference: String): Boolean = reference.startsWith(REVERSAL)
@@ -146,6 +159,21 @@ object LoanReferences {
         disbursementId: UUID,
         chargeCode: String,
     ): String = "${payout(disbursementId)}:$chargeCode"
+
+    /** A repayment out of a receipt that payments calls [paymentReference]. */
+    fun payment(paymentReference: String): String = "$PAYMENT$paymentReference"
+
+    /** What the offset [offsetId] did as a whole, or the part [fact] of the loan that it paid. */
+    fun offset(
+        offsetId: UUID,
+        fact: LoanFact? = null,
+    ): String = "$OFFSET$offsetId" + fact?.let { ":${it.name}" }.orEmpty()
+
+    /** The charge [chargeCode] for clearing a loan early that the repayment [repayment] brought. */
+    fun payoffCharge(
+        chargeCode: String,
+        repayment: String,
+    ): String = "$PAYOFF:$chargeCode:$repayment"
 
     /** The payout that [reference], made by [payout], names. */
     fun payoutOf(reference: String): UUID {

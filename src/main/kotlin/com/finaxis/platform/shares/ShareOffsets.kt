@@ -1,7 +1,6 @@
 package com.finaxis.platform.shares
 
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
-import com.finaxis.platform.shares.domain.ShareOffsetKind
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -35,7 +34,20 @@ data class ShareOffsetDivision(
     val loanBranchId: UUID,
 )
 
-/** An approved offset; one receipt for each part of the loan it paid. */
+/** An offset that waits for its approval, for the module that divides it. */
+data class PendingShareOffset(
+    val shareOffsetId: UUID,
+    val memberId: UUID,
+    val loanReference: String,
+    val amount: BigDecimal,
+) {
+    override fun toString(): String = "PendingShareOffset(shareOffsetId=$shareOffsetId)"
+}
+
+/**
+ * An approved offset; one receipt for each part of the loan it paid: fees, then interest, then
+ * principal, without the parts that are zero.
+ */
 data class ShareOffsetResult(
     val shareOffsetId: UUID,
     val amount: BigDecimal,
@@ -53,6 +65,15 @@ data class ShareOffsetResult(
 interface ShareOffsets {
     /** Records [request] for a second person to decide, and returns its id. No share moves. */
     fun request(request: ShareOffsetRequest): UUID
+
+    /**
+     * The offset [shareOffsetId] while it waits, or null. It checks no permission, which [approve]
+     * does.
+     */
+    fun pending(
+        organisationId: UUID,
+        shareOffsetId: UUID,
+    ): PendingShareOffset?
 
     /**
      * Approves the pending offset [shareOffsetId], which takes the shares and pays the loan as

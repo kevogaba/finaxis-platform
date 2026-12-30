@@ -137,8 +137,11 @@ object LoanQuotes {
             )?.let { quote.copy(lines = it) }
     }
 
-    /** What [charge] comes to on a loan of [amount]: a percent is of what was asked for. */
-    private fun chargeOn(
+    /**
+     * What [charge] comes to on [amount]: a percent is of what was asked for, or of what is cleared
+     * early.
+     */
+    fun chargeOn(
         amount: BigDecimal,
         charge: LoanCharge,
         scale: Int,

@@ -12,6 +12,8 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.records.LoanProductVersionRecord
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
+import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
 import com.finaxis.platform.lending.LendingFixture.Tenant
 import com.finaxis.platform.lending.LoanApplicationFixture.Office
 import com.finaxis.platform.lending.application.accounts.AgreedLoan
@@ -29,6 +31,7 @@ import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -45,9 +48,11 @@ internal class LoanAccountFixture(
     val lending = applications.lending
     private val journals = JournalSchemaFixture(dsl)
 
-    /** An office whose periods around the business date are open. */
-    fun office(change: LoanProductVersionRecord.() -> Unit = {}): Office =
-        applications.office(change = change).also { openBooks(it.tenant) }
+    /** An office whose periods around the business date are open, under a pack that says [law]. */
+    fun office(
+        law: Map<String, String> = emptyMap(),
+        change: LoanProductVersionRecord.() -> Unit = {},
+    ): Office = applications.office(law = law, change = change).also { openBooks(it.tenant) }
 
     /** A loan of 12,000 in twelve instalments to [member], with nothing posted on it. */
     fun open(
@@ -140,6 +145,38 @@ internal class LoanAccountFixture(
         paidFrom =
             RepaymentSource.RECEIPT.takeIf { event.movement == LoanMovementType.REPAYMENT },
     )
+
+    /** Adds a charge of [amount] to [loan]. */
+    fun owe(
+        at: Office,
+        loan: LoanAccount,
+        amount: String,
+    ): LoanMovement =
+        move(at, loan, LoanPostingEvent.LOAN_CHARGE_DUE, LoanParts(fees = BigDecimal(amount)))
+
+    /** Gives [loan] the accrued interest [amount], as the daily run will leave it. */
+    fun earn(
+        loan: LoanAccount,
+        amount: String,
+    ) {
+        dsl
+            .update(LOAN_BALANCE)
+            .set(LOAN_BALANCE.INTEREST_ACCRUED, BigDecimal(amount))
+            .where(LOAN_BALANCE.LOAN_ACCOUNT_ID.eq(loan.id))
+            .execute()
+    }
+
+    /** Makes [date] the business date of [at]. */
+    fun moveTo(
+        at: Office,
+        date: LocalDate,
+    ) {
+        dsl
+            .update(BUSINESS_DATE)
+            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
+            .where(BUSINESS_DATE.ORGANISATION_ID.eq(at.tenant.id))
+            .execute()
+    }
 
     /** Undoes the movement [reference] of [loan] as [person]. */
     fun reverse(

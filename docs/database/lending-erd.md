@@ -395,7 +395,8 @@ APP, TENANT.
 | `source_reference` | `TEXT` | no | 1-200; `uq_loan_movement_source (organisation_id, source_reference, loan_account_id)` |
 | `paid_from` | `TEXT` | yes | `RECEIPT`, `DEPOSITS`, `SHARES`, `NEW_LOAN`; set exactly for `REPAYMENT` |
 | `clears_loan` | `BOOLEAN` | no | True for a repayment that closed the loan |
-| `schedule_version` | `INTEGER` | no | The running one after the movement |
+| `schedule_version` | `INTEGER` | no | The running one when it was made; before the schedule it made itself, if any |
+| `made_schedule_version` | `INTEGER` | yes | `V143`: the schedule an early repayment gave the loan; only for a `REPAYMENT` that does not clear it, and later than `schedule_version` |
 | `interest_adjustment` | Money | yes | What rounding or an undone payout took from or gave to the accrued interest beside `interest` |
 | `journal_entry_id` | `UUID` | no | FK(journal_entry); a run's journal serves many movements |
 | `reverses_movement_id` | `UUID` | yes | FK(loan_movement); set exactly for `REVERSAL`; unique |
@@ -552,7 +553,7 @@ rule). Each migration seeds its own with `kind`, `grant_scope` and view requirem
 | `…019` | `loan_product.propose` | `MUTATION`, `MEDIUM` | #605 |
 | `…020` | `loan_product.approve` | `MUTATION`, `HIGH` | #605 |
 | `…021` | `loan_application.capture` | `MUTATION`, `MEDIUM`; requires `loan.view` and `member.view` | #608 |
-| `…022` | `loan.offset` | `MUTATION`, `HIGH`; requires `loan.view` | #609, for #611 |
+| `…022` | `loan.offset` | `MUTATION`, `HIGH`; requires `loan.view` | #611 |
 | `…023` | `loan_waiver.request` | `MUTATION`, `MEDIUM`; requires `loan.view` | #614 |
 | `…024` | `loan_waiver.approve` | `MUTATION`, `HIGH`; requires `loan.view` | #614 |
 

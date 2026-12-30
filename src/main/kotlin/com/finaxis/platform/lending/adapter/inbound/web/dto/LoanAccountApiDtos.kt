@@ -146,7 +146,7 @@ internal fun LoanMovement.toResponse(currencyCode: String) =
         recordedBy = recordedBy,
     )
 
-private fun LoanParts.toResponse(currencyCode: String) =
+internal fun LoanParts.toResponse(currencyCode: String) =
     LoanPartsResponse(
         principal = principal.inCurrency(currencyCode),
         interest = interest.exactIn(currencyCode),

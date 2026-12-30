@@ -18,12 +18,12 @@ import com.finaxis.platform.jooq.tables.references.SHARE_OFFSET
 import com.finaxis.platform.shares.ShareAccountFixture
 import com.finaxis.platform.shares.ShareAccountFixture.Society
 import com.finaxis.platform.shares.ShareOffsetDivision
+import com.finaxis.platform.shares.ShareOffsetKind
 import com.finaxis.platform.shares.ShareOffsetRequest
 import com.finaxis.platform.shares.ShareOffsetResult
 import com.finaxis.platform.shares.ShareOffsets
 import com.finaxis.platform.shares.ShareProductFixture.PackFlags
 import com.finaxis.platform.shares.domain.ShareClass
-import com.finaxis.platform.shares.domain.ShareOffsetKind
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.jooq.DSLContext
 import org.jooq.impl.DSL

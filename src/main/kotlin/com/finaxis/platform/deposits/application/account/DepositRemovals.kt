@@ -54,13 +54,13 @@ class DepositRemovals(
         movement: DecidedMovement,
     ): DepositMovement = move(account, movement, movement.amount.negate(), post(account, movement))
 
-    /** Takes [movement] out of the locked [account] for a loan kept in [loanBranchId]. */
+    /** Takes [movement] out of the locked [account] to pay [loan]. */
     fun payLoan(
         account: DepositAccount,
         movement: DecidedMovement,
-        loanBranchId: UUID,
+        loan: PaidLoan,
     ): PostingReceipt {
-        val receipt = ledger.payLoan(posting(account, movement), loanBranchId)
+        val receipt = ledger.payLoan(posting(account, movement), loan)
         move(account, movement, movement.amount.negate(), receipt)
         return receipt
     }

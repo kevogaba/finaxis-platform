@@ -74,6 +74,29 @@ class LoanAccountSchemaIntegrationTests(
     }
 
     @Test
+    fun `only a repayment that leaves something owed makes a later schedule`() {
+        val setting = Setting()
+        listOf<LoanMovementRecord.() -> Unit>(
+            { madeScheduleVersion = 2 },
+            {
+                repayment(BigDecimal("-1"))
+                madeScheduleVersion = 1
+            },
+            {
+                repayment(BigDecimal("-1"))
+                clearsLoan = true
+                madeScheduleVersion = 2
+            },
+        ).forEach { change ->
+            assertRefused("chk_loan_movement_made_schedule") { movement(setting, change) }
+        }
+        movement(setting) {
+            repayment(BigDecimal("-1"))
+            madeScheduleVersion = 2
+        }
+    }
+
+    @Test
     fun `a movement says where it comes from and what it undid`() {
         val setting = Setting()
         val refusals =
