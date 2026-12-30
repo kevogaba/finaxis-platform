@@ -3,6 +3,7 @@ package com.finaxis.platform.lending.application.applications
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.invalid
 import com.finaxis.platform.lending.application.requireReason
+import com.finaxis.platform.lending.application.security.LoanSecurityChecks
 import com.finaxis.platform.lending.domain.AppraisalCheck
 import com.finaxis.platform.lending.domain.GivenDecision
 import com.finaxis.platform.lending.domain.LoanDecisionRules
@@ -24,6 +25,7 @@ class DecideLoanCommand(
 @Component
 class LoanDecisionChecks(
     private val submissions: LoanSubmissionChecks,
+    private val security: LoanSecurityChecks,
 ) {
     /** Requires [command] to be complete and to fit the open stage; returns its reason. */
     fun requireSound(
@@ -46,16 +48,19 @@ class LoanDecisionChecks(
         return if (needed || command.reason != null) requireReason(command.reason) else null
     }
 
-    /** Requires that a yes at the open stage is possible for the member. */
-    fun requireEligible(
-        standing: MemberStanding?,
+    /** Requires that the member may take a loan. */
+    fun requireEligible(standing: MemberStanding?) = submissions.requireEligible(standing)
+
+    /** Requires the security that the open stage confirms, for the loan as it is [quoted]. */
+    fun requireSecured(
         round: LoanReviewRound,
+        quoted: QuotedApplication,
     ) {
-        submissions.requireEligible(standing)
         if (round.open.type == RouteStageType.SECURITY_CONFIRMATION) {
-            conflict(
-                LoanApplicationErrors.SECURITY_PROVIDER_MISSING,
-                "Guarantors and collateral cannot be confirmed yet.",
+            security.requireMet(
+                round.application,
+                quoted.version.terms.security,
+                quoted.quote.principal,
             )
         }
     }

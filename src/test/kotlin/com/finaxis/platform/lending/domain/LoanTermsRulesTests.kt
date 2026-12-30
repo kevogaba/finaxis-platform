@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.domain
 
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.lending.SecurityKind
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.LocalDate

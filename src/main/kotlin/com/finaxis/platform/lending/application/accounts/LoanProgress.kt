@@ -1,9 +1,12 @@
 package com.finaxis.platform.lending.application.accounts
 
 import com.finaxis.platform.lending.LendingTenantLookup
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.product.LoanProductVersionStore
 import com.finaxis.platform.lending.application.requireBusinessDate
+import com.finaxis.platform.lending.application.security.LoanPledges
+import com.finaxis.platform.lending.application.security.PledgedLoan
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.LoanStatus
@@ -22,16 +25,44 @@ class LoanProgress(
     private val loans: LoanAccountStore,
     private val versions: LoanProductVersionStore,
     private val tenants: LendingTenantLookup,
+    private val pledges: LoanPledges,
 ) {
     /** The number of the next schedule of [loan]. */
     fun nextScheduleVersion(loan: LoanAccount): Int = progress.nextScheduleVersion(loan)
 
-    /** Closes [loan] on [on]. */
+    /** Closes [loan] on [on]; nothing is pledged for it any longer. */
     fun close(
         loan: LoanAccount,
         on: LocalDate,
         actorId: UUID,
-    ) = progress.close(loan, on, actorId)
+    ) {
+        progress.close(loan, on, actorId)
+        pledges.lowerTo(PledgedLoan.of(loan), BigDecimal.ZERO, actorId)
+    }
+
+    /**
+     * Keeps as much of the borrower's deposits pledged as [loan] still needs (N11): frees what is
+     * too much, and [again] pledges as much as there is, after a repayment was undone or paid out
+     * of the pledged deposits themselves. What is missing then never stops it: a cheque that
+     * bounced has to be recorded either way.
+     */
+    fun secure(
+        loan: LoanAccount,
+        again: Boolean,
+        actorId: UUID,
+    ) {
+        val terms = checkNotNull(versions.find(loan.organisationId, loan.productVersionId)).terms
+        val asked = terms.security.firstOrNull { it.kind == SecurityKind.DEPOSITS } ?: return
+        val left = loan.terms.approvedPrincipal - progress.repaidPrincipal(loan)
+        val cover =
+            LoanPledges.coverOf(
+                left.max(BigDecimal.ZERO),
+                asked.coverPercent,
+                loan.currencyCode,
+            )
+        if (again) pledges.raiseTo(PledgedLoan.of(loan), cover, actorId)
+        pledges.lowerTo(PledgedLoan.of(loan), cover, actorId)
+    }
 
     /** Works out what is due on the loan as it is now, on [today], and keeps it. */
     fun refresh(

@@ -12,9 +12,10 @@
  * {@code deposits}, or to a payout. #611 takes the repayments: from receipts, as the provider of
  * what a member owes on loans, and from the borrower's own deposits or shares through the ports of
  * those modules. #612 works out and posts what every loan earned each day and charges what falls
- * due with an instalment. The base package is what other modules may use: {@code iam} implements
- * {@code LendingPermissionGuard} and {@code lifecycle} implements {@code LendingTenantLookup}
- * there, and this module depends on neither.
+ * due with an instalment. #613 asks whether the security a loan needs is there and pledges the
+ * borrower's own deposits for it. The base package is what other modules may use: {@code iam}
+ * implements {@code LendingPermissionGuard} and {@code lifecycle} implements {@code
+ * LendingTenantLookup} there, and this module depends on neither.
  *
  * <p>BIAN: Consumer Loan (adapted), Loan (adapted). See
  * docs/architecture/bian-service-landscape.md.

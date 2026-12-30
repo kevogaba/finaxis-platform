@@ -1,11 +1,11 @@
 package com.finaxis.platform.lending.adapter.outbound.persistence
 
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.domain.AppraisalRule
 import com.finaxis.platform.lending.domain.AppraisalRuleType
 import com.finaxis.platform.lending.domain.ChargeBasis
 import com.finaxis.platform.lending.domain.PenaltyBase
 import com.finaxis.platform.lending.domain.PenaltyRule
-import com.finaxis.platform.lending.domain.SecurityKind
 import com.finaxis.platform.lending.domain.SecurityRequirement
 import org.jooq.JSONB
 

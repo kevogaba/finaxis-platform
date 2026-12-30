@@ -70,7 +70,7 @@ class LoanScheduleDatesTests {
     fun `each period starts when the one before ends`() {
         val periods = DueDates.of(repayment(RepaymentFrequency.MONTHLY), day("2027-01-31"), 24)
         assertEquals(day("2027-01-31"), periods.first().from)
-        periods.zipWithNext { one, next -> assertEquals(one.dueOn, next.from) }
+        assertEquals(periods.dropLast(1).map { it.dueOn }, periods.drop(1).map { it.from })
     }
 
     @Test

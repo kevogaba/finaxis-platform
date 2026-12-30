@@ -3,12 +3,16 @@ package com.finaxis.platform.lending.application.applications
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.lending.LendingTenantLookup
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.application.LendingAuditCommands
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.invalid
 import com.finaxis.platform.lending.application.product.LoanProductVersionStore
 import com.finaxis.platform.lending.application.query.LendingActor
 import com.finaxis.platform.lending.application.requireBusinessDate
+import com.finaxis.platform.lending.application.security.LoanPledges
+import com.finaxis.platform.lending.application.security.LoanSecurityChecks
+import com.finaxis.platform.lending.application.security.PledgedLoan
 import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.LendingAuditActions
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
@@ -33,12 +37,15 @@ class AcceptLoanCommand(
 
 /** Whether an offer can be accepted, and by whom (ADR 0069 N4). */
 @Component
+@Suppress("LongParameterList") // Everything an acceptance depends on is asked again here.
 class LoanAcceptanceChecks(
     private val submissions: LoanSubmissionChecks,
     private val standings: MemberStandings,
     private val mandates: MemberMandates,
     private val versions: LoanProductVersionStore,
     private val reviews: LoanReviewStore,
+    private val security: LoanSecurityChecks,
+    private val pledges: LoanPledges,
     private val tenants: LendingTenantLookup,
 ) {
     /** Requires an offer that still stands and that a signed agreement may accept. */
@@ -59,8 +66,25 @@ class LoanAcceptanceChecks(
         val today = tenants.requireBusinessDate(application.organisationId, lock = true)
         requireOpen(application, today)
         requireSigned(application, signedBy)
+    }
+
+    /**
+     * Requires the security the offer of [application] names, and pledges the member's deposits
+     * for the part that they cover (N11). An amount that is pledged can back no second loan.
+     */
+    fun secure(
+        application: LoanApplication,
+        actorId: UUID,
+    ) {
         // Reading the offer also checks that it is the one that was made.
-        checkNotNull(reviews.offer(application)) { "An offered loan has no offer." }
+        val offer = checkNotNull(reviews.offer(application)) { "An offered loan has no offer." }
+        val principal = offer.amounts.principal
+        security.requireMet(application, offer.terms.security, principal)
+        offer.terms.security.firstOrNull { it.kind == SecurityKind.DEPOSITS }?.let {
+            val cover = LoanPledges.coverOf(principal, it.coverPercent, application.currencyCode)
+            val missing = pledges.raiseTo(PledgedLoan.of(application), cover, actorId)
+            check(missing.signum() == 0) { "The deposits changed while they were pledged." }
+        }
     }
 
     private fun requireOpen(
@@ -140,6 +164,7 @@ class LoanAcceptanceService(
         checks.holdMember(seen)
         val offered = access.lock(actor, command.target, OFFERED)
         checks.requireAcceptable(offered, command.signedBy)
+        checks.secure(offered, actor.actorId)
         val agreement =
             documents.insert(offered, LoanDocumentType.AGREEMENT, stored, actor.actorId)
         val accepted =

@@ -102,9 +102,10 @@ class LoanDecisionJudge(
         amount: BigDecimal,
     ): AppraisalResult? {
         val round = review.round
-        checks.requireEligible(review.standing, round)
+        checks.requireEligible(review.standing)
         val quoted = quotes.of(round.application, amount, review.today)
         val principal = quoted.quote.principal
+        checks.requireSecured(round, quoted)
         if (round.open.type == RouteStageType.APPRAISAL) {
             return appraiser
                 .appraise(round.application, quoted, review.today)

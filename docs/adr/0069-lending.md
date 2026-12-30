@@ -226,7 +226,8 @@ of #619.
   the security. That is what GN 675 reg 31 asks for. It is an answer of the API, not a file: #528
   renders files. It lapses after the product's `offer_days`.
 - A withdrawal is possible until the offer is accepted, so an offer the member turns down is
-  withdrawn (#608).
+  withdrawn (#608). As built (#613): an accepted loan of which nothing was paid out can be given up
+  too, or its deposits would stay pledged for good.
 - **Acceptance** (O5) uploads the agreement the member signed, with who signed for a member that is
   not a person, judged by their mandate. The deposits are pledged in the same transaction (N11).
 - The pack's `loan_decision_days` gives each submitted application a date by which the member must
@@ -437,8 +438,9 @@ and every posting of it is there.
   that is owed, also when that money does not cover the charge itself. Interest is cleared at the
   currency's minor unit, and what rounding leaves is taken off the accrued interest. `accepts` is
   never less than `expected`, or check-off could not send the last instalment.
-- **Undoing** a repayment gives back exactly its parts. It is refused once a later schedule exists,
-  and when it closed the loan and the deposits can no longer be pledged again.
+- **Undoing** a repayment gives back exactly its parts. It is refused once a later schedule exists.
+  As built (#613): it is never refused because the deposits cannot be pledged again, for a cheque
+  that bounced has to be recorded either way. What there still is of them is pledged again.
 
 ### N11. Security (#613; settles D13)
 
@@ -454,7 +456,17 @@ and every posting of it is there.
   in one call and kept for the loan. A pledge's reference is used once in the tenant, so each
   account has its own: the application's id, a colon and the account's id. Each repayment lowers
   them to the cover of what is still owed, the last placed first. They are freed when the loan
-  closes or the offer lapses.
+  closes.
+- As built (#613): the cover is worked out from the approved principal less what was repaid, so a
+  loan paid out in parts stays covered for the parts to come, and it is rounded up. The security is
+  asked for at the stage and again at acceptance, where `lending.security_not_met` names what is
+  missing. `GET /api/v1/loan-applications/{id}/security` tells where each kind stands, without an
+  amount. Deposits pledged for a loan may pay that very loan (N12). An accepted loan of which
+  nothing was paid out can be given up (N4), which frees the deposits. Nothing more is pledged of a
+  member who is leaving, and what is pledged stays.
+  An offset takes the free money of its account first and frees no more of the pledge than it
+  needs. The cover of what is still owed is then made up from the member's other deposits, as far
+  as they reach.
 
 ### N12. Paying a loan from deposits or shares (#611; O6)
 

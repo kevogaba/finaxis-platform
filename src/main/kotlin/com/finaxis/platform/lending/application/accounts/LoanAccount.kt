@@ -248,6 +248,9 @@ interface LoanProgressStore {
     /** The number of the next schedule: one more than any that [loan] ever had. */
     fun nextScheduleVersion(loan: LoanAccount): Int
 
+    /** The principal that repayments of [loan] paid, without those that were undone. */
+    fun repaidPrincipal(loan: LoanAccount): BigDecimal
+
     /** Whether a repayment or waiver under the schedule [version] of [loan] still stands. */
     fun isSettledUnder(
         loan: LoanAccount,

@@ -42,12 +42,18 @@ internal class LoanPayoutFixture(
         val approver: UUID,
     )
 
-    /** An office with open books; [bylaws] and [change] are the ones of [LoanReviewFixture]. */
+    /** An office with open books; all it is told is told to [LoanReviewFixture]. */
     fun office(
         bylaws: Map<String, Any> = emptyMap(),
+        law: Map<String, String> = emptyMap(),
         change: LoanProductVersionRecord.() -> Unit = {},
     ): Office =
-        reviews.office(bylaws = bylaws, change = change).also { accounts.openBooks(it.tenant) }
+        reviews
+            .office(
+                bylaws = bylaws,
+                law = law,
+                change = change,
+            ).also { accounts.openBooks(it.tenant) }
 
     /** Charges each loan of [at] what [change] says; at first 1 % held back as a fee. */
     fun charge(

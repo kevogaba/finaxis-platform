@@ -3,6 +3,7 @@ package com.finaxis.platform.architecture
 import com.finaxis.platform.accounting.AppropriatedFund
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerMovement
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementPurpose
 import com.finaxis.platform.member.AcknowledgementStatus
@@ -167,6 +168,8 @@ class HexagonalArchitectureTest {
                     .or(JavaClass.Predicates.equivalentTo(DividendPayoutRoute::class.java))
                     // And why shares pay a loan, published with `ShareOffsets` (#611).
                     .or(JavaClass.Predicates.equivalentTo(ShareOffsetKind::class.java))
+                    // And what may secure a loan, published with `LoanSecurity` (#613).
+                    .or(JavaClass.Predicates.equivalentTo(SecurityKind::class.java))
                     // And a line of a member's statement, published by accounting with the
                     // statement contract (#439).
                     .or(JavaClass.Predicates.equivalentTo(SubledgerMovement::class.java))

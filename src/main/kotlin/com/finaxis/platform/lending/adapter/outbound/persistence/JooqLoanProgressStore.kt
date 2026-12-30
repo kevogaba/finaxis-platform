@@ -132,6 +132,25 @@ class JooqLoanProgressStore(
             )
     }
 
+    override fun repaidPrincipal(loan: LoanAccount): BigDecimal {
+        val undone = LOAN_MOVEMENT.`as`("undone")
+        return dsl
+            .select(DSL.coalesce(DSL.sum(LOAN_MOVEMENT.PRINCIPAL), BigDecimal.ZERO))
+            .from(LOAN_MOVEMENT)
+            .leftJoin(undone)
+            .on(undone.ORGANISATION_ID.eq(LOAN_MOVEMENT.ORGANISATION_ID))
+            .and(undone.ID.eq(LOAN_MOVEMENT.REVERSES_MOVEMENT_ID))
+            .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(loan.organisationId))
+            .and(LOAN_MOVEMENT.LOAN_ACCOUNT_ID.eq(loan.id))
+            .and(
+                DSL
+                    .coalesce(undone.MOVEMENT_TYPE, LOAN_MOVEMENT.MOVEMENT_TYPE)
+                    .eq(LoanMovementType.REPAYMENT.name),
+            ).fetchSingle()
+            .value1()
+            .negate()
+    }
+
     private fun changeLoan(
         loan: LoanAccount,
         from: LoanStatus,

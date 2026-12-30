@@ -73,6 +73,9 @@ enum class LoanApplicationTransition {
     /** The applicant accepts the offer. */
     ACCEPT,
 
+    /** The applicant does not want the loan after all, and nothing of it was paid out. */
+    WITHDRAW_ACCEPTED,
+
     /** The first money goes to the member. */
     DISBURSE,
 
@@ -166,6 +169,11 @@ object LoanApplicationLifecycle {
                     LoanApplicationTransition.ACCEPT,
                     LoanApplicationStatus.OFFERED,
                     LoanApplicationStatus.ACCEPTED,
+                ),
+                move(
+                    LoanApplicationTransition.WITHDRAW_ACCEPTED,
+                    LoanApplicationStatus.ACCEPTED,
+                    LoanApplicationStatus.WITHDRAWN,
                 ),
                 move(
                     LoanApplicationTransition.DISBURSE,

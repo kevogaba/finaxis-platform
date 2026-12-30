@@ -791,6 +791,15 @@ pack's limit on a delinquent loan (`delinquent_interest_capped`, `loan_delinquen
 port `LoanAccrualSuspension` (`MANDATORY`) stops and resumes a loan's interest; it checks no
 permission, and whoever classifies loans calls it. `LoanInterestCloseCheck` makes a period wait for
 its last day.
+#613 built the security, with no migration: the port `LoanSecurity` (base package) has one bean for
+each `SecurityKind`, asked at the `SECURITY_CONFIRMATION` stage and again at acceptance
+(`LoanSecurityChecks`); a kind nobody provides leaves the application waiting
+(`lending.security_provider_missing`), as guarantors and collateral do until E6B. `LoanPledges` is
+the one caller of `DepositHolds`: it pledges the borrower's own deposits when the offer is accepted
+(BOSA first, a reference for each account), `LoanProgress.secure` lowers them as principal is
+repaid, and the close or giving an accepted loan up (`WITHDRAW_ACCEPTED`) frees them. Undoing a
+repayment pledges again what there still is and never fails for want of it. `GET
+.../{id}/security` tells where each kind stands.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

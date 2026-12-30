@@ -10,6 +10,8 @@ import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.PostedLoanMovement
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.product.LoanProductVersionStore
+import com.finaxis.platform.lending.application.security.LoanPledges
+import com.finaxis.platform.lending.application.security.PledgedLoan
 import com.finaxis.platform.lending.domain.LoanFact
 import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.RepaymentSource
@@ -55,6 +57,8 @@ data class PendingLoanOffset(
     val memberId: UUID,
     val loanReference: String,
     val amount: BigDecimal,
+    /** The deposit account that shall pay; null for shares, which are never pledged. */
+    val depositAccountId: UUID? = null,
 ) {
     override fun toString(): String = "PendingLoanOffset(id=$id)"
 }
@@ -69,6 +73,7 @@ class LoanOffsetSources(
     private val shares: ShareOffsets,
     private val versions: LoanProductVersionStore,
     private val mappingSets: AccountMappingSets,
+    private val pledges: LoanPledges,
 ) {
     /** Hands the wish [command] of [actorId] about [loan] on; returns the request's id. */
     fun ask(
@@ -99,6 +104,7 @@ class LoanOffsetSources(
                 amount = command.amount,
                 noticeGivenOn = command.noticeGivenOn,
                 reason = command.reason,
+                pledgeReference = PledgedLoan.of(loan).referenceOn(command.account.accountId),
             ),
         )
 
@@ -114,6 +120,7 @@ class LoanOffsetSources(
                 it.memberId,
                 it.obligationReference,
                 it.amount,
+                it.depositAccountId,
             )
         } ?: shares.pending(organisationId, id)?.let {
             PendingLoanOffset(
@@ -133,6 +140,7 @@ class LoanOffsetSources(
         actorId: UUID,
     ): List<OffsetPart> {
         val fees = parts.amountOf(LoanFact.FEES)
+        pending.depositAccountId?.let { pledges.lockWith(PledgedLoan.of(loan), it) }
         val (order, receipts) =
             if (pending.source == RepaymentSource.DEPOSITS) {
                 BY_DEPOSITS to
@@ -146,6 +154,7 @@ class LoanOffsetSources(
                                 parts.interest,
                                 fees,
                                 loan.branchId,
+                                pending.depositAccountId?.let(PledgedLoan.of(loan)::referenceOn),
                             ),
                         ).receipts
             } else {

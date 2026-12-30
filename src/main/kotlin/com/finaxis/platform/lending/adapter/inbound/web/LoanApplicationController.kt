@@ -323,9 +323,10 @@ class LoanApplicationController(
     @Operation(
         summary = "Withdraw a loan application",
         description =
-            "Ends a draft, an application that is not decided yet or an offer, because the " +
-                "applicant asks so. Requires a reason and `loan_application.capture` at its " +
-                "branch.",
+            "Ends a draft, an application that is not decided yet, an offer, or an accepted " +
+                "loan of which nothing is paid out, because the applicant asks so. What was " +
+                "pledged for it is free again. Requires a reason and `loan_application.capture` " +
+                "at its branch.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",

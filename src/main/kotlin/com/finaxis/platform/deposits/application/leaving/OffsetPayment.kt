@@ -29,7 +29,7 @@ import java.util.UUID
 
 /**
  * What an offset may take from an account, and the taking (#600). What the member pledged for the
- * very loan that is paid counts as free, and is freed by what the offset takes; what is held for
+ * very loan that is paid counts as free, and is freed as the offset takes it; what is held for
  * anything else stays.
  */
 @Component
@@ -60,10 +60,10 @@ class OffsetPayment(
         }
     }
 
-    /** Requires that the locked [account] can pay [amount] of the loan [obligationReference]. */
+    /** Requires that the locked [account] can pay [amount] of the loan [pledgeReference] backs. */
     fun requirePayable(
         account: DepositAccount,
-        obligationReference: String,
+        pledgeReference: String,
         amount: BigDecimal,
     ) {
         if (account.status !in PAYING) {
@@ -78,7 +78,7 @@ class OffsetPayment(
                 "The term of the account runs; end it first.",
             )
         }
-        val free = account.available + pledged(account, obligationReference).sumOf { it.amount }
+        val free = account.available + pledged(account, pledgeReference).sumOf { it.amount }
         if (amount > free) {
             conflict(
                 DepositAccountErrors.BALANCE_INSUFFICIENT,
@@ -98,8 +98,15 @@ class OffsetPayment(
         requireDivided(offset, division)
         val account =
             checkNotNull(holds.lockAccount(offset.organisationId, offset.depositAccountId))
-        requirePayable(account, offset.obligationReference, offset.amount)
-        free(account, offset, actorId)
+        val pledgeReference = division.pledgeReference ?: offset.obligationReference
+        requirePayable(account, pledgeReference, offset.amount)
+        val freed =
+            if (division.pledgeReference == null) {
+                offset.amount
+            } else {
+                (offset.amount - account.available).max(BigDecimal.ZERO)
+            }
+        free(account, pledgeReference, freed, actorId)
         val events = FamilyPolicy.of(account.family).offsetEvents
         return division.parts().filterValues { it.signum() > 0 }.map { (part, amount) ->
             removals.payLoan(
@@ -152,14 +159,15 @@ class OffsetPayment(
         }
     }
 
-    /** Lowers what is pledged for the loan by what the offset pays of it. */
+    /** Lowers what is pledged for the loan by [amount]. */
     private fun free(
         account: DepositAccount,
-        offset: DepositOffset,
+        pledgeReference: String,
+        amount: BigDecimal,
         actorId: UUID,
     ) {
-        var left = offset.amount
-        pledged(account, offset.obligationReference).forEach { hold ->
+        var left = amount
+        pledged(account, pledgeReference).forEach { hold ->
             val freed = left.min(hold.amount)
             left -= freed
             if (freed.compareTo(hold.amount) == 0) {
@@ -172,10 +180,10 @@ class OffsetPayment(
 
     private fun pledged(
         account: DepositAccount,
-        obligationReference: String,
+        pledgeReference: String,
     ): List<DepositHold> =
         PLEDGES
-            .mapNotNull { holds.activePledge(account.organisationId, it, obligationReference) }
+            .mapNotNull { holds.activePledge(account.organisationId, it, pledgeReference) }
             .filter { it.depositAccountId == account.id }
 
     private companion object {
