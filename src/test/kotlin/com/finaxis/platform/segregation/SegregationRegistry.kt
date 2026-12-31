@@ -489,6 +489,7 @@ object SegregationRegistry {
             "{loan_application_id}" to resource(ResourceKind.LOAN_APPLICATION),
             "{loan_document_id}" to resource(ResourceKind.LOAN_DOCUMENT),
             "{loan_id}" to resource(ResourceKind.LOAN),
+            "{offset_id}" to resource(ResourceKind.SAVINGS_OFFSET),
             "{core_capital_figure_id}" to resource(ResourceKind.CORE_CAPITAL_FIGURE),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
@@ -721,6 +722,8 @@ object SegregationRegistry {
             "ProposeMemberChangeRequest|amended_employments[].employment_id" to KEPT_ENTRY,
             "ProposeMemberChangeRequest|amended_employments[].employment.employer_id" to
                 "looked up as employments[].employer_id is, which the sample probes",
+            "AskLoanOffsetRequest|approving_officers[]" to
+                "of shares only; LoanOffsetApiIntegrationTests refuses who is not of the staff",
             "TransferSavingsRequest|signed_by[]" to SIGNED_BY,
             "WithdrawSavingsRequest|signed_by[]" to SIGNED_BY,
             "PayWithdrawalNoticeRequest|signed_by[]" to SIGNED_BY,

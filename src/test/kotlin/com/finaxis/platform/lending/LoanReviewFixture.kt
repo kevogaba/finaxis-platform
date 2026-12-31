@@ -42,7 +42,7 @@ internal class LoanReviewFixture(
         bylaws: Map<String, Any> = emptyMap(),
         change: LoanProductVersionRecord.() -> Unit = {},
     ): Office {
-        val at = offices.office(stages, change)
+        val at = offices.office(stages, change = change)
         offices.products.approveBylaws(at.tenant, bylaws)
         coreCapital(at.tenant, capital)
         return at

@@ -64,4 +64,7 @@ object LendingPermissions {
 
     /** Hold and release a loan's payout (#610). */
     const val LOAN_DISBURSE = "loan.disburse"
+
+    /** Ask to pay a loan from the member's deposits or shares, and approve another's request. */
+    const val LOAN_OFFSET = "loan.offset"
 }

@@ -61,6 +61,7 @@ internal fun toLoanAccount(row: Record2<LoanAccountRecord, LoanBalanceRecord>): 
                         penalty = checkNotNull(balance.penaltyDue),
                     ),
                 scheduledPaid = checkNotNull(balance.scheduledPaid),
+                scheduledPrincipalPaid = checkNotNull(balance.scheduledPrincipalPaid),
                 principalDue = checkNotNull(balance.principalDue),
                 interestDue = checkNotNull(balance.interestDue),
                 pastDueSince = balance.pastDueSince,
@@ -89,6 +90,9 @@ internal fun toLoanMovement(row: LoanMovementRecord) =
         interestAdjustment = row.interestAdjustment,
         journalEntryId = checkNotNull(row.journalEntryId),
         reversesMovementId = row.reversesMovementId,
+        clearsLoan = checkNotNull(row.clearsLoan),
+        scheduleVersion = checkNotNull(row.scheduleVersion),
+        madeScheduleVersion = row.madeScheduleVersion,
         recordedAt = checkNotNull(row.createdAt).toInstant(),
         recordedBy = row.createdBy,
     )

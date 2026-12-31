@@ -770,8 +770,17 @@ It goes to savings through the port `SavingsCredits` (`deposits`' base package, 
 how a dividend gets there) or to a payout, never as cash. `LoanPayoutReturns` is the
 `PayoutSource`: a payout that never arrived is reversed whole, and the application is `ACCEPTED`
 again when nothing else of the loan stands. **No other movement of a loan uses the reference prefix
-`payout:`.** `GET /api/v1/loans/{id}/disbursements` lists them. No interest is worked out yet
-(#612).
+`payout:`.** `GET /api/v1/loans/{id}/disbursements` lists them.
+#611 built the repayments (`V143`): `LoanObligations` (the `ObligationProvider` of type `LOAN`) is
+the only way money comes in. **`LoanDues` is the one place that works out what is due and since
+when**, from the running schedule and what was settled, never stored; `LoanRepaymentRules` divides a
+payment in the product's order, tells what clears the loan (`GET /api/v1/loans/{id}/clearance`) and
+makes the new schedule of an early repayment, which only undoing that repayment takes back.
+`LoanMovementService` is told the plan and never works one out. `POST /api/v1/loans/{id}/offsets` and
+`.../offsets/{offset_id}/approve` (`LoanOffsetService`, `loan.offset` at the loan's branch and the
+code of the account that pays, `SERIALIZABLE`) pay a loan from the borrower's deposits or shares
+through `DepositOffsets` and `ShareOffsets`, whose modules keep the request, the notice and the second
+person. No interest is worked out yet (#612).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2562,6 +2571,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `loan_disbursement`, one payout of a loan (`PAID` or `RETURNED`), what was held back from it and
   the one way it went: a savings account or a payout. The application role holds `SELECT, INSERT`
   and a column-level `UPDATE` of the status, the day it came back and the stamps.
+- `V143__loan_repayments.sql` — **one column, one CHECK, one permission, no trigger** (#611, ADR 0069
+  N10, N12): `loan_movement.made_schedule_version`, the schedule an early repayment gave the loan.
+  `loan.offset` (`HIGH`, `47000000-…-022`, requires `loan.view`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 238 codes, 237 `ACTIVE`.
+  `LoanOffsetPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2715,6 +2729,7 @@ permissions).
 `V140` is the loan applications, their route, decisions and files (five tables, one permission).
 `V141` is the loan accounts, their schedules, movements and balances (four tables).
 `V142` is the payouts of loans (one table).
+`V143` is the repayments of loans (one column, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

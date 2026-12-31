@@ -27,6 +27,12 @@ data class DepositPosting(
     override fun toString(): String = "DepositPosting(event=$event)"
 }
 
+/** The loan that an offset pays: the lender's [reference] of it and the branch that keeps it. */
+data class PaidLoan(
+    val reference: String,
+    val branchId: UUID,
+)
+
 /** An [amount] that moves between two accounts, posted once for [transferId]. */
 data class TransferPosting(
     val transferId: UUID,
@@ -173,12 +179,12 @@ class DepositLedgerPosting(
     }
 
     /**
-     * Posts [posted], which pays a loan kept in [loanBranchId]: what leaves the account and what
-     * the loan receives are two facts, each in its own branch, as [transfer] does.
+     * Posts [posted], which pays [loan]: what leaves the account and what the loan receives are
+     * two facts, each in its own branch and under its own name, as [transfer] does.
      */
     fun payLoan(
         posted: DepositPosting,
-        loanBranchId: UUID,
+        loan: PaidLoan,
     ): PostingReceipt {
         val account = posted.account
         val amount = MonetaryAmount(posted.amount, account.currencyCode)
@@ -205,7 +211,12 @@ class DepositLedgerPosting(
                                     positionReference = account.accountNumber,
                                     branchId = account.branchId,
                                 ),
-                                FinancialFact(IN_FACT, amount, branchId = loanBranchId),
+                                FinancialFact(
+                                    IN_FACT,
+                                    amount,
+                                    positionReference = loan.reference,
+                                    branchId = loan.branchId,
+                                ),
                             ),
                         productClass = account.productType.name,
                         mappingSetId = posted.mappingSetId,

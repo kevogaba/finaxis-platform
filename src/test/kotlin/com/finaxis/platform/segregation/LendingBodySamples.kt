@@ -68,6 +68,16 @@ object LendingBodySamples {
             "DecideLoanRequest" to
                 """{"row_version": 0, "outcome": "CONFIRM", "no_interest_declared": true}""",
             "PayOutLoanRequest" to """{"row_version": 0, "channel": "BANK"}""",
+            "AskLoanOffsetRequest" to
+                """
+                {
+                  "payer": "DEPOSITS",
+                  "account_id": "{{SAVINGS_ACCOUNT}}",
+                  "amount": "1.00",
+                  "notice_given_on": "{{TODAY}}",
+                  "reason": "Segregation"
+                }
+                """.trimIndent(),
             "WithdrawLoanApplicationRequest" to
                 """{"row_version": 0, "reason": "Segregation"}""",
             "EndLoanInsiderRequest" to """{"ends_on": "{{TODAY}}"}""",

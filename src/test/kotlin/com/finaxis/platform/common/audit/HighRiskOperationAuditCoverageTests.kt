@@ -477,6 +477,7 @@ class HighRiskOperationAuditCoverageTests(
                 "loan.committee_approve" to "loan.committee_approve",
                 "loan.board_approve" to "loan.board_approve",
                 "loan.disburse" to "loan.disburse",
+                "loan.offset" to "loan.offset",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
                 "share_transfer.approve" to "share_transfer.approve",

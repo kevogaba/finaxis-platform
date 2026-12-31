@@ -1,8 +1,8 @@
 package com.finaxis.platform.shares.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.shares.ShareOffsetKind
 import com.finaxis.platform.shares.application.account.ShareOffset
-import com.finaxis.platform.shares.domain.ShareOffsetKind
 import com.finaxis.platform.shares.domain.ShareRequestStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank

@@ -92,10 +92,11 @@ class CheckoffPlanner(
         }
     }
 
-    /** Never more than the obligation takes, or the rest would only be held for the member. */
+    /** Never more than the obligation takes in the month, or the rest would only be held. */
     private fun expectationOf(open: OpenObligation): CheckoffExpectation? {
         val obligation = open.obligation
-        val amount = obligation.accepts?.min(obligation.expected) ?: obligation.expected
+        val expected = obligation.expected
+        val amount = obligation.acceptsInMonth?.min(expected) ?: expected
         return CheckoffExpectation(
             type = open.type,
             reference = obligation.reference,

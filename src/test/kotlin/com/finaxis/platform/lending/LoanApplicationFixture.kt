@@ -36,12 +36,16 @@ internal class LoanApplicationFixture(
         val tenant get() = society.tenant
     }
 
-    /** An office whose policy has [stages]; [change] alters the product's terms. */
+    /**
+     * An office whose policy has [stages], under a pack that also says [law]; [change] alters the
+     * product's terms.
+     */
     fun office(
         stages: List<PolicyStage> = listOf(LoanProductFixture.BOARD),
+        law: Map<String, String> = emptyMap(),
         change: LoanProductVersionRecord.() -> Unit = {},
     ): Office {
-        val society = products.society()
+        val society = products.society(law)
         val tenant = society.tenant
         context
             .getBean(TenantDataKeyService::class.java)

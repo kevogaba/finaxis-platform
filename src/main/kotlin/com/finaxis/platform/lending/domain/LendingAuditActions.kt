@@ -113,6 +113,9 @@ object LendingAuditActions {
     /** What an applicant said of their money was read. */
     const val FINANCES_VIEW = "loan_finances.view"
 
+    /** Somebody asked to pay a loan from the member's own accounts, or approved it. */
+    const val LOAN_OFFSET = "loan.offset"
+
     /** A loan account was opened. */
     const val LOAN_OPEN = "loan_account.open"
 

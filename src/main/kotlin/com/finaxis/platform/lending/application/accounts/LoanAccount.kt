@@ -64,6 +64,8 @@ data class LoanPosition(
     val owed: LoanParts,
     /** What was paid of the principal and interest of the running schedule. */
     val scheduledPaid: BigDecimal,
+    /** Of that, the principal. */
+    val scheduledPrincipalPaid: BigDecimal,
     /** Of what is owed, the principal and interest that are due by now. */
     val principalDue: BigDecimal,
     val interestDue: BigDecimal,
@@ -118,6 +120,12 @@ data class LoanMovement(
     val interestAdjustment: BigDecimal?,
     val journalEntryId: UUID,
     val reversesMovementId: UUID?,
+    /** Whether it left nothing owed, and so closed the loan. */
+    val clearsLoan: Boolean,
+    /** The schedule that ran when it happened. */
+    val scheduleVersion: Int,
+    /** The schedule that an early repayment gave the loan. */
+    val madeScheduleVersion: Int?,
     val recordedAt: Instant,
     val recordedBy: UUID?,
 ) {
@@ -138,11 +146,23 @@ data class NewLoanMovement(
     val paidFrom: RepaymentSource? = null,
     val interestAdjustment: BigDecimal? = null,
     val reversesMovementId: UUID? = null,
+    /** What it settles of the running schedule; negative when it undoes a settlement. */
+    val settles: ScheduleSettlement = ScheduleSettlement(),
+    val clearsLoan: Boolean = false,
+    val madeScheduleVersion: Int? = null,
 ) {
     /** What it does to the balance. */
     val effect: LoanParts get() = parts + LoanParts(interest = interestAdjustment.orZero())
 
     override fun toString(): String = "NewLoanMovement(type=$type)"
+}
+
+/** What was settled of a schedule's principal and interest, repaid or waived (ADR 0069 N10). */
+data class ScheduleSettlement(
+    val principal: BigDecimal = BigDecimal.ZERO,
+    val interest: BigDecimal = BigDecimal.ZERO,
+) {
+    override fun toString(): String = "ScheduleSettlement([redacted])"
 }
 
 private fun BigDecimal?.orZero(): BigDecimal = this ?: BigDecimal.ZERO
@@ -199,11 +219,12 @@ interface LoanPositionStore {
     ): LoanMovement
 
     /**
-     * Gives [loan], whose balance the caller holds, [schedule] as its next one, of which nothing
-     * is paid yet.
+     * Gives [loan], whose balance the caller holds, [schedule] as its schedule [version], of which
+     * nothing is due or paid yet.
      */
     fun reschedule(
         loan: LoanAccount,
+        version: Int,
         schedule: List<LoanInstalment>,
         actorId: UUID,
     ): LoanAccount
@@ -212,6 +233,48 @@ interface LoanPositionStore {
     fun cancel(
         loan: LoanAccount,
         on: LocalDate,
+        actorId: UUID,
+    )
+}
+
+/**
+ * How far a loan is, always inside the caller's posting transaction with the loan's balance held.
+ * [LoanProgress] is its one caller.
+ */
+interface LoanProgressStore {
+    /** The number of the next schedule: one more than any that [loan] ever had. */
+    fun nextScheduleVersion(loan: LoanAccount): Int
+
+    /** Whether a repayment or waiver under the schedule [version] of [loan] still stands. */
+    fun isSettledUnder(
+        loan: LoanAccount,
+        version: Int,
+    ): Boolean
+
+    /** Runs the earlier schedule [version] of [loan] again, with what was settled under it. */
+    fun returnTo(
+        loan: LoanAccount,
+        version: Int,
+        actorId: UUID,
+    )
+
+    /** Closes [loan] on [on]. */
+    fun close(
+        loan: LoanAccount,
+        on: LocalDate,
+        actorId: UUID,
+    )
+
+    /** Runs the closed [loan] again. */
+    fun reopen(
+        loan: LoanAccount,
+        actorId: UUID,
+    )
+
+    /** Keeps what is due on [loan] and how late it is. */
+    fun keepDue(
+        loan: LoanAccount,
+        due: LoanDue,
         actorId: UUID,
     )
 }
@@ -263,6 +326,15 @@ interface LoanAccountStore {
         productVersionId: UUID,
         today: LocalDate,
     ): RunningLoans
+
+    /** The repayment that [journalEntryId] posted, or null. */
+    fun repaymentBy(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): LoanMovement?
+
+    /** The product versions that loans still run under. */
+    fun runningVersions(organisationId: UUID): Set<UUID>
 }
 
 /** More instalments than any product may have. */
@@ -272,12 +344,12 @@ private const val EVERY_INSTALMENT = 1000
 fun LoanAccountStore.runningSchedule(loan: LoanAccount): List<LoanInstalment> =
     schedule(loan, 0, EVERY_INSTALMENT).items
 
-/** Whether something of [loan] is due by [today] under its [schedule] and not paid. */
+/** Whether something of this loan is due by [today] under its [schedule] and not paid. */
 fun LoanAccount.isOverdue(
     schedule: List<LoanInstalment>,
     today: LocalDate,
-): Boolean {
-    val due = schedule.filter { it.dueOn <= today }.sumOf { it.principalDue + it.interestDue }
-    val owed = position.owed
-    return due > position.scheduledPaid || (owed.fees + owed.penalty).signum() > 0
-}
+): Boolean =
+    LoanDues
+        .on(this, schedule, today)
+        .parts.total
+        .signum() > 0

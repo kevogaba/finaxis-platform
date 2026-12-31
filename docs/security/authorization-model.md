@@ -336,6 +336,11 @@ at the application's branch and held by the administrators only. The same issue 
 and `loan_finances.view` for the first time, both target-aware; whoever wrote a draft down reads its
 finances and files without the second. The catalogue is now 237 codes, 236 `ACTIVE`.
 
+`V143__loan_repayments.sql` (#611) adds `loan.offset` (`HIGH`, `47000000-…-022`), requiring
+`loan.view`, `TENANT` scope, checked at the loan's branch and held by the administrators only. Whoever
+asks to pay a loan from a member's deposits or shares, or approves it, also needs the code of the
+account that pays. The catalogue is now 238 codes, 237 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

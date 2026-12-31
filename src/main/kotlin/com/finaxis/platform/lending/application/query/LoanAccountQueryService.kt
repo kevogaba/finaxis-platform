@@ -8,14 +8,20 @@ import com.finaxis.platform.lending.LendingBranchVisibility
 import com.finaxis.platform.lending.LendingPermissionGuard
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.application.accounts.LoanAccount
+import com.finaxis.platform.lending.application.accounts.LoanAccountErrors
 import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
+import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.payout.LoanDisbursement
 import com.finaxis.platform.lending.application.payout.LoanDisbursementStore
+import com.finaxis.platform.lending.application.repayment.LoanClearance
+import com.finaxis.platform.lending.application.repayment.LoanRepaymentReader
+import com.finaxis.platform.lending.application.repayment.LoanRepaymentRules
 import com.finaxis.platform.lending.application.unseen
 import com.finaxis.platform.lending.domain.LendingPermissions
+import com.finaxis.platform.lending.domain.LoanStatus
 import org.springframework.stereotype.Service
 import java.util.UUID
 
@@ -28,6 +34,7 @@ class LoanAccountQueryService(
     private val guard: LendingPermissionGuard,
     private val loans: LoanAccountStore,
     private val disbursements: LoanDisbursementStore,
+    private val repayable: LoanRepaymentReader,
 ) {
     /** A page of loans, the newest first. */
     @GatedRead
@@ -54,6 +61,19 @@ class LoanAccountQueryService(
             .find(actor.organisationId, id)
             ?.takeIf { visibility.covers(it.branchId) }
             ?: throw unseen(visibility)
+    }
+
+    /** What clears a running loan today. */
+    @GatedRead
+    fun clearance(
+        actor: LendingActor,
+        id: UUID,
+    ): Pair<LoanAccount, LoanClearance> {
+        val loan = get(actor, id)
+        if (loan.status != LoanStatus.ACTIVE) {
+            conflict(LoanAccountErrors.NOT_ACTIVE, "The loan is closed or cancelled.")
+        }
+        return loan to LoanRepaymentRules.clearanceOf(repayable.of(loan))
     }
 
     /** A page of the running schedule of a loan. */

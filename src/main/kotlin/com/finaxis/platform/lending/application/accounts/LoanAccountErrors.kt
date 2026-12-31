@@ -13,4 +13,10 @@ object LoanAccountErrors {
 
     /** The reference names a movement that was undone (409). */
     const val MOVEMENT_REVERSED = "lending.loan_movement_reversed"
+
+    /** The loan is closed, and the movement is not the one that cleared it (409). */
+    const val CLOSED = "lending.loan_closed"
+
+    /** A later schedule of the loan counts on the movement (409). */
+    const val RESCHEDULED_SINCE = "lending.loan_rescheduled_since"
 }

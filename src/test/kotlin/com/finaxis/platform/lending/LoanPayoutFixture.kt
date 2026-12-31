@@ -156,6 +156,12 @@ internal class LoanPayoutFixture(
             } else {
                 society.accounts.getValue(AccountRole.MEMBER_PAYABLE)
             }
+        val fees =
+            if (elsewhere) {
+                products.account(society, "1121", "ASSET")
+            } else {
+                society.accounts.getValue(AccountRole.FEES_RECEIVABLE)
+            }
         val set =
             products.mappingSet(
                 society,
@@ -163,6 +169,7 @@ internal class LoanPayoutFixture(
                     mapOf(
                         AccountRole.SAVINGS_DEPOSITS to control,
                         AccountRole.MEMBER_PAYABLE to payable,
+                        AccountRole.FEES_RECEIVABLE to fees,
                     ),
             )
         products.approveRule(

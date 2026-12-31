@@ -50,9 +50,19 @@ data class MoveLoanCommand(
     val paidFrom: RepaymentSource? = null,
     /** What it does to the accrued interest that the ledger is not told, such as rounding. */
     val interestAdjustment: BigDecimal? = null,
+    /** The schedule that an early repayment gives the loan. */
+    val schedule: List<LoanInstalment>? = null,
+    /** The journal of the module that posted it already, such as deposits for an offset. */
+    val posted: PostedLoanMovement? = null,
 ) {
     override fun toString(): String = "MoveLoanCommand(event=$event)"
 }
+
+/** Where a movement of a loan is in the ledger. */
+data class PostedLoanMovement(
+    val journalEntryId: UUID,
+    val on: LocalDate,
+)
 
 /** Another schedule for a loan, over the instalments it has left. */
 data class RescheduleLoanCommand(
@@ -77,6 +87,7 @@ class LoanMovementService(
     private val products: LoanProductStores,
     private val positions: LoanPositionStore,
     private val ledger: LoanLedgerPosting,
+    private val progress: LoanProgress,
     private val auditService: AuditService,
 ) {
     /**
@@ -113,7 +124,7 @@ class LoanMovementService(
 
     /**
      * Posts what happens to a loan and applies it to its balance, once for each reference. It
-     * never takes off more than is owed.
+     * never takes off more than is owed, and a repayment that leaves nothing owed closes the loan.
      */
     fun move(command: MoveLoanCommand): LoanMovement {
         requireReference(command.reference)
@@ -124,24 +135,45 @@ class LoanMovementService(
         if (loan.status != LoanStatus.ACTIVE) {
             conflict(LoanAccountErrors.NOT_ACTIVE, "The loan is closed or cancelled.")
         }
-        requireOwed(loan, command.parts, command.interestAdjustment)
-        val receipt = post(loan, command)
-        check(!receipt.replayed) { "The ledger holds a loan posting that has no movement." }
-        return record(
-            LendingAuditActions.LOAN_MOVE,
-            loan,
-            NewLoanMovement(
-                type = checkNotNull(command.event.movement) { "The event is no movement." },
-                parts = command.parts,
-                valueDate = receipt.businessDate,
-                sourceReference = command.reference,
-                journalEntryId = receipt.journalEntryId,
-                actorId = command.actorId,
-                paidFrom = command.paidFrom,
-                interestAdjustment = command.interestAdjustment,
-            ),
-        )
+        val left = requireOwed(loan, command.parts, command.interestAdjustment)
+        val type = checkNotNull(command.event.movement) { "The event is no movement." }
+        val posted = command.posted ?: firstPosted(loan, command)
+        val clears = type == LoanMovementType.REPAYMENT && left.total.signum() == 0
+        val next =
+            command.schedule
+                ?.takeUnless { clears }
+                ?.let { progress.nextScheduleVersion(loan) }
+        val movement =
+            record(
+                LendingAuditActions.LOAN_MOVE,
+                loan,
+                NewLoanMovement(
+                    type = type,
+                    parts = command.parts,
+                    valueDate = posted.on,
+                    sourceReference = command.reference,
+                    journalEntryId = posted.journalEntryId,
+                    actorId = command.actorId,
+                    paidFrom = command.paidFrom,
+                    interestAdjustment = command.interestAdjustment,
+                    settles = LoanProgress.settledBy(type, command.parts),
+                    clearsLoan = clears,
+                    madeScheduleVersion = next,
+                ),
+            )
+        if (next != null) {
+            positions.reschedule(loan, next, checkNotNull(command.schedule), command.actorId)
+        }
+        progress.refresh(loan, posted.on, command.actorId)
+        if (clears) progress.close(loan, posted.on, command.actorId)
+        return movement
     }
+
+    /** The loan [loanId], held for an act that first works out what it does, or null. */
+    fun hold(
+        organisationId: UUID,
+        loanId: UUID,
+    ): LoanAccount? = positions.lock(organisationId, loanId)
 
     /** The loan of an application whose payout still stands, locked, or null. */
     fun ofApplication(
@@ -153,7 +185,8 @@ class LoanMovementService(
     fun reschedule(command: RescheduleLoanCommand): LoanAccount {
         val loan = checkNotNull(positions.lock(command.organisationId, command.loanId))
         check(loan.status == LoanStatus.ACTIVE) { "Only a running loan has a schedule." }
-        val after = positions.reschedule(loan, command.schedule, command.actorId)
+        val version = progress.nextScheduleVersion(loan)
+        val after = positions.reschedule(loan, version, command.schedule, command.actorId)
         auditService.record(
             LendingAuditCommands.created(
                 LendingAuditActions.LOAN_RESCHEDULE,
@@ -183,37 +216,54 @@ class LoanMovementService(
         )
     }
 
-    /** Undoes the movement of a loan that [reference] names, with its journal. */
+    /**
+     * Undoes the movement of a loan that [reference] names, with its journal. A closed loan runs
+     * again, and one that a repayment gave another schedule returns to the earlier one.
+     */
     fun reverse(
         organisationId: UUID,
         actorId: UUID,
         loanId: UUID,
         reference: String,
     ): LoanMovement {
-        val loan = checkNotNull(positions.lock(organisationId, loanId))
-        val movement = checkNotNull(positions.movementBySource(loan, reference))
+        val held = checkNotNull(positions.lock(organisationId, loanId))
+        val movement = checkNotNull(positions.movementBySource(held, reference))
         check(movement.reversesMovementId == null) { "An undoing is not undone." }
-        if (isReversed(loan, movement)) {
+        if (isReversed(held, movement)) {
             conflict(LoanAccountErrors.ALREADY_REVERSED, "The movement is already undone.")
         }
+        val loan = progress.backTo(held, movement, actorId)
         val parts = -movement.parts
         val adjustment = movement.interestAdjustment?.negate()
         requireOwed(loan, parts, adjustment)
         val receipt = ledger.reversal(loan, movement, actorId)
-        return record(
-            LendingAuditActions.LOAN_MOVE_REVERSE,
-            loan,
-            NewLoanMovement(
-                type = LoanMovementType.REVERSAL,
-                parts = parts,
-                valueDate = receipt.businessDate,
-                sourceReference = LoanReferences.reversalOf(movement.id),
-                journalEntryId = receipt.journalEntryId,
-                actorId = actorId,
-                interestAdjustment = adjustment,
-                reversesMovementId = movement.id,
-            ),
-        )
+        val undoing =
+            record(
+                LendingAuditActions.LOAN_MOVE_REVERSE,
+                loan,
+                NewLoanMovement(
+                    type = LoanMovementType.REVERSAL,
+                    parts = parts,
+                    valueDate = receipt.businessDate,
+                    sourceReference = LoanReferences.reversalOf(movement.id),
+                    journalEntryId = receipt.journalEntryId,
+                    actorId = actorId,
+                    interestAdjustment = adjustment,
+                    reversesMovementId = movement.id,
+                    settles = LoanProgress.settledBy(movement.type, parts),
+                ),
+            )
+        progress.refresh(loan, receipt.businessDate, actorId)
+        return undoing
+    }
+
+    private fun firstPosted(
+        loan: LoanAccount,
+        command: MoveLoanCommand,
+    ): PostedLoanMovement {
+        val receipt = post(loan, command)
+        check(!receipt.replayed) { "The ledger holds a loan posting that has no movement." }
+        return PostedLoanMovement(receipt.journalEntryId, receipt.businessDate)
     }
 
     private fun post(
@@ -252,7 +302,8 @@ class LoanMovementService(
                 "The movement with this reference was undone; use a new reference.",
             )
         }
-        check(post(loan, command).journalEntryId == earlier.journalEntryId) {
+        val journalId = command.posted?.journalEntryId ?: post(loan, command).journalEntryId
+        check(journalId == earlier.journalEntryId) {
             "The reference already names a movement of another event."
         }
         return earlier
@@ -267,7 +318,7 @@ class LoanMovementService(
         loan: LoanAccount,
         parts: LoanParts,
         interestAdjustment: BigDecimal?,
-    ) {
+    ): LoanParts {
         val left =
             loan.position.owed + parts +
                 LoanParts(interest = interestAdjustment ?: BigDecimal.ZERO)
@@ -277,6 +328,7 @@ class LoanMovementService(
                 "This takes more off the loan than is owed on it.",
             )
         }
+        return left
     }
 
     /** `L-`, the member's number, the product's code and a counter of the two (N9). */
@@ -326,6 +378,6 @@ class LoanMovementService(
 
     private companion object {
         /** Leaves room for the event and the loan in the ledger's own 200-character key. */
-        const val MAX_REFERENCE = 120
+        const val MAX_REFERENCE = 140
     }
 }

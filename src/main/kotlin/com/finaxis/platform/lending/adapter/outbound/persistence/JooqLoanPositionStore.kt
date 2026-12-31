@@ -127,9 +127,9 @@ class JooqLoanPositionStore(
         row.valueDate = movement.valueDate
         row.sourceReference = movement.sourceReference
         row.paidFrom = movement.paidFrom?.name
-        // Clearing a loan is #611's.
-        row.clearsLoan = false
+        row.clearsLoan = movement.clearsLoan
         row.scheduleVersion = loan.scheduleVersion
+        row.madeScheduleVersion = movement.madeScheduleVersion
         row.interestAdjustment = movement.interestAdjustment
         row.journalEntryId = movement.journalEntryId
         row.reversesMovementId = movement.reversesMovementId
@@ -147,6 +147,7 @@ class JooqLoanPositionStore(
         movementId: UUID,
     ) {
         val effect = movement.effect
+        val settles = movement.settles
         val updated =
             dsl
                 .update(LOAN_BALANCE)
@@ -158,7 +159,13 @@ class JooqLoanPositionStore(
                     LOAN_BALANCE.INTEREST_ACCRUED.plus(effect.interest),
                 ).set(LOAN_BALANCE.FEES_DUE, LOAN_BALANCE.FEES_DUE.plus(effect.fees))
                 .set(LOAN_BALANCE.PENALTY_DUE, LOAN_BALANCE.PENALTY_DUE.plus(effect.penalty))
-                .set(LOAN_BALANCE.LAST_MOVEMENT_ID, movementId)
+                .set(
+                    LOAN_BALANCE.SCHEDULED_PAID,
+                    LOAN_BALANCE.SCHEDULED_PAID.plus(settles.principal + settles.interest),
+                ).set(
+                    LOAN_BALANCE.SCHEDULED_PRINCIPAL_PAID,
+                    LOAN_BALANCE.SCHEDULED_PRINCIPAL_PAID.plus(settles.principal),
+                ).set(LOAN_BALANCE.LAST_MOVEMENT_ID, movementId)
                 .set(LOAN_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
                 .set(LOAN_BALANCE.UPDATED_BY, movement.actorId)
                 .set(LOAN_BALANCE.ROW_VERSION, LOAN_BALANCE.ROW_VERSION.plus(1))
@@ -170,10 +177,10 @@ class JooqLoanPositionStore(
 
     override fun reschedule(
         loan: LoanAccount,
+        version: Int,
         schedule: List<LoanInstalment>,
         actorId: UUID,
     ): LoanAccount {
-        val version = loan.scheduleVersion + 1
         insertSchedule(ScheduleOf(loan.organisationId, loan.id, version), schedule, actorId)
         change(loan, actorId) {
             set(LOAN_ACCOUNT.SCHEDULE_VERSION, version)
@@ -184,6 +191,10 @@ class JooqLoanPositionStore(
                 .update(LOAN_BALANCE)
                 .set(LOAN_BALANCE.SCHEDULED_PAID, BigDecimal.ZERO)
                 .set(LOAN_BALANCE.SCHEDULED_PRINCIPAL_PAID, BigDecimal.ZERO)
+                .set(LOAN_BALANCE.PRINCIPAL_DUE, BigDecimal.ZERO)
+                .set(LOAN_BALANCE.INTEREST_DUE, BigDecimal.ZERO)
+                .setNull(LOAN_BALANCE.PAST_DUE_SINCE)
+                .set(LOAN_BALANCE.DAYS_PAST_DUE, 0)
                 .set(LOAN_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
                 .set(LOAN_BALANCE.UPDATED_BY, actorId)
                 .set(LOAN_BALANCE.ROW_VERSION, LOAN_BALANCE.ROW_VERSION.plus(1))
