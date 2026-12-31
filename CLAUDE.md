@@ -696,6 +696,12 @@ since 2026-12-30, **not a go-live approval**: its go-live conditions are open) a
 daily-interest peak test, `./gradlew savingsInterestPeak`
 (`docs/development/savings-interest-peak-test.md`).
 
+**Designed, not built:** the `lending` module (epic #603, E6: loan products, approval policies,
+applications, loan accounts, daily interest, repayments and changes). The design is
+`docs/adr/0069-lending.md` and `docs/database/lending-erd.md`, which every E6 migration transcribes.
+The rule of the different person is never switchable for a decision on a loan or its payout; what a
+loan needs of guarantors and collateral, its class and provisions are E6B's.
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and

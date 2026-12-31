@@ -119,7 +119,8 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Planned modules
 
-loans, billing/fees and financial statements as the product phases land.
+`lending` (epic #603, see [below](#lending-planned)), billing/fees and financial statements as the
+product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -150,7 +151,7 @@ flowchart TB
       member["member<br/>BIAN: Party Reference Data Directory,<br/>Party Lifecycle Management"]
       deposits["deposits<br/>BIAN: Savings Account,<br/>Term Deposit (adapted)"]
       shares["shares<br/>BIAN: Position Keeping,<br/>Corporate Action (adapted)"]
-      loans["loans<br/>BIAN: Consumer Loan"]
+      lending["lending<br/>BIAN: Consumer Loan,<br/>Loan (adapted)"]
       payments["payments<br/>BIAN: Payment Order Initiation,<br/>Branch Currency Management,<br/>Account Reconciliation,<br/>Cheque Processing (adapted)"]
       billing["billing<br/>BIAN: Customer Billing"]
       recon["reconciliation<br/>BIAN: none - GL-to-subledger proofs"]
@@ -161,7 +162,7 @@ flowchart TB
   member -->|accounting::posting| accounting
   deposits -->|accounting::posting| accounting
   shares -->|accounting::posting| accounting
-  loans -->|accounting::posting| accounting
+  lending -->|accounting::posting| accounting
   payments -->|accounting::posting| accounting
   billing -->|accounting::posting| accounting
   recon -->|accounting::posting| accounting
@@ -367,6 +368,21 @@ BOSA deposits and FOSA savings are one module: they share one engine and differ 
 BIAN has no domain for a deposit that backs loans and cannot be withdrawn. No current account is
 offered.
 
+### lending (planned)
+
+Epic #603, [ADR 0069](../adr/0069-lending.md). Designed, not built.
+
+| Field | Value |
+| --- | --- |
+| BIAN Service Domain(s) | Consumer Loan; Loan |
+| Qualifier | **adapted** |
+| Accounting relationship | Every movement and every day's interest is a journal posted through `accounting::posting`; principal and accrued interest are control accounts |
+| Tenant scoping | Every row is tenant-scoped |
+| `package-info.java` BIAN line | `BIAN: Consumer Loan (adapted), Loan (adapted)` |
+
+BIAN has no domain for a loan to a member that is backed by their own deposits and decided by a
+committee of members.
+
 ## Accounting semantic anchor: BIAN Financial Accounting
 
 ### BIAN definition, quoted
@@ -442,7 +458,7 @@ would institutionalise the very staging-then-reconcile flow the platform refuses
 ### Where subsidiary-ledger positions live
 
 In the **product module that owns them**. A savings position belongs to `deposits`, a loan
-position to `loans`, a share position to `shares`. Accounting owns the general ledger and nothing
+position to `lending`, a share position to `shares`. Accounting owns the general ledger and nothing
 else. Product modules never write accounting persistence, and accounting holds no foreign key into a
 product-owned table.
 
@@ -530,7 +546,7 @@ Names verified to exist in v14.0.0 (2026-08-31): `FinancialAccounting`, `Positio
 `FinancialStatementAssessment`, `FinancialInstrumentValuation`, `RegulatoryReporting`,
 `ContactHandler`, `CorporateTreasury`. Verified on 2026-12-23: `CorporateAction`. Verified on
 2026-12-26: `AccountReconciliation`, `ChequeProcessing`. Verified again on 2026-12-27:
-`SavingsAccount`, `TermDeposit`.
+`SavingsAccount`, `TermDeposit`. Verified on 2026-12-30: `ConsumerLoan`, `Loan`.
 
 Names verified **not** to exist in v14.0.0 — do not invent them: `TellerOperations`,
 `CashManagement`, `CashHandling`, `FinancialStatements`, `FinancialControl`, `SubLedgerAccounting`,
