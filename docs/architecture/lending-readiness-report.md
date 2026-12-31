@@ -8,20 +8,21 @@ stops, and lists what credit risk (E6B) and digital loans (#911) can rely on. It
 
 ## Decision
 
-**Proposed: GO for product work.** It holds once both conditions do:
+**GO for product work**, since 2026-12-31. E6 is built and matches its design, and both conditions
+hold:
 
-1. The stack is merged, and the quality gate passed on it
+1. The stack is merged, and the quality gate passed on the files `main` held then
    ([criterion 9](#9-qualitygate-passes-on-main)).
-2. The owner signs the epic off, with the limits below.
+2. The owner signed the epic off on 2026-12-31, with the limits below.
 
 **It is not a go-live approval.** The go-live conditions are listed below and stay open.
 
 | Verified at | |
 | --- | --- |
-| Date | 2026-12-30 |
+| Date | 2026-12-31 |
 | Migrations | `V138` to `V148`; #607, #613, #616 and this report add none |
-| Base | The stack of #604 to #618 on `main` at `bd82bed7` |
-| Owner sign-off | Open |
+| Base | `main` at `55ceec20`, which has #604 to #619 |
+| Owner sign-off | 2026-12-31 |
 
 ## How it was verified
 
@@ -125,7 +126,12 @@ own declaration. It cannot find one that neither names.
 
 ### 9. `qualityGate` passes on `main`
 
-**Status: OPEN** until the stack is merged. CI runs the whole gate on every pull request of it.
+**Status: MET.** CI runs the gate on branches, never on `main` itself. The last pull request of the
+stack (#932) passed it at `54c9f0fd`, and `main` at `55ceec20`, its merge, has the same tree
+(`5a75cfdd`), so the gate ran on exactly the files that `main` held then. It was not run again there.
+
+#934 to #946 were merged into the branch of #932, so `main` holds the work of #609 to #619 in the one
+commit of #932.
 
 ## Who is kept apart
 
