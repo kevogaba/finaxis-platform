@@ -43,6 +43,7 @@ class LoanApplicationQuotes(
     private val versions: LoanProductVersionStore,
     private val checks: LoanSubmissionChecks,
     private val earnings: LoanEarningsStore,
+    private val loans: LoanAccountStore,
 ) {
     /**
      * The loan of [amount], as if it were paid out [today]; refuses one the product has not. For
@@ -61,7 +62,9 @@ class LoanApplicationQuotes(
         if (change == null) {
             return QuotedApplication(version, checks.requireQuote(version, request, today))
         }
-        val kept = version.copy(terms = version.terms.forNewSchedule(amount))
+        val loan = checkNotNull(loans.find(application.organisationId, change.loanId))
+        val terms = version.terms.forNewSchedule(amount).at(loan.terms.annualRate)
+        val kept = version.copy(terms = terms)
         val first =
             earnings
                 .requested(application.organisationId, setOf(change.loanId))

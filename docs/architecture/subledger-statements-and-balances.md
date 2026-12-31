@@ -306,6 +306,11 @@ table: `BosaDepositStatements` for `MEMBER_DEPOSITS` and `SavingsDepositStatemen
 `SAVINGS_DEPOSITS`. The other family's account number has nothing to state, which
 `DepositStatementContractTests` adds to the suite.
 
+`lending` states the principal of a loan through `LoanStatements` (#618) for `LOAN_PRINCIPAL`, in the
+ledger's own signs, because what a member owes is a debit. Interest is posted in one line for many
+loans, so it has no statement of a position. A cancelled loan has none either: its number may be
+another's.
+
 ## The proof conformance suite
 
 The other port,

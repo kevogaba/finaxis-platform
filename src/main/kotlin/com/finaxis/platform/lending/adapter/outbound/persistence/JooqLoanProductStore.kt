@@ -57,6 +57,17 @@ class JooqLoanProductStore(
             .fetchOne()
             ?.let(::toProduct)
 
+    override fun findByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, LoanProduct> =
+        dsl
+            .selectFrom(LOAN_PRODUCT)
+            .where(LOAN_PRODUCT.ORGANISATION_ID.eq(organisationId))
+            .and(LOAN_PRODUCT.CODE.`in`(codes))
+            .fetch(::toProduct)
+            .associateBy { it.code }
+
     override fun overview(
         organisationId: UUID,
         id: UUID,

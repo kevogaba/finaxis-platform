@@ -9,6 +9,9 @@ import com.finaxis.platform.lending.application.accounts.LoanUpkeep
 import com.finaxis.platform.lending.application.applications.LoanApplicationQuotes
 import com.finaxis.platform.lending.application.interest.LoanAccrualStops
 import com.finaxis.platform.lending.application.interest.LoanInterestDays
+import com.finaxis.platform.lending.application.opening.LoanOpeningDetail
+import com.finaxis.platform.lending.application.opening.LoanOpeningJudge
+import com.finaxis.platform.lending.application.opening.LoanOpeningLedger
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -43,6 +46,15 @@ class LoanLedgerRuleTests {
             ).map { it.name }
                 .toSet(),
             usersOf(LoanEarningsStore::class.java),
+        )
+    }
+
+    /** An opening batch's loans go past the movement service, in its own transaction (N17). */
+    @Test
+    fun `only the opening of a batch opens and undoes its loans`() {
+        assertEquals(
+            setOf(LoanOpeningDetail::class.java.name, LoanOpeningJudge::class.java.name),
+            usersOf(LoanOpeningLedger::class.java),
         )
     }
 

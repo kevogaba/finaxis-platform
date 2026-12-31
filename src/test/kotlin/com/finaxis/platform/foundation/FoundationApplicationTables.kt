@@ -114,6 +114,7 @@ val APPLICATION_TABLES =
         "loan_document",
         "loan_insider",
         "loan_movement",
+        "loan_opening_line",
         "loan_product",
         "loan_product_version",
         "loan_restructure",

@@ -146,6 +146,15 @@ object LendingAuditActions {
     /** Something was posted to a loan. */
     const val LOAN_MOVE = "loan_account.move"
 
+    /** Old loans of an opening batch were stated. */
+    const val LOAN_OPENING_STATE = "loan_opening.state"
+
+    /** An opening batch opened its loans. */
+    const val LOAN_OPENING_POST = "loan_opening.post"
+
+    /** An opening batch was reversed, which cancelled its loans. */
+    const val LOAN_OPENING_REVERSE = "loan_opening.reverse"
+
     /** What was posted to a loan was undone. */
     const val LOAN_MOVE_REVERSE = "loan_account.reverse"
 }

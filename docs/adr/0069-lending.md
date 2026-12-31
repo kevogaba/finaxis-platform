@@ -591,6 +591,18 @@ stops or resumes a loan's interest holds that loan's balance too, so neither ove
   the day the oldest unpaid instalment was, so that N10 finds the arrears and their age by its one
   formula. The rest is worked out by N6 from the principal that was not overdue, and its pledges are
   placed when the batch is posted, after the deposits it opens.
+- As built (#618): the old books count up to and with the opening date, and Finaxis from the next
+  day. The loan keeps its own rate and number and is in its member's home branch. The interest that
+  is accrued and not overdue is asked with the first instalment that is left, and a flat loan's
+  interest stays on what was lent. All that is overdue has the age of the oldest unpaid instalment.
+  The charges and penalties are on no control account, so the approval itself compares them with the
+  batch's lines on the products' accounts. The penalties count towards the most for the instalment
+  that asks for all that was overdue, and the approval asks for the accounts of the loan's interest
+  even where its product earns none.
+- Reversing the batch frees the pledges and cancels the loans; it is refused once anything happened
+  to one of them. Their numbers may then be used again.
+- A loan's statement (`LoanStatements`, accounting's contract) is of its principal. Interest is
+  posted in one line for many loans, so there is none of it, and a cancelled loan has none at all.
 
 ### N18. Personal data
 

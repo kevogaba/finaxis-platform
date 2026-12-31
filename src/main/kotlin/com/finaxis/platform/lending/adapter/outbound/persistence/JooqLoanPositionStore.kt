@@ -55,18 +55,21 @@ class JooqLoanPositionStore(
             ?.value1()
             ?.let { lock(organisationId, it) }
 
-    override fun countNumbered(
+    override fun lastNumbered(
         organisationId: UUID,
-        memberId: UUID,
         stem: String,
-    ): Int =
-        dsl.fetchCount(
-            LOAN_ACCOUNT,
-            LOAN_ACCOUNT.ORGANISATION_ID
-                .eq(organisationId)
-                .and(LOAN_ACCOUNT.MEMBER_ID.eq(memberId))
-                .and(LOAN_ACCOUNT.LOAN_NUMBER.startsWith(stem)),
-        )
+    ): Int {
+        val taken =
+            dsl
+                .select(LOAN_ACCOUNT.LOAN_NUMBER)
+                .from(LOAN_ACCOUNT)
+                .where(LOAN_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+                .and(LOAN_ACCOUNT.LOAN_NUMBER.startsWith(stem))
+                .fetchSet { checkNotNull(it.value1()).removePrefix(stem) }
+        // An old number may end in any digits, so the counter goes on past those it can't read.
+        val highest = taken.filter(COUNTER::matches).maxOfOrNull(String::toInt) ?: 0
+        return generateSequence(highest) { it + 1 }.first { "${it + 1}" !in taken }
+    }
 
     override fun open(loan: NewLoanAccount): LoanAccount {
         val now = OffsetDateTime.now()
@@ -312,5 +315,6 @@ class JooqLoanPositionStore(
 
     private companion object {
         const val FIRST_SCHEDULE = 1
+        val COUNTER = Regex("^[0-9]{1,6}$")
     }
 }

@@ -892,6 +892,9 @@ object SegregationRegistry {
             "POST /api/{version}/payout-batches" to
                 "the payouts are read after the posting rule of the account, which the suite " +
                 "does not set up; PayoutApiIntegrationTests refuses another tenant's payout",
+            "PUT /api/{version}/loan-openings/{opening_balance_batch_id}/lines" to
+                "a loan is taken only under approved terms, which the suite does not seed; " +
+                "LoanOpeningApiIntegrationTests refuses another tenant's member",
             "POST /api/{version}/checkoff-remittances" to
                 "a layout of another tenant is refused as an inactive one is; " +
                 "CheckoffRemittanceApiIntegrationTests refuses another tenant's layout",

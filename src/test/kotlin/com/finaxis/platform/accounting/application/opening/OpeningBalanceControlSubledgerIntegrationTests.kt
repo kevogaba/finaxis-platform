@@ -134,7 +134,7 @@ class OpeningBalanceControlSubledgerIntegrationTests(
             tenant.organisationId,
             "2200",
             "LIABILITY",
-            ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE,
+            ControlSubledgerKind.SUSPENSE,
         )
 
     /**

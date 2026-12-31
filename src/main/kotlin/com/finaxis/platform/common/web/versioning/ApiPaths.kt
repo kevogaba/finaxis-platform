@@ -213,6 +213,9 @@ object ApiPaths {
         /** What people ask to waive of loans (#614). */
         const val LOAN_WAIVERS = "/loan-waivers"
 
+        /** The loans that ran in the old books, behind an opening batch. */
+        const val LOAN_OPENINGS = "/loan-openings"
+
         /** The society's core capital (#606). */
         const val CORE_CAPITAL_FIGURES = "$TENANT/core-capital-figures"
 
@@ -576,6 +579,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.LOAN_WAIVERS]. */
     const val LOAN_WAIVERS = "$API_V1${Routes.LOAN_WAIVERS}"
+
+    /** Absolute URL of [Routes.LOAN_OPENINGS]. */
+    const val LOAN_OPENINGS = "$API_V1${Routes.LOAN_OPENINGS}"
 
     /** Absolute URL of [Routes.CORE_CAPITAL_FIGURES]. */
     const val CORE_CAPITAL_FIGURES = "$API_V1${Routes.CORE_CAPITAL_FIGURES}"

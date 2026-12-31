@@ -135,8 +135,15 @@ class JooqLoanProgressStore(
 
     override fun repaidPrincipal(loan: LoanAccount): BigDecimal {
         val undone = LOAN_MOVEMENT.`as`("undone")
+        // What a loan of the old books no longer owed when it was brought in was paid there.
+        val paid =
+            DSL
+                .`when`(
+                    LOAN_MOVEMENT.MOVEMENT_TYPE.eq(LoanMovementType.OPENING.name),
+                    LOAN_MOVEMENT.PRINCIPAL.minus(loan.terms.approvedPrincipal),
+                ).otherwise(LOAN_MOVEMENT.PRINCIPAL)
         return dsl
-            .select(DSL.coalesce(DSL.sum(LOAN_MOVEMENT.PRINCIPAL), BigDecimal.ZERO))
+            .select(DSL.coalesce(DSL.sum(paid), BigDecimal.ZERO))
             .from(LOAN_MOVEMENT)
             .leftJoin(undone)
             .on(undone.ORGANISATION_ID.eq(LOAN_MOVEMENT.ORGANISATION_ID))
@@ -149,6 +156,7 @@ class JooqLoanProgressStore(
                     .`in`(
                         LoanMovementType.REPAYMENT.name,
                         LoanMovementType.ARREARS_CAPITALISED.name,
+                        LoanMovementType.OPENING.name,
                     ),
             ).fetchSingle()
             .value1()

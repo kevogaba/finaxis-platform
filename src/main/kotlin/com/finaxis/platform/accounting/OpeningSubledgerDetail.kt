@@ -18,13 +18,20 @@ import java.util.UUID
  * no personal data; accounting never reaches into the owner's persistence, and the owner never
  * reaches into accounting's.
  *
- * `shares` implements it for `SHARE_CAPITAL`, `payments` for `TELLER_CASH` and `deposits` for
- * `MEMBER_DEPOSITS` and `SAVINGS_DEPOSITS`. A batch with a control line of a class no module
- * answers for is refused (ADR 0061 B5); the registry says so per class.
+ * `shares` implements it for `SHARE_CAPITAL`, `payments` for `TELLER_CASH`, `deposits` for
+ * `MEMBER_DEPOSITS` and `SAVINGS_DEPOSITS`, and `lending` for `LOAN_PRINCIPAL` and
+ * `ACCRUED_INTEREST_RECEIVABLE`. A batch with a control line of a class no module answers for is
+ * refused (ADR 0061 B5); the registry says so per class.
  */
 interface OpeningSubledgerDetail {
     /** The control class this provider owns; exactly one provider may claim each class. */
     val kind: ControlSubledgerKind
+
+    /**
+     * Whether [posted] counts on what the other owners open from the same batch, as a loan does on
+     * the deposits that secure it. It then runs after theirs, and [reversed] before theirs.
+     */
+    val opensLast: Boolean get() = false
 
     /**
      * The owner's totals for [batchId] in [organisationId], one per branch and currency the owner

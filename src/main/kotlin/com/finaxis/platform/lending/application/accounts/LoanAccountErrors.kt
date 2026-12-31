@@ -17,6 +17,9 @@ object LoanAccountErrors {
     /** The loan is closed, and the movement is not the one that cleared it (409). */
     const val CLOSED = "lending.loan_closed"
 
+    /** The loan was cancelled, so it has no statement (409). */
+    const val CANCELLED = "lending.loan_cancelled"
+
     /** A later schedule of the loan counts on the movement (409). */
     const val RESCHEDULED_SINCE = "lending.loan_rescheduled_since"
 

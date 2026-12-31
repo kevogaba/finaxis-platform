@@ -72,6 +72,12 @@ interface LoanProductStore {
         id: UUID,
     ): LoanProduct?
 
+    /** Those of the tenant's products that have one of [codes], by code. */
+    fun findByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, LoanProduct>
+
     /** One product with its versions of note on [date]; with no date none is in force. */
     fun overview(
         organisationId: UUID,

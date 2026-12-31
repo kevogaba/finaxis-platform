@@ -370,7 +370,7 @@ class LoanMovementService(
             }
         val product = checkNotNull(products.products.find(command.organisationId, productId))
         val stem = "L-${member.memberNumber}-${product.code}-"
-        val taken = positions.countNumbered(command.organisationId, command.memberId, stem)
+        val taken = positions.lastNumbered(command.organisationId, stem)
         return "$stem${taken + 1}"
     }
 

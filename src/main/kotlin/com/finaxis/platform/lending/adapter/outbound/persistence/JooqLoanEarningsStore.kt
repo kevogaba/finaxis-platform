@@ -82,7 +82,21 @@ class JooqLoanEarningsStore(
     override fun penalised(
         organisationId: UUID,
         loanIds: Set<UUID>,
-    ): Map<UUID, Map<LocalDate, BigDecimal>> =
+    ): Map<UUID, Map<LocalDate, BigDecimal>> {
+        val all = broughtIn(organisationId, loanIds) + chargedHere(organisationId, loanIds)
+        return all
+            .groupBy { (loanId) -> loanId }
+            .mapValues { (_, ofLoan) ->
+                ofLoan
+                    .groupBy { (_, dueOn) -> dueOn }
+                    .mapValues { (_, ofLine) -> ofLine.sumOf { (_, _, amount) -> amount } }
+            }
+    }
+
+    private fun chargedHere(
+        organisationId: UUID,
+        loanIds: Set<UUID>,
+    ): List<Triple<UUID, LocalDate, BigDecimal>> =
         dsl
             .select(
                 LOAN_MOVEMENT.LOAN_ACCOUNT_ID,
@@ -92,12 +106,39 @@ class JooqLoanEarningsStore(
             .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(organisationId))
             .and(LOAN_MOVEMENT.LOAN_ACCOUNT_ID.`in`(loanIds))
             .and(LOAN_MOVEMENT.MOVEMENT_TYPE.eq(LoanMovementType.PENALTY.name))
-            .fetch()
-            .groupBy { checkNotNull(it.value1()) }
-            .mapValues { (_, ofLoan) ->
-                ofLoan
-                    .groupBy { LoanReferences.penalisedInstalment(checkNotNull(it.value2())) }
-                    .mapValues { (_, ofLine) -> ofLine.sumOf { checkNotNull(it.value3()) } }
+            .fetch {
+                Triple(
+                    checkNotNull(it.value1()),
+                    LoanReferences.penalisedInstalment(checkNotNull(it.value2())),
+                    checkNotNull(it.value3()),
+                )
+            }
+
+    /**
+     * The penalties that loans of the old books came with. They count for the one instalment that
+     * asks for all that was late then; a loan that was not late has none.
+     */
+    private fun broughtIn(
+        organisationId: UUID,
+        loanIds: Set<UUID>,
+    ): List<Triple<UUID, LocalDate, BigDecimal>> =
+        dsl
+            .select(LOAN_MOVEMENT.LOAN_ACCOUNT_ID, LOAN_SCHEDULE_LINE.DUE_ON, LOAN_MOVEMENT.PENALTY)
+            .from(LOAN_MOVEMENT)
+            .join(LOAN_SCHEDULE_LINE)
+            .on(LOAN_SCHEDULE_LINE.ORGANISATION_ID.eq(LOAN_MOVEMENT.ORGANISATION_ID))
+            .and(LOAN_SCHEDULE_LINE.LOAN_ACCOUNT_ID.eq(LOAN_MOVEMENT.LOAN_ACCOUNT_ID))
+            .and(LOAN_SCHEDULE_LINE.SCHEDULE_VERSION.eq(LOAN_MOVEMENT.SCHEDULE_VERSION))
+            .and(LOAN_SCHEDULE_LINE.DUE_ON.le(LOAN_MOVEMENT.VALUE_DATE))
+            .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(organisationId))
+            .and(LOAN_MOVEMENT.LOAN_ACCOUNT_ID.`in`(loanIds))
+            .and(LOAN_MOVEMENT.MOVEMENT_TYPE.eq(LoanMovementType.OPENING.name))
+            .fetch {
+                Triple(
+                    checkNotNull(it.value1()),
+                    checkNotNull(it.value2()),
+                    checkNotNull(it.value3()),
+                )
             }
 
     override fun keep(

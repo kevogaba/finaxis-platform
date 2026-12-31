@@ -147,6 +147,7 @@ object LoanReferences {
     private const val PENALTY = "penalty:"
     private const val REFINANCE = "refinance:"
     private const val RESTRUCTURE = "restructure:"
+    private const val OPENING = "opening:"
 
     /** What the name of every charge of an instalment starts with, before a colon. */
     const val DUE = "due"
@@ -180,6 +181,9 @@ object LoanReferences {
 
     /** The arrears that the application [applicationId] had added to the principal. */
     fun restructure(applicationId: UUID): String = "$RESTRUCTURE$applicationId"
+
+    /** The bringing in of a loan with the opening balances of the batch [batchId]. */
+    fun opening(batchId: UUID): String = "$OPENING$batchId"
 
     /** A repayment out of a receipt that payments calls [paymentReference]. */
     fun payment(paymentReference: String): String = "$PAYMENT$paymentReference"

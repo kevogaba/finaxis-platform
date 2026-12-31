@@ -174,6 +174,6 @@ class ApplicationRoleMigrationTests {
         const val RUNTIME = "platform_runtime"
 
         /** The highest migration; a later migration raises it. */
-        const val LATEST_VERSION = "147"
+        const val LATEST_VERSION = "148"
     }
 }

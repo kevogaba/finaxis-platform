@@ -42,6 +42,7 @@ class LendingResourceSeeder internal constructor(
         rows.charge(version)
         val application = application(holder, version.id!!)
         val loan = LoanAccountSeeder(dsl).seed(holder, version.id!!)
+        dsl.seedLoanOpening(holder, product.id!!)
         val offer = offered.seed(holder, version.id!!, policy)
         return mapOf(
             ResourceKind.LOAN_APPROVAL_POLICY to policy,
