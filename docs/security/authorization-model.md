@@ -317,6 +317,15 @@ holder's name; the person who asked approves only while
 `require_maker_checker_for_deposit_offsets` is off. Paying a returned refund again takes the
 family's `approve` code. The catalogue is now 216 codes, 215 `ACTIVE`.
 
+`V138__loan_approval_policies.sql` (#606) opens the lending block `47000000-…`, all `TENANT` scope
+and held by the administrators only: `loan_policy`, `loan_insider` and `core_capital`, each with
+`.view`, `.propose` (`MEDIUM`) and `.approve` (`HIGH`), all checked tenant-wide, and the codes that
+the stages of a policy ask for, `loan.view`, `loan_finances.view`, `loan.appraise`,
+`loan.recommend`, `loan.approve`, `loan.committee_approve`, `loan.board_approve` and
+`loan.disburse`, which no route checks until #609 to #612 use them. A society gives the committee
+and board codes to roles of its own. `docs/database/lending-erd.md` ("Permissions") lists each with
+its risk and views. The catalogue is now 233 codes, 232 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

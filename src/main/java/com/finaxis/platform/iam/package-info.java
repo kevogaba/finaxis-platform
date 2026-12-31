@@ -23,6 +23,7 @@
       "common::web-ratelimit",
       "common::web-versioning",
       "deposits",
+      "lending",
       "lifecycle",
       "lifecycle::application",
       "lifecycle::domain",

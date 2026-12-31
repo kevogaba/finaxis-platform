@@ -1,0 +1,49 @@
+package com.finaxis.platform.lending.domain
+
+/** The audit actions of the module. A refused act is recorded under the action it attempted. */
+object LendingAuditActions {
+    /** A version of an approval policy was proposed. */
+    const val POLICY_PROPOSE = "loan_policy.propose"
+
+    /** A version was approved, or an approval was refused. */
+    const val POLICY_APPROVE = "loan_policy.approve"
+
+    /** A version was rejected, or a rejection was refused. */
+    const val POLICY_REJECT = "loan_policy.reject"
+
+    /** A version was withdrawn, or a withdrawal was refused. */
+    const val POLICY_WITHDRAW = "loan_policy.withdraw"
+
+    /** An entry of the insider register was proposed. */
+    const val INSIDER_PROPOSE = "loan_insider.propose"
+
+    /** An entry was approved, or an approval was refused. */
+    const val INSIDER_APPROVE = "loan_insider.approve"
+
+    /** An entry was rejected, or a rejection was refused. */
+    const val INSIDER_REJECT = "loan_insider.reject"
+
+    /** An entry was withdrawn, or a withdrawal was refused. */
+    const val INSIDER_WITHDRAW = "loan_insider.withdraw"
+
+    /** The end of an entry was asked for. */
+    const val INSIDER_END_PROPOSE = "loan_insider.end_propose"
+
+    /** The end of an entry was agreed, or the agreement was refused. */
+    const val INSIDER_END_APPROVE = "loan_insider.end_approve"
+
+    /** The request to end an entry was dropped. */
+    const val INSIDER_END_CANCEL = "loan_insider.end_cancel"
+
+    /** A core capital figure was stated. */
+    const val CORE_CAPITAL_PROPOSE = "core_capital.propose"
+
+    /** A figure was approved, or an approval was refused. */
+    const val CORE_CAPITAL_APPROVE = "core_capital.approve"
+
+    /** A figure was rejected, or a rejection was refused. */
+    const val CORE_CAPITAL_REJECT = "core_capital.reject"
+
+    /** A figure was withdrawn, or a withdrawal was refused. */
+    const val CORE_CAPITAL_WITHDRAW = "core_capital.withdraw"
+}

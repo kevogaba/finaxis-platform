@@ -114,13 +114,12 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 ### Current modules
 
 `accounting`, `iam`, `lifecycle`, `member`, `notifications`, `payments` (see
-[below](#payments)), `deposits` (see [below](#deposits)), `regulatory`, `shares`, `common`,
-`config`, `jooq`.
+[below](#payments)), `deposits` (see [below](#deposits)), `lending` (see [below](#lending)),
+`regulatory`, `shares`, `common`, `config`, `jooq`.
 
 ### Planned modules
 
-`lending` (epic #603, see [below](#lending-planned)), billing/fees and financial statements as the
-product phases land.
+Billing/fees and financial statements as the product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -368,9 +367,10 @@ BOSA deposits and FOSA savings are one module: they share one engine and differ 
 BIAN has no domain for a deposit that backs loans and cannot be withdrawn. No current account is
 offered.
 
-### lending (planned)
+### lending
 
-Epic #603, [ADR 0069](../adr/0069-lending.md). Designed, not built.
+Epic #603, [ADR 0069](../adr/0069-lending.md). Partly built: approval policies, the insider register
+and core capital (#606); products and loans follow.
 
 | Field | Value |
 | --- | --- |

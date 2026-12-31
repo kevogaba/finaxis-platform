@@ -1,0 +1,109 @@
+package com.finaxis.platform.segregation
+
+import com.finaxis.platform.jooq.tables.references.APPROVAL_POLICY
+import com.finaxis.platform.jooq.tables.references.APPROVAL_POLICY_STAGE
+import com.finaxis.platform.jooq.tables.references.CORE_CAPITAL_FIGURE
+import com.finaxis.platform.jooq.tables.references.LOAN_INSIDER
+import org.jooq.DSLContext
+import java.math.BigDecimal
+import java.time.OffsetDateTime
+import java.util.UUID
+
+/**
+ * Plants what waits for a decision in a tenant's lending set-up (#606), as rows: a proposal of a
+ * policy through the service would need a published pack, which says nothing about segregation.
+ */
+internal class LendingResourceSeeder(
+    private val dsl: DSLContext,
+) {
+    /** A policy, an entry of the insider register and a figure, all proposed by the admin. */
+    fun seed(holder: ShareAccountSeeder.Holder): Map<ResourceKind, UUID> =
+        mapOf(
+            ResourceKind.LOAN_APPROVAL_POLICY to policy(holder).also { stage(holder, it) },
+            ResourceKind.LOAN_INSIDER to insider(holder),
+            ResourceKind.CORE_CAPITAL_FIGURE to figure(holder),
+        )
+
+    private fun policy(holder: ShareAccountSeeder.Holder): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(APPROVAL_POLICY)
+            .set(APPROVAL_POLICY.ORGANISATION_ID, holder.organisation)
+            .set(APPROVAL_POLICY.CODE, "SEG_POLICY")
+            .set(APPROVAL_POLICY.NAME, holder.marker)
+            .set(APPROVAL_POLICY.VERSION_NUMBER, 1)
+            .set(APPROVAL_POLICY.STATUS, "PENDING")
+            .set(APPROVAL_POLICY.EFFECTIVE_FROM, holder.today)
+            .set(APPROVAL_POLICY.PROPOSED_BY, holder.admin)
+            .set(APPROVAL_POLICY.PROPOSED_AT, now)
+            .set(APPROVAL_POLICY.CREATED_AT, now)
+            .set(APPROVAL_POLICY.CREATED_BY, holder.admin)
+            .set(APPROVAL_POLICY.UPDATED_AT, now)
+            .set(APPROVAL_POLICY.UPDATED_BY, holder.admin)
+            .returning(APPROVAL_POLICY.ID)
+            .fetchSingle()
+            .id!!
+    }
+
+    private fun stage(
+        holder: ShareAccountSeeder.Holder,
+        policy: UUID,
+    ) {
+        dsl
+            .insertInto(APPROVAL_POLICY_STAGE)
+            .set(APPROVAL_POLICY_STAGE.ORGANISATION_ID, holder.organisation)
+            .set(APPROVAL_POLICY_STAGE.APPROVAL_POLICY_ID, policy)
+            .set(APPROVAL_POLICY_STAGE.SEQUENCE, 1)
+            .set(APPROVAL_POLICY_STAGE.STAGE_TYPE, "BOARD")
+            .set(APPROVAL_POLICY_STAGE.BAND_FROM, BigDecimal.ZERO)
+            .set(APPROVAL_POLICY_STAGE.FLAGS, emptyArray<String?>())
+            .set(APPROVAL_POLICY_STAGE.SCOPE, "TENANT")
+            .set(APPROVAL_POLICY_STAGE.QUORUM, 1)
+            .set(APPROVAL_POLICY_STAGE.REJECTION_RULE, "ANY_REJECTS")
+            .set(APPROVAL_POLICY_STAGE.USES_AUTHORITY_LIMIT, false)
+            .set(APPROVAL_POLICY_STAGE.MAY_OVERRIDE_APPRAISAL, false)
+            .set(APPROVAL_POLICY_STAGE.CREATED_AT, OffsetDateTime.now())
+            .set(APPROVAL_POLICY_STAGE.CREATED_BY, holder.admin)
+            .execute()
+    }
+
+    private fun insider(holder: ShareAccountSeeder.Holder): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(LOAN_INSIDER)
+            .set(LOAN_INSIDER.ORGANISATION_ID, holder.organisation)
+            .set(LOAN_INSIDER.MEMBER_ID, holder.member)
+            .set(LOAN_INSIDER.CAPACITY, "BOARD")
+            .set(LOAN_INSIDER.EFFECTIVE_FROM, holder.today)
+            .set(LOAN_INSIDER.STATUS, "PENDING")
+            .set(LOAN_INSIDER.PROPOSED_BY, holder.admin)
+            .set(LOAN_INSIDER.PROPOSED_AT, now)
+            .set(LOAN_INSIDER.CREATED_AT, now)
+            .set(LOAN_INSIDER.CREATED_BY, holder.admin)
+            .set(LOAN_INSIDER.UPDATED_AT, now)
+            .set(LOAN_INSIDER.UPDATED_BY, holder.admin)
+            .returning(LOAN_INSIDER.ID)
+            .fetchSingle()
+            .id!!
+    }
+
+    private fun figure(holder: ShareAccountSeeder.Holder): UUID {
+        val now = OffsetDateTime.now()
+        return dsl
+            .insertInto(CORE_CAPITAL_FIGURE)
+            .set(CORE_CAPITAL_FIGURE.ORGANISATION_ID, holder.organisation)
+            .set(CORE_CAPITAL_FIGURE.AS_OF, holder.today)
+            .set(CORE_CAPITAL_FIGURE.AMOUNT, BigDecimal("1000"))
+            .set(CORE_CAPITAL_FIGURE.SOURCE_NOTE, holder.marker)
+            .set(CORE_CAPITAL_FIGURE.STATUS, "PENDING")
+            .set(CORE_CAPITAL_FIGURE.PROPOSED_BY, holder.admin)
+            .set(CORE_CAPITAL_FIGURE.PROPOSED_AT, now)
+            .set(CORE_CAPITAL_FIGURE.CREATED_AT, now)
+            .set(CORE_CAPITAL_FIGURE.CREATED_BY, holder.admin)
+            .set(CORE_CAPITAL_FIGURE.UPDATED_AT, now)
+            .set(CORE_CAPITAL_FIGURE.UPDATED_BY, holder.admin)
+            .returning(CORE_CAPITAL_FIGURE.ID)
+            .fetchSingle()
+            .id!!
+    }
+}

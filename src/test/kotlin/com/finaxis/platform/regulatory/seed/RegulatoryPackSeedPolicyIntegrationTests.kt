@@ -552,6 +552,8 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.deposits.depositRefundMaxDays() },
                 RegulatoryParameterCatalog.DEPOSIT_OFFSET_NOTICE_DAYS to
                     { s: PolicySnapshot -> s.deposits.depositOffsetNoticeDays() },
+                RegulatoryParameterCatalog.LOAN_COMMITTEE_REQUIRED to
+                    { s: PolicySnapshot -> s.lending.loanCommitteeRequired() },
             )
     }
 }

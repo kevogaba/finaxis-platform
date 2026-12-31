@@ -3262,6 +3262,61 @@ not paid, the employer sends a corrected file. Crediting a large file takes long
 | `422` | `payments.file_profile_not_usable` | Not an active layout of the kind `CHECKOFF_REMITTANCE` |
 | `503` | `document_store.unavailable` | The document store cannot be used; try again |
 
+### Lending set-up (#606)
+
+**Who decides on which loans, who is an insider, and the society's core capital** (ADR 0069 N2, N3,
+N5). Each is proposed by one person and approved by another, unless the tenant switched its setting
+off ([tenant settings](../operations/tenant-settings.md)). Every route is checked tenant-wide, and
+every mutation is an idempotent tenant mutation in the default transaction that answers
+`{id, status, row_version}` only.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/loan-approval-policies?code&status&page&size` | `loan_policy.view` | `200` page |
+| `GET /api/v1/tenant/loan-approval-policies/{id}` | `loan_policy.view` | `200` |
+| `GET /api/v1/tenant/loan-approval-policies/{id}/route?amount&flags` | `loan_policy.view` | `200` the stages a loan of that amount would go through, in order, also before the policy is approved |
+| `POST /api/v1/tenant/loan-approval-policies` | `loan_policy.propose` | `201` a new version of the policy with this code |
+| `GET /api/v1/loan-insiders?member_id&status&page&size`, `GET .../{id}` | `loan_insider.view` | `200` |
+| `POST /api/v1/loan-insiders` | `loan_insider.propose` | `201` |
+| `POST /api/v1/loan-insiders/{id}/end` `{ends_on}` | `loan_insider.propose` | `200` asks for an approved entry to end |
+| `POST /api/v1/loan-insiders/{id}/end/approve` | `loan_insider.approve`; not who asked | `200` |
+| `POST /api/v1/loan-insiders/{id}/end/cancel` | `loan_insider.propose` | `200` the request is dropped and the entry stays |
+| `GET /api/v1/tenant/core-capital-figures?status&page&size`, `GET .../{id}` | `core_capital.view` | `200` |
+| `POST /api/v1/tenant/core-capital-figures` `{as_of, amount, source_note}` | `core_capital.propose` | `201` |
+
+All three also have `POST .../{id}/approve` (`.approve`; not the proposer while the switch is on),
+`POST .../{id}/reject` `{reason}` (`.approve`; never the proposer) and `POST .../{id}/withdraw`
+(`.propose`; the proposer only).
+
+A policy is `{code, name, effective_from, stages}`. A stage is `{sequence, stage_type, band_from,
+band_to, flags, scope, quorum, rejection_rule, may_override_appraisal}`, where `stage_type` is
+`RECOMMENDATION`, `APPROVAL`, `COMMITTEE` or `BOARD`, `scope` is `BRANCH` or `TENANT`, and
+`rejection_rule` is `ANY_REJECTS` or `MAJORITY`. It applies to a loan above `band_from` and up to
+`band_to` (an open end is left out) that has no flags to match, or one of them: `INSIDER`, `TOP_UP`,
+`RESTRUCTURE`, `OVER_MULTIPLE` or `NEW_MEMBER`. Stages of one sequence are alternatives by amount.
+Every amount needs a deciding stage, and an insider's loan needs the board.
+
+An insider entry is `{member_id, capacity, related_to_member_id, relationship, user_account_id,
+effective_from}`; `capacity` is `BOARD`, `COMMITTEE`, `MANAGER`, `EMPLOYEE` or `RELATED`, and the
+relation is stated exactly for `RELATED`. `user_account_id` is the member's own staff login, so that
+the platform can keep them from deciding on their own loan. `effective_from` may be in the past.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `lending.self_decision`, `lending.not_proposer` | The proposer decides, or another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | The tenant has no such record |
+| `409` | `lending.pending_exists`, `lending.not_pending` | One proposal waits at a time, and is decided once |
+| `409` | `lending.business_date_missing` | The tenant has no business date |
+| `409` | `regulatory.parameter_missing` | The pack does not state `loan_committee_required` |
+| `409` | `lending.login_taken`, `lending.insider_exists` | The login is another member's, or the member has this entry |
+| `409` | `lending.insider_not_current`, `lending.insider_end_not_asked` | The entry cannot be ended, or nobody asked for its end |
+| `422` | `lending.policy_stages_invalid` | The stages are not a policy; `field` names the first that is wrong |
+| `422` | `lending.effective_from_past`, `lending.effective_from_too_far`, `lending.starts_before_predecessor` | The policy's start is out of range |
+| `422` | `lending.member_not_found`, `lending.login_not_staff` | Not an admitted member, or no membership of the tenant |
+| `422` | `lending.insider_relation_invalid`, `lending.insider_end_invalid` | The relation or the end date does not fit the entry |
+| `422` | `lending.as_of_in_future`, `lending.field_invalid` | A value the record does not admit |
+| `422` | `lending.reason_required`, `lending.reason_too_long` | A rejection's reason is 1 to 500 characters |
+
 ### Deposit and savings products (#587)
 
 **The tenant's products of members' money and their versioned terms** (ADR 0068 D3, D4, N1, N2).

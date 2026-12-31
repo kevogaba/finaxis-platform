@@ -192,6 +192,15 @@ enum class ResourceKind {
     /** A PENDING request to freeze [SAVINGS_ACCOUNT] (#588). */
     SAVINGS_ACCOUNT_REQUEST,
 
+    /** A PENDING version of a loan approval policy with one stage (#606). */
+    LOAN_APPROVAL_POLICY,
+
+    /** The PENDING entry of [CHANGED_MEMBER] in the insider register (#606). */
+    LOAN_INSIDER,
+
+    /** A PENDING core capital figure (#606). */
+    CORE_CAPITAL_FIGURE,
+
     /** The share account of [CHANGED_MEMBER] in that product (#554). */
     SHARE_ACCOUNT,
 
@@ -449,6 +458,9 @@ object SegregationRegistry {
             "{savings_offset_id}" to resource(ResourceKind.SAVINGS_OFFSET),
             "{standing_instruction_id}" to resource(ResourceKind.STANDING_INSTRUCTION),
             "{savings_account_request_id}" to resource(ResourceKind.SAVINGS_ACCOUNT_REQUEST),
+            "{loan_approval_policy_id}" to resource(ResourceKind.LOAN_APPROVAL_POLICY),
+            "{loan_insider_id}" to resource(ResourceKind.LOAN_INSIDER),
+            "{core_capital_figure_id}" to resource(ResourceKind.CORE_CAPITAL_FIGURE),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
             "{share_reversal_id}" to resource(ResourceKind.SHARE_REVERSAL),
@@ -537,6 +549,8 @@ object SegregationRegistry {
             "GET /api/{version}/deposits/bosa-accounts|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/deposits/savings-accounts|member_id" to
                 ResourceKind.CHANGED_MEMBER,
+            // And the seeded entry of the insider register (#606).
+            "GET /api/{version}/loan-insiders|member_id" to ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/deposits/bosa-contribution-arrears|cursor" to
@@ -555,6 +569,7 @@ object SegregationRegistry {
             "language_code" to "en",
             // Any version: the upload's probes are refused at the member lookup before it.
             "row_version" to "0",
+            "amount" to "1000",
             "period_from" to "{{TODAY}}",
             "period_to" to "{{TODAY}}",
             // The seeded cheque is one a member paid with (#580).
@@ -573,7 +588,12 @@ object SegregationRegistry {
      * may publish. Any other structured parameter fails the rule test: a new one must be listed
      * here with a reason, or be made a scalar.
      */
-    val STRUCTURED_QUERY_PARAMETERS: Map<String, String> = emptyMap()
+    val STRUCTURED_QUERY_PARAMETERS: Map<String, String> =
+        mapOf(
+            "flags" to
+                "What an application raises, for the route of an approval policy: a closed set " +
+                "of names, none of which names a record (#606).",
+        )
 
     /** Request schema name to its JSON sample (see [SegregationBodySamples]). */
     val BODY_SAMPLES: Map<String, String> = SegregationBodySamples.BODY_SAMPLES
@@ -819,6 +839,14 @@ object SegregationRegistry {
             // The seeded receipt is a member's, which is refused as another tenant's is (#581).
             "POST /api/{version}/checkoff-remittances/{checkoff_remittance_id}/submit" to
                 setOf(ResourceKind.RECEIPT, ResourceKind.CHECKOFF_REMITTANCE_LINE),
+            // A member or login that is not the caller's is refused as a draft member or a login
+            // without access to the tenant is (#606).
+            "POST /api/{version}/loan-insiders" to
+                setOf(
+                    ResourceKind.ADMITTED_MEMBER,
+                    ResourceKind.CHANGED_MEMBER,
+                    ResourceKind.USER,
+                ),
         )
 
     /**

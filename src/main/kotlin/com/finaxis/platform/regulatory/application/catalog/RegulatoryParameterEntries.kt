@@ -520,6 +520,16 @@ internal object RegulatoryParameterEntries {
             maximum = MAXIMUM_ESCALATE_DAYS,
         ).copy(owningEpic = "E4")
 
+    private val loanCommitteeRequired =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.LOAN_COMMITTEE_REQUIRED,
+            valueType = RegulatoryParameterValueType.BOOLEAN,
+            unit = "",
+            owningEpic = "E6",
+            description = "Whether a committee has to approve every loan.",
+            citationForms = setOf(INSTRUMENT, DECISION),
+        )
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -576,6 +586,7 @@ internal object RegulatoryParameterEntries {
             unclaimedNeedsGeneralMeeting,
             depositRefundMaxDays,
             depositOffsetNoticeDays,
+            loanCommitteeRequired,
         )
 
     /** A number of months that the law on dormant and unclaimed savings states (#599). */

@@ -29,6 +29,7 @@
       "common::web-api",
       "common::web-idempotency",
       "deposits",
+      "lending",
       "member",
       "notifications",
       "notifications::email",

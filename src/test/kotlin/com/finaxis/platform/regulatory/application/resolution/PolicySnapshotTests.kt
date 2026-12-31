@@ -10,6 +10,7 @@ import com.finaxis.platform.regulatory.application.policy.BylawLimitsPolicy
 import com.finaxis.platform.regulatory.application.policy.DepositsPolicy
 import com.finaxis.platform.regulatory.application.policy.IdentityPolicy
 import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
+import com.finaxis.platform.regulatory.application.policy.LendingPolicy
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.application.policy.PolicySnapshot
 import com.finaxis.platform.regulatory.application.policy.ReconciliationPolicy
@@ -414,6 +415,7 @@ class PolicySnapshotTests {
             BylawLimitsPolicy::class.java,
             ShareTermsPolicy::class.java,
             DepositsPolicy::class.java,
+            LendingPolicy::class.java,
             ReconciliationPolicy::class.java,
         )
 
@@ -429,6 +431,7 @@ class PolicySnapshotTests {
             snapshot.shares,
             snapshot.reconciliation,
             snapshot.deposits,
+            snapshot.lending,
         ).first { view -> view.javaClass.methods.any { it.name == accessor } }
 
     private fun camel(key: String): String =

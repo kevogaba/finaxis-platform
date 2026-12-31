@@ -696,11 +696,22 @@ since 2026-12-30, **not a go-live approval**: its go-live conditions are open) a
 daily-interest peak test, `./gradlew savingsInterestPeak`
 (`docs/development/savings-interest-peak-test.md`).
 
-**Designed, not built:** the `lending` module (epic #603, E6: loan products, approval policies,
+**Partly built:** the `lending` module (epic #603, E6: loan products, approval policies,
 applications, loan accounts, daily interest, repayments and changes). The design is
 `docs/adr/0069-lending.md` and `docs/database/lending-erd.md`, which every E6 migration transcribes.
-The rule of the different person is never switchable for a decision on a loan or its payout; what a
-loan needs of guarantors and collateral, its class and provisions are E6B's.
+**The rule of the different person is never switchable for a decision on a loan or its payout**; what
+a loan needs of guarantors and collateral, its class and provisions are E6B's. An application a
+member makes online is epic #911's, and N4 of the ADR leaves the room.
+#606 built the descriptor, `V138` and the set-up: the approval policies
+(`/api/v1/tenant/loan-approval-policies`; `LoanPolicyRules` judges the stages: every amount has a
+deciding stage, an insider's loan the board, and the committee where the pack's
+`loan_committee_required`, in no pack version yet, says so), the insider register
+(`/api/v1/loan-insiders`, which joins a member to their own staff login) and the core capital figures
+(`/api/v1/tenant/core-capital-figures`). Each is proposed and approved by two people behind its own
+switch (`LendingApprovalSwitches`). `LendingDecisions` is the one judge of who may decide. The ports
+`LendingPermissionGuard` (`iam`) and `LendingTenantLookup` (`lifecycle`) are in its base package; a
+`LendingActor` is built by `LendingCaller` only, and an audit row by `LendingAuditCommands` only.
+`AuthorityOperationClass.LOAN_APPROVE` has no adopter until #610.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2451,6 +2462,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `chk_stored_object_size` admits 10 MiB for `application/octet-stream` (statements, payment and
   check-off files; `DocumentContentType.maximumSizeBytes`); every other type keeps 5 MiB.
   `chk_payout_batch_payout_count` admits 2,000.
+- `V138__loan_approval_policies.sql` — **four tables, 17 permissions, no trigger** (#606, ADR 0069 N2,
+  N3, N5): `approval_policy` (a version of a policy; `V101`'s states, one `PENDING` per code, an
+  exclusion keeps windows apart), `approval_policy_stage` (append-only), `loan_insider` (its end is
+  asked and agreed too; one login belongs to one member, a service rule) and `core_capital_figure`.
+  The application role holds `SELECT, INSERT` on all four and a column-level `UPDATE` of the
+  decision columns, an entry's end and its `relationship`, which erasure overwrites; none on a stage.
+  `loan_policy.*`, `loan_insider.*` and `core_capital.*` (`47000000-…-001` to `…009`) and the stage
+  and payout codes `loan.*` and `loan_finances.view` (`…010` to `…017`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 233 codes, 232 `ACTIVE`.
+  `LoanPolicyPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2599,6 +2620,7 @@ permissions).
 `V135` is the unclaimed savings (one table, a version of the Tanzanian packs, two permissions).
 `V136` is the refunds and offsets of deposits (two tables, one column, two permissions).
 `V137` is the size of a data file and of a payout batch (two CHECKs).
+`V138` is the approval policies, insider register and core capital (four tables, 17 permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

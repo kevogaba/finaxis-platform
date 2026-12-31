@@ -179,7 +179,8 @@ class HighRiskOperationAuditCoverageTests(
      *
      * So this variant asks a semantic question rather than maintaining a list of files to ignore:
      * only a file that actually calls the audit service can emit an audit action. A file that
-     * never mentions `auditService` is not a call site, whatever strings it contains.
+     * never mentions `auditService` is not a call site, whatever strings it contains. A file that
+     * hands its action to lending's `LendingChangeRecorder`, which audits it, is one too (#606).
      */
     private fun callSiteAuditActions(): Set<String> {
         val source =
@@ -189,7 +190,7 @@ class HighRiskOperationAuditCoverageTests(
                 .walkTopDown()
                 .filter { it.isFile && it.extension == "kt" }
                 .map { it.readText() }
-                .filter { it.contains(AUDIT_SERVICE_MARKER) }
+                .filter { text -> AUDIT_MARKERS.any { it in text } }
                 .joinToString("\n")
         // Matches BOTH a raw literal and a reference through a constants object. Matching only the
         // literal is what made an earlier revision of this ratchet unable to close:
@@ -296,8 +297,8 @@ class HighRiskOperationAuditCoverageTests(
             .mapValues { (_, references) -> references.toSet() }
 
     private companion object {
-        /** Only a file that calls the audit service can emit an audit action. */
-        const val AUDIT_SERVICE_MARKER = "auditService"
+        /** Only a file that calls the audit service, or what audits for it, emits an action. */
+        val AUDIT_MARKERS = listOf("auditService", "LendingChangeRecorder")
 
         /** Audit actions are referenced through a `*AuditActions` registry, never a permission. */
         const val AUDIT_ACTION_REGISTRY_SUFFIX = "AuditActions"
@@ -327,7 +328,13 @@ class HighRiskOperationAuditCoverageTests(
          * its entry is deleted. The accounting entries had to reach empty before the
          * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> = emptyMap()
+        val pendingEnforcement: Map<String, String> =
+            mapOf(
+                "loan.approve" to "#610",
+                "loan.committee_approve" to "#610",
+                "loan.board_approve" to "#610",
+                "loan.disburse" to "#612",
+            )
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
@@ -343,10 +350,14 @@ class HighRiskOperationAuditCoverageTests(
          * Raised to 1 by #588 for the recorded exception `savings.transfer` (`V127`), whose route
          * #589 built without a migration of its own; #589 lowered it to 0.
          *
+         * Raised to 4 by #606 for the decisions on a loan and its payout (`V138`): the owner's
+         * administrators get every lending code with the module's first migration (ADR 0069).
+         * #610 discharges the three decisions and #612 the payout.
+         *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 0
+        const val MAXIMUM_PENDING_ENFORCEMENT = 4
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"
@@ -464,6 +475,13 @@ class HighRiskOperationAuditCoverageTests(
                 "unclaimed_asset.approve" to "unclaimed_asset_case.approve",
                 "bosa_deposit.offset" to "deposit_offset.approve",
                 "savings.offset" to "deposit_offset.approve",
+                "loan_policy.approve" to "loan_policy.approve",
+                "loan_insider.approve" to "loan_insider.approve",
+                "core_capital.approve" to "core_capital.approve",
+                "loan.approve" to "loan.approve",
+                "loan.committee_approve" to "loan.committee_approve",
+                "loan.board_approve" to "loan.board_approve",
+                "loan.disburse" to "loan.disburse",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
                 "share_transfer.approve" to "share_transfer.approve",

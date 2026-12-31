@@ -15,7 +15,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
-/** Seeds what one tenant holds in the shares (#551) and deposits (#585) modules. */
+/** Seeds what one tenant holds in the shares (#551), deposits (#585) and lending (#603) modules. */
 internal class SocietySharesSeeder(
     private val dsl: DSLContext,
     private val dividends: DividendApprovalService,
@@ -82,6 +82,7 @@ internal class SocietySharesSeeder(
             depositAccounts.getValue(ResourceKind.UNCLAIMED_CASE),
         )
         return products + deposits + depositAccounts + shares +
+            LendingResourceSeeder(dsl).seed(holder) +
             mapOf(
                 ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
                 ResourceKind.DIVIDEND_DECLARATION to dividend,
