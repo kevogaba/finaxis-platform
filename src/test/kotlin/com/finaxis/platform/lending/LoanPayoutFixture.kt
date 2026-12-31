@@ -71,8 +71,9 @@ internal class LoanPayoutFixture(
         member: UUID = reviews.offices.lending.member(at.tenant),
         changes: Map<String, Any?> = emptyMap(),
         approver: UUID = reviews.officer(at, LendingPermissions.LOAN_BOARD_APPROVE),
+        about: Map<String, Any?> = emptyMap(),
     ): Offered {
-        val id = reviews.handedIn(at, changes, member)
+        val id = reviews.handedIn(at, changes, member, about)
         reviews.appraise(at, id)
         val approved = reviews.decide(at, id, approver, "APPROVE").expect(200)
         check(approved.text("status") == "OFFERED")
@@ -97,7 +98,14 @@ internal class LoanPayoutFixture(
         at: Office,
         member: UUID = reviews.offices.lending.member(at.tenant),
         changes: Map<String, Any?> = emptyMap(),
-    ): Offered = offered(at, member, changes).also { accept(at, it.id).expect(200) }
+        about: Map<String, Any?> = emptyMap(),
+    ): Offered = offered(at, member, changes, about = about).also { accept(at, it.id).expect(200) }
+
+    /** Says that an application is a [kind] of [loan]. */
+    fun about(
+        kind: String,
+        loan: UUID,
+    ): Map<String, Any?> = mapOf("kind" to kind, "changes_loan_id" to loan)
 
     /** Somebody who may pay loans out. */
     fun payer(at: Office): UUID = reviews.officer(at, LendingPermissions.LOAN_DISBURSE)

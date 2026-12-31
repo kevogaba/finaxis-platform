@@ -101,19 +101,21 @@ object LoanQuotes {
 
     /**
      * The loan [request] asks for under [terms], or null when the amount is too small for its
-     * charges, or for so many instalments of so coarse a rounding step.
+     * charges, or for so many instalments of so coarse a rounding step. A percent is of what was
+     * asked for, or of [chargedOn] for a loan that already runs.
      */
     fun of(
         terms: LoanTerms,
         request: QuoteRequest,
         currencyCode: String,
+        chargedOn: BigDecimal = request.amount,
     ): LoanQuote? {
         val scale = Currency.getInstance(currencyCode).defaultFractionDigits
         val amount = request.amount.setScale(scale)
         val charges =
             terms.charges
                 .filter { it.timing != ChargeTiming.AT_PAYOFF }
-                .map { QuotedCharge(it, chargeOn(amount, it, scale)) }
+                .map { QuotedCharge(it, chargeOn(chargedOn, it, scale)) }
         val repayment = terms.repayment
         val quote =
             LoanQuote(

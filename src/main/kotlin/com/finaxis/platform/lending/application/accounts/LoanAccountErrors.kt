@@ -19,4 +19,7 @@ object LoanAccountErrors {
 
     /** A later schedule of the loan counts on the movement (409). */
     const val RESCHEDULED_SINCE = "lending.loan_rescheduled_since"
+
+    /** The loan never had a schedule of the version asked for (404). */
+    const val SCHEDULE_NOT_FOUND = "lending.loan_schedule_not_found"
 }

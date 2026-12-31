@@ -59,6 +59,21 @@ object LoanApplicationErrors {
     /** The last day on which the offer could be accepted is over (409). */
     const val OFFER_EXPIRED = "lending.offer_expired"
 
+    /** Not a loan of the member, or not one this kind of application can change (422). */
+    const val CHANGED_LOAN_INVALID = "lending.changed_loan_invalid"
+
+    /** The loan to change is closed or cancelled (409). */
+    const val CHANGED_LOAN_NOT_RUNNING = "lending.changed_loan_not_running"
+
+    /** Another open application is about the same loan (409). */
+    const val CHANGE_PENDING = "lending.loan_change_pending"
+
+    /** The product pays no earlier loan off (409). */
+    const val TOP_UP_NOT_ALLOWED = "lending.top_up_not_allowed"
+
+    /** The amount does not cover what is owed on the loan (409). */
+    const val BELOW_WHAT_IS_OWED = "lending.amount_below_what_is_owed"
+
     /** The product's offers are accepted another way (409). */
     const val ACCEPTANCE_METHOD = "lending.acceptance_method_not_allowed"
 

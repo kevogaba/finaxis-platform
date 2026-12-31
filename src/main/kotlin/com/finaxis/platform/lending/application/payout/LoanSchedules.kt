@@ -85,13 +85,43 @@ object LoanSchedules {
             )?.mapIndexed { index, line ->
                 val old = left[index]
                 val made = line.toInstalment(old.number, old.feesDue)
-                if (index == interestGrace) {
-                    val accrued = debt.accrued.setScale(scale, RoundingMode.HALF_EVEN)
-                    made.copy(interestDue = made.interestDue + accrued)
-                } else {
-                    made
-                }
+                if (index == interestGrace) made.withAccrued(debt) else made
             }
+    }
+
+    /**
+     * The schedule of [debt] over the instalments of [quote], numbered after the [passed] ones, or
+     * null when it is too little for them. The first one also asks for what is accrued already.
+     */
+    fun anew(
+        terms: LoanTerms,
+        quote: LoanQuote,
+        debt: RunningDebt,
+        passed: Int,
+    ): List<LoanInstalment>? {
+        if (debt.principal.signum() <= 0) return null
+        val request = quote.request
+        return LoanSchedule
+            .of(
+                ScheduleBasis(
+                    principal = debt.principal,
+                    interest = terms.interest,
+                    periods =
+                        DueDates.of(terms.repayment, request.paidOutOn, request.instalments),
+                    principalGrace = 0,
+                    interestGrace = 0,
+                    roundingStep = terms.repayment.roundingStep,
+                    scale = scaleOf(debt.currencyCode),
+                ),
+            )?.mapIndexed { index, line ->
+                val made = line.toInstalment(passed + line.number, quote.feesOf(line))
+                if (index == 0) made.withAccrued(debt) else made
+            }
+    }
+
+    private fun LoanInstalment.withAccrued(debt: RunningDebt): LoanInstalment {
+        val accrued = debt.accrued.setScale(scaleOf(debt.currencyCode), RoundingMode.HALF_EVEN)
+        return copy(interestDue = interestDue + accrued)
     }
 
     private fun ScheduleLine.toInstalment(

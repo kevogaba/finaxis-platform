@@ -33,13 +33,16 @@ class LoanSecurityChecks(
         check(byKind.size == providers.size) { "Two beans answer for one kind of security." }
     }
 
-    /** What there is of [asked] for a loan of [principal] to the applicant. */
+    /**
+     * What there is of [asked] for a loan of [principal] to the applicant. A running loan that
+     * gets another schedule keeps the security it has, and no more is asked for.
+     */
     fun findings(
         application: LoanApplication,
         asked: List<SecurityRequirement>,
         principal: BigDecimal,
     ): List<SecurityFinding> =
-        asked.map { requirement ->
+        asked.takeUnless { application.kind.reschedules }.orEmpty().map { requirement ->
             val provider = byKind[requirement.kind]
             SecurityFinding(
                 requirement = requirement,
@@ -58,6 +61,7 @@ class LoanSecurityChecks(
                                         requirement.coverPercent,
                                         application.currencyCode,
                                     ),
+                                replacedLoanId = application.replacedLoanId,
                             ),
                         ).orEmpty(),
             )

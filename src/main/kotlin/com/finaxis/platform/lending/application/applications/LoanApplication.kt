@@ -5,8 +5,10 @@ import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
 import com.finaxis.platform.lending.domain.AppraisalFigures
+import com.finaxis.platform.lending.domain.LoanApplicationKind
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
 import com.finaxis.platform.lending.domain.LoanAppraisal
+import com.finaxis.platform.lending.domain.LoanChange
 import com.finaxis.platform.lending.domain.LoanDecision
 import com.finaxis.platform.lending.domain.LoanDocumentType
 import com.finaxis.platform.lending.domain.LoanFlag
@@ -88,10 +90,21 @@ data class LoanApplication(
     val statusReason: String?,
     val createdAt: Instant,
     val rowVersion: Long,
+    /** The running loan it is about; null when it asks for a new one. */
+    val change: LoanChange? = null,
 ) : CreatedRecord {
     override val resourceType = "LOAN_APPLICATION"
 
-    /** The amount that is on the table, before any charge. */
+    /** What it asks for. */
+    val kind: LoanApplicationKind get() = change?.kind ?: LoanApplicationKind.NEW
+
+    /** The earlier loan that its own pays off; null when it pays none off. */
+    val replacedLoanId: UUID? get() = change?.takeIf { it.kind.replaces }?.loanId
+
+    /**
+     * The amount that is on the table, before any charge. Of an application that only gives a loan
+     * another schedule, it is the most principal the loan may then have.
+     */
     val amount: BigDecimal get() = review.approvedAmount ?: request.amount
 
     override fun auditFacts(): Map<String, Any> =
@@ -99,6 +112,7 @@ data class LoanApplication(
             "applicationNumber" to number,
             "memberId" to memberId.toString(),
             "branchId" to branchId.toString(),
+            "kind" to kind.name,
             "status" to status.name,
             "round" to round,
         )
@@ -107,6 +121,7 @@ data class LoanApplication(
 }
 
 /** An application to write down for a member of [branchId]. */
+@Suppress("LongParameterList") // What the applicant said, for whom and about which loan.
 class NewLoanApplication(
     val organisationId: UUID,
     val memberId: UUID,
@@ -114,6 +129,7 @@ class NewLoanApplication(
     val productVersionId: UUID,
     val request: LoanRequest,
     val finances: ApplicantFinances?,
+    val change: LoanChange?,
 )
 
 /** One stage of the route of one round (`loan_application_stage`). */
@@ -160,7 +176,10 @@ data class LoanApplicationFilter(
 
 /** `loan_application` (`V140`), always within one tenant. */
 interface LoanApplicationStore {
-    /** Inserts a draft under the tenant's next number, which stays taken until the commit. */
+    /**
+     * Inserts a draft under the tenant's next number, which stays taken until the commit. A second
+     * open application about one loan fails with a `DuplicateKeyException`.
+     */
     fun insert(
         new: NewLoanApplication,
         capturedBy: UUID,

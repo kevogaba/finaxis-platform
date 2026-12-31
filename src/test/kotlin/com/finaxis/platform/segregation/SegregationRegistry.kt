@@ -317,6 +317,9 @@ enum class ResourceKind {
     /** A PENDING request to waive a penalty of [LOAN] (#614). */
     LOAN_WAIVER,
 
+    /** That [LOAN] got another schedule once (#615). */
+    LOAN_CHANGE,
+
     /** A PENDING core capital figure (#606). */
     CORE_CAPITAL_FIGURE,
 
@@ -702,6 +705,7 @@ object SegregationRegistry {
             "language_code" to "en",
             // Any version: the upload's probes are refused at the member lookup before it.
             "row_version" to "0",
+            // The seeded loan has its first schedule alone (#615).
             "amount" to "1000",
             // The seeded loan product takes one to twelve (#607).
             "instalments" to "12",

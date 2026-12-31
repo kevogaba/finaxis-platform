@@ -508,13 +508,15 @@ APP, TENANT. A schedule that was replaced by a decision.
 | `loan_account_id` | `UUID` | no | FK; the loan that was changed |
 | `loan_application_id` | `UUID` | no | FK, unique: who asked, who decided and why |
 | `kind` | `TEXT` | no | `RESCHEDULE`, `RESTRUCTURE` |
-| `from_schedule_version`, `to_schedule_version` | `INTEGER` | no | Following each other |
+| `from_schedule_version`, `to_schedule_version` | `INTEGER` | no | The later one above the earlier; an undone schedule keeps its number, so not always the next |
 | `days_past_due_before` | `INTEGER` | no | For E6B's classes |
 | `capitalised_movement_id` | `UUID` | yes | FK(loan_movement); `RESTRUCTURE` only |
 | `applied_on`, `applied_by` | `DATE`, `UUID` | no | |
 
 A refinancing is seen on the new loan (`replaces_loan_id`) and its application. Privileges: `SELECT,
-INSERT`.
+INSERT`. As built (`V146`): one application gives one new schedule, and `chk_loan_application_changes_loan`
+and `uq_loan_application_open_change` hold the two rules above. The application role may not update
+`kind` or `changes_loan_id`.
 
 ## Messages (#617)
 

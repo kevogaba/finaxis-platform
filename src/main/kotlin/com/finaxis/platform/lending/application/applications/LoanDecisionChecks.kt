@@ -43,6 +43,13 @@ class LoanDecisionChecks(
             .problemWith(command.given, round.open.type, round.application.amount)
             ?.let { invalid(LoanApplicationErrors.DECISION_INVALID, it.detail, it.field) }
         val lowers = command.given.amount?.let { it < round.application.amount } == true
+        if (lowers && round.application.kind.reschedules) {
+            invalid(
+                LoanApplicationErrors.DECISION_INVALID,
+                "What is owed on a running loan can't be lowered; send the application back.",
+                "amount",
+            )
+        }
         val needed =
             !command.given.outcome.agrees || lowers || command.given.overridden.isNotEmpty()
         return if (needed || command.reason != null) requireReason(command.reason) else null

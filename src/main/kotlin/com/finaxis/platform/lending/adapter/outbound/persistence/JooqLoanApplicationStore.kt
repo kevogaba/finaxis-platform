@@ -24,6 +24,7 @@ import com.finaxis.platform.lending.domain.AppraisalFigures
 import com.finaxis.platform.lending.domain.LoanApplicationKind
 import com.finaxis.platform.lending.domain.LoanApplicationOrigin
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
+import com.finaxis.platform.lending.domain.LoanChange
 import com.finaxis.platform.lending.domain.LoanFlag
 import com.finaxis.platform.lending.domain.LoanOffer
 import com.finaxis.platform.lending.domain.LoanRefusalCode
@@ -70,7 +71,8 @@ class JooqLoanApplicationStore(
                 .set(LOAN_APPLICATION.ORGANISATION_ID, new.organisationId)
                 .set(LOAN_APPLICATION.APPLICATION_NUMBER, number)
                 .set(LOAN_APPLICATION.ORIGIN, LoanApplicationOrigin.STAFF.name)
-                .set(LOAN_APPLICATION.KIND, LoanApplicationKind.NEW.name)
+                .set(LOAN_APPLICATION.KIND, (new.change?.kind ?: LoanApplicationKind.NEW).name)
+                .set(LOAN_APPLICATION.CHANGES_LOAN_ID, new.change?.loanId)
                 .set(LOAN_APPLICATION.MEMBER_ID, new.memberId)
                 .set(LOAN_APPLICATION.BRANCH_ID, new.branchId)
                 .set(LOAN_APPLICATION.CAPTURED_BY, capturedBy)
@@ -398,22 +400,14 @@ class JooqLoanApplicationStore(
             row.offerDigest?.let {
                 MadeOffer(null, it, checkNotNull(row.offerExpiresOn))
             },
-        acceptance =
-            row.acceptanceMethod?.let { method ->
-                LoanAcceptance(
-                    method = AcceptanceMethod.valueOf(method),
-                    acceptedAt = checkNotNull(row.acceptedAt).toInstant(),
-                    recordedBy = checkNotNull(row.acceptanceRecordedBy),
-                    signedByMemberIds =
-                        row.signedByMemberIds
-                            .orEmpty()
-                            .filterNotNull()
-                            .toSet(),
-                )
-            },
+        acceptance = acceptanceIn(row),
         statusReason = row.statusReason,
         createdAt = checkNotNull(row.createdAt).toInstant(),
         rowVersion = checkNotNull(row.rowVersion),
+        change =
+            row.changesLoanId?.let {
+                LoanChange(LoanApplicationKind.valueOf(checkNotNull(row.kind)), it)
+            },
     )
 
     private companion object {
@@ -422,6 +416,20 @@ class JooqLoanApplicationStore(
             listOf(LoanApplicationStatus.SUBMITTED.name, LoanApplicationStatus.IN_REVIEW.name)
     }
 }
+
+private fun acceptanceIn(row: LoanApplicationRecord): LoanAcceptance? =
+    row.acceptanceMethod?.let { method ->
+        LoanAcceptance(
+            method = AcceptanceMethod.valueOf(method),
+            acceptedAt = checkNotNull(row.acceptedAt).toInstant(),
+            recordedBy = checkNotNull(row.acceptanceRecordedBy),
+            signedByMemberIds =
+                row.signedByMemberIds
+                    .orEmpty()
+                    .filterNotNull()
+                    .toSet(),
+        )
+    }
 
 private fun acceptanceOf(acceptance: LoanAcceptance?) =
     mapOf(

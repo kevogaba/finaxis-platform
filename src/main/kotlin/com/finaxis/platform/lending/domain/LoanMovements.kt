@@ -145,6 +145,8 @@ object LoanReferences {
     private const val PAYMENT = "payment:"
     private const val OFFSET = "offset:"
     private const val PENALTY = "penalty:"
+    private const val REFINANCE = "refinance:"
+    private const val RESTRUCTURE = "restructure:"
 
     /** What the name of every charge of an instalment starts with, before a colon. */
     const val DUE = "due"
@@ -169,6 +171,15 @@ object LoanReferences {
         disbursementId: UUID,
         chargeCode: String,
     ): String = "${payout(disbursementId)}:$chargeCode"
+
+    /** What of the payout [disbursementId] paid an earlier loan off, on the new loan. */
+    fun refinanced(disbursementId: UUID): String = "${payout(disbursementId)}:refinanced"
+
+    /** The clearing of an earlier loan by the payout [disbursementId] of a new one. */
+    fun clearedBy(disbursementId: UUID): String = "$REFINANCE$disbursementId"
+
+    /** The arrears that the application [applicationId] had added to the principal. */
+    fun restructure(applicationId: UUID): String = "$RESTRUCTURE$applicationId"
 
     /** A repayment out of a receipt that payments calls [paymentReference]. */
     fun payment(paymentReference: String): String = "$PAYMENT$paymentReference"

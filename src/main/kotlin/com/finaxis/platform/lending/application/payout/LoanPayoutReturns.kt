@@ -30,6 +30,7 @@ class LoanPayoutUndoing(
     private val movements: LoanMovementService,
     private val loans: LoanAccountStore,
     private val versions: LoanProductVersionStore,
+    private val refinancing: LoanRefinancing,
 ) {
     /** The loan of the application [applicationId], locked. */
     fun lock(
@@ -53,9 +54,13 @@ class LoanPayoutUndoing(
         return checkNotNull(loans.find(loan.organisationId, loan.id))
     }
 
-    /** Cancels [loan], of which nothing reached the member. */
+    /**
+     * Cancels [loan], of which nothing reached the member. The earlier loan that the payout
+     * [disbursementId] had cleared runs again.
+     */
     fun cancel(
         loan: LoanAccount,
+        disbursementId: UUID,
         today: LocalDate,
         actorId: UUID,
     ) {
@@ -68,6 +73,7 @@ class LoanPayoutUndoing(
             )
         }
         movements.cancel(loan.organisationId, actorId, loan.id, today)
+        refinancing.undo(loan, disbursementId, actorId)
     }
 
     /**
@@ -137,7 +143,7 @@ class LoanPayoutReturns(
         disbursements.markReturned(disbursement, today, payout.actorId)
         val after = undoing.reverse(loan, disbursement.id, payout.actorId)
         if (disbursements.standing(after).isEmpty()) {
-            undoing.cancel(after, today, payout.actorId)
+            undoing.cancel(after, disbursement.id, today, payout.actorId)
             records.states.apply(
                 payout.actorId,
                 application,

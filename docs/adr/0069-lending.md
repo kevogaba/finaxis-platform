@@ -513,6 +513,20 @@ the request. An approved offset is not undone.
   did not approve it last, the loan gets a new schedule. A restructure may add the arrears to the
   principal. The epic drew it as an act on the loan with stages of its own, which would have needed
   a second route engine.
+- As built (#615): an application states its `kind` and, unless `NEW`, `changes_loan_id`, once, and
+  is made in the branch of that loan. One loan has one open application about it.
+  - `TOP_UP` is of the loan's own product and `REFINANCE` of any whose terms in force allow it
+    (`top_up_allowed`). Both get a loan number of their own, are paid out at once and never below
+    what clears the old loan that day, its charge for clearing it early included. When all of it
+    goes there, nothing is sent to the member. The deposits pledged for the old loan back the new
+    one. If the payout never arrives, the old loan runs again with its schedule and its pledges.
+  - `RESCHEDULE` and `RESTRUCTURE` keep the loan, its number, its terms and its rate, and are carried
+    out by `POST /loan-applications/{id}/new-schedule` under `loan.disburse`. The amount decided is
+    a ceiling: approvers cannot lower it, and the change is refused when more is owed by then. A
+    restructuring always adds the interest that is due, the fees and the penalties to the principal;
+    a rescheduling leaves the fees and penalties owed as they are, and spreads what was earned with
+    the first new instalment. There is no grace again, and no more security is asked for.
+  - The appraisal leaves the old loan out, but being late on it still counts against a new loan.
 - Every schedule stays. The loan shows how often it was changed; what that means for its class and
   how often it is allowed are E6B's.
 
@@ -538,7 +552,7 @@ departs from SASRA's draft 12.a, and the setting says so.
 - `DayEndChecks`: interest that is behind warns and does not stop the day.
 - `DeductionVariances` is shown with a loan, so that staff see an employer's stopped deduction.
 - For E6B the base package holds `LoanSecurity`, `LoanAccrualSuspension` and `LoanPositions` (what
-  is owed and the days past due since #614; how often it was changed comes with #615).
+  is owed and the days past due since #614; how often a decision gave it another schedule since #615).
 
 `lending` depends on `accounting`, `member`, `regulatory::policy`, `shares`, `deposits` and
 `common`, never on `payments`. BIAN 14.0.0 publishes **Consumer Loan** and **Loan** (checked

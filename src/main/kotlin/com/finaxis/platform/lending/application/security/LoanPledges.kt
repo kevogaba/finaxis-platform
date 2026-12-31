@@ -9,6 +9,7 @@ import com.finaxis.platform.lending.LoanSecurity
 import com.finaxis.platform.lending.SecurityAsk
 import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.application.accounts.LoanAccount
+import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.applications.LoanApplication
 import com.finaxis.platform.lending.domain.LoanAmounts
 import com.finaxis.platform.member.MemberStandingStatus
@@ -62,6 +63,9 @@ class LoanPledges(
     private val holds: DepositHolds,
     private val standings: MemberStandings,
 ) {
+    /** What is pledged for [loan]. */
+    fun pledgedFor(loan: PledgedLoan): BigDecimal = accounts(loan).sumOf { it.pledged }
+
     /** What could be pledged for [loan], with what is pledged for it already. */
     fun reachable(loan: PledgedLoan): BigDecimal = accounts(loan).sumOf { it.pledged + it.free }
 
@@ -209,13 +213,20 @@ class LoanPledges(
 @Component
 class DepositLoanSecurity(
     private val pledges: LoanPledges,
+    private val loans: LoanAccountStore,
 ) : LoanSecurity {
     override val kind = SecurityKind.DEPOSITS
 
     override fun missing(ask: SecurityAsk): Set<String> {
         val loan =
             PledgedLoan(ask.organisationId, ask.memberId, ask.applicationId, ask.currencyCode)
-        return if (pledges.reachable(loan) < ask.amount) setOf(DEPOSITS_TOO_LOW) else emptySet()
+        val freed =
+            ask.replacedLoanId
+                ?.let { loans.find(ask.organisationId, it) }
+                ?.let { pledges.pledgedFor(PledgedLoan.of(it)) }
+                ?: BigDecimal.ZERO
+        val reachable = pledges.reachable(loan) + freed
+        return if (reachable < ask.amount) setOf(DEPOSITS_TOO_LOW) else emptySet()
     }
 
     private companion object {

@@ -28,6 +28,8 @@ class PlannedPayout(
     val drawdown: LoanDrawdown,
     /** The schedule the loan runs on after it. */
     val schedule: List<LoanInstalment>,
+    /** The earlier loan that it pays off; null when it pays none off. */
+    val replaced: LoanToClear?,
 )
 
 /**
@@ -43,19 +45,29 @@ class LoanPayoutPlanner(
     private val loans: LoanAccountStore,
     private val disbursements: LoanDisbursementStore,
 ) {
-    /** What paying [asked], or all that is left, of [held] comes to; [loan] is null at first. */
+    /**
+     * What paying [asked], or all that is left, of [held] comes to; [loan] is null at first, and
+     * [replaced] is the loan that it pays off.
+     */
     fun plan(
         held: HeldPayout,
         loan: LoanAccount?,
         asked: BigDecimal?,
+        replaced: LoanToClear?,
     ): PlannedPayout {
         submissions.requireEligible(held.standing)
         val application = held.application
+        if (application.kind.reschedules) {
+            conflict(
+                LoanPayoutErrors.WRONG_KIND,
+                "The application gives a running loan another schedule and pays nothing out.",
+            )
+        }
         val quoted = quotes.of(application, application.amount, held.today)
         if (loan == null) {
             decisions.requireLawful(appraiser.appraise(application, quoted, held.today))
         }
-        val drawdown = drawdownOf(quoted, loan, asked)
+        val drawdown = drawdownOf(quoted, loan, asked, replaced)
         return PlannedPayout(
             version = quoted.version,
             approvedPrincipal = quoted.quote.principal,
@@ -71,6 +83,7 @@ class LoanPayoutPlanner(
                 } else {
                     scheduleAfter(quoted.version, loan, drawdown, held.today)
                 },
+            replaced = replaced,
         )
     }
 
@@ -79,6 +92,7 @@ class LoanPayoutPlanner(
         quoted: QuotedApplication,
         loan: LoanAccount?,
         asked: BigDecimal?,
+        replaced: LoanToClear?,
     ): LoanDrawdown {
         val quote = quoted.quote
         val standing = loan?.let(disbursements::standing).orEmpty()
@@ -95,10 +109,11 @@ class LoanPayoutPlanner(
         }
         val currency = quoted.version.currencyCode
         val amount = LoanAmounts.atMinorUnit(requireAmount(asked ?: left, left, currency), currency)
-        if (amount < left && !quoted.version.terms.tranchesAllowed) {
+        val inParts = quoted.version.terms.tranchesAllowed && replaced == null
+        if (amount < left && !inParts) {
             invalid(
                 LoanPayoutErrors.TRANCHES_NOT_ALLOWED,
-                "The product pays its loans out at once.",
+                "The product, or a loan that pays an earlier one off, is paid out at once.",
                 AMOUNT,
             )
         }
@@ -107,11 +122,24 @@ class LoanPayoutPlanner(
                 .filter { it.charge.timing.fromLoan && it.amount.signum() > 0 }
                 .takeUnless { charged }
                 .orEmpty()
-        val drawdown = LoanDrawdown(amount, charges)
-        if (drawdown.net.signum() <= 0) {
+        return LoanDrawdown(amount, charges, replaced?.total ?: BigDecimal.ZERO)
+            .also { requireEnough(it, replaced != null) }
+    }
+
+    /** Nothing may be left for the member only where the earlier loan took all of it. */
+    private fun requireEnough(
+        drawdown: LoanDrawdown,
+        replaces: Boolean,
+    ) {
+        if (replaces && drawdown.net.signum() < 0) {
+            conflict(
+                LoanPayoutErrors.REFINANCE_TOO_LOW,
+                "The loan is too small for its charges and what clears the earlier one today.",
+            )
+        }
+        if (!replaces && drawdown.net.signum() <= 0) {
             refuse("The payout has to be more than the charges held back from it.")
         }
-        return drawdown
     }
 
     private fun requireAmount(

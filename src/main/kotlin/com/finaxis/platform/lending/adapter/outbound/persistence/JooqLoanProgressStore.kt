@@ -146,7 +146,10 @@ class JooqLoanProgressStore(
             .and(
                 DSL
                     .coalesce(undone.MOVEMENT_TYPE, LOAN_MOVEMENT.MOVEMENT_TYPE)
-                    .eq(LoanMovementType.REPAYMENT.name),
+                    .`in`(
+                        LoanMovementType.REPAYMENT.name,
+                        LoanMovementType.ARREARS_CAPITALISED.name,
+                    ),
             ).fetchSingle()
             .value1()
             .negate()

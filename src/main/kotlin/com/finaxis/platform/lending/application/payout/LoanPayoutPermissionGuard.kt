@@ -112,10 +112,11 @@ class LoanPayoutPermissionGuard(
     private val standings: MemberStandings,
     private val tenants: LendingTenantLookup,
 ) {
-    /** The application at the version the caller read, if [actor] may pay it out. */
+    /** The application at the version the caller read and in one of [from], if [actor] may pay. */
     fun lock(
         actor: LendingActor,
         target: LoanApplicationTarget,
+        from: Set<LoanApplicationStatus> = PAYABLE,
     ): HeldPayout {
         val organisationId = actor.organisationId
         val visibility =
@@ -132,7 +133,7 @@ class LoanPayoutPermissionGuard(
         val standing = standings.lockForAct(organisationId, seen.memberId)
         val application =
             checkNotNull(applications.find(organisationId, target.id, forUpdate = true))
-        access.requireCurrent(application, target, PAYABLE)
+        access.requireCurrent(application, target, from)
         val today = tenants.requireBusinessDate(organisationId, lock = true)
         authority.requireMayPay(actor, application, today)
         return HeldPayout(application, standing, today)

@@ -32,6 +32,8 @@ data class LoanDrawdown(
     val amount: BigDecimal,
     /** The charges taken from the loan now; never the choice of whoever pays it out. */
     val charges: List<QuotedCharge>,
+    /** What of it pays the member's earlier loan off. */
+    val cleared: BigDecimal = BigDecimal.ZERO,
 ) {
     /** What the payout adds to the principal. */
     val gross: BigDecimal get() = amount + sumOf(ChargeTiming.CAPITALISED)
@@ -40,7 +42,7 @@ data class LoanDrawdown(
     val charged: BigDecimal get() = charges.sumOf { it.amount }
 
     /** What the member gets. */
-    val net: BigDecimal get() = gross - charged
+    val net: BigDecimal get() = gross - charged - cleared
 
     override fun toString(): String = "LoanDrawdown(charges=${charges.size})"
 

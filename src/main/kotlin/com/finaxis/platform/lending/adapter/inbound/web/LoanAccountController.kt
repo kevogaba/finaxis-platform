@@ -4,6 +4,7 @@ import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanAccountResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanChangeResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanClearanceResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanDisbursementResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanInstalmentResponse
@@ -118,8 +119,8 @@ class LoanAccountController(
     @Operation(
         summary = "Read a loan's schedule",
         description =
-            "Returns the instalments of the schedule that runs, in order. Requires `loan.view`, " +
-                "target-aware.",
+            "Returns the instalments of the schedule that runs, or of the earlier " +
+                "`schedule_version`, in order. Requires `loan.view`, target-aware.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "A page"),
@@ -128,12 +129,42 @@ class LoanAccountController(
     )
     fun schedule(
         @PathVariable("loan_id") id: UUID,
+        @Parameter(description = "A version that the loan has or had; omitted, the running one.")
+        @RequestParam(name = "schedule_version", required = false) scheduleVersion: Int?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<LoanInstalmentResponse> {
-        val (loan, result) = loans.schedule(LendingCaller.tenant(), id, page, size)
+        val (loan, result) = loans.schedule(LendingCaller.tenant(), id, scheduleVersion, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse(loan.currencyCode) },
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+
+    /** Reads the schedules that were replaced. */
+    @GetMapping("/{loan_id}/changes")
+    @Operation(
+        summary = "List the new schedules of a loan",
+        description =
+            "Returns each time a decision gave the loan another schedule, newest first, with " +
+                "how late it was. An early repayment that made a new one is not among them. " +
+                "Requires `loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "A page"),
+        ApiResponse(responseCode = "400", description = "The page or the size is not admissible"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+    )
+    fun changes(
+        @PathVariable("loan_id") id: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<LoanChangeResponse> {
+        val result = loans.changes(LendingCaller.tenant(), id, page, size)
+        return apiPageOf(
+            items = result.items.map { it.toResponse() },
             number = page,
             size = size,
             totalItems = result.totalItems,

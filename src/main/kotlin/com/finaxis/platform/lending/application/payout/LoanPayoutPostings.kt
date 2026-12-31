@@ -19,6 +19,7 @@ import java.util.UUID
 @Component
 class LoanPayoutPostings(
     private val movements: LoanMovementService,
+    private val refinancing: LoanRefinancing,
 ) {
     /** The loan of the application of [held], locked, or null before its first payout. */
     fun loanOf(
@@ -26,6 +27,12 @@ class LoanPayoutPostings(
         actorId: UUID,
     ): LoanAccount? =
         movements.ofApplication(held.application.organisationId, held.application.id, actorId)
+
+    /** The loan that the first payout of [held] pays off, held, or null. */
+    fun replacedBy(
+        held: HeldPayout,
+        actorId: UUID,
+    ): LoanToClear? = refinancing.hold(held, actorId)
 
     /** The loan [planned] is paid to: a new one, or [loan] on its next schedule. */
     fun prepare(
@@ -47,14 +54,17 @@ class LoanPayoutPostings(
             )
         }
 
-    /** Posts what goes to the member and each charge; returns the first. */
+    /**
+     * Posts what goes to the member, what clears the earlier loan, and each charge; returns the
+     * first, or null when nothing was left for the member.
+     */
     fun post(
         loan: LoanAccount,
         disbursementId: UUID,
         planned: PlannedPayout,
         channel: LoanPayoutChannel,
         actorId: UUID,
-    ): LoanMovement {
+    ): LoanMovement? {
         fun add(
             event: LoanPostingEvent,
             amount: BigDecimal,
@@ -76,9 +86,22 @@ class LoanPayoutPostings(
             } else {
                 LoanPostingEvent.LOAN_PAID_OUT
             }
+        val drawdown = planned.drawdown
         val paid =
-            add(toMember, planned.drawdown.net, LoanReferences.payout(disbursementId))
-        planned.drawdown.charges.forEach {
+            drawdown.net
+                .takeIf { it.signum() > 0 }
+                ?.let { add(toMember, it, LoanReferences.payout(disbursementId)) }
+        planned.replaced?.let {
+            val setAside =
+                add(
+                    LoanPostingEvent.LOAN_REFINANCED,
+                    drawdown.cleared,
+                    LoanReferences.refinanced(disbursementId),
+                )
+            refinancing.clear(it, disbursementId, setAside, actorId)
+            refinancing.secure(loan, planned, actorId)
+        }
+        drawdown.charges.forEach {
             add(
                 LoanPostingEvent.of(it.charge),
                 it.amount,
@@ -108,7 +131,7 @@ class LoanPayoutPostings(
                     instalments = planned.schedule.size,
                     disbursedOn = held.today,
                     maturesOn = planned.schedule.last().dueOn,
-                    replacesLoanId = null,
+                    replacesLoanId = planned.replaced?.id,
                 ),
             schedule = planned.schedule,
         )

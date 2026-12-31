@@ -3,6 +3,7 @@ package com.finaxis.platform.lending.schema
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.assertPrivilegeRefused
+import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.records.LoanApplicationRecord
 import com.finaxis.platform.jooq.tables.records.LoanApplicationStageRecord
 import com.finaxis.platform.jooq.tables.records.LoanDecisionRecord
@@ -50,7 +51,10 @@ class LoanApplicationSchemaIntegrationTests(
             mapOf<String, LoanApplicationRecord.() -> Unit>(
                 "number" to { applicationNumber = 0 },
                 "origin" to { origin = "MEMBER" },
-                "kind" to { kind = "RENEWAL" },
+                "kind" to {
+                    kind = "RENEWAL"
+                    changesLoanId = uuidV7()
+                },
                 "captured" to { capturedBy = null },
                 "amounts" to { requestedAmount = BigDecimal.ZERO },
                 "instalments" to { instalments = 0 },
@@ -83,6 +87,11 @@ class LoanApplicationSchemaIntegrationTests(
                 decidedOn = at.tenant.today
             }
         }
+    }
+
+    @Test
+    fun `an application has its own number and names only what its tenant has`() {
+        val at = fixture.office()
         val first = application(at)
         assertRefused("uq_loan_application_number") {
             application(at) { applicationNumber = first.applicationNumber }

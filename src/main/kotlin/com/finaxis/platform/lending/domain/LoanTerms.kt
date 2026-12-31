@@ -305,4 +305,20 @@ data class LoanTerms(
     val mappingSetId: UUID,
     /** Any version of the policy meant: an application takes the one in force (N1). */
     val approvalPolicyId: UUID,
-)
+) {
+    /**
+     * These terms for a loan that already runs and gets another schedule under which it owes at
+     * most [principal]: any number of instalments up to the most, no charge but those paid with
+     * the instalments, no grace again and no security to confirm.
+     */
+    fun forNewSchedule(principal: BigDecimal): LoanTerms =
+        copy(
+            amountMin = amountMin.min(principal),
+            amountMax = amountMax.max(principal),
+            repayment =
+                repayment.copy(instalmentsMin = 1, principalGrace = 0, interestGrace = 0),
+            appraisal =
+                appraisal.copy(route = appraisal.route - ProductStage.SECURITY_CONFIRMATION),
+            charges = charges.filter { it.timing == ChargeTiming.PERIODIC },
+        )
+}

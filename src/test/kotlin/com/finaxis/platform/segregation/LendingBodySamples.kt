@@ -76,9 +76,12 @@ object LendingBodySamples {
                 {
                   "member_id": "{{ADMITTED_MEMBER}}",
                   "loan_product_id": "{{LOAN_PRODUCT}}",
-                  "answers": {"amount": "100.00", "instalments": 6}
+                  "answers": {"amount": "100.00", "instalments": 6},
+                  "kind": "RESCHEDULE",
+                  "changes_loan_id": "{{LOAN}}"
                 }
                 """.trimIndent(),
+            "ApplyLoanChangeRequest" to """{"row_version": 0}""",
             "AmendLoanApplicationRequest" to
                 """{"row_version": 0, "answers": {"amount": "200.00", "instalments": 6}}""",
             "LoanApplicationVersionRequest" to """{"row_version": 0}""",

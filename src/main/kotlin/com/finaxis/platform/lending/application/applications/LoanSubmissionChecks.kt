@@ -14,6 +14,7 @@ import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.StandingReason
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -68,15 +69,19 @@ class LoanSubmissionChecks(
             regulatory.forTenant(organisationId, today).lending.loanDecisionDays(),
         )
 
-    /** The loan [request] asks for under [version], as if it were paid out [today]. */
+    /**
+     * The loan [request] asks for under [version], as if it were paid out [today]. A percent is
+     * charged on [chargedOn].
+     */
     fun requireQuote(
         version: LoanProductVersion,
         request: LoanRequest,
         today: LocalDate,
+        chargedOn: BigDecimal = request.amount,
     ): LoanQuote {
         val asked = QuoteRequest(request.amount, request.instalments, today)
         LoanQuotes.problemWith(version.terms, asked, version.currencyCode)?.let(::refuse)
-        return LoanQuotes.of(version.terms, asked, version.currencyCode) ?: refuse(
+        return LoanQuotes.of(version.terms, asked, version.currencyCode, chargedOn) ?: refuse(
             TermsProblem(
                 "The amount is too small for its charges or for so many instalments.",
                 "amount",

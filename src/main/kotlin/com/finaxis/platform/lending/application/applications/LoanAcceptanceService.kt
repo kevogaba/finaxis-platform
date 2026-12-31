@@ -23,6 +23,7 @@ import com.finaxis.platform.member.MemberStandings
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -46,6 +47,7 @@ class LoanAcceptanceChecks(
     private val reviews: LoanReviewStore,
     private val security: LoanSecurityChecks,
     private val pledges: LoanPledges,
+    private val changes: LoanChangeChecks,
     private val tenants: LendingTenantLookup,
 ) {
     /** Requires an offer that still stands and that a signed agreement may accept. */
@@ -70,7 +72,9 @@ class LoanAcceptanceChecks(
 
     /**
      * Requires the security the offer of [application] names, and pledges the member's deposits
-     * for the part that they cover (N11). An amount that is pledged can back no second loan.
+     * for the part that they cover (N11). An amount that is pledged can back no second loan. What
+     * is pledged for a loan that this one pays off moves over when it is paid out, and a running
+     * loan that gets another schedule keeps the pledges it has.
      */
     fun secure(
         application: LoanApplication,
@@ -79,10 +83,13 @@ class LoanAcceptanceChecks(
         // Reading the offer also checks that it is the one that was made.
         val offer = checkNotNull(reviews.offer(application)) { "An offered loan has no offer." }
         val principal = offer.amounts.principal
+        if (application.kind.reschedules) return
         security.requireMet(application, offer.terms.security, principal)
         offer.terms.security.firstOrNull { it.kind == SecurityKind.DEPOSITS }?.let {
             val cover = LoanPledges.coverOf(principal, it.coverPercent, application.currencyCode)
-            val missing = pledges.raiseTo(PledgedLoan.of(application), cover, actorId)
+            val freed = changes.replacedBy(application)?.let(pledges::pledgedFor)
+            val now = (cover - (freed ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
+            val missing = pledges.raiseTo(PledgedLoan.of(application), now, actorId)
             check(missing.signum() == 0) { "The deposits changed while they were pledged." }
         }
     }

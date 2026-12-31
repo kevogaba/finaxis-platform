@@ -42,6 +42,24 @@ class LoanRepaymentPostings(
         )
     }
 
+    /** Clears [of] by the payout [disbursementId] of a new loan, which set the money aside. */
+    fun clearByLoan(
+        of: RepayableLoan,
+        plan: RepaymentPlan,
+        disbursementId: UUID,
+        actorId: UUID,
+    ): LoanMovement {
+        val reference = LoanReferences.clearedBy(disbursementId)
+        charge(of, plan, reference, actorId)
+        return movements.move(
+            repayment(of, -plan.parts, reference, actorId).copy(
+                event = LoanPostingEvent.LOAN_REPAID_BY_LOAN,
+                paidFrom = RepaymentSource.NEW_LOAN,
+                interestAdjustment = plan.interestAdjustment,
+            ),
+        )
+    }
+
     /** Adds the charges that the repayment [reference] of [of] brings with it to the loan. */
     fun charge(
         of: RepayableLoan,
