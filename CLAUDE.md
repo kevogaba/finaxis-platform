@@ -820,6 +820,11 @@ application holds an exit), `LoanGuarantorCheck` (`LOAN_IN_ARREARS`), the day-en
 not deduct as asked). Check-off asks for each loan's next instalment through `LoanObligations`, and
 an appraisal counts BOSA deposits, never savings. **No product implements `MemberActivity` yet, on
 purpose: lending alone would make every member who only saves dormant.**
+#617 built the messages (`V147`): `LoanApplicationStateChange` asks for those about an application
+(`LoanMessages`), and the job `loan-reminder-daily` (`LoanReminderDaily`) for an instalment due
+within three days, once, and for a late loan, once a month. **What a text says of its subject (a
+refusal's reason from a closed list, a due date) comes from a `MessageWords` bean of the module that
+owns it (`common::messaging`), asked when the message is sent; no amount and nothing typed.**
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2632,6 +2637,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   not `NEW`; one open application for each loan) and `loan_restructure` (a schedule that a decision
   replaced). The application role holds `SELECT, INSERT` on it and updates neither the kind nor the
   loan of an application.
+- `V147__loan_messages.sql` — **data only, no permission, no trigger** (#617): the default templates
+  of the six `member.loan.*` events, SMS and email, in `en` and `sw`. They name no amount.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2789,6 +2796,7 @@ permissions).
 `V144` is the daily interest of loans (one table, two columns).
 `V145` is the waivers and penalties of loans (one table, one column, two permissions).
 `V146` is the changes to running loans (one table, one column).
+`V147` is the messages to members about their loans (data only).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

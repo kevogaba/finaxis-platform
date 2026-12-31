@@ -232,7 +232,11 @@ of #619.
   not a person, judged by their mandate. The deposits are pledged in the same transaction (N11).
 - The pack's `loan_decision_days` gives each submitted application a date by which the member must
   hear. Those past it are listed, and the member is told of the decision and, on a refusal, its
-  reason in a closed list of words that a message may carry.
+  reason in a closed list of words that a message may carry. As built (#617): the words are kept in
+  `LoanRefusalWords`, in English and Kiswahili, and what an approver typed is never sent. A member
+  also hears that the application was received and that the loan was paid out, that an instalment
+  falls due within three days, once, and that a loan is late, at once and then once a month. A new
+  schedule for a running loan pays nothing out, so nothing is said of it.
 - **Room for digital loans.** Epic #911 lets members apply and accept by themselves. So an
   application records its origin (`STAFF` is the only one now), a product version lists the ways of
   accepting it admits (`SIGNED_AGREEMENT` is the only one now), and the application keeps the whole

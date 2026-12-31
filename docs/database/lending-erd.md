@@ -521,7 +521,12 @@ and `uq_loan_application_open_change` hold the two rules above. The application 
 ## Messages (#617)
 
 Default templates in `en` and `sw` for: application received, decided, offer made, loan paid out,
-instalment due soon, loan in arrears. None names an amount. No table.
+instalment due soon, loan in arrears. None names an amount. No table. As built (`V147`): "decided"
+is a refusal, because an approval makes the offer in the same act. The refusal's text holds
+`{reason}` and the reminder's `{due_date}`, both worked out by `lending` when the message is sent
+(`MessageWords`), so neither a dispatch nor a job holds them. A reminder is about the one
+instalment named in its dedupe key: it is not sent once that is paid, its day is over or another
+schedule has replaced it.
 
 ## Opening (#618)
 
