@@ -348,6 +348,15 @@ object CatalogueSamples {
                 accepted = listOf("1", "7", "14"),
                 refused = listOf("0", "366", "\"14\"", "1.5"),
             ),
+            flag(RegulatoryParameterCatalog.LOAN_REFUSED_WHILE_IN_DEFAULT, OWNER_DECISION),
+            percent(
+                RegulatoryParameterCatalog.SINGLE_BORROWER_SECURED_PERCENT,
+                sample = "10",
+            ),
+            percent(
+                RegulatoryParameterCatalog.SINGLE_BORROWER_OTHER_PERCENT,
+                sample = "5",
+            ),
             percent(
                 RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT,
                 sample = "15",

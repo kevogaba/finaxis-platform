@@ -51,6 +51,36 @@ enum class LoanApplicationTransition {
 
     /** The applicant changes their mind before a decision. */
     WITHDRAW_IN_REVIEW,
+
+    /** A stage sends it back to be put right. */
+    RETURN,
+
+    /** A stage refuses it. */
+    REJECT,
+
+    /** The last stage passed. */
+    APPROVE,
+
+    /** The offer is made, in the act that approves. */
+    OFFER,
+
+    /** Nobody accepted the offer in time. */
+    EXPIRE,
+
+    /** The applicant does not want what is offered. */
+    WITHDRAW_OFFERED,
+
+    /** The applicant accepts the offer. */
+    ACCEPT,
+
+    /** The applicant does not want the loan after all, and nothing of it was paid out. */
+    WITHDRAW_ACCEPTED,
+
+    /** The first money goes to the member. */
+    DISBURSE,
+
+    /** None of the money reached the member, so the loan is theirs to be paid again. */
+    PAYOUT_RETURNED,
 }
 
 /** A loan application as the transition executor moves it. */
@@ -104,6 +134,56 @@ object LoanApplicationLifecycle {
                     LoanApplicationTransition.WITHDRAW_IN_REVIEW,
                     LoanApplicationStatus.IN_REVIEW,
                     LoanApplicationStatus.WITHDRAWN,
+                ),
+                move(
+                    LoanApplicationTransition.RETURN,
+                    LoanApplicationStatus.IN_REVIEW,
+                    LoanApplicationStatus.DRAFT,
+                ),
+                move(
+                    LoanApplicationTransition.REJECT,
+                    LoanApplicationStatus.IN_REVIEW,
+                    LoanApplicationStatus.REJECTED,
+                ),
+                move(
+                    LoanApplicationTransition.APPROVE,
+                    LoanApplicationStatus.IN_REVIEW,
+                    LoanApplicationStatus.APPROVED,
+                ),
+                move(
+                    LoanApplicationTransition.OFFER,
+                    LoanApplicationStatus.APPROVED,
+                    LoanApplicationStatus.OFFERED,
+                ),
+                move(
+                    LoanApplicationTransition.EXPIRE,
+                    LoanApplicationStatus.OFFERED,
+                    LoanApplicationStatus.EXPIRED,
+                ),
+                move(
+                    LoanApplicationTransition.WITHDRAW_OFFERED,
+                    LoanApplicationStatus.OFFERED,
+                    LoanApplicationStatus.WITHDRAWN,
+                ),
+                move(
+                    LoanApplicationTransition.ACCEPT,
+                    LoanApplicationStatus.OFFERED,
+                    LoanApplicationStatus.ACCEPTED,
+                ),
+                move(
+                    LoanApplicationTransition.WITHDRAW_ACCEPTED,
+                    LoanApplicationStatus.ACCEPTED,
+                    LoanApplicationStatus.WITHDRAWN,
+                ),
+                move(
+                    LoanApplicationTransition.DISBURSE,
+                    LoanApplicationStatus.ACCEPTED,
+                    LoanApplicationStatus.DISBURSED,
+                ),
+                move(
+                    LoanApplicationTransition.PAYOUT_RETURNED,
+                    LoanApplicationStatus.DISBURSED,
+                    LoanApplicationStatus.ACCEPTED,
                 ),
             ),
         )

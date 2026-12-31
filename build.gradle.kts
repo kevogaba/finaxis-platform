@@ -896,8 +896,11 @@ tasks.test {
     // verifies, so neither `test` nor `check` nor `qualityGate` runs it: `postingBenchmark` does.
     // The cross-tenant SSI diagnostic (#419) is likewise only for `ssiDiagnostic`, and the
     // month-end check-off at twice the average volume (#584) only for `checkoffPeak`, as a large
-    // society's savings interest (#602) is only for `savingsInterestPeak`.
-    useJUnitPlatform { excludeTags("benchmark", "ssi-diagnostic", "peak", "interest-peak") }
+    // society's savings interest (#602) is only for `savingsInterestPeak`,
+    // and its month of loan repayments (#619) for `loanRepaymentPeak`.
+    useJUnitPlatform {
+        excludeTags("benchmark", "ssi-diagnostic", "peak", "interest-peak", "loan-peak")
+    }
 }
 
 // `./gradlew postingBenchmark` runs only the `benchmark`-tagged classes, in one JVM, with JaCoCo's
@@ -984,6 +987,11 @@ registerPeak("checkoffPeak", "peak", "a month-end check-off and the largest payo
 // `./gradlew savingsInterestPeak` (#602): a large society's savings interest,
 // `-Ppeak.accounts=N`. See docs/development/savings-interest-peak-test.md.
 registerPeak("savingsInterestPeak", "interest-peak", "a large society's savings interest")
+
+// `./gradlew loanRepaymentPeak` (#619): a month's interest and repayments of loans at twice the
+// average volume, `-Ppeak.average-members=N` or `-Ppeak.members=N`.
+// See docs/development/loan-repayment-peak-test.md.
+registerPeak("loanRepaymentPeak", "loan-peak", "a month-end of loan repayments by check-off")
 
 // CI spreads the suite over several runners: `-PtestShard=i/n` runs only the i-th of n disjoint
 // slices of the test classes. A class belongs to the slice its top-level class name hashes to, so

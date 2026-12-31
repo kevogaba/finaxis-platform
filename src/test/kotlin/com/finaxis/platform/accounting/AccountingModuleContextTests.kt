@@ -9,12 +9,10 @@ import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.ledger.SerializablePostingTransaction
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
-import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.application.reconciliation.ProofSnapshot
 import com.finaxis.platform.accounting.application.reconciliation.SubledgerProofProviderRegistry
 import com.finaxis.platform.accounting.application.rules.RuleBackedPostingLegResolver
-import com.finaxis.platform.common.application.ConflictException
 import org.junit.jupiter.api.Test
 import org.springframework.aop.framework.Advised
 import org.springframework.aop.support.AopUtils
@@ -25,7 +23,6 @@ import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.interceptor.TransactionInterceptor
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -88,17 +85,15 @@ class AccountingModuleContextTests(
     }
 
     @Test
-    fun `the sub-ledger provider registry is wired, and says per run which class has no owner`() {
-        // No loans module exists yet. The absence is reported when a proof asks for the class, not
-        // by refusing to boot - which is the distinction that lets the platform run before every
-        // sub-ledger does.
+    fun `the sub-ledger provider registry is wired, and every control class has its owner`() {
+        // Inverted by #609, which gave the last two classes, those of the loans, their proofs. A
+        // class added without one is reported when a proof asks for it, not by refusing to boot.
         val registry = applicationContext.getBean(SubledgerProofProviderRegistry::class.java)
 
-        val missing =
-            assertFailsWith<ConflictException> {
-                registry.providerFor(ControlSubledgerKind.LOAN_PRINCIPAL)
-            }
-        assertEquals(PostingErrorCodes.SUBLEDGER_PROVIDER_MISSING, missing.code)
+        assertEquals(
+            emptyList(),
+            ControlSubledgerKind.entries.filterNot(registry::hasProviderFor),
+        )
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.finaxis.platform.regulatory.application.policy
 
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog
+import java.math.BigDecimal
 
 /**
  * What a pack version says about loans (#606, ADR 0069): a grouped view of [PolicySnapshot],
@@ -43,6 +44,18 @@ class LendingPolicy internal constructor(
 
     /** The days within which a loan application has to be decided. */
     fun loanDecisionDays(): Long = values.required(RegulatoryParameterCatalog.LOAN_DECISION_DAYS)
+
+    /** Whether a member who is behind with a loan gets no other. */
+    fun loanRefusedWhileInDefault(): Boolean =
+        values.required(RegulatoryParameterCatalog.LOAN_REFUSED_WHILE_IN_DEFAULT)
+
+    /** The most one member owes when deposits cover the loan, in percent of core capital. */
+    fun singleBorrowerSecuredPercent(): BigDecimal =
+        values.required(RegulatoryParameterCatalog.SINGLE_BORROWER_SECURED_PERCENT)
+
+    /** The most one member owes when they do not, in percent of core capital. */
+    fun singleBorrowerOtherPercent(): BigDecimal =
+        values.required(RegulatoryParameterCatalog.SINGLE_BORROWER_OTHER_PERCENT)
 }
 
 /** What the law may ask a loan application to state: `loan_application_required_fields`. */

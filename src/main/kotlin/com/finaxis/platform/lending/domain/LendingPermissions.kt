@@ -47,6 +47,9 @@ object LendingPermissions {
     /** Write applications down, hand them in and take them back. */
     const val APPLICATION_CAPTURE = "loan_application.capture"
 
+    /** Checking an application at the stages the product asks for. */
+    const val LOAN_APPRAISE = "loan.appraise"
+
     /** Recommend an application at a `RECOMMENDATION` stage. */
     const val LOAN_RECOMMEND = "loan.recommend"
 
@@ -61,4 +64,13 @@ object LendingPermissions {
 
     /** Hold and release a loan's payout (#610). */
     const val LOAN_DISBURSE = "loan.disburse"
+
+    /** Ask to pay a loan from the member's deposits or shares, and approve another's request. */
+    const val LOAN_OFFSET = "loan.offset"
+
+    /** Ask to waive a penalty, a charge or interest of a loan (#614). */
+    const val LOAN_WAIVER_REQUEST = "loan_waiver.request"
+
+    /** Decide on what another person asked to waive, up to one's own limit. */
+    const val LOAN_WAIVER_APPROVE = "loan_waiver.approve"
 }

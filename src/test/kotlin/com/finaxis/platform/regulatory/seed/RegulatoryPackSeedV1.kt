@@ -343,6 +343,9 @@ internal object RegulatoryPackSeedV1 {
                 "loan_delinquent_after_days",
                 "loan_application_required_fields",
                 "loan_decision_days",
+                "loan_refused_while_in_default",
+                "single_borrower_secured_percent",
+                "single_borrower_other_percent",
             ).map {
                 OmittedKey(
                     key = it,

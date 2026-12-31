@@ -737,8 +737,105 @@ version) and stores the route (`LoanRoutePlanner`: the product's stages, then th
 amount and the flags), a new round each time. The applicant's finances are an envelope; they and the
 files need `loan_finances.view`, or the captor's own draft, and each reading is audited.
 **`LoanApplicationStateChange` is the one write path of `loan_application.status`; it checks no
-permission**, so that a member's own application (#911) can use it later. #608b adds the decisions
-and the offer.
+permission**, so that a member's own application (#911) can use it later.
+#608b built the review, with no migration (`LoanDecisionService`, `LoanAppraiser`, `LoanReviewSteps`):
+`POST .../{id}/decisions` is the open stage's, one decision for each person and round.
+`LoanDecisionAuthority` is the one judge of who may decide: never who captured, submitted or already
+decided, nor the applicant, their signatories or a relative in the insider register; no setting
+changes it, and at an `APPROVAL` stage a person with no `LOAN_APPROVE` limit approves nothing. The
+appraisal (`AppraisalRules`) goes by the stricter of the product's rule and the by-law's, stores the
+figures sealed, and runs again when the amount falls; the single-borrower limit and arrears are the
+law's and are never overridden. It needs by-laws in force and a core capital figure. A lower amount
+picks the stages ahead again (`stagesAhead`); a higher one needs a return. The last stage makes the
+offer, kept whole with its digest (`LoanOfferJson`), and the day's end lets it lapse
+(`LoanOfferExpiryTask`).
+#609 built the loan accounts (`V141`; `/api/v1/loans`, its `/schedule` and `/movements`, reads only,
+target-aware `loan.view`; `LoanAccountQueryService`): **`LoanMovementService` is the one writer of
+`loan_movement` and `loan_balance`** (`LoanLedgerRuleTests`; `MANDATORY`, inside
+`PostingTransactions`; locks: the member, then the loan), every movement a posted journal in the
+loan's own branch. A repeated reference replays. A command names the event and the four parts of the
+debt it changes; the signs each type may have are `LoanMovements`' and a CHECK. A repayment is one
+journal although it may pay no fee: **a fact of zero gives no line** (`PostingRulePolicy`), for any
+module, and stays part of the fingerprint. `LoanPrincipalProof` and `LoanInterestProof` prove their
+control accounts and `LoanFeesProof` (a `ModuleLedgerProof`) the fees and penalties
+(`docs/operations/sql/loan-positions.sql`).
+#610 built the acceptance and the payout (`V142`): `POST /api/v1/loan-applications/{id}/acceptance`
+(`LoanAcceptanceService`, `loan_application.capture` at the home branch; the signed agreement, and
+for a group or company who signed, checked against the mandate) and `POST .../{id}/payouts`
+(`LoanPayoutService`, `loan.disburse`, `SERIALIZABLE`): **whoever decided, captured or has an
+interest in a loan never pays it out, and no setting changes it**. One route pays a loan whole or a
+part of it: the first payout opens the loan and appraises again, and takes the charges, once, on
+the approved amount; a later one makes a new schedule for the instalments left (`LoanSchedules`).
+It goes to savings through the port `SavingsCredits` (`deposits`' base package, `MANDATORY`; also
+how a dividend gets there) or to a payout, never as cash. `LoanPayoutReturns` is the
+`PayoutSource`: a payout that never arrived is reversed whole, and the application is `ACCEPTED`
+again when nothing else of the loan stands. **No other movement of a loan uses the reference prefix
+`payout:`.** `GET /api/v1/loans/{id}/disbursements` lists them.
+#611 built the repayments (`V143`): `LoanObligations` (the `ObligationProvider` of type `LOAN`) is
+the only way money comes in. **`LoanDues` is the one place that works out what is due and since
+when**, from the running schedule and what was settled, never stored; `LoanRepaymentRules` divides a
+payment in the product's order, tells what clears the loan (`GET /api/v1/loans/{id}/clearance`) and
+makes the new schedule of an early repayment, which only undoing that repayment takes back.
+`LoanMovementService` is told the plan and never works one out. `POST /api/v1/loans/{id}/offsets` and
+`.../offsets/{offset_id}/approve` (`LoanOffsetService`, `loan.offset` at the loan's branch and the
+code of the account that pays, `SERIALIZABLE`) pay a loan from the borrower's deposits or shares
+through `DepositOffsets` and `ShareOffsets`, whose modules keep the request, the notice and the second
+person.
+#612 built the daily interest (`V144`): `LoanInterestTask`, a `DayLeftTask`, posts one `ACCRUAL`
+journal for each day, product version and branch in whole minor units, then the charges of the
+instalments that fall due; running it again changes nothing. **`LoanUpkeep` is the one place that
+brings a loan up to date**: an act locks a loan through it, so a payment never waits for the run,
+and what an act worked out ahead is kept in `accrued_ahead` until a run counts it. `LoanAccrual` is
+the one function of what a loan earned, always whole from the start of a period, and it holds the
+pack's limit on a delinquent loan (`delinquent_interest_capped`, `loan_delinquent_after_days`). The
+port `LoanAccrualSuspension` (`MANDATORY`) stops and resumes a loan's interest; it checks no
+permission, and whoever classifies loans calls it. `LoanInterestCloseCheck` makes a period wait for
+its last day.
+#613 built the security, with no migration: the port `LoanSecurity` (base package) has one bean for
+each `SecurityKind`, asked at the `SECURITY_CONFIRMATION` stage and again at acceptance
+(`LoanSecurityChecks`); a kind nobody provides leaves the application waiting
+(`lending.security_provider_missing`), as guarantors and collateral do until E6B. `LoanPledges` is
+the one caller of `DepositHolds`: it pledges the borrower's own deposits when the offer is accepted
+(BOSA first, a reference for each account), `LoanProgress.secure` lowers them as principal is
+repaid, and the close or giving an accepted loan up (`WITHDRAW_ACCEPTED`) frees them. Undoing a
+repayment pledges again what there still is and never fails for want of it. `GET
+.../{id}/security` tells where each kind stands.
+#614 built the penalties and waivers (`V145`): `LoanPenalties` is the one formula of what a late
+instalment costs, charged by `LoanUpkeep` before any act on the loan and by the day's end. `POST
+/api/v1/loans/{loan_id}/waivers` asks (`loan_waiver.request`) and `/api/v1/loan-waivers` lists,
+approves, rejects and withdraws (`LoanWaiverService`, `LoanWaiverApprovalService`, `SERIALIZABLE`):
+a penalty, a fee or interest, never insurance or principal, up to the approver's `LOAN_WAIVE` limit
+(no limit approves nothing) and never by somebody with an interest in the loan. The port
+`LoanPositions` (base package, no permission check) tells what a running loan owes and how late it is.
+#615 built the changes (`V146`): an application of another `kind` than `NEW` names a running loan.
+`TOP_UP` and `REFINANCE` are new loans whose payout clears the old one in the same posting
+(`LoanRefinancing`, through `MEMBER_PAYABLE`; undone with the payout). `RESCHEDULE` and `RESTRUCTURE`
+give the loan another schedule under its own terms (`LoanChangeService`, `POST .../new-schedule`,
+`loan.disburse`), recorded in `loan_restructure`. `GET
+/api/v1/loans/{id}/schedule?schedule_version=` reads any earlier schedule and `/changes` lists the
+decided ones.
+#616 connected lending to the rest, with no migration: `LoanExitClearance` (a running loan or an open
+application holds an exit), `LoanGuarantorCheck` (`LOAN_IN_ARREARS`), the day-end check
+`loan_interest_posted` (it only warns) and `GET /api/v1/loans/{id}/deductions` (what an employer did
+not deduct as asked). Check-off asks for each loan's next instalment through `LoanObligations`, and
+an appraisal counts BOSA deposits, never savings. **No product implements `MemberActivity` yet, on
+purpose: lending alone would make every member who only saves dormant.**
+#617 built the messages (`V147`): `LoanApplicationStateChange` asks for those about an application
+(`LoanMessages`), and the job `loan-reminder-daily` (`LoanReminderDaily`) for an instalment due
+within three days, once, and for a late loan, once a month. **What a text says of its subject (a
+refusal's reason from a closed list, a due date) comes from a `MessageWords` bean of the module that
+owns it (`common::messaging`), asked when the message is sent; no amount and nothing typed.**
+#618 built the opening (`V148`; `/api/v1/loan-openings`, `docs/operations/opening-loans.md`):
+`LoanOpeningDetail` answers an opening batch's `LOAN_PRINCIPAL` and `ACCRUED_INTEREST_RECEIVABLE`
+lines and opens each stated loan with its own rate, number and first schedule (`OpeningSchedules`;
+all that is overdue is its first line), pledges included, or cancels them when the batch is reversed
+before anything happened to them. `LoanOpeningService` (the batch's maker, 500 at a time) and
+`LoanOpeningImportService` (a CSV, all or nothing, no approval of its own) share the rules of
+`LoanOpeningJudge`. `GET /api/v1/loans/{id}/statement` states the principal (`LoanStatements`). **A
+loan's number is unique among those not cancelled.**
+#619 recorded the gate in `docs/architecture/lending-readiness-report.md` (it waits for the owner's
+sign-off, and is **not a go-live approval**), the set-up order in `docs/operations/lending-setup.md`
+and the month-end peak test, `./gradlew loanRepaymentPeak`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2518,6 +2615,46 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `47000000-…-021`, requires `loan.view` and `member.view`), `TENANT` scope, held by the
   administrators only. The catalogue is now 237 codes, 236 `ACTIVE`.
   `LoanApplicationPermissionMigrationTests` re-runs the permission section.
+- `V141__loan_accounts.sql` — **four tables, no permission, no trigger** (#609, ADR 0069 N7, N9,
+  N16): `loan_account` (one loan of one member in its branch; its number, product version, rate and
+  approved principal never change), `loan_schedule_line` (the instalments of one version of its
+  schedule), `loan_movement` (what one posting did to each part of the debt, signed; the signs of
+  each type are a CHECK) and `loan_balance` (what is owed and how late it is). The application role
+  holds `SELECT, INSERT` on all four, a column-level `UPDATE` of how far a loan is and of its
+  running schedule, and `UPDATE` on the balance; a schedule line and a movement are append-only.
+- `V142__loan_disbursements.sql` — **one table, no permission, no trigger** (#610, ADR 0069 N13):
+  `loan_disbursement`, one payout of a loan (`PAID` or `RETURNED`), what was held back from it and
+  the one way it went: a savings account or a payout. The application role holds `SELECT, INSERT`
+  and a column-level `UPDATE` of the status, the day it came back and the stamps.
+- `V143__loan_repayments.sql` — **one column, one CHECK, one permission, no trigger** (#611, ADR 0069
+  N10, N12): `loan_movement.made_schedule_version`, the schedule an early repayment gave the loan.
+  `loan.offset` (`HIGH`, `47000000-…-022`, requires `loan.view`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 238 codes, 237 `ACTIVE`.
+  `LoanOffsetPermissionMigrationTests` re-runs the permission section.
+- `V144__loan_accrual.sql` — **one table, two columns, no permission, no trigger** (#612, ADR 0069
+  N7, N8): `loan_accrual_run` (one day of one product version in one branch; one `RUNNING` at a
+  time), `loan_balance.accrued_ahead` and `.fees_charged_to`. The application role holds
+  `SELECT, INSERT` on the run and a column-level `UPDATE` of what it changes, never its day.
+- `V145__loan_waivers.sql` — **one table, one column, one widened CHECK, two permissions, no trigger**
+  (#614, ADR 0069 N8, N10): `loan_adjustment` (a request to waive part of a loan and its decision; one
+  `PENDING` for each loan and kind; the decision rules are CHECKs), `loan_balance.penalised_to`, and a
+  `WAIVER` movement may clear a loan. The application role holds `SELECT, INSERT` and a column-level
+  `UPDATE` on the decision and `request_reason`, which erasure overwrites. `loan_waiver.request`
+  (`MEDIUM`, `47000000-…-023`) and `.approve` (`HIGH`, `…024`), requiring `loan.view`, `TENANT` scope,
+  held by the administrators only. The catalogue is now 240 codes, 239 `ACTIVE`.
+  `LoanWaiverPermissionMigrationTests` re-runs the permission section.
+- `V146__loan_restructure.sql` — **one table, one column, one widened CHECK, no permission, no
+  trigger** (#615, ADR 0069 N13): `loan_application.changes_loan_id` (set exactly when the kind is
+  not `NEW`; one open application for each loan) and `loan_restructure` (a schedule that a decision
+  replaced). The application role holds `SELECT, INSERT` on it and updates neither the kind nor the
+  loan of an application.
+- `V147__loan_messages.sql` — **data only, no permission, no trigger** (#617): the default templates
+  of the six `member.loan.*` events, SMS and email, in `en` and `sw`. They name no amount.
+- `V148__loan_opening_lines.sql` — **one table, one unique constraint replaced by a partial index, no
+  permission, no trigger** (#618, ADR 0069 N17): `loan_opening_line`, what each running loan was as one
+  opening batch states it (a loan gets the id of its line), and `uq_loan_account_number`, which now
+  leaves out cancelled loans. The application role holds `SELECT, INSERT, DELETE` and a column-level
+  `UPDATE` of the stamps.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2669,6 +2806,14 @@ permissions).
 `V138` is the approval policies, insider register and core capital (four tables, 17 permissions).
 `V139` is the loan products and their versioned terms (three tables, three permissions).
 `V140` is the loan applications, their route, decisions and files (five tables, one permission).
+`V141` is the loan accounts, their schedules, movements and balances (four tables).
+`V142` is the payouts of loans (one table).
+`V143` is the repayments of loans (one column, one permission).
+`V144` is the daily interest of loans (one table, two columns).
+`V145` is the waivers and penalties of loans (one table, one column, two permissions).
+`V146` is the changes to running loans (one table, one column).
+`V147` is the messages to members about their loans (data only).
+`V148` is the opening detail of the members' loans (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -570,6 +570,12 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.lending.loanApplicationRequiredFields() },
                 RegulatoryParameterCatalog.LOAN_DECISION_DAYS to
                     { s: PolicySnapshot -> s.lending.loanDecisionDays() },
+                RegulatoryParameterCatalog.LOAN_REFUSED_WHILE_IN_DEFAULT to
+                    { s: PolicySnapshot -> s.lending.loanRefusedWhileInDefault() },
+                RegulatoryParameterCatalog.SINGLE_BORROWER_SECURED_PERCENT to
+                    { s: PolicySnapshot -> s.lending.singleBorrowerSecuredPercent() },
+                RegulatoryParameterCatalog.SINGLE_BORROWER_OTHER_PERCENT to
+                    { s: PolicySnapshot -> s.lending.singleBorrowerOtherPercent() },
             )
     }
 }

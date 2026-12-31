@@ -40,6 +40,7 @@ import com.finaxis.platform.jooq.tables.references.DEPOSIT_TERM
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.PAYOUT_INSTRUCTION
 import com.finaxis.platform.jooq.tables.references.SAVINGS_WITHDRAWAL
+import com.finaxis.platform.payments.adapter.inbound.web.withoutIdsAndTimes
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -205,7 +206,7 @@ class DepositTermIntegrationTests(
                 it.action == "deposit_term.place"
             }
         assertEquals(2, audited.size)
-        assertTrue(audited.none { "100000" in "${it.metadataJsonb}" }, "no amount is audited")
+        assertTrue(audited.none { "100000" in "${it.metadataJsonb}".withoutIdsAndTimes() })
     }
 
     @Test

@@ -18,6 +18,8 @@ data class DepositOffsetRequest(
     /** When the member was told. */
     val noticeGivenOn: LocalDate,
     val reason: String?,
+    /** What this account's pledge for the loan is known by, when that is not the loan's own id. */
+    val pledgeReference: String? = null,
 ) {
     override fun toString(): String = "DepositOffsetRequest(redacted)"
 }
@@ -29,11 +31,30 @@ data class DepositOffsetDivision(
     val fees: BigDecimal,
     /** The branch that keeps the loan, where its receivable is credited. */
     val loanBranchId: UUID,
+    /**
+     * As in [DepositOffsetRequest]. With it the lender keeps the pledges of the loan itself, so the
+     * offset frees no more of this one than it needs; without it, as much as it pays.
+     */
+    val pledgeReference: String? = null,
 ) {
     override fun toString(): String = "DepositOffsetDivision(redacted)"
 }
 
-/** An approved offset; one receipt for each part of the loan it paid. */
+/** An offset that waits for its approval, for the module that divides it. */
+data class PendingDepositOffset(
+    val depositOffsetId: UUID,
+    val depositAccountId: UUID,
+    val memberId: UUID,
+    val obligationReference: String,
+    val amount: BigDecimal,
+) {
+    override fun toString(): String = "PendingDepositOffset(depositOffsetId=$depositOffsetId)"
+}
+
+/**
+ * An approved offset; one receipt for each part of the loan it paid: principal, then interest, then
+ * fees, without the parts that are zero.
+ */
 data class DepositOffsetResult(
     val depositOffsetId: UUID,
     val amount: BigDecimal,
@@ -54,6 +75,15 @@ data class DepositOffsetResult(
 interface DepositOffsets {
     /** Records [request] for a second person to decide, and returns its id. No money moves. */
     fun request(request: DepositOffsetRequest): UUID
+
+    /**
+     * The offset [depositOffsetId] while it waits, or null. It checks no permission, which
+     * [approve] does.
+     */
+    fun pending(
+        organisationId: UUID,
+        depositOffsetId: UUID,
+    ): PendingDepositOffset?
 
     /**
      * Approves the pending offset [depositOffsetId], which takes the money and pays the loan as

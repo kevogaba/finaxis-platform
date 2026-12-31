@@ -1110,6 +1110,38 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "loan_application_transition_log" to appendOnly,
+            // V141 (#609): what a loan was granted as never changes, nor what happened to it.
+            "loan_account" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "schedule_version",
+                            "instalments",
+                            "status",
+                            "matures_on",
+                            "closed_on",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V142 (#610): of a payout only that it came back is ever written.
+            "loan_disbursement" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "returned_on",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "loan_schedule_line" to appendOnly,
+            // V146 (#615): when a decision gave a loan another schedule, and which it replaced.
+            "loan_restructure" to appendOnly,
+            "loan_movement" to appendOnly,
+            "loan_balance" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "loan_insider" to
                 appendOnly.copy(
                     updatableColumns =
@@ -1140,6 +1172,24 @@ object NarrowedTablePrivileges {
                             "decided_at",
                             "decision_reason",
                             "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V145 (#614): nobody rewrites which loan a waiver is of, or how much. The reason only
+            // so that erasure can overwrite it.
+            "loan_adjustment" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "request_reason",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "loan_movement_id",
                             "updated_at",
                             "updated_by",
                             "row_version",
@@ -1260,6 +1310,22 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "rebate_payment_return" to appendOnly,
+            // V144 (#612): the same for a day of loans.
+            "loan_accrual_run" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "last_loan_id",
+                            "loans",
+                            "total_accrued",
+                            "carried_out",
+                            "journal_entry_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V130 (#592): whose day a run is, and what it began with, is never rewritten.
             "interest_accrual_run" to
                 appendOnly.copy(
@@ -1279,6 +1345,12 @@ object NarrowedTablePrivileges {
                 ),
             // V129 (#591): the same as a share opening's lines below.
             "deposit_opening_line" to
+                Narrowed(
+                    setOf("SELECT", "INSERT", "DELETE"),
+                    setOf("updated_at", "updated_by", "row_version"),
+                ),
+            // V148 (#618): the same for the loans of the old books.
+            "loan_opening_line" to
                 Narrowed(
                     setOf("SELECT", "INSERT", "DELETE"),
                     setOf("updated_at", "updated_by", "row_version"),

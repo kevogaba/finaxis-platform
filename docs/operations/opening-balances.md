@@ -22,8 +22,9 @@ authorization.md`
    member holds less than the batch gave them. Cash in tills and vaults (`TELLER_CASH`) has one too
    (#574): count it before the batch, see [`opening-till-cash.md`](opening-till-cash.md). So have
    members' deposits and savings (`MEMBER_DEPOSITS` and `SAVINGS_DEPOSITS`, #591), see
-   [`opening-member-deposits.md`](opening-member-deposits.md). No other control class can be opened
-   yet.
+   [`opening-member-deposits.md`](opening-member-deposits.md), and the loans that are running
+   (`LOAN_PRINCIPAL` and `ACCRUED_INTEREST_RECEIVABLE`, #618), see
+   [`opening-loans.md`](opening-loans.md). No other control class can be opened yet.
 3. **A multi-branch batch needs the tenant's `INTER_BRANCH` account.** The batch's lines span more
    than one branch, head office counting as one. Each branch may net to any amount: the engine posts
    a balancing line for a branch whose net is not zero on the `INTER_BRANCH` account. Without that

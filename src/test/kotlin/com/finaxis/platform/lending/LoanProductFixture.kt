@@ -88,7 +88,7 @@ internal class LoanProductFixture(
         }
         val accounts = accounts(tenant.id)
         val ledger = ledger(tenant, accounts)
-        LoanPostingEvent.entries.forEach { approveRule(ledger, it) }
+        LoanPostingEvent.entries.forEach { approveRule(ledger, it.name, legsOf(it)) }
         return Society(
             tenant = tenant,
             accounts = accounts,
@@ -109,6 +109,15 @@ internal class LoanProductFixture(
         code: String,
         accountClass: String,
     ): UUID = schema.insertAccount(society.tenant.id, code, accountClass)
+
+    /** The society's control account of savings, which only a loan paid into them needs. */
+    fun savingsAccount(society: Society): UUID =
+        schema.insertControlAccount(
+            society.tenant.id,
+            "2200",
+            "LIABILITY",
+            ControlSubledgerKind.SAVINGS_DEPOSITS,
+        )
 
     /** An approved policy [code], in force from [from]; one person of the board decides. */
     fun approvedPolicy(
@@ -212,10 +221,17 @@ internal class LoanProductFixture(
         maker = tenant.maker,
     )
 
-    /** Approves the rule of [event], with a fact for each role that takes a part of the amount. */
+    /** Approves the rule of [event], another module's event included, that posts [legs]. */
+    fun approveRule(
+        society: Society,
+        event: String,
+        legs: List<PostingRuleLeg>,
+    ) = approveRule(ledger(society.tenant, society.accounts), event, legs)
+
     private fun approveRule(
         tenant: PostingRuleFixture.Tenant,
-        event: LoanPostingEvent,
+        event: String,
+        legs: List<PostingRuleLeg>,
     ) {
         val rule =
             withRequestContext {
@@ -223,13 +239,12 @@ internal class LoanProductFixture(
                     CreatePostingRuleCommand(
                         organisationId = tenant.organisationId,
                         actorId = tenant.maker,
-                        code = event.name.replace('_', '-'),
-                        name = "Rule ${event.name}",
-                        selector = PostingRuleSelector(event.name, null, null),
+                        code = event.replace('_', '-'),
+                        name = "Rule $event",
+                        selector = PostingRuleSelector(event, null, null),
                     ),
                 )
             }
-        val legs = legsOf(event)
         val version =
             rules.draftVersion(
                 tenant,
@@ -241,7 +256,7 @@ internal class LoanProductFixture(
         rules.submit(
             tenant,
             version,
-            event.credits.map { FinancialFact(it.name, sample) },
+            legs.mapNotNull { it.amountSource }.distinct().map { FinancialFact(it, sample) },
         )
         withRequestContext {
             ruleService.approve(rules.transition(tenant, version.id, tenant.checker))
@@ -249,11 +264,11 @@ internal class LoanProductFixture(
     }
 
     private fun legsOf(event: LoanPostingEvent): List<PostingRuleLeg> =
-        event.credits
-            .flatMap { credit ->
+        event.legs
+            .flatMap { leg ->
                 listOf(
-                    Triple(PostingSide.DEBIT, event.debits.single(), credit.name),
-                    Triple(PostingSide.CREDIT, credit, credit.name),
+                    Triple(PostingSide.DEBIT, leg.debit, leg.fact.name),
+                    Triple(PostingSide.CREDIT, leg.credit, leg.fact.name),
                 )
             }.mapIndexed { index, (side, role, fact) ->
                 roleLeg(index + 1, side, role).copy(amountSource = fact)

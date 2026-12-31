@@ -11,11 +11,11 @@ import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationTo
 import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_MOVEMENT
 import com.finaxis.platform.shares.ShareAccountFixture
+import com.finaxis.platform.shares.ShareOffsetKind
 import com.finaxis.platform.shares.ShareOffsetRequest
 import com.finaxis.platform.shares.ShareOffsets
 import com.finaxis.platform.shares.ShareProductFixture.PackFlags
 import com.finaxis.platform.shares.adapter.outbound.persistence.JooqSharePersonalData
-import com.finaxis.platform.shares.domain.ShareOffsetKind
 import com.finaxis.platform.shares.domain.SharePermissions
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext

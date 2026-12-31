@@ -3,6 +3,7 @@ package com.finaxis.platform.architecture
 import com.finaxis.platform.accounting.AppropriatedFund
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerMovement
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementPurpose
 import com.finaxis.platform.member.AcknowledgementStatus
@@ -20,6 +21,7 @@ import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.StandingReason
 import com.finaxis.platform.shares.DividendPayoutRoute
+import com.finaxis.platform.shares.ShareOffsetKind
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
@@ -164,6 +166,10 @@ class HexagonalArchitectureTest {
                     // And where a member's dividend goes, published with the port that the savings
                     // module serves (#594).
                     .or(JavaClass.Predicates.equivalentTo(DividendPayoutRoute::class.java))
+                    // And why shares pay a loan, published with `ShareOffsets` (#611).
+                    .or(JavaClass.Predicates.equivalentTo(ShareOffsetKind::class.java))
+                    // And what may secure a loan, published with `LoanSecurity` (#613).
+                    .or(JavaClass.Predicates.equivalentTo(SecurityKind::class.java))
                     // And a line of a member's statement, published by accounting with the
                     // statement contract (#439).
                     .or(JavaClass.Predicates.equivalentTo(SubledgerMovement::class.java))

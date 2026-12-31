@@ -322,9 +322,9 @@ and held by the administrators only: `loan_policy`, `loan_insider` and `core_cap
 `.view`, `.propose` (`MEDIUM`) and `.approve` (`HIGH`), all checked tenant-wide, and the codes that
 the stages of a policy ask for, `loan.view`, `loan_finances.view`, `loan.appraise`,
 `loan.recommend`, `loan.approve`, `loan.committee_approve`, `loan.board_approve` and
-`loan.disburse`, which no route checks until #609 to #612 use them. A society gives the committee
-and board codes to roles of its own. `docs/database/lending-erd.md` ("Permissions") lists each with
-its risk and views. The catalogue is now 233 codes, 232 `ACTIVE`.
+`loan.disburse`, which the stages of an application (#608), the reads of a loan (#609)
+and its payout (#610) check. A society gives the committee and board codes to roles of its own.
+`docs/database/lending-erd.md` ("Permissions") lists each with its risk and views. The catalogue is now 233 codes, 232 `ACTIVE`.
 
 `V139__loan_products.sql` (#605) adds `loan_product.view` (`LOW`, `47000000-…-018`), `.propose`
 (`MEDIUM`, `…019`) and `.approve` (`HIGH`, `…020`), `TENANT` scope, checked tenant-wide and held by
@@ -335,6 +335,17 @@ the administrators only. The catalogue is now 236 codes, 235 `ACTIVE`.
 at the application's branch and held by the administrators only. The same issue uses `loan.view`
 and `loan_finances.view` for the first time, both target-aware; whoever wrote a draft down reads its
 finances and files without the second. The catalogue is now 237 codes, 236 `ACTIVE`.
+
+`V143__loan_repayments.sql` (#611) adds `loan.offset` (`HIGH`, `47000000-…-022`), requiring
+`loan.view`, `TENANT` scope, checked at the loan's branch and held by the administrators only. Whoever
+asks to pay a loan from a member's deposits or shares, or approves it, also needs the code of the
+account that pays. The catalogue is now 238 codes, 237 `ACTIVE`.
+
+`V145__loan_waivers.sql` (#614) adds `loan_waiver.request` (`MEDIUM`, `47000000-…-023`) and
+`loan_waiver.approve` (`HIGH`, `…024`), requiring `loan.view`, `TENANT` scope, checked at the loan's
+branch and held by the administrators only. An approver also needs a `LOAN_WAIVE` authority limit
+that covers the amount; without one they approve nothing. The catalogue is now 240 codes, 239
+`ACTIVE`.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in

@@ -104,6 +104,9 @@ enum class DepositPostingEvent(
     /** A dividend on shares is added to the member's savings. */
     DIVIDEND_TO_SAVINGS(setOf(MEMBER_PAYABLE), setOf(SAVINGS_DEPOSITS)),
 
+    /** A loan is paid into the member's savings. */
+    LOAN_TO_SAVINGS(setOf(MEMBER_PAYABLE), setOf(SAVINGS_DEPOSITS)),
+
     /** A refund did not reach a member who has left, and is owed to them. */
     REFUND_RETURNED(setOf(PAYOUTS_CLEARING), setOf(MEMBER_PAYABLE)),
 

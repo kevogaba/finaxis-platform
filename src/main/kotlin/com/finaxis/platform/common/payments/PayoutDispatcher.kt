@@ -95,6 +95,9 @@ interface PayoutSource {
     /** The [PayoutRequest.sourceModule] it answers for. */
     val sourceModule: String
 
+    /** How its payouts may be paid. Staff never choose another way for one that waits. */
+    val channels: Set<PayoutChannel> get() = PayoutChannel.entries.toSet()
+
     /**
      * Called once for a payout, in the transaction that ends it, with the member locked and under
      * a context for the payout's own branch. The product reverses its posting there; an exception

@@ -27,6 +27,12 @@ data class DepositPosting(
     override fun toString(): String = "DepositPosting(event=$event)"
 }
 
+/** The loan that an offset pays: the lender's [reference] of it and the branch that keeps it. */
+data class PaidLoan(
+    val reference: String,
+    val branchId: UUID,
+)
+
 /** An [amount] that moves between two accounts, posted once for [transferId]. */
 data class TransferPosting(
     val transferId: UUID,
@@ -40,18 +46,13 @@ data class TransferPosting(
     override fun toString(): String = "TransferPosting(transferId=$transferId)"
 }
 
-/** An [amount] owed to a member in [fromBranchId] that goes into their account [to]. */
-data class DividendPosting(
-    val allocationId: UUID,
-    /** The posting's name for good, as the movement carries it. */
-    val reference: String,
-    val fromBranchId: UUID,
+/** What was payable to a member and goes into their account [to]. */
+data class PayablePosting(
+    val credit: PayableCredit,
     val to: DepositAccount,
-    val amount: BigDecimal,
     val mappingSetId: UUID,
-    val actorId: UUID,
 ) {
-    override fun toString(): String = "DividendPosting(allocationId=$allocationId)"
+    override fun toString(): String = "PayablePosting(credit=$credit)"
 }
 
 /**
@@ -139,29 +140,29 @@ class DepositLedgerPosting(
     }
 
     /**
-     * Posts a dividend out of what is payable to members in the branch that owes it, and into the
+     * Posts money out of what is payable to members in the branch that owes it, and into the
      * member's savings in the branch of the account, as [transfer] does between accounts.
      */
-    fun dividend(posted: DividendPosting): PostingReceipt {
+    fun payable(posted: PayablePosting): PostingReceipt {
         val to = posted.to
-        val amount = MonetaryAmount(posted.amount, to.currencyCode)
+        val credit = posted.credit
+        val amount = MonetaryAmount(credit.amount, to.currencyCode)
         return posting.post(
             PostFinancialFactsCommand(
-                context =
-                    AccountingContext(to.organisationId, posted.fromBranchId, posted.actorId),
+                context = AccountingContext(to.organisationId, credit.branchId, credit.actorId),
                 source =
                     AccountingSourceReference(
                         sourceModule = SOURCE_MODULE,
-                        sourceType = "DIVIDEND",
-                        sourceId = posted.allocationId,
-                        idempotencyKey = posted.reference,
+                        sourceType = credit.origin.name,
+                        sourceId = credit.sourceId,
+                        idempotencyKey = credit.reference,
                     ),
                 intent =
                     PostingIntent.Facts(
-                        eventCode = DepositPostingEvent.DIVIDEND_TO_SAVINGS.name,
+                        eventCode = credit.origin.event.name,
                         facts =
                             listOf(
-                                FinancialFact(OUT_FACT, amount, branchId = posted.fromBranchId),
+                                FinancialFact(OUT_FACT, amount, branchId = credit.branchId),
                                 FinancialFact(
                                     IN_FACT,
                                     amount,
@@ -172,18 +173,18 @@ class DepositLedgerPosting(
                         productClass = to.productType.name,
                         mappingSetId = posted.mappingSetId,
                     ),
-                narrative = "Dividend to deposit account ${to.accountNumber}",
+                narrative = "${credit.origin.label} to deposit account ${to.accountNumber}",
             ),
         )
     }
 
     /**
-     * Posts [posted], which pays a loan kept in [loanBranchId]: what leaves the account and what
-     * the loan receives are two facts, each in its own branch, as [transfer] does.
+     * Posts [posted], which pays [loan]: what leaves the account and what the loan receives are
+     * two facts, each in its own branch and under its own name, as [transfer] does.
      */
     fun payLoan(
         posted: DepositPosting,
-        loanBranchId: UUID,
+        loan: PaidLoan,
     ): PostingReceipt {
         val account = posted.account
         val amount = MonetaryAmount(posted.amount, account.currencyCode)
@@ -210,7 +211,12 @@ class DepositLedgerPosting(
                                     positionReference = account.accountNumber,
                                     branchId = account.branchId,
                                 ),
-                                FinancialFact(IN_FACT, amount, branchId = loanBranchId),
+                                FinancialFact(
+                                    IN_FACT,
+                                    amount,
+                                    positionReference = loan.reference,
+                                    branchId = loan.branchId,
+                                ),
                             ),
                         productClass = account.productType.name,
                         mappingSetId = posted.mappingSetId,

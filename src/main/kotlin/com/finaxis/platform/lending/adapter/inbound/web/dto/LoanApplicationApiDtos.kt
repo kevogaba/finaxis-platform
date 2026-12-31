@@ -3,13 +3,19 @@ package com.finaxis.platform.lending.adapter.inbound.web.dto
 import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.lending.application.applications.AmendLoanApplicationCommand
 import com.finaxis.platform.lending.application.applications.LoanApplication
+import com.finaxis.platform.lending.application.applications.LoanApplicationErrors
 import com.finaxis.platform.lending.application.applications.LoanApplicationTarget
 import com.finaxis.platform.lending.application.applications.RouteStage
 import com.finaxis.platform.lending.application.applications.StartLoanApplicationCommand
+import com.finaxis.platform.lending.application.invalid
 import com.finaxis.platform.lending.application.query.LoanApplicationDetail
+import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
+import com.finaxis.platform.lending.domain.LoanApplicationKind
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
+import com.finaxis.platform.lending.domain.LoanChange
 import com.finaxis.platform.lending.domain.LoanFlag
+import com.finaxis.platform.lending.domain.LoanRefusalCode
 import com.finaxis.platform.lending.domain.LoanRequest
 import com.finaxis.platform.lending.domain.MaritalStatus
 import com.finaxis.platform.lending.domain.OtherLoan
@@ -101,6 +107,14 @@ data class StartLoanApplicationRequest(
     @field:NotNull
     @field:Valid
     val answers: LoanApplicationAnswers?,
+    @field:Schema(
+        description =
+            "TOP_UP and REFINANCE are new loans that pay off an earlier one; RESCHEDULE and " +
+                "RESTRUCTURE give a running loan another schedule.",
+    )
+    val kind: LoanApplicationKind = LoanApplicationKind.NEW,
+    @field:Schema(description = "The running loan it is about; left out for NEW alone.")
+    val changesLoanId: UUID? = null,
 )
 
 /** What a draft is to say from now on. */
@@ -133,6 +147,9 @@ data class WithdrawLoanApplicationRequest(
 data class LoanApplicationResponse(
     val id: UUID,
     val applicationNumber: Long,
+    val kind: LoanApplicationKind,
+    @field:Schema(description = "The running loan it pays off or gives another schedule.")
+    val changesLoanId: UUID?,
     val memberId: UUID,
     val branchId: UUID,
     val loanProductVersionId: UUID,
@@ -161,6 +178,29 @@ data class LoanApplicationResponse(
         type = "string",
     )
     val decideBy: LocalDate?,
+    @field:Schema(description = "What was approved, or agreed so far when it is less.")
+    val approvedAmount: String?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(
+        description = "The day it was approved or refused.",
+        example = DATE_EXAMPLE,
+        type = "string",
+    )
+    val decidedOn: LocalDate?,
+    val refusalCode: LoanRefusalCode?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(
+        description = "The last day on which the offer can be accepted.",
+        example = DATE_EXAMPLE,
+        type = "string",
+    )
+    val offerExpiresOn: LocalDate?,
+    @field:Schema(description = "How the offer was accepted; null until it is.")
+    val acceptanceMethod: AcceptanceMethod?,
+    val acceptedAt: OffsetDateTime?,
+    val acceptanceRecordedBy: UUID?,
+    @field:Schema(description = "The members who signed for a joint, group or corporate one.")
+    val signedByMemberIds: List<UUID>,
     val rowVersion: Long,
 )
 
@@ -182,6 +222,8 @@ data class RouteStageResponse(
     val status: RouteStageStatus,
     val openedAt: OffsetDateTime?,
     val closedAt: OffsetDateTime?,
+    @field:Schema(description = "What was decided at it, the first one first.")
+    val decisions: List<LoanDecisionResponse>,
 )
 
 /** What the applicant said of their finances. */
@@ -210,7 +252,23 @@ internal fun StartLoanApplicationRequest.toCommand(): StartLoanApplicationComman
         productId = checkNotNull(loanProductId),
         request = said.toRequest(),
         finances = said.finances?.toFinances(),
+        change = changeOf(kind, changesLoanId),
     )
+}
+
+/** An application is about a running loan exactly when its kind is one that changes a loan. */
+private fun changeOf(
+    kind: LoanApplicationKind,
+    loanId: UUID?,
+): LoanChange? {
+    if ((kind == LoanApplicationKind.NEW) != (loanId == null)) {
+        invalid(
+            LoanApplicationErrors.CHANGED_LOAN_INVALID,
+            "Name the loan to change, and only where one is to change.",
+            "changes_loan_id",
+        )
+    }
+    return loanId?.let { LoanChange(kind, it) }
 }
 
 internal fun AmendLoanApplicationRequest.toCommand(id: UUID): AmendLoanApplicationCommand {
@@ -257,6 +315,8 @@ internal fun LoanApplication.toResponse() =
     LoanApplicationResponse(
         id = id,
         applicationNumber = number,
+        kind = kind,
+        changesLoanId = change?.loanId,
         memberId = memberId,
         branchId = branchId,
         loanProductVersionId = productVersionId,
@@ -276,13 +336,28 @@ internal fun LoanApplication.toResponse() =
         submittedBy = submission?.submittedBy,
         submittedOn = submission?.submittedOn,
         decideBy = submission?.decideBy,
+        approvedAmount = review.approvedAmount?.inCurrency(currencyCode),
+        decidedOn = review.decidedOn,
+        refusalCode = review.refusalCode,
+        offerExpiresOn = offer?.expiresOn,
+        acceptanceMethod = acceptance?.method,
+        acceptedAt = acceptance?.acceptedAt?.atUtc(),
+        acceptanceRecordedBy = acceptance?.recordedBy,
+        signedByMemberIds = acceptance?.signedByMemberIds.orEmpty().sorted(),
         rowVersion = rowVersion,
     )
 
 internal fun LoanApplicationDetail.toResponse() =
-    LoanApplicationDetailResponse(application.toResponse(), stages.map { it.toResponse() })
+    LoanApplicationDetailResponse(
+        application.toResponse(),
+        stages.map { stage ->
+            stage.toResponse(
+                decisions[stage.id].orEmpty().map { it.toResponse(application.currencyCode) },
+            )
+        },
+    )
 
-private fun RouteStage.toResponse() =
+private fun RouteStage.toResponse(decisions: List<LoanDecisionResponse>) =
     RouteStageResponse(
         id = id,
         round = round,
@@ -292,6 +367,7 @@ private fun RouteStage.toResponse() =
         status = status,
         openedAt = openedAt?.atUtc(),
         closedAt = closedAt?.atUtc(),
+        decisions = decisions,
     )
 
 internal fun ApplicantFinances.toResponse(currencyCode: String) =

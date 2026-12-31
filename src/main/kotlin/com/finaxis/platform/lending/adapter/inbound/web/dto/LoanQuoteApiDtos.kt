@@ -76,7 +76,7 @@ internal fun LoanQuoteResult.toResponse() =
         schedule = quote.lines.map { it.toResponse(quote, currencyCode) },
     )
 
-private fun QuotedCharge.toResponse(currencyCode: String) =
+internal fun QuotedCharge.toResponse(currencyCode: String) =
     QuotedChargeResponse(
         code = charge.code,
         name = charge.name,

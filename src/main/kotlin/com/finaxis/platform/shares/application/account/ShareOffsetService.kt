@@ -2,6 +2,7 @@ package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.shares.PendingShareOffset
 import com.finaxis.platform.shares.ShareBranchVisibility
 import com.finaxis.platform.shares.ShareOffsetDivision
 import com.finaxis.platform.shares.ShareOffsetRequest
@@ -70,6 +71,15 @@ class ShareOffsetService(
         audit(ShareAuditActions.OFFSET_REQUEST, actorId, pending)
         return pending.id
     }
+
+    override fun pending(
+        organisationId: UUID,
+        shareOffsetId: UUID,
+    ): PendingShareOffset? =
+        offsets
+            .find(organisationId, shareOffsetId)
+            ?.takeIf { it.status == ShareRequestStatus.PENDING }
+            ?.let { PendingShareOffset(it.id, it.memberId, it.grounds.loanReference, it.amount) }
 
     override fun approve(
         organisationId: UUID,

@@ -8,6 +8,7 @@ import com.finaxis.platform.deposits.DepositOffsetRequest
 import com.finaxis.platform.deposits.DepositOffsetResult
 import com.finaxis.platform.deposits.DepositOffsets
 import com.finaxis.platform.deposits.DepositPermissionGuard
+import com.finaxis.platform.deposits.PendingDepositOffset
 import com.finaxis.platform.deposits.application.DepositApprovalAct
 import com.finaxis.platform.deposits.application.DepositApprovalControls
 import com.finaxis.platform.deposits.application.DepositAuditCommands
@@ -64,7 +65,11 @@ class DepositOffsetService(
             )
         if (!visibility.covers(account.branchId)) throw unseen(visibility)
         payment.requireStated(request, account, member.businessDate)
-        payment.requirePayable(account, request.obligationReference, request.amount)
+        payment.requirePayable(
+            account,
+            request.pledgeReference ?: request.obligationReference,
+            request.amount,
+        )
         val pending =
             offsets.insert(
                 NewDepositOffset(
@@ -82,6 +87,24 @@ class DepositOffsetService(
         audit(DepositAuditActions.OFFSET_REQUEST, request.actorId, pending)
         return pending.id
     }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun pending(
+        organisationId: UUID,
+        depositOffsetId: UUID,
+    ): PendingDepositOffset? =
+        offsets
+            .find(organisationId, depositOffsetId)
+            ?.takeIf { it.status == OffsetStatus.PENDING }
+            ?.let {
+                PendingDepositOffset(
+                    it.id,
+                    it.depositAccountId,
+                    it.memberId,
+                    it.obligationReference,
+                    it.amount,
+                )
+            }
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun approve(

@@ -35,8 +35,11 @@ import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
+import org.springframework.beans.factory.support.BeanDefinitionRegistry
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -51,9 +54,20 @@ import java.util.concurrent.TimeUnit
  * they share one cached application context.
  */
 @TestConfiguration(proxyBeanMethods = false)
+@Import(WithoutLoanProofs::class)
 class ControlAccountReconciliationTestProviders {
     @Bean
     fun fakeSavingsLedger(dsl: DSLContext) = FakeSavingsLedger(dsl)
+}
+
+/**
+ * Takes lending's two proofs out of the context (#609). Every control class has an owner and only
+ * one, so a suite that answers for the accrued interest itself makes room for that answer, and the
+ * loan principal is then the class that nobody proves. A proof that is renamed fails here.
+ */
+class WithoutLoanProofs : BeanDefinitionRegistryPostProcessor {
+    override fun postProcessBeanDefinitionRegistry(registry: BeanDefinitionRegistry) =
+        listOf("loanPrincipalProof", "loanInterestProof").forEach(registry::removeBeanDefinition)
 }
 
 /**
@@ -100,7 +114,7 @@ class FakeSavingsLedger(
 
     override val providerName = "savings-fake"
 
-    // A class no product module proves yet: ownership of a class is exclusive.
+    // Lending's class: ownership is exclusive, so [WithoutLoanProofs] makes room.
 
     override fun supports(kind: ControlSubledgerKind) =
         kind == ControlSubledgerKind.ACCRUED_INTEREST_RECEIVABLE

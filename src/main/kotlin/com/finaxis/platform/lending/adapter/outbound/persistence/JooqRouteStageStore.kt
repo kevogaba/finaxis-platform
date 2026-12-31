@@ -24,12 +24,53 @@ class JooqRouteStageStore(
         stages: List<PlannedStage>,
         actorId: UUID,
     ) {
-        dsl
-            .batch(
-                stages.mapIndexed { index, stage ->
-                    insertOne(application, index, stage, actorId)
-                },
-            ).execute()
+        insertFrom(application, 1, stages, actorId)
+    }
+
+    override fun append(
+        application: LoanApplication,
+        stages: List<PlannedStage>,
+        actorId: UUID,
+    ) {
+        val last =
+            dsl
+                .select(DSL.max(LOAN_APPLICATION_STAGE.SEQUENCE))
+                .from(LOAN_APPLICATION_STAGE)
+                .where(ofOne(application))
+                .and(LOAN_APPLICATION_STAGE.ROUND.eq(application.round.toShort()))
+                .fetchSingle()
+                .value1()
+        insertFrom(application, checkNotNull(last) + 1, stages, actorId)
+    }
+
+    override fun move(
+        application: LoanApplication,
+        stage: RouteStage,
+        to: RouteStageStatus,
+        actorId: UUID,
+    ) {
+        val now = DSL.currentOffsetDateTime()
+        val moment =
+            if (to == RouteStageStatus.OPEN) {
+                LOAN_APPLICATION_STAGE.OPENED_AT
+            } else {
+                LOAN_APPLICATION_STAGE.CLOSED_AT
+            }
+        val moved =
+            dsl
+                .update(LOAN_APPLICATION_STAGE)
+                .set(LOAN_APPLICATION_STAGE.STATUS, to.name)
+                .set(moment, now)
+                .set(LOAN_APPLICATION_STAGE.UPDATED_AT, now)
+                .set(LOAN_APPLICATION_STAGE.UPDATED_BY, actorId)
+                .set(
+                    LOAN_APPLICATION_STAGE.ROW_VERSION,
+                    LOAN_APPLICATION_STAGE.ROW_VERSION.plus(1),
+                ).where(ofOne(application))
+                .and(LOAN_APPLICATION_STAGE.ID.eq(stage.id))
+                .and(LOAN_APPLICATION_STAGE.STATUS.eq(stage.status.name))
+                .execute()
+        check(moved == 1) { "The stage of a locked application was not as it was read." }
     }
 
     override fun of(application: LoanApplication): List<RouteStage> =
@@ -60,9 +101,25 @@ class JooqRouteStageStore(
             ).execute()
     }
 
+    /** Inserts [stages] from [first] on; only the first of a round is open. */
+    private fun insertFrom(
+        application: LoanApplication,
+        first: Int,
+        stages: List<PlannedStage>,
+        actorId: UUID,
+    ) {
+        if (stages.isEmpty()) return
+        dsl
+            .batch(
+                stages.mapIndexed { index, stage ->
+                    insertOne(application, first + index, stage, actorId)
+                },
+            ).execute()
+    }
+
     private fun insertOne(
         application: LoanApplication,
-        index: Int,
+        sequence: Int,
         stage: PlannedStage,
         actorId: UUID,
     ) = DSL.currentOffsetDateTime().let { now ->
@@ -71,16 +128,16 @@ class JooqRouteStageStore(
             .set(LOAN_APPLICATION_STAGE.ORGANISATION_ID, application.organisationId)
             .set(LOAN_APPLICATION_STAGE.LOAN_APPLICATION_ID, application.id)
             .set(LOAN_APPLICATION_STAGE.ROUND, application.round.toShort())
-            .set(LOAN_APPLICATION_STAGE.SEQUENCE, (index + 1).toShort())
+            .set(LOAN_APPLICATION_STAGE.SEQUENCE, sequence.toShort())
             .set(LOAN_APPLICATION_STAGE.STAGE_TYPE, stage.type.name)
             .set(LOAN_APPLICATION_STAGE.APPROVAL_POLICY_STAGE_ID, stage.policyStageId)
             .set(LOAN_APPLICATION_STAGE.QUORUM, stage.quorum.toShort())
             .set(
                 LOAN_APPLICATION_STAGE.STATUS,
-                (if (index == 0) RouteStageStatus.OPEN else RouteStageStatus.WAITING).name,
+                (if (sequence == 1) RouteStageStatus.OPEN else RouteStageStatus.WAITING).name,
             ).set(
                 LOAN_APPLICATION_STAGE.OPENED_AT,
-                if (index == 0) now else DSL.castNull(LOAN_APPLICATION_STAGE.OPENED_AT),
+                if (sequence == 1) now else DSL.castNull(LOAN_APPLICATION_STAGE.OPENED_AT),
             ).set(LOAN_APPLICATION_STAGE.CREATED_AT, now)
             .set(LOAN_APPLICATION_STAGE.CREATED_BY, actorId)
             .set(LOAN_APPLICATION_STAGE.UPDATED_AT, now)

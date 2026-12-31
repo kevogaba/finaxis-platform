@@ -1,5 +1,6 @@
 package com.finaxis.platform.payments.application.payout
 
+import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.common.payments.PayoutSource
 import com.finaxis.platform.common.payments.ReturnedPayout
 import com.finaxis.platform.payments.application.actingFor
@@ -30,6 +31,12 @@ class PayoutSources(
     fun requireKnown(sourceModule: String) {
         check(sourceModule in byModule) { "No payout source answers for $sourceModule." }
     }
+
+    /** Whether the product of [payout] lets it be paid by [channel]. */
+    fun allows(
+        payout: Payout,
+        channel: PayoutChannel,
+    ): Boolean = byModule[payout.source.module]?.channels?.contains(channel) ?: true
 
     /** Tells the product of [payout] that its money did not reach the member. */
     fun returned(

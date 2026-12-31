@@ -140,9 +140,11 @@ class LoanQuoteTests {
         actualSecond: BigDecimal,
     ) = assertEquals(listOf(first, second), listOf("$actualFirst", "$actualSecond"))
 
-    private companion object {
-        const val KES = "KES"
-        val START: LocalDate = LocalDate.of(2027, 1, 15)
+    internal companion object {
+        private const val KES = "KES"
+        private val START: LocalDate = LocalDate.of(2027, 1, 15)
+
+        /** The terms of a plain loan: 12 % a year on what is left, repaid each month. */
         val TERMS =
             LoanTerms(
                 effectiveFrom = START,

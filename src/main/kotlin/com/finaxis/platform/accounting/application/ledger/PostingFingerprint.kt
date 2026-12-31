@@ -27,7 +27,7 @@ import java.util.UUID
  * manual journal's own id), so the same reference can never legitimately name two different
  * amounts or route through two different rules. Narratives are excluded: a retry that rewords its
  * description is not a different financial fact. Each fact's amount is fed through
- * [com.finaxis.platform.accounting.domain.MoneyPolicy.requireSettled] before hashing, so two
+ * [com.finaxis.platform.accounting.domain.MoneyPolicy.requireSettledOrZero] before hashing, so two
  * requests that name the same amount at a different scale - `500.0` against `500.00` - collapse to
  * the same fingerprint instead of a spurious conflict. Each fact's
  * [com.finaxis.platform.accounting.application.posting.FinancialFact.positionReference] is hashed
@@ -127,7 +127,8 @@ object PostingFingerprint {
             .map { fact ->
                 HashedFact(
                     code = fact.code,
-                    settled = MoneyPolicy.requireSettled(fact.amount),
+                    // A fact may be zero (#609); the resolver then writes no line for it.
+                    settled = MoneyPolicy.requireSettledOrZero(fact.amount),
                     positionReference = fact.positionReference,
                     rate = fact.functionalPerUnitRate?.let(LegConversionPolicy::requireRate),
                     branchId = fact.branchId,

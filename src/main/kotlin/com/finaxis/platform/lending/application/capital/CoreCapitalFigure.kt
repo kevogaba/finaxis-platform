@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.application.capital
 
+import com.finaxis.platform.jooq.tables.references.CORE_CAPITAL_FIGURE
 import com.finaxis.platform.lending.application.DecidedRecord
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.domain.Decision
@@ -49,6 +50,12 @@ interface CoreCapitalStore {
     fun lockApproved(
         organisationId: UUID,
         asOf: LocalDate,
+    ): CoreCapitalFigure?
+
+    /** The approved figure with the latest date that is not after [on]. */
+    fun latest(
+        organisationId: UUID,
+        on: LocalDate,
     ): CoreCapitalFigure?
 
     /** Moves a `PENDING` figure to [to]; false when it was not pending. */

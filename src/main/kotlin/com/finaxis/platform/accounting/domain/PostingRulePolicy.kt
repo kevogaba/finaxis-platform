@@ -164,6 +164,11 @@ object PostingRulePolicy {
      * conversion: a functional-currency leg converts at par when it is settled, and a leg in any
      * other currency is refused there as needing a rate, after its account's currency is checked.
      * The rate itself is validated where the legs are settled, not here.
+     *
+     * **A fact of zero gives no leg** (#609, ADR 0069 N9): a caller that always posts the same
+     * event, such as a loan repayment that pays no fee this time, states every fact its rule reads
+     * and need not know which legs the tenant wrote. A leg that a positive fact leaves with nothing
+     * is still refused where the legs are settled, and so is a posting left with fewer than two.
      */
     fun allocate(
         legs: List<PostingRuleLeg>,
@@ -188,10 +193,13 @@ object PostingRulePolicy {
                         code = FACT_MISSING,
                         safeDetail = "The intent supplies no amount for fact ${key.first}.",
                     )
-            allocations.putAll(allocateSide(sideLegs, fact, functionalCurrency))
+            // A fact of zero moves nothing, so its legs write no line (#609).
+            if (MoneyPolicy.requireSettledOrZero(fact.amount).amount.signum() > 0) {
+                allocations.putAll(allocateSide(sideLegs, fact, functionalCurrency))
+            }
         }
         val derived =
-            legs.factLegs().associate { leg ->
+            legs.factLegs().filter { it.legNumber in allocations }.associate { leg ->
                 val allocation = allocations.getValue(leg.legNumber)
                 leg.legNumber to
                     PostingLeg(
@@ -217,7 +225,7 @@ object PostingRulePolicy {
                 )
             }
         return legs.sortedBy { it.legNumber }.mapNotNull { leg ->
-            if (leg.isRounding) roundingLeg else derived.getValue(leg.legNumber)
+            if (leg.isRounding) roundingLeg else derived[leg.legNumber]
         }
     }
 

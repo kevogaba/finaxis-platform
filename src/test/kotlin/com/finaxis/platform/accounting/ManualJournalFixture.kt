@@ -110,14 +110,7 @@ internal class ManualJournalFixture(
         grantDirectly(organisationId, maker, AccountingPermissions.JOURNAL_REVERSE)
         grantDirectly(organisationId, checker, AccountingPermissions.JOURNAL_SUBMIT)
         grantDirectly(organisationId, checker, AccountingPermissions.JOURNAL_CREATE_MANUAL)
-        val businessDate =
-            requireNotNull(
-                dsl
-                    .select(BUSINESS_DATE.CURRENT_BUSINESS_DATE)
-                    .from(BUSINESS_DATE)
-                    .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
-                    .fetchOne(BUSINESS_DATE.CURRENT_BUSINESS_DATE),
-            )
+        val businessDate = afterFirstOfMonth(organisationId)
         val branchId =
             requireNotNull(
                 dsl
@@ -137,6 +130,29 @@ internal class ManualJournalFixture(
             checker = checker,
             maker = maker,
         )
+    }
+
+    /**
+     * The tenant's business date, moved to the second of the month when today is the first: an
+     * opening batch is dated the day before, which must lie in the one period this fixture opens.
+     */
+    private fun afterFirstOfMonth(organisationId: UUID): LocalDate {
+        val today =
+            requireNotNull(
+                dsl
+                    .select(BUSINESS_DATE.CURRENT_BUSINESS_DATE)
+                    .from(BUSINESS_DATE)
+                    .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
+                    .fetchOne(BUSINESS_DATE.CURRENT_BUSINESS_DATE),
+            )
+        if (today.dayOfMonth > 1) return today
+        val second = today.plusDays(1)
+        dsl
+            .update(BUSINESS_DATE)
+            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, second)
+            .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
+            .execute()
+        return second
     }
 
     /** A fresh active user with no membership, to act as a tenant's maker. */

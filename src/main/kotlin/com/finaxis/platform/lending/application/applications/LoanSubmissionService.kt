@@ -23,17 +23,23 @@ import java.util.UUID
 
 /** What a submission reads about the tenant's set-up. */
 @Component
+@Suppress("LongParameterList") // A submission fixes everything that a round goes by.
 class LoanSubmissionFacts(
     private val versions: LoanProductVersionStore,
     private val insiders: InsiderLookup,
     private val planner: LoanRoutePlanner,
+    private val quotes: LoanApplicationQuotes,
+    private val changes: LoanChangeChecks,
     private val tenants: LendingTenantLookup,
 ) {
     /** The open business date of the tenant, held until the transaction ends. */
     fun today(organisationId: UUID): LocalDate =
         tenants.requireBusinessDate(organisationId, lock = true)
 
-    /** The terms of the application's product in force [today]: those a new round goes by. */
+    /**
+     * The terms of the application's product in force [today]: those a new round goes by. One
+     * that is about a running loan needs that to run still, and its amount to reach what is owed.
+     */
     fun terms(
         application: LoanApplication,
         today: LocalDate,
@@ -41,13 +47,37 @@ class LoanSubmissionFacts(
         val organisationId = application.organisationId
         val captured =
             checkNotNull(versions.find(organisationId, application.productVersionId))
+        application.change?.let { change ->
+            val loan =
+                changes.requireRunning(
+                    changes.loanOf(organisationId, change),
+                    application.memberId,
+                )
+            changes.requireCovered(change, loan, application.request.amount)
+            return changes.termsFor(change, loan, captured.productId, today)
+        }
         return versions.inForce(organisationId, captured.productId, today) ?: conflict(
             LoanApplicationErrors.PRODUCT_NOT_IN_FORCE,
             "No approved terms of the product are in force.",
         )
     }
 
-    /** What is known of the applicant before the appraisal: the register's word or their own. */
+    /** The loan [application] asks for under [version], with the terms that apply to it. */
+    fun quote(
+        application: LoanApplication,
+        version: LoanProductVersion,
+        today: LocalDate,
+    ): QuotedApplication =
+        quotes.of(
+            application.copy(productVersionId = version.id),
+            application.request.amount,
+            today,
+        )
+
+    /**
+     * What is known before the appraisal: whether the applicant is an insider, by the register or
+     * their own word, and what becomes of an earlier loan.
+     */
     fun flags(
         application: LoanApplication,
         today: LocalDate,
@@ -55,7 +85,7 @@ class LoanSubmissionFacts(
         val insider =
             application.request.insiderDeclared == true ||
                 insiders.isCurrent(application.organisationId, application.memberId, today)
-        return if (insider) setOf(LoanFlag.INSIDER) else emptySet()
+        return setOfNotNull(LoanFlag.INSIDER.takeIf { insider }, application.change?.flag)
     }
 
     /** The route of a loan of [principal] under [version]. */
@@ -99,9 +129,9 @@ class LoanSubmissionService(
             today,
         )
         val version = facts.terms(draft, today)
-        val quote = checks.requireQuote(version, draft.request, today)
+        val quoted = facts.quote(draft, version, today)
         val flags = facts.flags(draft, today)
-        val route = facts.route(version, today, quote.principal, flags)
+        val route = facts.route(quoted.version, today, quoted.quote.principal, flags)
         val submitted =
             records.states.apply(
                 actor.actorId,
@@ -111,6 +141,7 @@ class LoanSubmissionService(
                     productVersionId = version.id,
                     round = draft.round + 1,
                     flags = flags,
+                    review = LoanReview(),
                     submission =
                         LoanSubmission(
                             submittedBy = actor.actorId,

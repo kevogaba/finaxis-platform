@@ -293,8 +293,19 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.LOAN_INSIDER to Locator("loan_insider", "id", "organisation_id"),
                 ResourceKind.LOAN_APPLICATION to
                     Locator("loan_application", "id", "organisation_id"),
+                ResourceKind.OFFERED_LOAN_APPLICATION to
+                    Locator("loan_application", "id", "organisation_id"),
                 ResourceKind.LOAN_DOCUMENT to
                     Locator("loan_document", "id", "organisation_id"),
+                ResourceKind.LOAN to Locator("loan_account", "id", "organisation_id"),
+                ResourceKind.LOAN_WAIVER to
+                    Locator("loan_adjustment", "id", "organisation_id"),
+                ResourceKind.LOAN_CHANGE to
+                    Locator("loan_restructure", "id", "organisation_id"),
+                ResourceKind.LOAN_MOVEMENT to
+                    Locator("loan_movement", "id", "organisation_id"),
+                ResourceKind.LOAN_DISBURSEMENT to
+                    Locator("loan_disbursement", "id", "organisation_id"),
                 ResourceKind.CORE_CAPITAL_FIGURE to
                     Locator("core_capital_figure", "id", "organisation_id"),
                 ResourceKind.BOSA_HOLD to Locator("deposit_hold", "id", "organisation_id"),

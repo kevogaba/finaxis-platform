@@ -1,7 +1,7 @@
 package com.finaxis.platform.shares.application.account
 
+import com.finaxis.platform.shares.ShareOffsetKind
 import com.finaxis.platform.shares.application.product.SharePage
-import com.finaxis.platform.shares.domain.ShareOffsetKind
 import com.finaxis.platform.shares.domain.ShareRequestStatus
 import java.math.BigDecimal
 import java.time.Instant

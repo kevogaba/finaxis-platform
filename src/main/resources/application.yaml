@@ -932,6 +932,11 @@ finaxis:
     buildup:
       schedule: ${FINAXIS_SHARES_BUILDUP_SCHEDULE:0 30 4 * * *}
 
+  # The nightly messages about instalments due soon and loans that are late (#617).
+  lending:
+    reminders:
+      schedule: ${FINAXIS_LENDING_REMINDERS_SCHEDULE:0 45 5 * * *}
+
   # The nightly reminder of members behind with their monthly deposits (#598).
   deposits:
     contributions:

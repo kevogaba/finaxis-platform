@@ -9,6 +9,8 @@ import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.JobAttempt
 import com.finaxis.platform.common.jobs.JobFailureException
 import com.finaxis.platform.common.jobs.JobStepGuard
+import com.finaxis.platform.common.messaging.MessageWords
+import com.finaxis.platform.common.messaging.MessageWordsQuery
 import com.finaxis.platform.common.messaging.OneTimeValues
 import com.finaxis.platform.common.messaging.OneTimeValuesQuery
 import com.finaxis.platform.common.messaging.Recipient
@@ -123,7 +125,7 @@ class SendMemberMessageFailureTests {
     private val audit = mock<AuditService>()
     private val handler =
         SendMemberMessageJobRequestHandler(
-            MemberMessageSender(store, directory, resolver, sms, email, emptyList()) {
+            MemberMessageSender(store, directory, resolver, sms, email, emptyList(), listOf()) {
                 channelOn
             },
             JobStepGuard { step, action ->
@@ -245,9 +247,15 @@ class SendMemberMessageFailureTests {
                 SmsReceipt(null)
             }
         val sender =
-            MemberMessageSender(store, directory, resolver, gateway, email, listOf(secret)) {
-                true
-            }
+            MemberMessageSender(
+                store,
+                directory,
+                resolver,
+                gateway,
+                email,
+                listOf(secret),
+                listOf(),
+            ) { true }
         val steps =
             JobStepGuard { step, action ->
                 if (step !in completedSteps) {
@@ -268,6 +276,49 @@ class SendMemberMessageFailureTests {
 
         assertEquals(2, sent.size)
         assertEquals(DispatchStatus.SKIPPED, status)
+        assertEquals("SUPERSEDED", outcomes.last().failureCode)
+    }
+
+    @Test
+    fun `an event's words come in the language of its template, and none skips the message`() {
+        var wanted = true
+        val words =
+            object : MessageWords {
+                override val eventCode = NotificationEvent.MEMBER_ADMITTED.code
+                override val placeholders = setOf("reason")
+
+                override fun of(query: MessageWordsQuery): Map<String, String>? {
+                    assertEquals(subject, query.subjectId)
+                    return if (wanted) mapOf("reason" to "in ${query.language}") else null
+                }
+            }
+        whenever(resolver.resolve(any(), any(), any(), anyOrNull())) doReturn
+            template.copy(body = "{reason}", language = "sw")
+        val sent = mutableListOf<String>()
+        val gateway =
+            SmsGateway {
+                sent += it.text
+                SmsReceipt(null)
+            }
+        val sender =
+            MemberMessageSender(
+                store,
+                directory,
+                resolver,
+                gateway,
+                email,
+                emptyList(),
+                listOf(words),
+            ) { true }
+        val steps = JobStepGuard { _, action -> action() }
+
+        sender.send(organisationId, dispatchId, steps)
+        assertEquals(listOf("in sw"), sent)
+
+        wanted = false
+        status = DispatchStatus.PENDING
+        sender.send(organisationId, dispatchId, steps)
+        assertEquals(1, sent.size)
         assertEquals("SUPERSEDED", outcomes.last().failureCode)
     }
 

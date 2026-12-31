@@ -1,18 +1,13 @@
 package com.finaxis.platform.lending.adapter.outbound.persistence
 
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.domain.AppraisalRule
 import com.finaxis.platform.lending.domain.AppraisalRuleType
 import com.finaxis.platform.lending.domain.ChargeBasis
 import com.finaxis.platform.lending.domain.PenaltyBase
 import com.finaxis.platform.lending.domain.PenaltyRule
-import com.finaxis.platform.lending.domain.SecurityKind
 import com.finaxis.platform.lending.domain.SecurityRequirement
 import org.jooq.JSONB
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
-import java.math.BigDecimal
-
-private val mapper: JsonMapper = JsonMapper.builder().build()
 
 /**
  * The three terms a version keeps as `JSONB`: its rules, its security and its penalty. Every
@@ -34,7 +29,7 @@ internal object LoanTermsJson {
 
     /** The rules, each with its limit. */
     fun encodeRules(rules: List<AppraisalRule>): JSONB {
-        val array = mapper.createArrayNode()
+        val array = lendingJson.createArrayNode()
         rules.forEach {
             array.addObject().put(TYPE, it.type.name).put(LIMIT, it.limit.toPlainString())
         }
@@ -49,7 +44,7 @@ internal object LoanTermsJson {
 
     /** The kinds of security, each with its cover. */
     fun encodeSecurity(security: List<SecurityRequirement>): JSONB {
-        val array = mapper.createArrayNode()
+        val array = lendingJson.createArrayNode()
         security.forEach {
             array.addObject().put(KIND, it.kind.name).put(COVER, it.coverPercent.toPlainString())
         }
@@ -65,7 +60,7 @@ internal object LoanTermsJson {
     /** The penalty; what it does not state is left out. */
     fun encodePenalty(penalty: PenaltyRule): JSONB {
         val node =
-            mapper
+            lendingJson
                 .createObjectNode()
                 .put(BASIS, penalty.basis.name)
                 .put(VALUE, penalty.value.toPlainString())
@@ -89,12 +84,3 @@ internal object LoanTermsJson {
         )
     }
 }
-
-private fun json(node: JsonNode): JSONB = JSONB.valueOf(mapper.writeValueAsString(node))
-
-private fun tree(stored: JSONB): JsonNode = mapper.readTree(stored.data())
-
-private fun JsonNode.text(name: String): String =
-    checkNotNull(get(name)?.stringValue()) { "A stored term has no '$name'." }
-
-private fun JsonNode.number(name: String): BigDecimal = text(name).toBigDecimal()

@@ -254,7 +254,7 @@ STD, TENANT.
 | `submitted_on`, `decide_by`, `decided_on` | `DATE` | yes | Business dates; the second from `loan_decision_days` |
 | `refusal_code` | `TEXT` | yes | A word of a closed list; set exactly for `REJECTED` |
 | `status_reason` | `TEXT` | yes | 1-500; reason of a return, rejection or withdrawal |
-| `offer`, `offer_digest` | `JSONB`, `CHAR(64)` | yes | The whole offer and its SHA-256; both from `OFFERED` on |
+| `offer`, `offer_digest` | `JSONB`, `CHAR(64)` | yes | The whole offer and the SHA-256 of its canonical text (no blanks, names in alphabetical order, amounts as text); both from `OFFERED` on |
 | `offer_expires_on` | `DATE` | yes | With the offer |
 | `acceptance_method`, `accepted_at`, `acceptance_recorded_by` | `TEXT`, `TIMESTAMPTZ`, `UUID` | yes | All from `ACCEPTED` on; the evidence is a `loan_document` |
 | `signed_by_member_ids` | `UUID[]` | yes | Who signed for a joint, group or company member |
@@ -353,7 +353,7 @@ APP, TENANT.
 | `loan_account_id` | `UUID` | no | FK |
 | `schedule_version`, `instalment_number` | `INTEGER`, `SMALLINT` | no | Unique together for the loan |
 | `period_from`, `due_on` | `DATE` | no | The day the period's interest starts, and the day it is due; ordered |
-| `principal_due`, `interest_due`, `fees_due` | Money | no | `>= 0`; not all zero, except in interest grace |
+| `principal_due`, `interest_due`, `fees_due` | Money | no | `>= 0`; all zero in interest grace, and for a loan without interest in principal grace |
 | `interest_earned` | Money | no | `>= 0`; what the period earns. It differs from `interest_due` in interest grace and at the first instalment after it (N7); both add up to the same over a version |
 
 A new version holds only the instalments still ahead. Privileges: `SELECT, INSERT`.
@@ -395,7 +395,8 @@ APP, TENANT.
 | `source_reference` | `TEXT` | no | 1-200; `uq_loan_movement_source (organisation_id, source_reference, loan_account_id)` |
 | `paid_from` | `TEXT` | yes | `RECEIPT`, `DEPOSITS`, `SHARES`, `NEW_LOAN`; set exactly for `REPAYMENT` |
 | `clears_loan` | `BOOLEAN` | no | True for a repayment that closed the loan |
-| `schedule_version` | `INTEGER` | no | The running one after the movement |
+| `schedule_version` | `INTEGER` | no | The running one when it was made; before the schedule it made itself, if any |
+| `made_schedule_version` | `INTEGER` | yes | `V143`: the schedule an early repayment gave the loan; only for a `REPAYMENT` that does not clear it, and later than `schedule_version` |
 | `interest_adjustment` | Money | yes | What rounding or an undone payout took from or gave to the accrued interest beside `interest` |
 | `journal_entry_id` | `UUID` | no | FK(journal_entry); a run's journal serves many movements |
 | `reverses_movement_id` | `UUID` | yes | FK(loan_movement); set exactly for `REVERSAL`; unique |
@@ -428,6 +429,12 @@ STD, TENANT.
 
 Privileges: `SELECT, INSERT`, `UPDATE (status, returned_on)` and the stamps.
 
+**As built (`V142`).** `uq_loan_disbursement_tranche (organisation_id, loan_account_id,
+tranche_number)` counts returned payouts too, so a number is never used again, and
+`uq_loan_disbursement_payout` keeps a payout to one row. What a payout posts is named after it:
+`payout:<id>` for the money and `payout:<id>:<charge code>` for each charge, and a later way to pay
+a loan may not use that prefix. Accepting an offer needs no table: `V140` holds it.
+
 ## Daily interest (#612)
 
 ### `loan_accrual_run`
@@ -444,10 +451,23 @@ one product version in one branch, unique together. The version names the accoun
 | `total_accrued` | Money | no | The day's sum, six decimals; may be negative |
 | `carried_in`, `carried_out` | Money | no, yes | Between minus one and one unit, or lower while an undone payout is given back; the second null exactly while `RUNNING` |
 | `journal_entry_id` | `UUID` | yes | The interest's; set exactly when a whole unit was reached |
-| `fees_journal_id`, `insurance_journal_id`, `penalties_journal_id` | `UUID` | yes | FK(journal_entry); each when the run charged some |
 
 Privileges: `SELECT, INSERT`, `UPDATE` of what a run changes and the stamps. The posted amount is
 `carried_in + total_accrued - carried_out`, never negative.
+
+**As built (`V144`).** A run is about interest alone. Charges that fall due are ordinary movements
+of type `FEE`, one journal for a batch of loans, so no run names them (ADR 0069 N7). `loan_balance`
+gains two columns, both the write path's:
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `accrued_ahead` | Money | no | Interest that is on the loan and in no run yet; negative after an undone payout |
+| `fees_charged_to` | `DATE` | yes | The last due date whose charges are on the loan |
+
+For each version and branch, the days add up to what the loans hold: the sum of
+`total_accrued` is the sum of the interest movements and of `interest_accrued`, less
+`accrued_ahead`. `docs/operations/sql/loan-positions.sql` counts where it is not so, and a day that
+was left out.
 
 ## Waivers (#614)
 
@@ -467,6 +487,13 @@ STD, TENANT, DECISION.
 One `PENDING` for each loan and kind. Privileges: `SELECT, INSERT`, `UPDATE` of the decision
 columns, `loan_movement_id` and the reason.
 
+**As built (`V145`).** `self_approved` says when a tenant that turned the switch
+`require_maker_checker_for_loan_waivers` off let the requester approve; a `CHECK` holds it to the two
+people. `chk_loan_movement_clears` now lets a `WAIVER` clear a loan, as a `REPAYMENT` does.
+`loan_balance` gains `penalised_to` (`DATE`, null before the first look), the day up to which the
+penalties of the loan are worked out. A penalty is an ordinary movement of type `PENALTY`, named after
+the due date of its instalment and the day it was charged for.
+
 ## Changes to a loan (#615)
 
 The migration widens `loan_application`'s `kind` and adds `changes_loan_id` (FK(loan_account), set
@@ -481,18 +508,25 @@ APP, TENANT. A schedule that was replaced by a decision.
 | `loan_account_id` | `UUID` | no | FK; the loan that was changed |
 | `loan_application_id` | `UUID` | no | FK, unique: who asked, who decided and why |
 | `kind` | `TEXT` | no | `RESCHEDULE`, `RESTRUCTURE` |
-| `from_schedule_version`, `to_schedule_version` | `INTEGER` | no | Following each other |
+| `from_schedule_version`, `to_schedule_version` | `INTEGER` | no | The later one above the earlier; an undone schedule keeps its number, so not always the next |
 | `days_past_due_before` | `INTEGER` | no | For E6B's classes |
 | `capitalised_movement_id` | `UUID` | yes | FK(loan_movement); `RESTRUCTURE` only |
 | `applied_on`, `applied_by` | `DATE`, `UUID` | no | |
 
 A refinancing is seen on the new loan (`replaces_loan_id`) and its application. Privileges: `SELECT,
-INSERT`.
+INSERT`. As built (`V146`): one application gives one new schedule, and `chk_loan_application_changes_loan`
+and `uq_loan_application_open_change` hold the two rules above. The application role may not update
+`kind` or `changes_loan_id`.
 
 ## Messages (#617)
 
 Default templates in `en` and `sw` for: application received, decided, offer made, loan paid out,
-instalment due soon, loan in arrears. None names an amount. No table.
+instalment due soon, loan in arrears. None names an amount. No table. As built (`V147`): "decided"
+is a refusal, because an approval makes the offer in the same act. The refusal's text holds
+`{reason}` and the reminder's `{due_date}`, both worked out by `lending` when the message is sent
+(`MessageWords`), so neither a dispatch nor a job holds them. A reminder is about the one
+instalment named in its dedupe key: it is not sent once that is paid, its day is over or another
+schedule has replaced it.
 
 ## Opening (#618)
 
@@ -516,7 +550,9 @@ STD, TENANT.
 | `times_restructured` | `SMALLINT` | no | `>= 0` |
 | `pledged_amount` | Money | no | `>= 0`; of the member's deposits |
 
-Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps.
+Privileges: `SELECT, INSERT, DELETE`, `UPDATE` of the stamps. As built (`V148`): a loan has the id of
+its line, so the line needs no reference to it. `uq_loan_account_number` leaves out cancelled loans:
+a reversed batch cancels what it opened, and the corrected one brings the same numbers in again.
 
 ## Permissions
 
@@ -546,7 +582,7 @@ rule). Each migration seeds its own with `kind`, `grant_scope` and view requirem
 | `…019` | `loan_product.propose` | `MUTATION`, `MEDIUM` | #605 |
 | `…020` | `loan_product.approve` | `MUTATION`, `HIGH` | #605 |
 | `…021` | `loan_application.capture` | `MUTATION`, `MEDIUM`; requires `loan.view` and `member.view` | #608 |
-| `…022` | `loan.offset` | `MUTATION`, `HIGH`; requires `loan.view` | #609, for #611 |
+| `…022` | `loan.offset` | `MUTATION`, `HIGH`; requires `loan.view` | #611 |
 | `…023` | `loan_waiver.request` | `MUTATION`, `MEDIUM`; requires `loan.view` | #614 |
 | `…024` | `loan_waiver.approve` | `MUTATION`, `HIGH`; requires `loan.view` | #614 |
 
@@ -581,7 +617,7 @@ planted violation.
 | Fees | For each branch, fees and penalties due equal the fees receivable that `lending` posted | #609 |
 | Schedules | The principal of the running schedule equals what was outstanding when it was made | #609 |
 | Days | No calendar day between the first and the last run is missing | #612 |
-| Pledges | No loan that is closed or cancelled still holds a pledge | #613 |
+| Pledges | No loan that is closed and no application that was withdrawn still holds a pledge; `loan-positions.sql` alone finds it, because `lending` reads no table of `deposits` | #613 |
 
 ## Personal data
 

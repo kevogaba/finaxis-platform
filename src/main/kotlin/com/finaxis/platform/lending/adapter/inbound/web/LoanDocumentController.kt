@@ -261,8 +261,8 @@ class LoanDocumentController(
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment")
             .body(file.content)
     }
-
-    /** The media type without its parameters, or empty, which the store refuses. */
-    private fun mediaTypeOf(declared: MediaType?): String =
-        declared?.let { "${it.type}/${it.subtype}" }.orEmpty()
 }
+
+/** The media type without its parameters, or empty, which the store refuses. */
+internal fun mediaTypeOf(declared: MediaType?): String =
+    declared?.let { "${it.type}/${it.subtype}" }.orEmpty()

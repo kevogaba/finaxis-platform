@@ -13,6 +13,7 @@ internal object LoanParameterEntries {
     // Sanity bounds, not regulatory figures.
     private val MAXIMUM_LOAN_MONTHS = BigDecimal("480")
     private val MAXIMUM_NOTICE_DAYS = BigDecimal("365")
+    private val MAXIMUM_PERCENT = BigDecimal("100")
 
     private val loanCommitteeRequired =
         rule(
@@ -86,6 +87,28 @@ internal object LoanParameterEntries {
             maximum = MAXIMUM_NOTICE_DAYS,
         )
 
+    private val loanRefusedWhileInDefault =
+        rule(
+            key = RegulatoryParameterCatalog.LOAN_REFUSED_WHILE_IN_DEFAULT,
+            description = "Whether a member who is behind with a loan gets no other.",
+        )
+
+    private val singleBorrowerSecured =
+        shareOfCapital(
+            key = RegulatoryParameterCatalog.SINGLE_BORROWER_SECURED_PERCENT,
+            description =
+                "The most the loans of one member are, in percent of core capital, when the " +
+                    "loan is covered by deposits.",
+        )
+
+    private val singleBorrowerOther =
+        shareOfCapital(
+            key = RegulatoryParameterCatalog.SINGLE_BORROWER_OTHER_PERCENT,
+            description =
+                "The most the loans of one member are, in percent of core capital, when the " +
+                    "loan is not covered by deposits.",
+        )
+
     /** Every definition, in the ERD's order. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -98,6 +121,9 @@ internal object LoanParameterEntries {
             loanDelinquentAfterDays,
             loanApplicationRequiredFields,
             loanDecisionDays,
+            loanRefusedWhileInDefault,
+            singleBorrowerSecured,
+            singleBorrowerOther,
         )
 
     /** A whole number of months or days, from 1 to [maximum]. */
@@ -115,6 +141,20 @@ internal object LoanParameterEntries {
         citationForms = setOf(INSTRUMENT, DECISION),
         minimum = BigDecimal.ONE,
         maximum = maximum,
+    )
+
+    /** A share of the society's core capital, in percent: a prudential value, so from the law. */
+    private fun shareOfCapital(
+        key: String,
+        description: String,
+    ) = RegulatoryParameterDefinition(
+        key = key,
+        valueType = RegulatoryParameterValueType.PERCENT,
+        unit = "%",
+        owningEpic = EPIC,
+        description = description,
+        citationForms = setOf(INSTRUMENT),
+        maximum = MAXIMUM_PERCENT,
     )
 
     /** A rule that is on or off. */

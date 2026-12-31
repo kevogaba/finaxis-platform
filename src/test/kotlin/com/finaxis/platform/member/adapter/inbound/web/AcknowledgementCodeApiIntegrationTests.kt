@@ -358,6 +358,7 @@ class AcknowledgementCodeApiIntegrationTests
                 gateway,
                 mock<EmailGateway>(),
                 listOf(codes),
+                emptyList(),
             ) { true }
                 .send(society.tenant.id, dispatchId, JobStepGuard { _, action -> action() })
         }

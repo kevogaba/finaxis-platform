@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.domain
 
+import com.finaxis.platform.jooq.tables.references.BRANCH
 import java.math.BigDecimal
 
 /** What a stage of an approval policy asks for (ADR 0069 N2). Its permission follows from it. */
@@ -22,6 +23,9 @@ enum class LoanStageType(
 
     /** Whether the stage decides on the loan. */
     val decides: Boolean get() = this != RECOMMENDATION
+
+    /** Whether it is a body of the society that decides together. */
+    val collective: Boolean get() = this == COMMITTEE || this == BOARD
 
     /** Whether the authority limit of the person counts: exactly for an `APPROVAL`. */
     val usesAuthorityLimit: Boolean get() = this == APPROVAL

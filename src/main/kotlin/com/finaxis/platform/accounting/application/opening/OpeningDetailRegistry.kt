@@ -19,8 +19,8 @@ import com.finaxis.platform.accounting.OpeningSubledgerDetail
 class OpeningDetailRegistry(
     providers: List<OpeningSubledgerDetail>,
 ) {
-    /** Every registered provider, in the order the context supplied them. */
-    val providers: List<OpeningSubledgerDetail> = providers.toList()
+    /** Every registered provider, those that open last after the others. */
+    val providers: List<OpeningSubledgerDetail> = providers.sortedBy { it.opensLast }
 
     private val byKind: Map<ControlSubledgerKind, OpeningSubledgerDetail>
 

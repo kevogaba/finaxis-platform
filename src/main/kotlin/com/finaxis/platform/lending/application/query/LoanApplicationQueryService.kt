@@ -15,28 +15,56 @@ import com.finaxis.platform.lending.LendingTenantLookup
 import com.finaxis.platform.lending.application.LendingAuditCommands
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.application.applications.LoanApplication
+import com.finaxis.platform.lending.application.applications.LoanApplicationErrors
 import com.finaxis.platform.lending.application.applications.LoanApplicationFilter
+import com.finaxis.platform.lending.application.applications.LoanApplicationQuotes
 import com.finaxis.platform.lending.application.applications.LoanApplicationStore
+import com.finaxis.platform.lending.application.applications.LoanAppraiser
+import com.finaxis.platform.lending.application.applications.LoanDecisionStore
 import com.finaxis.platform.lending.application.applications.LoanDocument
 import com.finaxis.platform.lending.application.applications.LoanDocumentStore
+import com.finaxis.platform.lending.application.applications.LoanReviewStore
 import com.finaxis.platform.lending.application.applications.RouteStage
 import com.finaxis.platform.lending.application.applications.RouteStageStore
 import com.finaxis.platform.lending.application.applications.auditFacts
+import com.finaxis.platform.lending.application.applications.requireFigures
+import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.requireBusinessDate
 import com.finaxis.platform.lending.application.unseen
 import com.finaxis.platform.lending.domain.ApplicantFinances
+import com.finaxis.platform.lending.domain.AppraisalFigures
 import com.finaxis.platform.lending.domain.LendingAuditActions
 import com.finaxis.platform.lending.domain.LendingPermissions
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
+import com.finaxis.platform.lending.domain.LoanAppraisal
+import com.finaxis.platform.lending.domain.LoanDecision
+import com.finaxis.platform.lending.domain.LoanOffer
+import com.finaxis.platform.lending.domain.LoanQuote
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.util.UUID
 
 /** An application with its route. */
 data class LoanApplicationDetail(
     val application: LoanApplication,
     val stages: List<RouteStage>,
+    /** What was decided at each of them, by stage. */
+    val decisions: Map<UUID, List<LoanDecision>>,
 )
+
+/** An appraisal with the figures it goes by. */
+data class AppraisalDetail(
+    val application: LoanApplication,
+    val quote: LoanQuote,
+    val appraisal: LoanAppraisal,
+    val figures: AppraisalFigures,
+    /** Whether it was worked out just now, and is not the one on record. */
+    val provisional: Boolean,
+) {
+    override fun toString(): String = "AppraisalDetail(application=$application)"
+}
 
 /** A file of an application as the caller may see it. */
 data class VisibleLoanDocument(
@@ -121,6 +149,7 @@ class LoanApplicationQueryService(
     private val sight: LoanApplicationSight,
     private val applications: LoanApplicationStore,
     private val stages: RouteStageStore,
+    private val decisions: LoanDecisionStore,
     private val tenants: LendingTenantLookup,
     private val auditService: AuditService,
 ) {
@@ -158,7 +187,11 @@ class LoanApplicationQueryService(
         id: UUID,
     ): LoanApplicationDetail {
         val application = sight.find(actor, id)
-        return LoanApplicationDetail(application, stages.of(application))
+        return LoanApplicationDetail(
+            application,
+            stages.of(application),
+            decisions.of(application).groupBy { it.stageId },
+        )
     }
 
     /** What the applicant said of their finances; recorded before it is handed out. */
@@ -178,6 +211,81 @@ class LoanApplicationQueryService(
             ),
         )
         return application to finances
+    }
+}
+
+/**
+ * The gated reads of what a review came to. The offer needs `loan.view` at the application's
+ * branch; the appraisal also `loan_finances.view`, because it shows what the applicant earns and
+ * has, and each reading of it is audited.
+ */
+@Service
+class LoanReviewQueryService(
+    private val sight: LoanApplicationSight,
+    private val reviews: LoanReviewStore,
+    private val quotes: LoanApplicationQuotes,
+    private val appraiser: LoanAppraiser,
+    private val tenants: LendingTenantLookup,
+    private val auditService: AuditService,
+) {
+    /** The offer as it was made, if there is one. */
+    @GatedRead
+    fun offer(
+        actor: LendingActor,
+        id: UUID,
+    ): Pair<LoanApplication, LoanOffer> {
+        val application = sight.find(actor, id)
+        val offer = reviews.offer(application) ?: throw ResourceNotFoundException()
+        return application to offer
+    }
+
+    /**
+     * The appraisal on record; with [amount], or before there is one, what an appraisal would say
+     * today. That one is for an application nobody has decided yet.
+     */
+    @GatedRead
+    @Transactional(readOnly = true)
+    fun appraisal(
+        actor: LendingActor,
+        id: UUID,
+        amount: BigDecimal?,
+    ): AppraisalDetail {
+        val application = sight.find(actor, id)
+        sight.requireFinances(actor, application)
+        val today = tenants.requireBusinessDate(actor.organisationId)
+        val stored = application.review.appraisal.takeIf { amount == null }
+        if (stored == null && application.status !in UNDECIDED) {
+            conflict(
+                LoanApplicationErrors.WRONG_STATE,
+                "The application is not in a state that allows this.",
+            )
+        }
+        val detail =
+            if (stored == null) {
+                val quoted = quotes.of(application, amount ?: application.amount, today)
+                val found = appraiser.appraise(application, quoted, today)
+                AppraisalDetail(application, quoted.quote, found.appraisal, found.figures, true)
+            } else {
+                AppraisalDetail(
+                    application,
+                    quotes.of(application, application.amount, stored.appraisedOn).quote,
+                    stored,
+                    reviews.requireFigures(application),
+                    false,
+                )
+            }
+        auditService.recordIndependently(
+            LendingAuditCommands.created(
+                LendingAuditActions.FINANCES_VIEW,
+                actor.actorId,
+                application,
+            ),
+        )
+        return detail
+    }
+
+    private companion object {
+        val UNDECIDED = setOf(LoanApplicationStatus.DRAFT, LoanApplicationStatus.IN_REVIEW)
     }
 }
 

@@ -1,5 +1,7 @@
 package com.finaxis.platform.lending.domain
 
+import com.finaxis.platform.lending.SecurityKind
+
 /** What the appraisal and the security of every loan product have to be (ADR 0069 N5, N11). */
 internal object AppraisalTermsRules {
     private const val MAXIMUM_NEW_MEMBER_MONTHS = 120

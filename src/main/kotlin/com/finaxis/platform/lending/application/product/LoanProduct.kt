@@ -1,5 +1,7 @@
 package com.finaxis.platform.lending.application.product
 
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT_VERSION
 import com.finaxis.platform.lending.application.CreatedRecord
 import com.finaxis.platform.lending.application.DecidedRecord
 import com.finaxis.platform.lending.application.LendingPage
@@ -69,6 +71,12 @@ interface LoanProductStore {
         organisationId: UUID,
         id: UUID,
     ): LoanProduct?
+
+    /** Those of the tenant's products that have one of [codes], by code. */
+    fun findByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, LoanProduct>
 
     /** One product with its versions of note on [date]; with no date none is in force. */
     fun overview(

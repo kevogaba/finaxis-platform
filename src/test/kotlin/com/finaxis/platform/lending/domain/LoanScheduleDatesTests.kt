@@ -70,7 +70,33 @@ class LoanScheduleDatesTests {
     fun `each period starts when the one before ends`() {
         val periods = DueDates.of(repayment(RepaymentFrequency.MONTHLY), day("2027-01-31"), 24)
         assertEquals(day("2027-01-31"), periods.first().from)
-        periods.zipWithNext { one, next -> assertEquals(one.dueOn, next.from) }
+        assertEquals(periods.dropLast(1).map { it.dueOn }, periods.drop(1).map { it.from })
+    }
+
+    @Test
+    fun `the periods that are left keep the loan's day of the month`() {
+        val monthly = repayment(RepaymentFrequency.MONTHLY)
+
+        fun left(
+            next: String,
+            terms: RepaymentTerms = monthly,
+        ) = DueDates
+            .following(terms, day("2026-08-31"), day("2027-02-01"), day(next), INSTALMENTS)
+        assertEquals(
+            listOf("2027-02-28", "2027-03-31", "2027-04-30").map(::day),
+            left("2027-02-28").map { it.dueOn },
+        )
+        // The old books moved this one to the 15th.
+        assertEquals(
+            listOf("2027-02-15", "2027-03-15", "2027-04-15").map(::day),
+            left("2027-02-15").map { it.dueOn },
+        )
+        val weekly = left("2027-02-03", repayment(RepaymentFrequency.WEEKLY))
+        assertEquals(
+            listOf("2027-02-03", "2027-02-10", "2027-02-17").map(::day),
+            weekly.map { it.dueOn },
+        )
+        assertEquals(day("2027-02-01") to weekly[0].dueOn, weekly[0].from to weekly[1].from)
     }
 
     @Test

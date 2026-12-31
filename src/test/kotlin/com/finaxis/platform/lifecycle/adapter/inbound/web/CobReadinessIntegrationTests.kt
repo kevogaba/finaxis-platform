@@ -609,6 +609,7 @@ class CobReadinessIntegrationTests
                     "receipts_cleared",
                     "floats_within_limits",
                     "savings_interest_paid",
+                    "loan_interest_posted",
                 )
         }
     }

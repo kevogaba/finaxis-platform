@@ -16,6 +16,7 @@ import com.finaxis.platform.iam.application.context.ActiveOrganisationContextSer
 import com.finaxis.platform.iam.application.profile.UserProfileService
 import com.finaxis.platform.iam.application.selection.AuthSelectionService
 import com.finaxis.platform.lending.adapter.inbound.web.LendingCaller
+import com.finaxis.platform.lending.application.opening.LoanOpeningImportService
 import com.finaxis.platform.lending.application.query.LendingActor
 import com.finaxis.platform.lifecycle.FoundationCaller
 import com.finaxis.platform.lifecycle.PlatformCaller
@@ -139,6 +140,8 @@ internal object ReadGateRules {
             ShareOpeningImportService::class.java.name,
             // The same for members' deposits and savings (#601).
             DepositOpeningImportService::class.java.name,
+            // The same for the loans of the old books (#618).
+            LoanOpeningImportService::class.java.name,
         )
 
     private const val WEB_ADAPTERS = "..adapter.inbound.web.."

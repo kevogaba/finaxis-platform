@@ -2,13 +2,22 @@ package com.finaxis.platform.lending.application.applications
 
 import com.finaxis.platform.lending.application.CreatedRecord
 import com.finaxis.platform.lending.application.LendingPage
+import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
+import com.finaxis.platform.lending.domain.AppraisalFigures
+import com.finaxis.platform.lending.domain.LoanApplicationKind
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
+import com.finaxis.platform.lending.domain.LoanAppraisal
+import com.finaxis.platform.lending.domain.LoanChange
+import com.finaxis.platform.lending.domain.LoanDecision
 import com.finaxis.platform.lending.domain.LoanDocumentType
 import com.finaxis.platform.lending.domain.LoanFlag
+import com.finaxis.platform.lending.domain.LoanOffer
+import com.finaxis.platform.lending.domain.LoanRefusalCode
 import com.finaxis.platform.lending.domain.LoanRequest
 import com.finaxis.platform.lending.domain.RouteStageStatus
 import com.finaxis.platform.lending.domain.RouteStageType
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -21,6 +30,41 @@ data class LoanSubmission(
     val decideBy: LocalDate,
     /** The version of the approval policy whose stages it goes through. */
     val approvalPolicyId: UUID,
+)
+
+/** What the people who look at an application in its current round came to so far. */
+data class LoanReview(
+    val appraisal: LoanAppraisal? = null,
+    val appraisedBy: UUID? = null,
+    /** The amount everybody so far agreed to; null while it is the one asked for. */
+    val approvedAmount: BigDecimal? = null,
+    /** The day it was approved or refused. */
+    val decidedOn: LocalDate? = null,
+    val refusalCode: LoanRefusalCode? = null,
+) {
+    override fun toString(): String = "LoanReview(decidedOn=$decidedOn)"
+}
+
+/** The offer that was made. It is never changed. */
+data class MadeOffer(
+    /** What to store of a new one; null once it is stored: [LoanReviewStore.offer] reads it. */
+    val content: String?,
+    /** The SHA-256 digest of the content, in hexadecimal digits. */
+    val digest: String,
+    /** The last day on which it can be accepted. */
+    val expiresOn: LocalDate,
+) {
+    override fun toString(): String = "MadeOffer(expiresOn=$expiresOn)"
+}
+
+/** That the applicant accepted the offer, kept when the payout comes back. */
+data class LoanAcceptance(
+    val method: AcceptanceMethod,
+    val acceptedAt: Instant,
+    /** Who wrote it down. */
+    val recordedBy: UUID,
+    /** Who signed for a member that is not an individual. */
+    val signedByMemberIds: Set<UUID>,
 )
 
 /** A request for a loan (`loan_application`), without the applicant's finances. */
@@ -40,17 +84,35 @@ data class LoanApplication(
     val round: Int,
     val flags: Set<LoanFlag>,
     val submission: LoanSubmission?,
+    val review: LoanReview,
+    val offer: MadeOffer?,
+    val acceptance: LoanAcceptance?,
     val statusReason: String?,
     val createdAt: Instant,
     val rowVersion: Long,
+    /** The running loan it is about; null when it asks for a new one. */
+    val change: LoanChange? = null,
 ) : CreatedRecord {
     override val resourceType = "LOAN_APPLICATION"
+
+    /** What it asks for. */
+    val kind: LoanApplicationKind get() = change?.kind ?: LoanApplicationKind.NEW
+
+    /** The earlier loan that its own pays off; null when it pays none off. */
+    val replacedLoanId: UUID? get() = change?.takeIf { it.kind.replaces }?.loanId
+
+    /**
+     * The amount that is on the table, before any charge. Of an application that only gives a loan
+     * another schedule, it is the most principal the loan may then have.
+     */
+    val amount: BigDecimal get() = review.approvedAmount ?: request.amount
 
     override fun auditFacts(): Map<String, Any> =
         mapOf(
             "applicationNumber" to number,
             "memberId" to memberId.toString(),
             "branchId" to branchId.toString(),
+            "kind" to kind.name,
             "status" to status.name,
             "round" to round,
         )
@@ -59,6 +121,7 @@ data class LoanApplication(
 }
 
 /** An application to write down for a member of [branchId]. */
+@Suppress("LongParameterList") // What the applicant said, for whom and about which loan.
 class NewLoanApplication(
     val organisationId: UUID,
     val memberId: UUID,
@@ -66,6 +129,7 @@ class NewLoanApplication(
     val productVersionId: UUID,
     val request: LoanRequest,
     val finances: ApplicantFinances?,
+    val change: LoanChange?,
 )
 
 /** One stage of the route of one round (`loan_application_stage`). */
@@ -106,11 +170,16 @@ data class LoanApplicationFilter(
     val branchId: UUID? = null,
     /** Only those still undecided whose last day is before this one. */
     val overdueOn: LocalDate? = null,
+    /** Only those that wait for a decision at such a stage. */
+    val openStage: RouteStageType? = null,
 )
 
 /** `loan_application` (`V140`), always within one tenant. */
 interface LoanApplicationStore {
-    /** Inserts a draft under the tenant's next number, which stays taken until the commit. */
+    /**
+     * Inserts a draft under the tenant's next number, which stays taken until the commit. A second
+     * open application about one loan fails with a `DuplicateKeyException`.
+     */
     fun insert(
         new: NewLoanApplication,
         capturedBy: UUID,
@@ -157,6 +226,33 @@ interface LoanApplicationStore {
     ): LendingPage<LoanApplication>
 }
 
+/** What the review of an application came to, on its own row; always within one tenant. */
+interface LoanReviewStore {
+    /** The figures the appraisal went by; null while there is none. */
+    fun figures(application: LoanApplication): AppraisalFigures?
+
+    /** The offer as it was made; null for an application without one. */
+    fun offer(application: LoanApplication): LoanOffer?
+
+    /**
+     * Writes what a locked application's review came to while it goes on, as [desired] has it.
+     * [figures] are those of a new appraisal; with null they stay as they are.
+     */
+    fun review(
+        desired: LoanApplication,
+        figures: AppraisalFigures?,
+        actorId: UUID,
+    ): LoanApplication
+
+    /** Up to [limit] offers after [after], by id, that could be accepted until before [today]. */
+    fun lapsed(
+        organisationId: UUID,
+        today: LocalDate,
+        after: UUID?,
+        limit: Int,
+    ): List<UUID>
+}
+
 /** `loan_application_stage` (`V140`), always within one tenant. */
 interface RouteStageStore {
     /** Inserts [stages] as the route of the application's round; the first is open. */
@@ -169,11 +265,48 @@ interface RouteStageStore {
     /** Every stage of every round, in order. */
     fun of(application: LoanApplication): List<RouteStage>
 
+    /** Adds [stages], which wait, after the last one of the application's round. */
+    fun append(
+        application: LoanApplication,
+        stages: List<PlannedStage>,
+        actorId: UUID,
+    )
+
+    /** Moves [stage] to [to]. */
+    fun move(
+        application: LoanApplication,
+        stage: RouteStage,
+        to: RouteStageStatus,
+        actorId: UUID,
+    )
+
     /** Skips whatever is open or waits. */
     fun skipRest(
         application: LoanApplication,
         actorId: UUID,
     )
+}
+
+/** `loan_decision` (`V140`), always within one tenant. */
+interface LoanDecisionStore {
+    /** Records what one person decided, with the permission they used. */
+    fun insert(
+        application: LoanApplication,
+        decision: LoanDecision,
+        permission: String,
+    ): LoanDecision
+
+    /** Every decision of every round, the first one first. */
+    fun of(application: LoanApplication): List<LoanDecision>
+}
+
+/** Turns an offer into the text that is stored, with its digest. */
+interface LoanOfferCodec {
+    /** [offer] as it is stored, to be accepted until [expiresOn]. */
+    fun seal(
+        offer: LoanOffer,
+        expiresOn: LocalDate,
+    ): MadeOffer
 }
 
 /** `loan_document` (`V140`), always within one tenant. */

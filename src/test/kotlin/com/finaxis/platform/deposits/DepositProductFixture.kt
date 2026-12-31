@@ -419,6 +419,7 @@ internal class DepositProductFixture(
                 DepositPostingEvent.SAVINGS_TO_BOSA,
                 DepositPostingEvent.BOSA_INTEREST_TO_SAVINGS,
                 DepositPostingEvent.DIVIDEND_TO_SAVINGS,
+                DepositPostingEvent.LOAN_TO_SAVINGS,
             ) + FamilyPolicy.all.flatMap { it.offsetEvents.values }
         private const val FACT = "DEPOSIT"
 

@@ -48,6 +48,11 @@ data class Obligation(
     val accepts: BigDecimal?,
     /** What the society calls it, such as a share product's name; null when it has no name. */
     val name: String? = null,
+    /**
+     * The most it can take by the end of the month of the date asked for. It is more than [accepts]
+     * where the member will owe more by then, such as interest that is not earned yet.
+     */
+    val acceptsInMonth: BigDecimal? = accepts,
 ) {
     override fun toString(): String = "Obligation(reference=$reference)"
 }

@@ -230,6 +230,7 @@ class FamilyPolicyTests {
                 DepositPostingEvent.BOSA_INTEREST_PAYOUT,
                 DepositPostingEvent.BOSA_INTEREST_TAX,
                 DepositPostingEvent.DIVIDEND_TO_SAVINGS,
+                DepositPostingEvent.LOAN_TO_SAVINGS,
                 DepositPostingEvent.UNCLAIMED_REMITTED,
                 DepositPostingEvent.UNCLAIMED_TO_RESERVE,
                 DepositPostingEvent.UNCLAIMED_RESTORED,

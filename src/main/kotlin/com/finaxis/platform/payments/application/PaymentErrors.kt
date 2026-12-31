@@ -224,6 +224,9 @@ object PaymentErrors {
     /** A nominee is paid in cash or by cheque. */
     const val PAYOUT_NOMINEE_CHANNEL = "payments.payout_nominee_channel"
 
+    /** The product behind the payout never pays this way, as a loan is never paid in cash (409). */
+    const val PAYOUT_CHANNEL_NOT_ALLOWED = "payments.payout_channel_not_allowed"
+
     /** A bank or provider reference is not 1 to 100 characters (422). */
     const val PAYOUT_REFERENCE_INVALID = "payments.payout_reference_invalid"
 

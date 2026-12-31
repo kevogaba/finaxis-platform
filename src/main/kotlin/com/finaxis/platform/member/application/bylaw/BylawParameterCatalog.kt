@@ -97,8 +97,8 @@ enum class BylawParameterKey(
     LOAN_DEPOSIT_MULTIPLE("loan_deposit_multiple", required = false),
 
     /**
-     * The percent of a member's net pay that has to be left after every loan is paid
-     * (ADR 0069 N5): a decimal string above 0 and up to 100.
+     * The percent of a member's income that has to be left after every deduction and every
+     * loan instalment (ADR 0069 N5): a decimal string above 0 and up to 100.
      */
     LOAN_MINIMUM_NET_PAY_PERCENT("loan_minimum_net_pay_percent", required = false),
 

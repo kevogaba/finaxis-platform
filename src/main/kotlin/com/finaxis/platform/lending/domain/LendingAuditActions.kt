@@ -74,6 +74,33 @@ object LendingAuditActions {
     /** An application was taken back. */
     const val APPLICATION_WITHDRAW = "loan_application.withdraw"
 
+    /** A stage of the product was decided, or a decision was refused. */
+    const val STAGE_APPRAISE = "loan.appraise"
+
+    /** A recommendation was given, or was refused. */
+    const val STAGE_RECOMMEND = "loan.recommend"
+
+    /** An officer decided on a loan, or was refused. */
+    const val STAGE_APPROVE = "loan.approve"
+
+    /** A member of the credit committee decided on a loan, or was refused. */
+    const val STAGE_COMMITTEE = "loan.committee_approve"
+
+    /** A member of the board decided on a loan, or was refused. */
+    const val STAGE_BOARD = "loan.board_approve"
+
+    /** Nobody accepted an offer in time. */
+    const val OFFER_EXPIRE = "loan_offer.expire"
+
+    /** The applicant accepted the offer. */
+    const val OFFER_ACCEPT = "loan_offer.accept"
+
+    /** A loan, or a part of it, was paid out, or paying it was refused. */
+    const val LOAN_PAY_OUT = "loan.disburse"
+
+    /** A payout never reached the member. */
+    const val LOAN_PAYOUT_RETURN = "loan_payout.return"
+
     /** A file was added to an application. */
     const val DOCUMENT_ADD = "loan_document.add"
 
@@ -85,4 +112,49 @@ object LendingAuditActions {
 
     /** What an applicant said of their money was read. */
     const val FINANCES_VIEW = "loan_finances.view"
+
+    /** Somebody asked to pay a loan from the member's own accounts, or approved it. */
+    const val LOAN_OFFSET = "loan.offset"
+
+    /** Somebody asked to waive part of a loan. */
+    const val LOAN_WAIVER_REQUEST = "loan_waiver.request"
+
+    /** A waiver was approved and taken off the loan. */
+    const val LOAN_WAIVER_APPROVE = "loan_waiver.approve"
+
+    /** A waiver was rejected. */
+    const val LOAN_WAIVER_REJECT = "loan_waiver.reject"
+
+    /** Whoever asked for a waiver took it back. */
+    const val LOAN_WAIVER_WITHDRAW = "loan_waiver.withdraw"
+
+    /** A loan account was opened. */
+    const val LOAN_OPEN = "loan_account.open"
+
+    /** A loan got another schedule. */
+    const val LOAN_RESCHEDULE = "loan_account.reschedule"
+
+    /** A decided new schedule was given to a loan. */
+    const val LOAN_CHANGE_APPLY = "loan_change.apply"
+
+    /** A loan of which nothing reached the member was cancelled. */
+    const val LOAN_CANCEL = "loan_account.cancel"
+
+    /** A loan stopped earning interest, or earns it again. */
+    const val LOAN_ACCRUAL = "loan_account.accrual"
+
+    /** Something was posted to a loan. */
+    const val LOAN_MOVE = "loan_account.move"
+
+    /** Old loans of an opening batch were stated. */
+    const val LOAN_OPENING_STATE = "loan_opening.state"
+
+    /** An opening batch opened its loans. */
+    const val LOAN_OPENING_POST = "loan_opening.post"
+
+    /** An opening batch was reversed, which cancelled its loans. */
+    const val LOAN_OPENING_REVERSE = "loan_opening.reverse"
+
+    /** What was posted to a loan was undone. */
+    const val LOAN_MOVE_REVERSE = "loan_account.reverse"
 }

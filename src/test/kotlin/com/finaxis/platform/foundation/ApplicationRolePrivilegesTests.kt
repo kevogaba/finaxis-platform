@@ -3,6 +3,8 @@ package com.finaxis.platform.foundation
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.config.NarrowedTablePrivileges
+import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.ROLE
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -405,14 +407,19 @@ class ApplicationRolePrivilegesTests(
                 "deposit_refund",
                 "deposit_term",
                 "approval_policy",
+                "loan_account",
+                "loan_opening_line",
+                "loan_accrual_run",
                 "loan_application",
                 "loan_application_stage",
                 "loan_decision",
+                "loan_disbursement",
                 "loan_document",
                 "loan_insider",
                 "loan_product",
                 "loan_product_version",
                 "core_capital_figure",
+                "loan_adjustment",
                 "interest_accrual_run",
                 "rebate_allocation",
                 "rebate_declaration",

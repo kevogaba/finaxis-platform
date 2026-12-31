@@ -211,7 +211,9 @@ class OpeningBatchPostingService(
             )
         }
         val posting = reverseGroup(context, batch, reason)
-        details.providers.forEach { it.reversed(detailPosting(context, batch, posting)) }
+        details.providers.asReversed().forEach {
+            it.reversed(detailPosting(context, batch, posting))
+        }
         val now = Instant.now(clock)
         val reversed =
             mover.move(context, batch, OpeningBatchTransition.REVERSE, reason) {

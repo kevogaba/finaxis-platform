@@ -69,6 +69,20 @@ class JooqCoreCapitalStore(
             .fetchOne()
             ?.let(::one)
 
+    override fun latest(
+        organisationId: UUID,
+        on: LocalDate,
+    ): CoreCapitalFigure? =
+        dsl
+            .selectFrom(CORE_CAPITAL_FIGURE)
+            .where(CORE_CAPITAL_FIGURE.ORGANISATION_ID.eq(organisationId))
+            .and(CORE_CAPITAL_FIGURE.AS_OF.le(on))
+            .and(CORE_CAPITAL_FIGURE.STATUS.eq(DecisionStatus.APPROVED.name))
+            .orderBy(CORE_CAPITAL_FIGURE.AS_OF.desc())
+            .limit(1)
+            .fetchOne()
+            ?.let(::one)
+
     override fun decide(
         figure: CoreCapitalFigure,
         to: DecisionStatus,

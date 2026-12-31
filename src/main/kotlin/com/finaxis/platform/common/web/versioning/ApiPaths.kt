@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.web.versioning
 
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import java.util.UUID
 
 /**
@@ -205,6 +206,15 @@ object ApiPaths {
 
         /** Applications for a loan (#608). */
         const val LOAN_APPLICATIONS = "/loan-applications"
+
+        /** Loans, their schedules and movements (#609). */
+        const val LOANS = "/loans"
+
+        /** What people ask to waive of loans (#614). */
+        const val LOAN_WAIVERS = "/loan-waivers"
+
+        /** The loans that ran in the old books, behind an opening batch. */
+        const val LOAN_OPENINGS = "/loan-openings"
 
         /** The society's core capital (#606). */
         const val CORE_CAPITAL_FIGURES = "$TENANT/core-capital-figures"
@@ -563,6 +573,15 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.LOAN_APPLICATIONS]. */
     const val LOAN_APPLICATIONS = "$API_V1${Routes.LOAN_APPLICATIONS}"
+
+    /** Absolute URL of [Routes.LOANS]. */
+    const val LOANS = "$API_V1${Routes.LOANS}"
+
+    /** Absolute URL of [Routes.LOAN_WAIVERS]. */
+    const val LOAN_WAIVERS = "$API_V1${Routes.LOAN_WAIVERS}"
+
+    /** Absolute URL of [Routes.LOAN_OPENINGS]. */
+    const val LOAN_OPENINGS = "$API_V1${Routes.LOAN_OPENINGS}"
 
     /** Absolute URL of [Routes.CORE_CAPITAL_FIGURES]. */
     const val CORE_CAPITAL_FIGURES = "$API_V1${Routes.CORE_CAPITAL_FIGURES}"

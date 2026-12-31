@@ -23,6 +23,7 @@ import com.finaxis.platform.lending.application.applications.LoanSubmissionServi
 import com.finaxis.platform.lending.application.query.LoanApplicationQueryService
 import com.finaxis.platform.lending.domain.LendingPermissions
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
+import com.finaxis.platform.lending.domain.RouteStageType
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -87,6 +88,8 @@ class LoanApplicationController(
         @RequestParam(required = false) status: LoanApplicationStatus?,
         @RequestParam("member_id", required = false) memberId: UUID?,
         @RequestParam("branch_id", required = false) branchId: UUID?,
+        @Parameter(description = "Only those that wait for a decision at such a stage.")
+        @RequestParam("open_stage", required = false) openStage: RouteStageType?,
         @RequestParam(defaultValue = "false") overdue: Boolean,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
@@ -94,7 +97,7 @@ class LoanApplicationController(
         val result =
             queries.list(
                 LendingCaller.tenant(),
-                LoanApplicationFilter(status, memberId, branchId),
+                LoanApplicationFilter(status, memberId, branchId, openStage = openStage),
                 overdue,
                 page,
                 size,
@@ -169,8 +172,12 @@ class LoanApplicationController(
         summary = "Start a loan application",
         description =
             "Writes a draft down for an admitted member, under the terms of the product in " +
-                "force today. It need not be complete. Requires `loan_application.capture` at " +
-                "the member's home branch.",
+                "force today. It need not be complete. With a `kind` other than NEW it is about " +
+                "a running loan of the member: a TOP_UP (of the same product) or REFINANCE is a " +
+                "new loan with a number of its own that pays that one off, and a RESCHEDULE or " +
+                "RESTRUCTURE gives that one another schedule under its own terms. Requires " +
+                "`loan_application.capture` at the member's home branch, or at the branch of " +
+                "the loan it is about.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -195,12 +202,14 @@ class LoanApplicationController(
         ApiResponse(
             responseCode = "409",
             description =
-                "No terms of the product are in force",
+                "No terms of the product are in force, they allow no top-up, the loan runs no " +
+                    "more, or another application about it is open",
         ),
         ApiResponse(
             responseCode = "422",
             description =
-                "Something it says cannot be right, or the tenant has no such product",
+                "Something it says cannot be right, the tenant has no such product, or the " +
+                    "member has no such loan",
         ),
     )
     fun start(
@@ -320,8 +329,10 @@ class LoanApplicationController(
     @Operation(
         summary = "Withdraw a loan application",
         description =
-            "Ends a draft, or an application that is not decided yet, because the applicant " +
-                "asks so. Requires a reason and `loan_application.capture` at its branch.",
+            "Ends a draft, an application that is not decided yet, an offer, or an accepted " +
+                "loan of which nothing is paid out, because the applicant asks so. What was " +
+                "pledged for it is free again. Requires a reason and `loan_application.capture` " +
+                "at its branch.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -346,7 +357,7 @@ class LoanApplicationController(
         ApiResponse(
             responseCode = "409",
             description =
-                "It is decided or ended, or `row_version` is stale",
+                "It is refused or ended, or `row_version` is stale",
         ),
         ApiResponse(
             responseCode = "422",

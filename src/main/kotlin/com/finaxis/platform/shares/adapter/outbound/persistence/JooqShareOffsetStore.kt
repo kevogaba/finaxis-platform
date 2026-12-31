@@ -3,12 +3,12 @@ package com.finaxis.platform.shares.adapter.outbound.persistence
 import com.finaxis.platform.jooq.tables.references.SHARE_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.SHARE_OFFSET
 import com.finaxis.platform.jooq.tables.references.SHARE_PRODUCT
+import com.finaxis.platform.shares.ShareOffsetKind
 import com.finaxis.platform.shares.application.account.NewShareOffset
 import com.finaxis.platform.shares.application.account.ShareOffset
 import com.finaxis.platform.shares.application.account.ShareOffsetGrounds
 import com.finaxis.platform.shares.application.account.ShareOffsetStore
 import com.finaxis.platform.shares.application.product.SharePage
-import com.finaxis.platform.shares.domain.ShareOffsetKind
 import com.finaxis.platform.shares.domain.ShareRequestStatus
 import org.jooq.Condition
 import org.jooq.DSLContext

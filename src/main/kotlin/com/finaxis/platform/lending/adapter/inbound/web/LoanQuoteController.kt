@@ -1,7 +1,5 @@
 package com.finaxis.platform.lending.adapter.inbound.web
 
-import com.finaxis.platform.common.application.InvalidRequestException
-import com.finaxis.platform.common.web.api.ApiDateFormats
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.lending.adapter.inbound.web.dto.AMOUNT_PATTERN
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanQuoteResponse
@@ -20,8 +18,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
 import java.util.UUID
 
 /**
@@ -76,16 +72,11 @@ class LoanQuoteController(
         quotes
             .quote(
                 LendingCaller.tenant(),
-                LoanQuoteQuery(id, amount.toBigDecimal(), instalments, startsOn?.let(::dateOf)),
+                LoanQuoteQuery(
+                    id,
+                    amount.toBigDecimal(),
+                    instalments,
+                    startsOn?.let { lendingQueryDate(it, "starts_on") },
+                ),
             ).toResponse()
-
-    private fun dateOf(raw: String): LocalDate =
-        try {
-            LocalDate.parse(raw, ApiDateFormats.DATE)
-        } catch (_: DateTimeParseException) {
-            throw InvalidRequestException(
-                "invalid_parameter",
-                "The starts_on parameter is not a dd-MM-yyyy date.",
-            )
-        }
 }

@@ -67,6 +67,34 @@ interface OneTimeValues {
 }
 
 /**
+ * The dispatch that words are asked for: [dedupeKey] is the one its asker gave, and [language] is
+ * the one its template is written in.
+ */
+data class MessageWordsQuery(
+    val organisationId: UUID,
+    val recipientId: UUID,
+    val subjectId: UUID?,
+    val dedupeKey: String,
+    val language: String,
+)
+
+/**
+ * What an event's text says of its subject, such as a date or a reason, worked out by the module
+ * the subject belongs to when the message is sent. Unlike [OneTimeValues] it is no secret and is
+ * the same however often it is asked for.
+ */
+interface MessageWords {
+    /** The one event these words belong to. */
+    val eventCode: String
+
+    /** The template placeholders [of] fills. */
+    val placeholders: Set<String>
+
+    /** The words of this dispatch, or null when it must no longer be sent. */
+    fun of(query: MessageWordsQuery): Map<String, String>?
+}
+
+/**
  * Where and how to reach a recipient, read at send time. [values] fill the template's
  * placeholders; [displayName] is who an email is addressed to, when that is not `member_name`.
  * Personal data: never stored or logged.

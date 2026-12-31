@@ -1,6 +1,9 @@
 package com.finaxis.platform.common.audit
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
+import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.lending.application.LendingChangeRecorder
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
@@ -328,13 +331,7 @@ class HighRiskOperationAuditCoverageTests(
          * its entry is deleted. The accounting entries had to reach empty before the
          * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> =
-            mapOf(
-                "loan.approve" to "#610",
-                "loan.committee_approve" to "#610",
-                "loan.board_approve" to "#610",
-                "loan.disburse" to "#612",
-            )
+        val pendingEnforcement: Map<String, String> = emptyMap()
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
@@ -352,12 +349,12 @@ class HighRiskOperationAuditCoverageTests(
          *
          * Raised to 4 by #606 for the decisions on a loan and its payout (`V138`): the owner's
          * administrators get every lending code with the module's first migration (ADR 0069).
-         * #610 discharges the three decisions and #612 the payout.
+         * #608 discharged the three decisions and #610 the payout, so the ceiling is back to 0.
          *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 4
+        const val MAXIMUM_PENDING_ENFORCEMENT = 0
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"
@@ -483,6 +480,8 @@ class HighRiskOperationAuditCoverageTests(
                 "loan.committee_approve" to "loan.committee_approve",
                 "loan.board_approve" to "loan.board_approve",
                 "loan.disburse" to "loan.disburse",
+                "loan.offset" to "loan.offset",
+                "loan_waiver.approve" to "loan_waiver.approve",
                 "share_movement.post" to "share_movement.contribute",
                 "share_movement.reverse" to "share_movement.reverse",
                 "share_transfer.approve" to "share_transfer.approve",

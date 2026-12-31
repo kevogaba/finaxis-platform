@@ -217,6 +217,22 @@ class PostingFingerprintTests {
         )
     }
 
+    /** A fact of zero writes no line, but it is still what the caller said (#609). */
+    @Test
+    fun `a fact of zero is part of the fingerprint`() {
+        val stated = fingerprint(facts = listOf(fact("PRINCIPAL", "500"), fact("FEES", "0")))
+
+        assertEquals(
+            stated,
+            fingerprint(facts = listOf(fact("PRINCIPAL", "500"), fact("FEES", "0.00"))),
+        )
+        assertNotEquals(stated, fingerprint(facts = listOf(fact("PRINCIPAL", "500"))))
+        assertNotEquals(
+            stated,
+            fingerprint(facts = listOf(fact("PRINCIPAL", "500"), fact("FEES", "1"))),
+        )
+    }
+
     /**
      * [com.finaxis.platform.accounting.domain.PostingRuleSelector] can route the same event code to
      * a different rule by product class, so the fingerprint must discriminate on it even when every

@@ -19,6 +19,7 @@ import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationTo
 import com.finaxis.platform.jooq.tables.records.AuditEventRecord
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
+import com.finaxis.platform.payments.adapter.inbound.web.withoutIdsAndTimes
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -237,7 +238,7 @@ class DepositAccountApiIntegrationTests
             )
             val audited = audits(society, "deposit_account.contribution_plan")
             assertEquals(3, audited.size)
-            assertTrue(audited.none { "1200" in it.metadataJsonb.toString() })
+            assertTrue(audited.none { "1200" in "${it.metadataJsonb}".withoutIdsAndTimes() })
         }
 
         @Test

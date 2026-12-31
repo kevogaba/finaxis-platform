@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-30, #604, epic #603). It is accepted when the owner merges it. Decisions
+**Accepted** (2026-12-30, #604, epic #603), once the owner merges its pull request. Decisions
 D1-D14, the approval model, workflows W1-W5 and the epic's seven open decisions (option A each) were
 signed off by the owner on 2026-12-17. They are recorded here unchanged, except where a design point
 below amends one and says so. The [owner decisions](#owner-decisions) O1-O7 were made on 2026-12-30.
@@ -191,7 +191,8 @@ of #619.
   2. whoever captured, submitted or appraised the application;
   3. a related party of an insider applicant, both ways;
   4. a guarantor (E6B answers, through `LoanSecurity`);
-  5. anyone who already decided on this application, at an earlier stage or in the same one;
+  5. anyone who already decided on this application in this round, at an earlier stage or in the
+     same one. After a return the next round is judged afresh, by the same people if need be;
   6. and at payout, whoever made the last approval.
 - **The limit of this.** Nothing on the platform links a staff login to a member but this register.
   A staff member who borrows and is in no entry is not recognised as the applicant. Each decision
@@ -209,8 +210,13 @@ of #619.
   again. Marital status, dependants, income, expenses, assets and other loans are one encrypted
   envelope, shown only with `loan_finances.view`. Consent to share credit information is part of the
   submission.
-- **Amounts.** A stage may approve less than was asked: the stages still ahead are picked again. To
-  approve more, the application goes back to appraisal.
+- **Amounts.** A stage may approve less than was asked, with a reason: the appraisal runs again and
+  the stages still ahead are picked again. A committee or a board that the lower amount asks for
+  and that has not looked at the loan is never left out. To approve more, the application is
+  returned, its captor states the higher amount, and it is submitted as a new round.
+- **No personal limit is no authority** (#608). At an `APPROVAL` stage a person approves up to their
+  own `LOAN_APPROVE` limit, and one with none approves nothing. This is stricter than the ledger,
+  where nobody is held to a limit until one is set.
 - **Quorum.** A stage passes when enough different people approved. Under `ANY_REJECTS` one
   rejection ends the application; under `MAJORITY` more rejections than the quorum can bear do.
   Committee and board members each decide with their own login, and the meeting's minute may be
@@ -219,11 +225,18 @@ of #619.
   paid out that day, the effective yearly rate with every charge, the total payable, the penalty and
   the security. That is what GN 675 reg 31 asks for. It is an answer of the API, not a file: #528
   renders files. It lapses after the product's `offer_days`.
+- A withdrawal is possible until the offer is accepted, so an offer the member turns down is
+  withdrawn (#608). As built (#613): an accepted loan of which nothing was paid out can be given up
+  too, or its deposits would stay pledged for good.
 - **Acceptance** (O5) uploads the agreement the member signed, with who signed for a member that is
   not a person, judged by their mandate. The deposits are pledged in the same transaction (N11).
 - The pack's `loan_decision_days` gives each submitted application a date by which the member must
   hear. Those past it are listed, and the member is told of the decision and, on a refusal, its
-  reason in a closed list of words that a message may carry.
+  reason in a closed list of words that a message may carry. As built (#617): the words are kept in
+  `LoanRefusalWords`, in English and Kiswahili, and what an approver typed is never sent. A member
+  also hears that the application was received and that the loan was paid out, that an instalment
+  falls due within three days, once, and that a loan is late, at once and then once a month. A new
+  schedule for a running loan pays nothing out, so nothing is said of it.
 - **Room for digital loans.** Epic #911 lets members apply and accept by themselves. So an
   application records its origin (`STAFF` is the only one now), a product version lists the ways of
   accepting it admits (`SIGNED_AGREEMENT` is the only one now), and the application keeps the whole
@@ -252,7 +265,11 @@ of #619.
 - The pack states two shares of core capital, `single_borrower_secured_percent` and
   `single_borrower_other_percent`. The first counts when the loan is backed in full by deposits (or,
   with E6B, by other accepted security).
-- **The last two rules are never overridden.** The others are, by a stage that may, with a reason.
+- **The last two rules are never overridden.** The others are, by a stage that may, with a reason: it
+  names every rule that fails and that nobody approved against yet, so nothing is passed over
+  unseen (#608).
+- An appraisal needs by-laws in force: without them the platform cannot tell what the society
+  itself decided (#608).
 - The facts come through the port `EligibilityFacts`. The result, with the facts it used and the
   version of the by-laws and the pack, is stored on the application and shown to every approver. The
   rules run again when the amount changes, and the last two once more at payout.
@@ -296,6 +313,11 @@ of #619.
   carried to the next day. D11 said one for each tenant and day; a version names its accounts, which
   the next version may change, and a loan keeps its version and its branch.
 - **Interest runs from the day of the payout to the day before a repayment.**
+- **A run's day is what its loans gained that day**, so the days of a version and branch add up to
+  what its loans hold, whatever a loan's own rounding does. `loan_balance.accrued_ahead` is what an
+  act worked out before the run reached those days; the first run after it takes it in, and it is
+  never posted twice. An undone payout gives back what it had earned: the next days then post
+  nothing until their loans have made up for it.
 - `late_interest` on the product version (O4):
 
 | | `ACTUAL_BALANCE` | `AS_SCHEDULED` |
@@ -313,16 +335,19 @@ of #619.
   and rounded once, never by adding up rounded days. So a member who pays on time owes exactly the
   schedule, to the cent.
 - **A payment does not wait for the run.** Before it changes a loan, any act first brings that one
-  loan up to yesterday with the same function. The run finds it done, and still counts its interest
-  in the day's journal.
+  loan up to yesterday with the same function, and charges what fell due up to today. The run finds
+  both done, and still counts the interest in the day's journal.
 - **The limit on a delinquent loan.** Where the pack's `delinquent_interest_capped` is true, the
   loan keeps what was owed on the day it became delinquent (`loan_delinquent_after_days` after an
   unpaid due date). Interest and penalties earned since then never exceed that amount.
 - **The suspension hook** is the port `LoanAccrualSuspension`: E6B stops and resumes a loan's
   interest from a date. A stopped loan earns nothing in the books. What becomes of interest already
   accrued, and whether the member still owes the rest, are E6B's rules.
-- The same run then charges the fees that fall due and the penalties (N8), and records what is due
-  and the days past due (N10).
+- Resuming starts a new day: what a stopped loan would have earned is never earned later.
+- Once the days that are over are posted, the same task charges the fees that fall due on the new
+  business date and the penalties (N8), and records what is due and the days past due (N10). A
+  batch of loans is one journal for each charge, a movement for each loan, so the write path of N9
+  holds for them too and the run itself is about interest alone.
 
 ### N8. Charges and penalties (settles D8)
 
@@ -342,9 +367,17 @@ of #619.
   an instalment is so many days late, and again each month while it is, if the product says so. It
   has an optional most for each instalment. There is no penalty by the day: it would post for every
   late loan every night and is hard to explain to a member.
+  As built (#614): the share is of what is late of the instalment that day, rounded half to even.
+  Whoever locks a loan charges what fell due first, so a payment never misses a penalty of the days
+  before it. The most for an instalment counts waived penalties too, or a waiver would only be
+  charged again. On a loan that the law caps (N7), a penalty takes no more than the law leaves.
 - **A waiver** (#614) of a penalty, a fee or interest is asked and approved, up to the approver's
   `LOAN_WAIVE` limit. Insurance is not waived: it is not the society's money. Nobody can change a
-  charge at payout.
+  charge at payout. As built: an approver without a limit approves nothing, and nobody approves a
+  waiver for a loan they have an interest in (N2), whatever the switch says. What the member paid
+  counts towards the insurance first. Interest is waived in whole minor units. How much there is to
+  waive is checked when asked and again when approved; a waiver that leaves nothing owed closes the
+  loan. An approved waiver is not undone: the society would charge again.
 
 ### N9. The write path (#609; settles D9)
 
@@ -405,12 +438,21 @@ and every posting of it is there.
   N12.
 - **Early repayment.** Money a person states for the loan above the next instalment makes a new
   schedule from that day: with fewer instalments (`REDUCE_TERM`) or lower ones
-  (`REDUCE_INSTALMENT`). Less than that only counts towards the next instalment.
+  (`REDUCE_INSTALMENT`). Less than that only counts towards the next instalment. As built (#611):
+  "the next instalment" is everything the schedule asks for up to the next due date or the end of
+  the month, whichever is later, because check-off sends the whole month's money at once. With one
+  instalment left there is no new schedule to make. `loan_movement.made_schedule_version` names
+  what the payment made.
 - **Clearance** is the principal, the interest up to yesterday, the charges due and an `AT_PAYOFF`
   charge. Interest for the time left is never asked, for a flat loan either. Paying it closes the
-  loan with nothing left and frees the pledges.
-- **Undoing** a repayment gives back exactly its parts. It is refused once a later schedule exists,
-  and when it closed the loan and the deposits can no longer be pledged again.
+  loan with nothing left and frees the pledges. As built (#611): the charge is asked only while at
+  least two instalments are still to come, once for each code, and comes with any payment of all
+  that is owed, also when that money does not cover the charge itself. Interest is cleared at the
+  currency's minor unit, and what rounding leaves is taken off the accrued interest. `accepts` is
+  never less than `expected`, or check-off could not send the last instalment.
+- **Undoing** a repayment gives back exactly its parts. It is refused once a later schedule exists.
+  As built (#613): it is never refused because the deposits cannot be pledged again, for a cheque
+  that bounced has to be recorded either way. What there still is of them is pledged again.
 
 ### N11. Security (#613; settles D13)
 
@@ -426,7 +468,17 @@ and every posting of it is there.
   in one call and kept for the loan. A pledge's reference is used once in the tenant, so each
   account has its own: the application's id, a colon and the account's id. Each repayment lowers
   them to the cover of what is still owed, the last placed first. They are freed when the loan
-  closes or the offer lapses.
+  closes.
+- As built (#613): the cover is worked out from the approved principal less what was repaid, so a
+  loan paid out in parts stays covered for the parts to come, and it is rounded up. The security is
+  asked for at the stage and again at acceptance, where `lending.security_not_met` names what is
+  missing. `GET /api/v1/loan-applications/{id}/security` tells where each kind stands, without an
+  amount. Deposits pledged for a loan may pay that very loan (N12). An accepted loan of which
+  nothing was paid out can be given up (N4), which frees the deposits. Nothing more is pledged of a
+  member who is leaving, and what is pledged stays.
+  An offset takes the free money of its account first and frees no more of the pledge than it
+  needs. The cover of what is still owed is then made up from the member's other deposits, as far
+  as they reach.
 
 ### N12. Paying a loan from deposits or shares (#611; O6)
 
@@ -435,15 +487,28 @@ notice the pack asks for and both officers. `lending` says how the amount divide
 and moves the loan in the same transaction. The switches of those ports apply (ADR 0064, ADR 0068):
 an offset is not a decision to lend, so O2 does not cover it.
 
+As built (#611): `loan.offset` is needed at the loan's branch, beside the code of the account that
+pays, both to ask and to approve. The account has to be the borrower's own. The parts are worked out
+when it is approved, on what is owed then. Rejecting and withdrawing stay with the module that keeps
+the request. An approved offset is not undone.
+
 ### N13. Payout and changes to a loan (#610, #615; settles W2, W5, D12)
 
 - A payout goes to a savings account, a bank, a mobile wallet or by cheque. **There is no cash
-  payout.** To savings it passes `MEMBER_PAYABLE` through a new port of `deposits`,
+  payout**, and staff cannot turn one that waits into cash: each `PayoutSource` says how its payouts
+  may be paid. To savings it passes `MEMBER_PAYABLE` through a new port of `deposits`,
   `SavingsCredits`, which refuses an account it is not mapped to, as a dividend's does.
 - **A payout that never arrives** is undone once: the disbursement and the interest since are taken
   back, the loan becomes `CANCELLED` if nothing else was paid out, and the application is `ACCEPTED`
   again. If the member has repaid something meanwhile, the return is refused until that is undone.
+  As built (#610): it is refused while it would take off more than is owed, so a part whose earlier
+  parts still cover what was repaid does come back. The same people may then pay again. Taking the
+  interest back is #612's, which makes that interest.
 - **Tranches.** Each is paid out by its own act, and makes a new schedule for the instalments left.
+  As built (#610): the first payout works the appraisal out again, and only the limits of the law
+  can refuse it then; a later one needs the member in good standing and nothing overdue on the
+  loan. The charges are worked out on the approved amount and taken once, by the first payout that
+  stands.
 - **A top-up or refinancing** is a new application that names the old loan. At payout the old loan
   is cleared from the new one first, in one transaction, through `MEMBER_PAYABLE`; the member gets
   the rest.
@@ -452,6 +517,20 @@ an offset is not a decision to lend, so O2 does not cover it.
   did not approve it last, the loan gets a new schedule. A restructure may add the arrears to the
   principal. The epic drew it as an act on the loan with stages of its own, which would have needed
   a second route engine.
+- As built (#615): an application states its `kind` and, unless `NEW`, `changes_loan_id`, once, and
+  is made in the branch of that loan. One loan has one open application about it.
+  - `TOP_UP` is of the loan's own product and `REFINANCE` of any whose terms in force allow it
+    (`top_up_allowed`). Both get a loan number of their own, are paid out at once and never below
+    what clears the old loan that day, its charge for clearing it early included. When all of it
+    goes there, nothing is sent to the member. The deposits pledged for the old loan back the new
+    one. If the payout never arrives, the old loan runs again with its schedule and its pledges.
+  - `RESCHEDULE` and `RESTRUCTURE` keep the loan, its number, its terms and its rate, and are carried
+    out by `POST /loan-applications/{id}/new-schedule` under `loan.disburse`. The amount decided is
+    a ceiling: approvers cannot lower it, and the change is refused when more is owed by then. A
+    restructuring always adds the interest that is due, the fees and the penalties to the principal;
+    a rescheduling leaves the fees and penalties owed as they are, and spreads what was earned with
+    the first new instalment. There is no grace again, and no more security is asked for.
+  - The appraisal leaves the old loan out, but being late on it still counts against a new loan.
 - Every schedule stays. The loan shows how often it was changed; what that means for its class and
   how often it is allowed are E6B's.
 
@@ -470,14 +549,19 @@ departs from SASRA's draft 12.a, and the setting says so.
 
 ### N15. Other ports
 
-- `MemberExitClearance`: a running loan or an open application holds the exit.
+- `MemberExitClearance`: a running loan or an open application holds the exit. A loan is repaid
+  first, from the member's deposits or shares if need be, so completing an exit settles nothing.
 - `MemberIndebtedness` of `shares`: whoever has a running loan.
 - `GuarantorCheck` of `member`: a member with a loan in arrears may not guarantee.
-- `MemberActivity`: a repayment by the member is their activity.
-- `DayEndChecks`: interest that is behind warns and does not stop the day.
-- `DeductionVariances` is shown with a loan, so that staff see an employer's stopped deduction.
+- `MemberActivity` is **not** implemented yet (#616). No product reports activity so far, so no
+  member becomes dormant. If loans reported alone, every member who only saves or holds shares would
+  count as inactive and become `DORMANT`. The deposits, shares and lending providers have to come
+  together.
+- `DayEndChecks` (`loan_interest_posted`): interest that is behind warns and does not stop the day.
+- `DeductionVariances` is shown with a loan (`GET /api/v1/loans/{loan_id}/deductions`), so that
+  staff see an employer's stopped deduction. Its amounts are the member's, not one loan's.
 - For E6B the base package holds `LoanSecurity`, `LoanAccrualSuspension` and `LoanPositions` (what
-  is owed, the days past due, how often it was changed).
+  is owed and the days past due since #614; how often a decision gave it another schedule since #615).
 
 `lending` depends on `accounting`, `member`, `regulatory::policy`, `shares`, `deposits` and
 `common`, never on `payments`. BIAN 14.0.0 publishes **Consumer Loan** and **Loan** (checked
@@ -491,7 +575,8 @@ departs from SASRA's draft 12.a, and the setting says so.
 4. The deposit and share accounts and their holds, by their own ports.
 5. The business date and the posting's own locks.
 
-The run of N7 takes no member lock: it locks the balances of a batch in ascending id.
+The run of N7 takes no member lock: it locks the balances of a batch in ascending id. Whoever
+stops or resumes a loan's interest holds that loan's balance too, so neither overtakes the other.
 
 ### N17. Opening loans and the import (#618)
 
@@ -506,6 +591,18 @@ The run of N7 takes no member lock: it locks the balances of a batch in ascendin
   the day the oldest unpaid instalment was, so that N10 finds the arrears and their age by its one
   formula. The rest is worked out by N6 from the principal that was not overdue, and its pledges are
   placed when the batch is posted, after the deposits it opens.
+- As built (#618): the old books count up to and with the opening date, and Finaxis from the next
+  day. The loan keeps its own rate and number and is in its member's home branch. The interest that
+  is accrued and not overdue is asked with the first instalment that is left, and a flat loan's
+  interest stays on what was lent. All that is overdue has the age of the oldest unpaid instalment.
+  The charges and penalties are on no control account, so the approval itself compares them with the
+  batch's lines on the products' accounts. The penalties count towards the most for the instalment
+  that asks for all that was overdue, and the approval asks for the accounts of the loan's interest
+  even where its product earns none.
+- Reversing the batch frees the pledges and cancels the loans; it is refused once anything happened
+  to one of them. Their numbers may then be used again.
+- A loan's statement (`LoanStatements`, accounting's contract) is of its principal. Interest is
+  posted in one line for many loans, so there is none of it, and a cancelled loan has none at all.
 
 ### N18. Personal data
 
@@ -548,7 +645,7 @@ E8 makes the file. Every column has a source from the start.
 
 The epic planned eight migrations and sixteen tables. The points above add five tables (the insider
 register, core capital, an application's documents and its transition log, the opening lines) and
-two migrations (the messages of #617, the lines of #618), and no sub-issue.
+three migrations (the column of #611, the messages of #617, the lines of #618), and no sub-issue.
 
 | Sub-issue | Migration creates |
 | --- | --- |
@@ -557,14 +654,15 @@ two migrations (the messages of #617, the lines of #618), and no sub-issue.
 | #608 | `loan_application`, `loan_application_stage`, `loan_decision`, `loan_document`, `loan_application_transition_log` |
 | #609 | `loan_account`, `loan_schedule_line`, `loan_balance`, `loan_movement` |
 | #610 | `loan_disbursement` |
+| #611 | `loan_movement.made_schedule_version`, `loan.offset` |
 | #612 | `loan_accrual_run` |
 | #614 | `loan_adjustment` |
 | #615 | `loan_restructure`, the kinds of application that change a loan |
 | #617 | Default messages |
 | #618 | `loan_opening_line` |
 
-#605 refers to the policy, so **#606 is built before #605**. #607, #611, #613, #616 and #619 have
-no migration. The first number is `V138`; each is checked again when its branch is cut. Every
+#605 refers to the policy, so **#606 is built before #605**. #607, #613, #616 and #619 have no
+migration. The first number is `V138`; each is checked again when its branch is cut. Every
 migration only adds, and is safe on a tenant in use.
 
 ## Consequences
