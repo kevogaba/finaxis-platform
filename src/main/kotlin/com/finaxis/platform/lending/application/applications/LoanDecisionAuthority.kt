@@ -9,12 +9,10 @@ import com.finaxis.platform.common.authority.AuthorityLimits
 import com.finaxis.platform.common.authority.AuthorityOperationClass
 import com.finaxis.platform.lending.LendingPermissionGuard
 import com.finaxis.platform.lending.application.LendingAuditCommands
-import com.finaxis.platform.lending.application.insider.InsiderLookup
 import com.finaxis.platform.lending.application.query.LendingActor
 import com.finaxis.platform.lending.domain.LendingAuditActions
 import com.finaxis.platform.lending.domain.RouteStageType
 import com.finaxis.platform.lending.domain.StageScope
-import com.finaxis.platform.member.MemberMandates
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -44,8 +42,7 @@ internal fun actionAt(type: RouteStageType): String =
 @Component
 class LoanDecisionAuthority(
     private val guard: LendingPermissionGuard,
-    private val insiders: InsiderLookup,
-    private val mandates: MemberMandates,
+    private val interests: LoanInterests,
     private val limits: AuthorityLimits,
     private val auditService: AuditService,
 ) {
@@ -69,7 +66,7 @@ class LoanDecisionAuthority(
                     "decide on it.",
             )
         }
-        if (isInterested(actor, application, today)) {
+        if (interests.has(actor.actorId, application, today)) {
             refuse(
                 actor,
                 round,
@@ -125,24 +122,6 @@ class LoanDecisionAuthority(
         if (!held.covers(round.application.branchId)) {
             throw MissingPermissionException(permission)
         }
-    }
-
-    private fun isInterested(
-        actor: LendingActor,
-        application: LoanApplication,
-        today: LocalDate,
-    ): Boolean {
-        val signatories =
-            mandates
-                .of(actor.organisationId, application.memberId)
-                ?.signatoryMemberIds
-                .orEmpty()
-        return insiders.isLoginOfOrRelatedTo(
-            actor.organisationId,
-            actor.actorId,
-            signatories + application.memberId,
-            today,
-        )
     }
 
     private fun refuse(

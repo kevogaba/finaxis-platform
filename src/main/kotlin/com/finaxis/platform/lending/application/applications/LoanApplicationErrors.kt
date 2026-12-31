@@ -1,7 +1,5 @@
 package com.finaxis.platform.lending.application.applications
 
-import com.finaxis.platform.jooq.tables.references.AUTHORITY_LIMIT
-
 /** The stable refusal codes of loan applications (#608); a detail echoes no value or id. */
 object LoanApplicationErrors {
     /** No approved terms of the product are in force (409). */
@@ -54,6 +52,15 @@ object LoanApplicationErrors {
 
     /** Nothing can confirm guarantors or collateral yet (409). */
     const val SECURITY_PROVIDER_MISSING = "lending.security_provider_missing"
+
+    /** The last day on which the offer could be accepted is over (409). */
+    const val OFFER_EXPIRED = "lending.offer_expired"
+
+    /** The product's offers are accepted another way (409). */
+    const val ACCEPTANCE_METHOD = "lending.acceptance_method_not_allowed"
+
+    /** Not the people, or too few of those, who sign for the member (422). */
+    const val SIGNATORIES_INVALID = "lending.signatories_invalid"
 
     /** This kind of file is not added in this state (422). */
     const val DOCUMENT_TYPE_NOT_ALLOWED = "lending.document_type_not_allowed"

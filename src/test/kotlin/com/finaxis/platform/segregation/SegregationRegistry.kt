@@ -219,6 +219,9 @@ enum class ResourceKind {
     /** The payout of [LOAN] (#609). */
     LOAN_MOVEMENT,
 
+    /** How the money of [LOAN] left (#610). */
+    LOAN_DISBURSEMENT,
+
     /** A PENDING core capital figure (#606). */
     CORE_CAPITAL_FIGURE,
 
@@ -580,6 +583,9 @@ object SegregationRegistry {
             // And the seeded loan application (#608).
             "GET /api/{version}/loan-applications|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/loans|member_id" to ResourceKind.CHANGED_MEMBER,
+            // Who signs for that member's loan is a member too (#610).
+            "POST /api/{version}/loan-applications/{loan_application_id}/acceptance|signed_by" to
+                ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/deposits/bosa-contribution-arrears|cursor" to
@@ -674,6 +680,8 @@ object SegregationRegistry {
                 RawBodySample("application/octet-stream", "probe"),
             "POST /api/{version}/loan-applications/{loan_application_id}" +
                 "/documents/{document_type}" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
+            "POST /api/{version}/loan-applications/{loan_application_id}/acceptance" to
                 RawBodySample("application/pdf", "%PDF-1.7 probe"),
         )
 
@@ -790,6 +798,9 @@ object SegregationRegistry {
             "POST /api/{version}/tenant/loan-products/{loan_product_id}/versions" to
                 "terms are refused until the pack says what the law asks of a loan; " +
                 "LoanProductApiIntegrationTests refuses another tenant's set and policy",
+            "POST /api/{version}/loan-applications/{loan_application_id}/acceptance" to
+                "who signed is read once an offer waits, which the seeder's draft has none of; " +
+                "LoanAcceptanceApiIntegrationTests refuses another tenant's member",
             "POST /api/{version}/deposits/savings-accounts/{savings_account_id}/terms" to
                 NOT_A_TERM_DEPOSIT,
             "PUT /api/{version}/deposits/savings-accounts/{savings_account_id}" +

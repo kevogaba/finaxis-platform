@@ -60,6 +60,7 @@ internal fun toLoanAccount(row: Record2<LoanAccountRecord, LoanBalanceRecord>): 
                         fees = checkNotNull(balance.feesDue),
                         penalty = checkNotNull(balance.penaltyDue),
                     ),
+                scheduledPaid = checkNotNull(balance.scheduledPaid),
                 principalDue = checkNotNull(balance.principalDue),
                 interestDue = checkNotNull(balance.interestDue),
                 pastDueSince = balance.pastDueSince,

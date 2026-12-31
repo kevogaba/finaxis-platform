@@ -7,8 +7,8 @@ import com.finaxis.platform.deposits.application.account.DepositMovementService
 import com.finaxis.platform.deposits.application.account.DepositPositionStore
 import com.finaxis.platform.deposits.application.account.DepositRemovals
 import com.finaxis.platform.deposits.application.account.DepositWithdrawalService
-import com.finaxis.platform.deposits.application.account.DividendToSavings
 import com.finaxis.platform.deposits.application.account.EarlyTermEnding
+import com.finaxis.platform.deposits.application.account.PayableToSavings
 import com.finaxis.platform.deposits.application.account.WithdrawalPayments
 import com.finaxis.platform.deposits.application.charge.ChargeLedgerPosting
 import com.finaxis.platform.deposits.application.charge.DepositChargeStore
@@ -66,9 +66,9 @@ class DepositLedgerRuleTests {
         val movements =
             setOf(DepositMovementService::class.java.name, DepositRemovals::class.java.name)
 
-        // A dividend's posting is run by the movement service, as it moves the account.
+        // The movement service runs the posting of a dividend or a loan, as it moves the account.
         assertEquals(
-            movements + DividendToSavings::class.java.name,
+            movements + PayableToSavings::class.java.name,
             usersOf(DepositLedgerPosting::class.java),
         )
         assertEquals(movements, usersOf(DepositPositionStore::class.java))

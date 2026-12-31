@@ -62,7 +62,9 @@ data class AgreedLoan(
 /** What is owed on a loan, and how late it is. */
 data class LoanPosition(
     val owed: LoanParts,
-    /** Of it, the principal and interest that are due by now. */
+    /** What was paid of the principal and interest of the running schedule. */
+    val scheduledPaid: BigDecimal,
+    /** Of what is owed, the principal and interest that are due by now. */
     val principalDue: BigDecimal,
     val interestDue: BigDecimal,
     /** The due date of the oldest instalment that is not paid. */
@@ -195,6 +197,23 @@ interface LoanPositionStore {
         loan: LoanAccount,
         movement: NewLoanMovement,
     ): LoanMovement
+
+    /**
+     * Gives [loan], whose balance the caller holds, [schedule] as its next one, of which nothing
+     * is paid yet.
+     */
+    fun reschedule(
+        loan: LoanAccount,
+        schedule: List<LoanInstalment>,
+        actorId: UUID,
+    ): LoanAccount
+
+    /** Cancels [loan], whose balance the caller holds. */
+    fun cancel(
+        loan: LoanAccount,
+        on: LocalDate,
+        actorId: UUID,
+    )
 }
 
 /** The reads of loans, always within one tenant. */
@@ -228,6 +247,15 @@ interface LoanAccountStore {
         size: Int,
     ): LendingPage<LoanMovement>
 
+    /**
+     * The movements of [loan] whose reference is [stem], or that and a colon with more, the first
+     * one first.
+     */
+    fun movementsNamed(
+        loan: LoanAccount,
+        stem: String,
+    ): List<LoanMovement>
+
     /** The loans the member still has; [productVersionId] names the product asked for. */
     fun running(
         organisationId: UUID,
@@ -235,4 +263,21 @@ interface LoanAccountStore {
         productVersionId: UUID,
         today: LocalDate,
     ): RunningLoans
+}
+
+/** More instalments than any product may have. */
+private const val EVERY_INSTALMENT = 1000
+
+/** The whole running schedule of [loan], in order. */
+fun LoanAccountStore.runningSchedule(loan: LoanAccount): List<LoanInstalment> =
+    schedule(loan, 0, EVERY_INSTALMENT).items
+
+/** Whether something of [loan] is due by [today] under its [schedule] and not paid. */
+fun LoanAccount.isOverdue(
+    schedule: List<LoanInstalment>,
+    today: LocalDate,
+): Boolean {
+    val due = schedule.filter { it.dueOn <= today }.sumOf { it.principalDue + it.interestDue }
+    val owed = position.owed
+    return due > position.scheduledPaid || (owed.fees + owed.penalty).signum() > 0
 }

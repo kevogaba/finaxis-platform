@@ -1,0 +1,33 @@
+package com.finaxis.platform.lending.application.applications
+
+import com.finaxis.platform.lending.application.insider.InsiderLookup
+import com.finaxis.platform.member.MemberMandates
+import org.springframework.stereotype.Component
+import java.time.LocalDate
+import java.util.UUID
+
+/** Who has an interest in a loan of their own (ADR 0069 N3), by the insider register. */
+@Component
+class LoanInterests(
+    private val insiders: InsiderLookup,
+    private val mandates: MemberMandates,
+) {
+    /** Whether [actorId] is the applicant, signs for them or is related to one of these. */
+    fun has(
+        actorId: UUID,
+        application: LoanApplication,
+        today: LocalDate,
+    ): Boolean {
+        val signatories =
+            mandates
+                .of(application.organisationId, application.memberId)
+                ?.signatoryMemberIds
+                .orEmpty()
+        return insiders.isLoginOfOrRelatedTo(
+            application.organisationId,
+            actorId,
+            signatories + application.memberId,
+            today,
+        )
+    }
+}

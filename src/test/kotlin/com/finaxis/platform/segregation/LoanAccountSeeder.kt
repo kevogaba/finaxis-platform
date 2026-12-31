@@ -1,7 +1,9 @@
 package com.finaxis.platform.segregation
 
+import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
+import com.finaxis.platform.jooq.tables.references.LOAN_DISBURSEMENT
 import com.finaxis.platform.jooq.tables.references.LOAN_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.LOAN_SCHEDULE_LINE
 import org.jooq.DSLContext
@@ -43,8 +45,38 @@ internal class LoanAccountSeeder(
         line(holder, loan.id!!, now)
         val movement = payout(holder, loan.id!!, now)
         balance(holder, loan.id!!, movement, now)
-        return mapOf(ResourceKind.LOAN to loan.id!!, ResourceKind.LOAN_MOVEMENT to movement)
+        return mapOf(
+            ResourceKind.LOAN to loan.id!!,
+            ResourceKind.LOAN_MOVEMENT to movement,
+            ResourceKind.LOAN_DISBURSEMENT to disbursement(holder, loan.id!!, now),
+        )
     }
+
+    private fun disbursement(
+        holder: ShareAccountSeeder.Holder,
+        loan: UUID,
+        now: OffsetDateTime,
+    ): UUID =
+        dsl
+            .newRecord(LOAN_DISBURSEMENT)
+            .apply {
+                organisationId = holder.organisation
+                loanAccountId = loan
+                trancheNumber = 1
+                grossAmount = AMOUNT
+                chargesAmount = BigDecimal.ZERO
+                clearedAmount = BigDecimal.ZERO
+                netAmount = AMOUNT
+                channel = "BANK"
+                payoutId = uuidV7()
+                status = "PAID"
+                authorisedBy = holder.admin
+                createdAt = now
+                createdBy = holder.admin
+                updatedAt = now
+                updatedBy = holder.admin
+                insert()
+            }.id!!
 
     private fun line(
         holder: ShareAccountSeeder.Holder,

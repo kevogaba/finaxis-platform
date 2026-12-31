@@ -14,7 +14,8 @@
  * opening balances from files. The base package is what other modules may use: {@code iam}
  * implements {@code DepositPermissionGuard} and {@code lifecycle} implements {@code
  * DepositTenantLookup} there, and this module depends on neither. It depends on {@code shares} for
- * one thing: it pays a dividend into savings (#594).
+ * one thing: it pays a dividend into savings (#594). Its port {@code SavingsCredits} pays a loan
+ * into them (#610).
  *
  * <p>BIAN: Savings Account (adapted), Term Deposit (adapted). See
  * docs/architecture/bian-service-landscape.md.

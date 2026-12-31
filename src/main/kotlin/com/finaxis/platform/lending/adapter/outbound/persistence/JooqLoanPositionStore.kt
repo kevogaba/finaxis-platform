@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.adapter.outbound.persistence
 
+import com.finaxis.platform.jooq.tables.records.LoanAccountRecord
 import com.finaxis.platform.jooq.tables.records.LoanScheduleLineRecord
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
@@ -13,9 +14,11 @@ import com.finaxis.platform.lending.application.accounts.NewLoanAccount
 import com.finaxis.platform.lending.application.accounts.NewLoanMovement
 import com.finaxis.platform.lending.domain.LoanStatus
 import org.jooq.DSLContext
+import org.jooq.UpdateSetMoreStep
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -89,7 +92,11 @@ class JooqLoanPositionStore(
         row.updatedBy = loan.openedBy
         row.insert()
         val id = checkNotNull(row.id)
-        dsl.batchInsert(loan.schedule.map { line(loan, id, it, now) }).execute()
+        insertSchedule(
+            ScheduleOf(loan.organisationId, id, FIRST_SCHEDULE),
+            loan.schedule,
+            loan.openedBy,
+        )
         emptyBalance(loan, id, now)
         return read(loan.organisationId, id)
     }
@@ -161,16 +168,78 @@ class JooqLoanPositionStore(
         check(updated == 1) { "The loan has no balance row." }
     }
 
+    override fun reschedule(
+        loan: LoanAccount,
+        schedule: List<LoanInstalment>,
+        actorId: UUID,
+    ): LoanAccount {
+        val version = loan.scheduleVersion + 1
+        insertSchedule(ScheduleOf(loan.organisationId, loan.id, version), schedule, actorId)
+        change(loan, actorId) {
+            set(LOAN_ACCOUNT.SCHEDULE_VERSION, version)
+                .set(LOAN_ACCOUNT.MATURES_ON, schedule.last().dueOn)
+        }
+        val updated =
+            dsl
+                .update(LOAN_BALANCE)
+                .set(LOAN_BALANCE.SCHEDULED_PAID, BigDecimal.ZERO)
+                .set(LOAN_BALANCE.SCHEDULED_PRINCIPAL_PAID, BigDecimal.ZERO)
+                .set(LOAN_BALANCE.UPDATED_AT, DSL.currentOffsetDateTime())
+                .set(LOAN_BALANCE.UPDATED_BY, actorId)
+                .set(LOAN_BALANCE.ROW_VERSION, LOAN_BALANCE.ROW_VERSION.plus(1))
+                .where(LOAN_BALANCE.ORGANISATION_ID.eq(loan.organisationId))
+                .and(LOAN_BALANCE.LOAN_ACCOUNT_ID.eq(loan.id))
+                .execute()
+        check(updated == 1) { "The loan has no balance row." }
+        return read(loan.organisationId, loan.id)
+    }
+
+    override fun cancel(
+        loan: LoanAccount,
+        on: LocalDate,
+        actorId: UUID,
+    ) = change(loan, actorId) {
+        set(LOAN_ACCOUNT.STATUS, LoanStatus.CANCELLED.name).set(LOAN_ACCOUNT.CLOSED_ON, on)
+    }
+
+    private fun change(
+        loan: LoanAccount,
+        actorId: UUID,
+        what: UpdateSetMoreStep<LoanAccountRecord>.() -> UpdateSetMoreStep<LoanAccountRecord>,
+    ) {
+        val updated =
+            dsl
+                .update(LOAN_ACCOUNT)
+                .set(LOAN_ACCOUNT.UPDATED_AT, DSL.currentOffsetDateTime())
+                .set(LOAN_ACCOUNT.UPDATED_BY, actorId)
+                .set(LOAN_ACCOUNT.ROW_VERSION, LOAN_ACCOUNT.ROW_VERSION.plus(1))
+                .what()
+                .where(LOAN_ACCOUNT.ORGANISATION_ID.eq(loan.organisationId))
+                .and(LOAN_ACCOUNT.ID.eq(loan.id))
+                .and(LOAN_ACCOUNT.STATUS.eq(LoanStatus.ACTIVE.name))
+                .execute()
+        check(updated == 1) { "The loan is not running." }
+    }
+
+    private fun insertSchedule(
+        of: ScheduleOf,
+        schedule: List<LoanInstalment>,
+        actorId: UUID,
+    ) {
+        val now = OffsetDateTime.now()
+        dsl.batchInsert(schedule.map { line(of, it, actorId, now) }).execute()
+    }
+
     private fun line(
-        loan: NewLoanAccount,
-        loanId: UUID,
+        of: ScheduleOf,
         instalment: LoanInstalment,
+        actorId: UUID,
         now: OffsetDateTime,
     ): LoanScheduleLineRecord {
         val row = dsl.newRecord(LOAN_SCHEDULE_LINE)
-        row.organisationId = loan.organisationId
-        row.loanAccountId = loanId
-        row.scheduleVersion = FIRST_SCHEDULE
+        row.organisationId = of.organisationId
+        row.loanAccountId = of.loanId
+        row.scheduleVersion = of.version
         row.instalmentNumber = instalment.number.toShort()
         row.periodFrom = instalment.periodFrom
         row.dueOn = instalment.dueOn
@@ -179,7 +248,7 @@ class JooqLoanPositionStore(
         row.feesDue = instalment.feesDue
         row.interestEarned = instalment.interestEarned
         row.createdAt = now
-        row.createdBy = loan.openedBy
+        row.createdBy = actorId
         return row
     }
 
@@ -216,6 +285,13 @@ class JooqLoanPositionStore(
             .where(LOAN_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .and(LOAN_ACCOUNT.ID.eq(loanId))
             .fetchSingle(::toLoanAccount)
+
+    /** Which schedule of which loan. */
+    private data class ScheduleOf(
+        val organisationId: UUID,
+        val loanId: UUID,
+        val version: Int,
+    )
 
     private companion object {
         const val FIRST_SCHEDULE = 1

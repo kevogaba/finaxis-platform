@@ -4,6 +4,7 @@ import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanAccountResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanDisbursementResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanInstalmentResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanMovementResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.toResponse
@@ -138,6 +139,33 @@ class LoanAccountController(
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<LoanMovementResponse> {
         val (loan, result) = loans.movements(LendingCaller.tenant(), id, page, size)
+        return apiPageOf(
+            items = result.items.map { it.toResponse(loan.currencyCode) },
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+
+    /** Reads its payouts. */
+    @GetMapping("/{loan_id}/disbursements")
+    @Operation(
+        summary = "List a loan's payouts",
+        description =
+            "Returns each payout with what was held back and the way it went, newest first; one " +
+                "that never reached the member is RETURNED. Requires `loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "A page"),
+        ApiResponse(responseCode = "400", description = "The page or the size is not admissible"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+    )
+    fun disbursements(
+        @PathVariable("loan_id") id: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int,
+    ): ApiPage<LoanDisbursementResponse> {
+        val (loan, result) = loans.disbursements(LendingCaller.tenant(), id, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse(loan.currencyCode) },
             number = page,

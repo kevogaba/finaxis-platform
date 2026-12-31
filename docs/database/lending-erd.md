@@ -428,6 +428,12 @@ STD, TENANT.
 
 Privileges: `SELECT, INSERT`, `UPDATE (status, returned_on)` and the stamps.
 
+**As built (`V142`).** `uq_loan_disbursement_tranche (organisation_id, loan_account_id,
+tranche_number)` counts returned payouts too, so a number is never used again, and
+`uq_loan_disbursement_payout` keeps a payout to one row. What a payout posts is named after it:
+`payout:<id>` for the money and `payout:<id>:<charge code>` for each charge, and a later way to pay
+a loan may not use that prefix. Accepting an offer needs no table: `V140` holds it.
+
 ## Daily interest (#612)
 
 ### `loan_accrual_run`

@@ -108,6 +108,7 @@ val APPLICATION_TABLES =
         "loan_balance",
         "loan_charge",
         "loan_decision",
+        "loan_disbursement",
         "loan_document",
         "loan_insider",
         "loan_movement",

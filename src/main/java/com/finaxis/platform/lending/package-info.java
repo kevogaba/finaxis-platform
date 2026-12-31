@@ -7,9 +7,11 @@
  * the accounts a loan posts to. #608 adds the applications: what a member asks for, their files,
  * the stages that have to look at it, what each of them decides and the offer. The appraisal asks
  * {@code deposits} and {@code shares} what the member has. #609 adds the loan itself: its schedule,
- * what is owed on it and every movement of that, each posted with it. The base package is what
- * other modules may use: {@code iam} implements {@code LendingPermissionGuard} and {@code
- * lifecycle} implements {@code LendingTenantLookup} there, and this module depends on neither.
+ * what is owed on it and every movement of that, each posted with it. #610 pays it out: the member
+ * accepts the offer, and a person who approved nothing of it sends the money to savings, through
+ * {@code deposits}, or to a payout. The base package is what other modules may use: {@code iam}
+ * implements {@code LendingPermissionGuard} and {@code lifecycle} implements {@code
+ * LendingTenantLookup} there, and this module depends on neither.
  *
  * <p>BIAN: Consumer Loan (adapted), Loan (adapted). See
  * docs/architecture/bian-service-landscape.md.

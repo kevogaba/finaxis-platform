@@ -209,7 +209,7 @@ the request or the receipt that caused it.
 Each event of `DepositPostingEvent` states one amount as the fact `DEPOSIT`. An event that may
 arrive in an account of another branch states two, each in its own branch: `DEPOSIT_OUT`, which the
 rule debits, and `DEPOSIT_IN`, which it credits. Those events are `SAVINGS_TRANSFER`,
-`SAVINGS_TO_BOSA`, `BOSA_INTEREST_TO_SAVINGS` and `DIVIDEND_TO_SAVINGS`.
+`SAVINGS_TO_BOSA`, `BOSA_INTEREST_TO_SAVINGS`, `DIVIDEND_TO_SAVINGS` and `LOAN_TO_SAVINGS` (#610).
 
 ### `deposit_contribution_plan`
 

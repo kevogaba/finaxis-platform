@@ -136,7 +136,7 @@ class LoanAccountApiIntegrationTests
 
             assertEquals(listOf(here.id), list(at, reader))
             read(at, reader, "?branch_id=${at.tenant.branch}").expect(403)
-            listOf("", "/schedule", "/movements").forEach { path ->
+            listOf("", "/schedule", "/movements", "/disbursements").forEach { path ->
                 read(at, reader, "/${here.id}$path").expect(200)
                 read(at, reader, "/${elsewhere.id}$path").expect(403)
                 read(at, reader, "/${uuidV7()}$path").expect(403)

@@ -758,7 +758,20 @@ debt it changes; the signs each type may have are `LoanMovements`' and a CHECK. 
 journal although it may pay no fee: **a fact of zero gives no line** (`PostingRulePolicy`), for any
 module, and stays part of the fingerprint. `LoanPrincipalProof` and `LoanInterestProof` prove their
 control accounts and `LoanFeesProof` (a `ModuleLedgerProof`) the fees and penalties
-(`docs/operations/sql/loan-positions.sql`). Nothing pays a loan out yet (#610).
+(`docs/operations/sql/loan-positions.sql`).
+#610 built the acceptance and the payout (`V142`): `POST /api/v1/loan-applications/{id}/acceptance`
+(`LoanAcceptanceService`, `loan_application.capture` at the home branch; the signed agreement, and
+for a group or company who signed, checked against the mandate) and `POST .../{id}/payouts`
+(`LoanPayoutService`, `loan.disburse`, `SERIALIZABLE`): **whoever decided, captured or has an
+interest in a loan never pays it out, and no setting changes it**. One route pays a loan whole or a
+part of it: the first payout opens the loan and appraises again, and takes the charges, once, on
+the approved amount; a later one makes a new schedule for the instalments left (`LoanSchedules`).
+It goes to savings through the port `SavingsCredits` (`deposits`' base package, `MANDATORY`; also
+how a dividend gets there) or to a payout, never as cash. `LoanPayoutReturns` is the
+`PayoutSource`: a payout that never arrived is reversed whole, and the application is `ACCEPTED`
+again when nothing else of the loan stands. **No other movement of a loan uses the reference prefix
+`payout:`.** `GET /api/v1/loans/{id}/disbursements` lists them. No interest is worked out yet
+(#612).
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2545,6 +2558,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   each type are a CHECK) and `loan_balance` (what is owed and how late it is). The application role
   holds `SELECT, INSERT` on all four, a column-level `UPDATE` of how far a loan is and of its
   running schedule, and `UPDATE` on the balance; a schedule line and a movement are append-only.
+- `V142__loan_disbursements.sql` — **one table, no permission, no trigger** (#610, ADR 0069 N13):
+  `loan_disbursement`, one payout of a loan (`PAID` or `RETURNED`), what was held back from it and
+  the one way it went: a savings account or a payout. The application role holds `SELECT, INSERT`
+  and a column-level `UPDATE` of the status, the day it came back and the stamps.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2697,6 +2714,7 @@ permissions).
 `V139` is the loan products and their versioned terms (three tables, three permissions).
 `V140` is the loan applications, their route, decisions and files (five tables, one permission).
 `V141` is the loan accounts, their schedules, movements and balances (four tables).
+`V142` is the payouts of loans (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

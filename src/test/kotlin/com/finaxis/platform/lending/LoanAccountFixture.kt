@@ -179,7 +179,7 @@ internal class LoanAccountFixture(
         ) { withRequestContext { block() } }
 
     /** The fiscal periods from the last month to three months on, open, and the counter. */
-    private fun openBooks(tenant: Tenant) {
+    fun openBooks(tenant: Tenant) {
         val today = tenant.today
         val now = OffsetDateTime.now()
         val year =
