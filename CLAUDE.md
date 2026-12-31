@@ -711,7 +711,7 @@ deciding stage, an insider's loan the board, and the committee where the pack's
 switch (`LendingApprovalSwitches`). `LendingDecisions` is the one judge of who may decide. The ports
 `LendingPermissionGuard` (`iam`) and `LendingTenantLookup` (`lifecycle`) are in its base package; a
 `LendingActor` is built by `LendingCaller` only, and an audit row by `LendingAuditCommands` only.
-`AuthorityOperationClass.LOAN_APPROVE` has no adopter until #610.
+`AuthorityOperationClass.LOAN_APPROVE` has no adopter until the stage decisions of #608.
 #605 built the loan products (`V139`; `/api/v1/tenant/loan-products` and `-product-versions`;
 `LoanProductService`, `LoanProductVersionService`): a product is a code and a name, and its versions
 state everything a loan does, never edited once proposed. `LoanTermsRules` judges the terms alone,
@@ -727,6 +727,18 @@ instalments, from periods (`DueDates`), a day count (`partOfYear`, exact fractio
 always with `BigDecimal`; `LoanQuotes` adds the charges and `EffectiveRate` the yearly cost. `GET
 .../loan-product-versions/{id}/quote` (`LoanQuoteService`, `loan_product.view`) is the calculator and
 stores nothing. **A later schedule calls `LoanSchedule`, never a formula of its own.**
+#608a built the applications up to their review (`V140`; `/api/v1/loan-applications`;
+`LoanApplicationService`, `LoanSubmissionService`, `LoanDocumentService`,
+`LoanApplicationQueryService`): an officer writes a draft down, and only they change it and its
+files; submitting or withdrawing it is anybody's who holds `loan_application.capture` at the
+member's home branch. Submission asks what the pack's `loan_application_required_fields` names,
+checks the member's standing, dates the decision (`loan_decision_days`; both keys are in no pack
+version) and stores the route (`LoanRoutePlanner`: the product's stages, then the policy's for the
+amount and the flags), a new round each time. The applicant's finances are an envelope; they and the
+files need `loan_finances.view`, or the captor's own draft, and each reading is audited.
+**`LoanApplicationStateChange` is the one write path of `loan_application.status`; it checks no
+permission**, so that a member's own application (#911) can use it later. #608b adds the decisions
+and the offer.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2495,6 +2507,17 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `47000000-…-018`), `.propose` (`MEDIUM`, `…019`) and `.approve` (`HIGH`, `…020`), `TENANT` scope,
   held by the administrators only. The catalogue is now 236 codes, 235 `ACTIVE`.
   `LoanProductPermissionMigrationTests` re-runs the permission section.
+- `V140__loan_applications.sql` — **five tables, one permission, no trigger** (#608, ADR 0069 N3 to
+  N5): `loan_application` (origin `STAFF` and kind `NEW` only so far; the finances and the
+  appraisal's figures are envelopes, a `TenantCiphertextSource`; what each state needs are CHECKs),
+  `loan_application_stage` (the route, one row for each stage of a round; one `OPEN` at a time),
+  `loan_decision` (append-only, once for each person and stage), `loan_document` and the append-only
+  transition log. The application role holds `SELECT, INSERT` on all five and a column-level
+  `UPDATE` that reaches no number, origin, kind, member, branch or captor, only a decision's
+  `reason`, which erasure overwrites, and nothing of the log. `loan_application.capture` (`MEDIUM`,
+  `47000000-…-021`, requires `loan.view` and `member.view`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 237 codes, 236 `ACTIVE`.
+  `LoanApplicationPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2645,6 +2668,7 @@ permissions).
 `V137` is the size of a data file and of a payout batch (two CHECKs).
 `V138` is the approval policies, insider register and core capital (four tables, 17 permissions).
 `V139` is the loan products and their versioned terms (three tables, three permissions).
+`V140` is the loan applications, their route, decisions and files (five tables, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -15,6 +15,8 @@ class MemberRegisterReader(
         memberId: UUID,
     ): RegisteredMember? =
         members.findSummary(organisationId, memberId, visibleBranchIds = null)?.let { member ->
-            member.memberNumber?.let { RegisteredMember(it, member.homeBranchId) }
+            member.memberNumber?.let {
+                RegisteredMember(it, member.homeBranchId, erased = member.erasedAt != null)
+            }
         }
 }

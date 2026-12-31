@@ -393,6 +393,15 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.deposits.adapter.outbound.persistence" +
                     ".DepositAccountCiphertextSource",
+                // A loan application's finances: sealed and opened by its store, exported and
+                // erased with the member's data; the routes are probed (#608).
+                "com.finaxis.platform.lending.adapter.outbound.persistence" +
+                    ".JooqLoanApplicationStore",
+                "com.finaxis.platform.lending.adapter.outbound.persistence" +
+                    ".JooqLoanApplicationPersonalData",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.lending.adapter.outbound.persistence" +
+                    ".LoanApplicationCiphertextSource",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",

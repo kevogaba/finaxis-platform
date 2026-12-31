@@ -39,7 +39,7 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 236 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 237 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
@@ -159,7 +159,8 @@ class PermissionCatalogueMetadataTests(
                 "second view of each account-mapping mutation, and the second view of each " +
                 "opening-balance mutation that needs one (V71) and of each appropriation " +
                 "mutation (V74), of each member-payout-account mutation (V116) of " +
-                "receipt.record (V117) and of the maintain mutation of each deposit family (V127)",
+                "receipt.record (V117), of the maintain mutation of each deposit family (V127) " +
+                "and of loan_application.capture (V140)",
         )
     }
 
@@ -288,13 +289,13 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 236
+        const val CATALOGUE_SIZE = 237
         const val VIEW_COUNT = 55
         const val CONTEXT_COUNT = 3
-        const val EXTRA_VIEW_COUNT = 18
-        const val MUTATION_COUNT = 178
+        const val EXTRA_VIEW_COUNT = 19
+        const val MUTATION_COUNT = 179
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 210
+        const val TENANT_SCOPE_COUNT = 211
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -452,6 +453,7 @@ class PermissionCatalogueMetadataTests(
                 "loan_insider.approve" to setOf("loan_insider.view"),
                 "core_capital.propose" to setOf("core_capital.view"),
                 "core_capital.approve" to setOf("core_capital.view"),
+                "loan_application.capture" to setOf("loan.view", "member.view"),
                 "loan.appraise" to setOf("loan.view", "loan_finances.view"),
                 "loan.recommend" to setOf("loan.view"),
                 "loan.approve" to setOf("loan.view"),

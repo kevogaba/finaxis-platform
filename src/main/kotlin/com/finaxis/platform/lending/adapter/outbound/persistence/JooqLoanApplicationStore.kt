@@ -1,0 +1,277 @@
+package com.finaxis.platform.lending.adapter.outbound.persistence
+
+import com.finaxis.platform.common.datakeys.TenantDataCipher
+import com.finaxis.platform.common.datakeys.decryptText
+import com.finaxis.platform.common.datakeys.encryptText
+import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.persistence.ReferenceSequences
+import com.finaxis.platform.jooq.tables.records.LoanApplicationRecord
+import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION
+import com.finaxis.platform.lending.application.LendingPage
+import com.finaxis.platform.lending.application.applications.LoanApplication
+import com.finaxis.platform.lending.application.applications.LoanApplicationFilter
+import com.finaxis.platform.lending.application.applications.LoanApplicationStore
+import com.finaxis.platform.lending.application.applications.LoanSubmission
+import com.finaxis.platform.lending.application.applications.NewLoanApplication
+import com.finaxis.platform.lending.domain.ApplicantFinances
+import com.finaxis.platform.lending.domain.LoanApplicationKind
+import com.finaxis.platform.lending.domain.LoanApplicationOrigin
+import com.finaxis.platform.lending.domain.LoanApplicationStatus
+import com.finaxis.platform.lending.domain.LoanFlag
+import com.finaxis.platform.lending.domain.LoanRequest
+import org.jooq.Condition
+import org.jooq.DSLContext
+import org.jooq.UpdateSetMoreStep
+import org.jooq.impl.DSL
+import org.springframework.stereotype.Component
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+
+/** `loan_application` (`V140`), always within one tenant. */
+@Component
+class JooqLoanApplicationStore(
+    private val dsl: DSLContext,
+    private val cipher: TenantDataCipher,
+) : LoanApplicationStore {
+    override fun insert(
+        new: NewLoanApplication,
+        capturedBy: UUID,
+    ): LoanApplication {
+        // The id names the row in the cipher's context, so it is needed before the insert.
+        val id = uuidV7()
+        val now = DSL.currentOffsetDateTime()
+        val number =
+            ReferenceSequences.next(
+                dsl,
+                new.organisationId,
+                SEQUENCE,
+                OffsetDateTime.now(ZoneOffset.UTC),
+            )
+        val row =
+            dsl
+                .insertInto(LOAN_APPLICATION)
+                .set(answers(new.request))
+                .set(LOAN_APPLICATION.ID, id)
+                .set(LOAN_APPLICATION.ORGANISATION_ID, new.organisationId)
+                .set(LOAN_APPLICATION.APPLICATION_NUMBER, number)
+                .set(LOAN_APPLICATION.ORIGIN, LoanApplicationOrigin.STAFF.name)
+                .set(LOAN_APPLICATION.KIND, LoanApplicationKind.NEW.name)
+                .set(LOAN_APPLICATION.MEMBER_ID, new.memberId)
+                .set(LOAN_APPLICATION.BRANCH_ID, new.branchId)
+                .set(LOAN_APPLICATION.CAPTURED_BY, capturedBy)
+                .set(LOAN_APPLICATION.LOAN_PRODUCT_VERSION_ID, new.productVersionId)
+                .set(
+                    LOAN_APPLICATION.FINANCES_ENC,
+                    new.finances?.let { sealed(new.organisationId, id, it) },
+                ).set(LOAN_APPLICATION.STATUS, LoanApplicationStatus.DRAFT.name)
+                .set(LOAN_APPLICATION.CREATED_AT, now)
+                .set(LOAN_APPLICATION.CREATED_BY, capturedBy)
+                .set(LOAN_APPLICATION.UPDATED_AT, now)
+                .set(LOAN_APPLICATION.UPDATED_BY, capturedBy)
+                .returning()
+                .fetchSingle()
+        return toApplication(row, dsl.currencyOf(new.organisationId))
+    }
+
+    override fun find(
+        organisationId: UUID,
+        id: UUID,
+        forUpdate: Boolean,
+    ): LoanApplication? {
+        val select =
+            dsl
+                .selectFrom(LOAN_APPLICATION)
+                .where(LOAN_APPLICATION.ORGANISATION_ID.eq(organisationId))
+                .and(LOAN_APPLICATION.ID.eq(id))
+        return (if (forUpdate) select.forUpdate() else select)
+            .fetchOne()
+            ?.let { toApplication(it, dsl.currencyOf(organisationId)) }
+    }
+
+    override fun finances(application: LoanApplication): ApplicantFinances =
+        dsl
+            .select(LOAN_APPLICATION.FINANCES_ENC)
+            .from(LOAN_APPLICATION)
+            .where(theOne(application))
+            .fetchSingle()
+            .value1()
+            ?.let {
+                ApplicantFinancesJson.decode(
+                    cipher.decryptText(
+                        application.organisationId,
+                        financesContext(application.id),
+                        it,
+                    ),
+                )
+            } ?: ApplicantFinances()
+
+    override fun amend(
+        application: LoanApplication,
+        request: LoanRequest,
+        finances: ApplicantFinances?,
+        actorId: UUID,
+    ): LoanApplication {
+        val said = updateBy(actorId).set(answers(request))
+        val update =
+            if (finances == null) {
+                said
+            } else {
+                said.set(
+                    LOAN_APPLICATION.FINANCES_ENC,
+                    sealed(application.organisationId, application.id, finances),
+                )
+            }
+        return written(update, application)
+    }
+
+    override fun touch(
+        application: LoanApplication,
+        actorId: UUID,
+    ): LoanApplication = written(updateBy(actorId), application)
+
+    override fun changeStatus(
+        before: LoanApplication,
+        desired: LoanApplication,
+        actorId: UUID,
+    ): LoanApplication =
+        written(
+            updateBy(actorId)
+                .set(LOAN_APPLICATION.STATUS, desired.status.name)
+                .set(LOAN_APPLICATION.LOAN_PRODUCT_VERSION_ID, desired.productVersionId)
+                .set(LOAN_APPLICATION.ROUND, desired.round.toShort())
+                .set(LOAN_APPLICATION.FLAGS, flagNames(desired.flags))
+                .set(LOAN_APPLICATION.SUBMITTED_BY, desired.submission?.submittedBy)
+                .set(LOAN_APPLICATION.SUBMITTED_ON, desired.submission?.submittedOn)
+                .set(LOAN_APPLICATION.DECIDE_BY, desired.submission?.decideBy)
+                .set(LOAN_APPLICATION.APPROVAL_POLICY_ID, desired.submission?.approvalPolicyId)
+                .set(LOAN_APPLICATION.STATUS_REASON, desired.statusReason),
+            before,
+        )
+
+    override fun list(
+        organisationId: UUID,
+        filter: LoanApplicationFilter,
+        branches: Set<UUID>?,
+        page: Int,
+        size: Int,
+    ): LendingPage<LoanApplication> {
+        val shown =
+            DSL.and(
+                listOfNotNull(
+                    LOAN_APPLICATION.ORGANISATION_ID.eq(organisationId),
+                    branches?.let(LOAN_APPLICATION.BRANCH_ID::`in`),
+                    filter.status?.let { LOAN_APPLICATION.STATUS.eq(it.name) },
+                    filter.memberId?.let(LOAN_APPLICATION.MEMBER_ID::eq),
+                    filter.branchId?.let(LOAN_APPLICATION.BRANCH_ID::eq),
+                    filter.overdueOn?.let {
+                        LOAN_APPLICATION.STATUS
+                            .`in`(UNDECIDED)
+                            .and(LOAN_APPLICATION.DECIDE_BY.lt(it))
+                    },
+                ),
+            )
+        val currency = dsl.currencyOf(organisationId)
+        return LendingPage(
+            items =
+                dsl
+                    .selectFrom(LOAN_APPLICATION)
+                    .where(shown)
+                    .orderBy(LOAN_APPLICATION.APPLICATION_NUMBER.desc())
+                    .limit(size)
+                    .offset(page.toLong() * size)
+                    .fetch { toApplication(it, currency) },
+            totalItems = dsl.fetchCount(LOAN_APPLICATION, shown).toLong(),
+        )
+    }
+
+    private fun sealed(
+        organisationId: UUID,
+        id: UUID,
+        finances: ApplicantFinances,
+    ): String =
+        cipher.encryptText(
+            organisationId,
+            financesContext(id),
+            ApplicantFinancesJson.encode(finances),
+        )
+
+    private fun answers(request: LoanRequest) =
+        mapOf(
+            LOAN_APPLICATION.REQUESTED_AMOUNT to request.amount,
+            LOAN_APPLICATION.INSTALMENTS to request.instalments.toShort(),
+            LOAN_APPLICATION.PURPOSE to request.purpose,
+            LOAN_APPLICATION.ECONOMIC_SECTOR to request.economicSector,
+            LOAN_APPLICATION.INSIDER_DECLARED to request.insiderDeclared,
+            LOAN_APPLICATION.CREDIT_CONSENT to request.creditConsent,
+        )
+
+    private fun updateBy(actorId: UUID): UpdateSetMoreStep<LoanApplicationRecord> =
+        dsl
+            .update(LOAN_APPLICATION)
+            .set(LOAN_APPLICATION.UPDATED_AT, DSL.currentOffsetDateTime())
+            .set(LOAN_APPLICATION.UPDATED_BY, actorId)
+            .set(LOAN_APPLICATION.ROW_VERSION, LOAN_APPLICATION.ROW_VERSION.plus(1))
+
+    /** Writes [update] to a row that the caller holds locked. */
+    private fun written(
+        update: UpdateSetMoreStep<LoanApplicationRecord>,
+        application: LoanApplication,
+    ): LoanApplication =
+        toApplication(
+            update.where(theOne(application)).returning().fetchSingle(),
+            application.currencyCode,
+        )
+
+    private fun theOne(application: LoanApplication): Condition =
+        LOAN_APPLICATION.ORGANISATION_ID
+            .eq(application.organisationId)
+            .and(LOAN_APPLICATION.ID.eq(application.id))
+
+    private fun flagNames(flags: Set<LoanFlag>): Array<String?> =
+        flags.sorted().map { it.name }.toTypedArray()
+
+    private fun toApplication(
+        row: LoanApplicationRecord,
+        currencyCode: String,
+    ) = LoanApplication(
+        id = checkNotNull(row.id),
+        organisationId = checkNotNull(row.organisationId),
+        number = checkNotNull(row.applicationNumber),
+        memberId = checkNotNull(row.memberId),
+        branchId = checkNotNull(row.branchId),
+        capturedBy = row.capturedBy,
+        productVersionId = checkNotNull(row.loanProductVersionId),
+        currencyCode = currencyCode,
+        request =
+            LoanRequest(
+                amount = checkNotNull(row.requestedAmount),
+                instalments = checkNotNull(row.instalments).toInt(),
+                purpose = row.purpose,
+                economicSector = row.economicSector,
+                insiderDeclared = row.insiderDeclared,
+                creditConsent = row.creditConsent,
+            ),
+        status = LoanApplicationStatus.valueOf(checkNotNull(row.status)),
+        round = checkNotNull(row.round).toInt(),
+        flags = checkNotNull(row.flags).map { LoanFlag.valueOf(checkNotNull(it)) }.toSet(),
+        submission =
+            row.submittedBy?.let {
+                LoanSubmission(
+                    submittedBy = it,
+                    submittedOn = checkNotNull(row.submittedOn),
+                    decideBy = checkNotNull(row.decideBy),
+                    approvalPolicyId = checkNotNull(row.approvalPolicyId),
+                )
+            },
+        statusReason = row.statusReason,
+        createdAt = checkNotNull(row.createdAt).toInstant(),
+        rowVersion = checkNotNull(row.rowVersion),
+    )
+
+    private companion object {
+        const val SEQUENCE = "LOAN_APPLICATION"
+        val UNDECIDED =
+            listOf(LoanApplicationStatus.SUBMITTED.name, LoanApplicationStatus.IN_REVIEW.name)
+    }
+}

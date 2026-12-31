@@ -242,7 +242,7 @@ STD, TENANT.
 | `requested_amount` | Money | no | `> 0` |
 | `approved_amount` | Money | yes | `> 0`; what the stages have agreed to so far |
 | `instalments` | `SMALLINT` | no | `> 0` |
-| `purpose`, `economic_sector` | `TEXT` | yes | 1-500; a code of the pack's list |
+| `purpose`, `economic_sector` | `TEXT` | yes | 1-500; a code of the society's own, 1-60 capitals |
 | `insider_declared`, `credit_consent` | `BOOLEAN` | yes | The applicant's own answers; required at submission |
 | `finances_enc` | Envelope | yes | Marital status, dependants, income, deductions, expenses, assets, other loans |
 | `flags` | `TEXT[]` | no | As a policy's; worked out at submission and appraisal |
@@ -563,7 +563,7 @@ application's branch.
 | `AuthorityOperationClass` | `LOAN_APPROVE`; `LOAN_WAIVE` (code only) | #606; #614 |
 | `AccountRole` | `INSURANCE_PAYABLE` (code only) | #605 |
 | Posting rules | A fact stated as zero gives no line (code only) | #609 |
-| `reference_sequence` | The counter `LOAN_APPLICATION` for every organisation (rows) | #608 |
+| `reference_sequence` | The counter `LOAN_APPLICATION`, which its first use creates (no rows) | #608 |
 | `deposits`' base package | The port `SavingsCredits` and its event `LOAN_TO_SAVINGS` (code only) | #610 |
 | `BylawParameterKey`, `RegulatoryParameterCatalog`, `TenantSettingCatalog` | The keys and switches of ADR 0069 (code only) | as listed there |
 | `notification_template` | Default messages (rows) | #617 |

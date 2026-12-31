@@ -341,6 +341,8 @@ internal object RegulatoryPackSeedV1 {
                 "loan_product_needs_authority",
                 "delinquent_interest_capped",
                 "loan_delinquent_after_days",
+                "loan_application_required_fields",
+                "loan_decision_days",
             ).map {
                 OmittedKey(
                     key = it,

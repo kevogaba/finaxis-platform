@@ -1,6 +1,6 @@
 package com.finaxis.platform.lending.domain
 
-/** The permission codes of the module that code checks (`V138`, `V139`). */
+/** The permission codes of the module that code checks (`V138` to `V140`). */
 object LendingPermissions {
     /** Read the approval policies and their versions. */
     const val POLICY_VIEW = "loan_policy.view"
@@ -38,6 +38,15 @@ object LendingPermissions {
     /** Approve or reject terms another person proposed. */
     const val PRODUCT_APPROVE = "loan_product.approve"
 
+    /** Read applications and loans. */
+    const val LOAN_VIEW = "loan.view"
+
+    /** Read what applicants said of their money, and open their files. */
+    const val LOAN_FINANCES_VIEW = "loan_finances.view"
+
+    /** Write applications down, hand them in and take them back. */
+    const val APPLICATION_CAPTURE = "loan_application.capture"
+
     /** Recommend an application at a `RECOMMENDATION` stage. */
     const val LOAN_RECOMMEND = "loan.recommend"
 
@@ -50,6 +59,6 @@ object LendingPermissions {
     /** Decide on an application at a `BOARD` stage. */
     const val LOAN_BOARD_APPROVE = "loan.board_approve"
 
-    /** Hold and release a loan's payout (#612). */
+    /** Hold and release a loan's payout (#610). */
     const val LOAN_DISBURSE = "loan.disburse"
 }

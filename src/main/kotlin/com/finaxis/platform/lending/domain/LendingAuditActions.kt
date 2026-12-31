@@ -61,4 +61,28 @@ object LendingAuditActions {
 
     /** Terms were withdrawn, or a withdrawal was refused. */
     const val PRODUCT_WITHDRAW = "loan_product.withdraw"
+
+    /** An application was written down. */
+    const val APPLICATION_START = "loan_application.start"
+
+    /** A draft was changed. */
+    const val APPLICATION_AMEND = "loan_application.amend"
+
+    /** An application was handed in, or handing it in was refused. */
+    const val APPLICATION_SUBMIT = "loan_application.submit"
+
+    /** An application was taken back. */
+    const val APPLICATION_WITHDRAW = "loan_application.withdraw"
+
+    /** A file was added to an application. */
+    const val DOCUMENT_ADD = "loan_document.add"
+
+    /** A file was taken off a draft. */
+    const val DOCUMENT_REMOVE = "loan_document.remove"
+
+    /** A file was opened. */
+    const val DOCUMENT_VIEW = "loan_document.view"
+
+    /** What an applicant said of their money was read. */
+    const val FINANCES_VIEW = "loan_finances.view"
 }

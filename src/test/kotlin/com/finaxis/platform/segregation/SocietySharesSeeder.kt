@@ -6,6 +6,7 @@ import com.finaxis.platform.deposits.application.query.DepositActor
 import com.finaxis.platform.deposits.application.unclaimed.UnclaimedCaseService
 import com.finaxis.platform.jooq.tables.references.BYLAW_PARAMETER
 import com.finaxis.platform.jooq.tables.references.BYLAW_POLICY_VERSION
+import com.finaxis.platform.lending.application.applications.LoanDocumentService
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.shares.application.dividend.DividendApprovalService
 import com.finaxis.platform.shares.application.query.ShareActor
@@ -21,6 +22,7 @@ internal class SocietySharesSeeder(
     private val dividends: DividendApprovalService,
     private val interest: InterestPaymentService,
     private val unclaimed: UnclaimedCaseService,
+    private val loanDocuments: LoanDocumentService,
     private val businessDates: MemberBusinessDateLookup,
 ) {
     /** A share product of the tenant, and an account of it with a movement and a reversal. */
@@ -82,7 +84,7 @@ internal class SocietySharesSeeder(
             depositAccounts.getValue(ResourceKind.UNCLAIMED_CASE),
         )
         return products + deposits + depositAccounts + shares +
-            LendingResourceSeeder(dsl).seed(holder) +
+            LendingResourceSeeder(dsl, loanDocuments).seed(holder) +
             mapOf(
                 ResourceKind.DECEASED_SHARE_ACCOUNT to deceased,
                 ResourceKind.DIVIDEND_DECLARATION to dividend,

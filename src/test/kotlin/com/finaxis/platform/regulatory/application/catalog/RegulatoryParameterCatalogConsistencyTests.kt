@@ -55,7 +55,7 @@ class RegulatoryParameterCatalogConsistencyTests {
 
     @Test
     fun `the catalogue has the forty keys of the ERD's table`() {
-        assertEquals(60, erdRows().size)
+        assertEquals(62, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -146,6 +146,8 @@ class RegulatoryParameterCatalogConsistencyTests {
             RegulatoryParameterCatalog.LOAN_PRODUCT_NEEDS_AUTHORITY,
             RegulatoryParameterCatalog.DELINQUENT_INTEREST_CAPPED,
             RegulatoryParameterCatalog.LOAN_DELINQUENT_AFTER_DAYS,
+            RegulatoryParameterCatalog.LOAN_APPLICATION_REQUIRED_FIELDS,
+            RegulatoryParameterCatalog.LOAN_DECISION_DAYS,
         ).forEach {
             assertEquals(
                 setOf(CitationForm.INSTRUMENT, CitationForm.DECISION),
@@ -209,6 +211,8 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.LOAN_PRODUCT_NEEDS_AUTHORITY to "E6",
                 RegulatoryParameterCatalog.DELINQUENT_INTEREST_CAPPED to "E6",
                 RegulatoryParameterCatalog.LOAN_DELINQUENT_AFTER_DAYS to "E6",
+                RegulatoryParameterCatalog.LOAN_APPLICATION_REQUIRED_FIELDS to "E6",
+                RegulatoryParameterCatalog.LOAN_DECISION_DAYS to "E6",
             ),
             later,
         )

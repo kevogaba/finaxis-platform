@@ -15,4 +15,21 @@ interface LendingPermissionGuard {
         organisationId: UUID,
         permissionCode: String,
     )
+
+    /** The branches where [actorId] holds the view [permissionCode]; refuses a holder of none. */
+    fun branchVisibility(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ): LendingBranchVisibility
+
+    /**
+     * The branches where [actorId] holds the mutation [permissionCode] and its views; refuses a
+     * holder of none, naming the code.
+     */
+    fun mutationBranchVisibility(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ): LendingBranchVisibility
 }

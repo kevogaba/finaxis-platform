@@ -134,6 +134,8 @@ internal class LendingFixture(
                 "loan_product_needs_authority" to "false",
                 "delinquent_interest_capped" to "true",
                 "loan_delinquent_after_days" to "30",
+                "loan_application_required_fields" to """["PURPOSE","INCOME"]""",
+                "loan_decision_days" to "14",
             )
         private val LOAN_KEYS = LAW.keys + COMMITTEE_KEY
         private const val CITATION = "Act 1 of 2093, s 1"

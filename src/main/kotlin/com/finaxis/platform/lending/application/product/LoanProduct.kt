@@ -112,6 +112,13 @@ interface LoanProductVersionStore {
         forUpdate: Boolean,
     ): LoanProductVersion?
 
+    /** The version of a product that applies on [date], open or already superseded. */
+    fun inForce(
+        organisationId: UUID,
+        productId: UUID,
+        date: LocalDate,
+    ): LoanProductVersion?
+
     /** Moves a `PENDING` version to [to]; false when it was not pending. */
     fun decide(
         version: LoanProductVersion,

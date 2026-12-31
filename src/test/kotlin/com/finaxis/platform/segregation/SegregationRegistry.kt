@@ -204,6 +204,12 @@ enum class ResourceKind {
     /** The PENDING entry of [CHANGED_MEMBER] in the insider register (#606). */
     LOAN_INSIDER,
 
+    /** The draft of a loan application of [CHANGED_MEMBER] (#608). */
+    LOAN_APPLICATION,
+
+    /** A file of [LOAN_APPLICATION] (#608). */
+    LOAN_DOCUMENT,
+
     /** A PENDING core capital figure (#606). */
     CORE_CAPITAL_FIGURE,
 
@@ -468,6 +474,8 @@ object SegregationRegistry {
             "{loan_product_id}" to resource(ResourceKind.LOAN_PRODUCT),
             "{loan_product_version_id}" to resource(ResourceKind.LOAN_PRODUCT_VERSION),
             "{loan_insider_id}" to resource(ResourceKind.LOAN_INSIDER),
+            "{loan_application_id}" to resource(ResourceKind.LOAN_APPLICATION),
+            "{loan_document_id}" to resource(ResourceKind.LOAN_DOCUMENT),
             "{core_capital_figure_id}" to resource(ResourceKind.CORE_CAPITAL_FIGURE),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
@@ -559,6 +567,8 @@ object SegregationRegistry {
                 ResourceKind.CHANGED_MEMBER,
             // And the seeded entry of the insider register (#606).
             "GET /api/{version}/loan-insiders|member_id" to ResourceKind.CHANGED_MEMBER,
+            // And the seeded loan application (#608).
+            "GET /api/{version}/loan-applications|member_id" to ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/deposits/bosa-contribution-arrears|cursor" to
@@ -651,6 +661,9 @@ object SegregationRegistry {
                 RawBodySample("application/octet-stream", "probe"),
             "POST /api/{version}/checkoff-remittances" to
                 RawBodySample("application/octet-stream", "probe"),
+            "POST /api/{version}/loan-applications/{loan_application_id}" +
+                "/documents/{document_type}" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
         )
 
     /**
@@ -889,6 +902,12 @@ object SegregationRegistry {
      */
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
+            "loan_application_stage" to
+                "written by a submission; the seeder's application is a draft",
+            "loan_application_transition_log" to
+                "written by a submission; the seeder's application is a draft",
+            "loan_decision" to
+                "written at a stage of a review; the seeder's application is a draft",
             "member_transition_log" to
                 "written by the member lifecycle; the seeder creates members directly",
             "member_transition_reason" to

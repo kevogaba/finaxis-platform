@@ -43,6 +43,13 @@ internal object RoutePathKinds {
                 resource(ResourceKind.CHANGED_MEMBER),
             "POST /api/{version}/members/{member_id}/held-money/payouts|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
+            // A loan takes files of its own kinds (#608).
+            "POST /api/{version}/loan-applications/{loan_application_id}" +
+                "/documents/{document_type}|{document_type}" to
+                PathKind.NotAnId(
+                    "a document type is a catalogue name, not an id",
+                    "loan_document_type",
+                ),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),

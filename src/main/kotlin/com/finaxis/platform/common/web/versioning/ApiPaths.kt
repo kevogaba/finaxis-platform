@@ -203,6 +203,9 @@ object ApiPaths {
         /** The register of insiders (#606). */
         const val LOAN_INSIDERS = "/loan-insiders"
 
+        /** Applications for a loan (#608). */
+        const val LOAN_APPLICATIONS = "/loan-applications"
+
         /** The society's core capital (#606). */
         const val CORE_CAPITAL_FIGURES = "$TENANT/core-capital-figures"
 
@@ -557,6 +560,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.LOAN_INSIDERS]. */
     const val LOAN_INSIDERS = "$API_V1${Routes.LOAN_INSIDERS}"
+
+    /** Absolute URL of [Routes.LOAN_APPLICATIONS]. */
+    const val LOAN_APPLICATIONS = "$API_V1${Routes.LOAN_APPLICATIONS}"
 
     /** Absolute URL of [Routes.CORE_CAPITAL_FIGURES]. */
     const val CORE_CAPITAL_FIGURES = "$API_V1${Routes.CORE_CAPITAL_FIGURES}"

@@ -10,6 +10,7 @@ import com.finaxis.platform.regulatory.application.policy.EntityDocument
 import com.finaxis.platform.regulatory.application.policy.EntityIdentifier
 import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import com.finaxis.platform.regulatory.application.policy.IndividualDocument
+import com.finaxis.platform.regulatory.application.policy.LoanApplicationField
 import com.finaxis.platform.regulatory.application.policy.LoanSecurityRule
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.application.policy.RegulatoryMoney
@@ -45,6 +46,8 @@ internal class PolicySnapshotDecoder {
                 { enumSet<EntityDocument>(it) },
             RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to
                 { enumSet<EntityIdentifier>(it) },
+            RegulatoryParameterCatalog.LOAN_APPLICATION_REQUIRED_FIELDS to
+                { enumSet<LoanApplicationField>(it) },
         )
 
     /** The typed values of [parameters] by key; keys the catalogue does not define are skipped. */

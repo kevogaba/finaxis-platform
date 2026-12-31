@@ -336,6 +336,18 @@ object CatalogueSamples {
                 accepted = listOf("1", "60", "365"),
                 refused = listOf("0", "366", "\"60\"", "1.5"),
             ),
+            KeySample(
+                RegulatoryParameterCatalog.LOAN_APPLICATION_REQUIRED_FIELDS,
+                OWNER_DECISION,
+                accepted = listOf("""["PURPOSE","INCOME"]""", """["OTHER_LOANS"]"""),
+                refused = listOf("""["HOBBIES"]""", "\"PURPOSE\"", "[]"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.LOAN_DECISION_DAYS,
+                OWNER_DECISION,
+                accepted = listOf("1", "7", "14"),
+                refused = listOf("0", "366", "\"14\"", "1.5"),
+            ),
             percent(
                 RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT,
                 sample = "15",
