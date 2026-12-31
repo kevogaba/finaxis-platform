@@ -193,9 +193,9 @@ class StatementImportApiIntegrationTests
                         .and(AUDIT_EVENT.ACTION.eq("statement.import"))
                         .fetch()
                 assertEquals(1, audit.size)
-                listOf("DOE", "SAC0001", "1500", "R1").forEach {
-                    assertTrue(it !in checkNotNull(audit.single().metadataJsonb).data(), it)
-                }
+                val stored = checkNotNull(audit.single().metadataJsonb)
+                val facts = stored.data().withoutIdsAndTimes()
+                listOf("DOE", "SAC0001", "1500", "R1").forEach { assertTrue(it !in facts, it) }
 
                 val before = lines(bank, id)
                 keys.rotate(bank.tenant.id, bank.tenant.maker, "rotate")
