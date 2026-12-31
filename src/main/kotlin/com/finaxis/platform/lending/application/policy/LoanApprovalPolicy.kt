@@ -76,6 +76,13 @@ interface LoanApprovalPolicyStore {
         forUpdate: Boolean,
     ): LoanApprovalPolicy?
 
+    /** The version of [code] that applies on [date], open or already superseded. */
+    fun inForce(
+        organisationId: UUID,
+        code: String,
+        date: LocalDate,
+    ): LoanApprovalPolicy?
+
     /** Moves a `PENDING` version to [to]; false when it was not pending. */
     fun decide(
         policy: LoanApprovalPolicy,

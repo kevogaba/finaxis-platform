@@ -29,6 +29,19 @@ class LoanPolicySwitch :
                 "as high severity, and SASRA expects a second person.",
     )
 
+/** The switch of the loan products. */
+@Component
+class LoanProductSwitch :
+    LendingApprovalSwitch(
+        act = LendingApprovalAct.PRODUCT,
+        key = "require_maker_checker_for_loan_products",
+        label = "Require maker-checker for loan products",
+        description =
+            "When on, the person who proposed the terms of a loan product cannot approve them. " +
+                "Turning it off lets them, if they may approve; each such approval is audited " +
+                "as high severity, and SASRA expects a second person.",
+    )
+
 /** The switch of the insider register. */
 @Component
 class LoanInsiderSwitch :

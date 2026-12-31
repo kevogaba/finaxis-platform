@@ -51,20 +51,25 @@ internal class LendingFixture(
         val today: LocalDate = BUSINESS_DATE
     }
 
-    /** A tenant bound to a pack that says [committeeRequired], or with null nothing of it. */
-    fun tenant(committeeRequired: Boolean? = false): Tenant {
+    /**
+     * A tenant bound to a pack that says [committeeRequired], or with null nothing of it, and what
+     * [law] says; its officers also hold the codes [more].
+     */
+    fun tenant(
+        committeeRequired: Boolean? = false,
+        law: Map<String, String> = emptyMap(),
+        more: List<String> = emptyList(),
+    ): Tenant {
+        val stated =
+            law + listOfNotNull(committeeRequired?.let { COMMITTEE_KEY to "$it" })
         val pack = packs.freshPack(MARKET)
         packs.approved(
             tenants.createPlatformOperator("lending-pack-maker"),
             tenants.createPlatformOperator("lending-pack-checker"),
             pack,
             FROM,
-            packs.parametersOf(pack).filterNot { it.parameterKey == COMMITTEE_KEY } +
-                listOfNotNull(
-                    committeeRequired?.let {
-                        ProposedParameter(COMMITTEE_KEY, null, "$it", CITATION)
-                    },
-                ),
+            packs.parametersOf(pack).filterNot { it.parameterKey in LOAN_KEYS } +
+                stated.map { (key, value) -> ProposedParameter(key, null, value, CITATION) },
         )
         val id = bindings.insertOrganisation(market = MARKET, status = "ACTIVE")
         bindings.insertBusinessDate(id, BUSINESS_DATE)
@@ -72,8 +77,8 @@ internal class LendingFixture(
         return Tenant(
             id = id,
             branch = members.branch(id),
-            maker = officer(id, *SET_UP),
-            checker = officer(id, *SET_UP),
+            maker = officer(id, *SET_UP, *more.toTypedArray()),
+            checker = officer(id, *SET_UP, *more.toTypedArray()),
         )
     }
 
@@ -119,6 +124,18 @@ internal class LendingFixture(
         val BUSINESS_DATE: LocalDate = LocalDate.of(2093, 6, 1)
 
         private const val COMMITTEE_KEY = "loan_committee_required"
+
+        /** What the packs of this fixture say of loans, unless a test says otherwise. */
+        val LAW: Map<String, String> =
+            mapOf(
+                "loan_max_term_months" to "60",
+                "loan_prepayment_charge_allowed" to "true",
+                "loan_security_rule" to "\"NONE\"",
+                "loan_product_needs_authority" to "false",
+                "delinquent_interest_capped" to "true",
+                "loan_delinquent_after_days" to "30",
+            )
+        private val LOAN_KEYS = LAW.keys + COMMITTEE_KEY
         private const val CITATION = "Act 1 of 2093, s 1"
         private val SET_UP =
             arrayOf(
@@ -128,6 +145,8 @@ internal class LendingFixture(
                 LendingPermissions.INSIDER_APPROVE,
                 LendingPermissions.CORE_CAPITAL_PROPOSE,
                 LendingPermissions.CORE_CAPITAL_APPROVE,
+                LendingPermissions.PRODUCT_PROPOSE,
+                LendingPermissions.PRODUCT_APPROVE,
             )
     }
 }

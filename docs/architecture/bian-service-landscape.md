@@ -370,7 +370,7 @@ offered.
 ### lending
 
 Epic #603, [ADR 0069](../adr/0069-lending.md). Partly built: approval policies, the insider register
-and core capital (#606); products and loans follow.
+and core capital (#606), and loan products (#605); loans follow.
 
 | Field | Value |
 | --- | --- |

@@ -554,6 +554,18 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.deposits.depositOffsetNoticeDays() },
                 RegulatoryParameterCatalog.LOAN_COMMITTEE_REQUIRED to
                     { s: PolicySnapshot -> s.lending.loanCommitteeRequired() },
+                RegulatoryParameterCatalog.LOAN_MAX_TERM_MONTHS to
+                    { s: PolicySnapshot -> s.lending.loanMaxTermMonths() },
+                RegulatoryParameterCatalog.LOAN_PREPAYMENT_CHARGE_ALLOWED to
+                    { s: PolicySnapshot -> s.lending.loanPrepaymentChargeAllowed() },
+                RegulatoryParameterCatalog.LOAN_SECURITY_RULE to
+                    { s: PolicySnapshot -> s.lending.loanSecurityRule() },
+                RegulatoryParameterCatalog.LOAN_PRODUCT_NEEDS_AUTHORITY to
+                    { s: PolicySnapshot -> s.lending.loanProductNeedsAuthority() },
+                RegulatoryParameterCatalog.DELINQUENT_INTEREST_CAPPED to
+                    { s: PolicySnapshot -> s.lending.delinquentInterestCapped() },
+                RegulatoryParameterCatalog.LOAN_DELINQUENT_AFTER_DAYS to
+                    { s: PolicySnapshot -> s.lending.loanDelinquentAfterDays() },
             )
     }
 }

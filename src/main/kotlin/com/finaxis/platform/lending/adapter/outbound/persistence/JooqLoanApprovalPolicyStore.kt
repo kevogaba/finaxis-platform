@@ -79,6 +79,25 @@ class JooqLoanApprovalPolicyStore(
             forUpdate,
         )
 
+    override fun inForce(
+        organisationId: UUID,
+        code: String,
+        date: LocalDate,
+    ): LoanApprovalPolicy? =
+        fetchOne(
+            organisationId,
+            DSL.and(
+                APPROVAL_POLICY.CODE.eq(code),
+                APPROVAL_POLICY.STATUS.`in`(
+                    DecisionStatus.APPROVED.name,
+                    DecisionStatus.SUPERSEDED.name,
+                ),
+                APPROVAL_POLICY.EFFECTIVE_FROM.le(date),
+                APPROVAL_POLICY.EFFECTIVE_TO.isNull.or(APPROVAL_POLICY.EFFECTIVE_TO.ge(date)),
+            ),
+            forUpdate = false,
+        )
+
     override fun decide(
         policy: LoanApprovalPolicy,
         to: DecisionStatus,

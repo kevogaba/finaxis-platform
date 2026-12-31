@@ -89,6 +89,24 @@ enum class BylawParameterKey(
 
     /** How many days before it a larger withdrawal is announced (ADR 0068 N8). */
     WITHDRAWAL_NOTICE_DAYS("withdrawal_notice_days", required = false),
+
+    /**
+     * The most a member may owe on loans, as a multiple of their non-withdrawable deposits
+     * (ADR 0069 N5): a decimal string above 0 and up to 100. Not stated is no limit of its own.
+     */
+    LOAN_DEPOSIT_MULTIPLE("loan_deposit_multiple", required = false),
+
+    /**
+     * The percent of a member's net pay that has to be left after every loan is paid
+     * (ADR 0069 N5): a decimal string above 0 and up to 100.
+     */
+    LOAN_MINIMUM_NET_PAY_PERCENT("loan_minimum_net_pay_percent", required = false),
+
+    /** The months of membership before a first loan (ADR 0069 N5): 1 to 120. */
+    LOAN_MINIMUM_MEMBERSHIP_MONTHS("loan_minimum_membership_months", required = false),
+
+    /** The share capital a member needs before a loan (ADR 0069 N5): money. */
+    LOAN_MINIMUM_SHARE_CAPITAL("loan_minimum_share_capital", required = false),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -105,6 +123,7 @@ data class BylawParameterInput(
 object BylawParameterCatalog {
     private const val MAX_AMOUNT_LENGTH = 40
     private const val MAX_INTEGER_DIGITS = 17
+    private const val MAX_RATIO_SCALE = 6
     private const val AMOUNT = "amount"
     private const val CURRENCY = "currency"
 
@@ -115,6 +134,7 @@ object BylawParameterCatalog {
             BylawParameterKey.DORMANCY_MONTHS to 1L..120L,
             BylawParameterKey.SHARE_BUILDUP_MONTHS to 0L..120L,
             BylawParameterKey.WITHDRAWAL_NOTICE_DAYS to 1L..90L,
+            BylawParameterKey.LOAN_MINIMUM_MEMBERSHIP_MONTHS to 1L..120L,
         )
 
     /** The names a key takes. */
@@ -141,6 +161,7 @@ object BylawParameterCatalog {
                 BylawParameterKey.WITHDRAWAL_NOTICE_DAYS,
             ),
         )
+    private val HUNDRED = BigDecimal(100)
     private val AMOUNT_TEXT = Regex("""\d+(\.\d+)?""")
 
     /** Validates [inputs] as a complete version, returning the canonical values by key. */
@@ -185,6 +206,7 @@ object BylawParameterCatalog {
             BylawParameterKey.DORMANCY_MONTHS,
             BylawParameterKey.SHARE_BUILDUP_MONTHS,
             BylawParameterKey.WITHDRAWAL_NOTICE_DAYS,
+            BylawParameterKey.LOAN_MINIMUM_MEMBERSHIP_MONTHS,
             -> whole(key, value, RANGES.getValue(key))
 
             BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
@@ -194,7 +216,12 @@ object BylawParameterCatalog {
             BylawParameterKey.CHEQUE_BOUNCE_FEE,
             BylawParameterKey.MINIMUM_MONTHLY_DEPOSIT,
             BylawParameterKey.WITHDRAWAL_NOTICE_ABOVE,
+            BylawParameterKey.LOAN_MINIMUM_SHARE_CAPITAL,
             -> money(key, value, currencyCode)
+
+            BylawParameterKey.LOAN_DEPOSIT_MULTIPLE,
+            BylawParameterKey.LOAN_MINIMUM_NET_PAY_PERCENT,
+            -> upToHundred(key, value)
 
             BylawParameterKey.DIVIDEND_BASIS,
             BylawParameterKey.DIVIDEND_ELIGIBILITY,
@@ -243,6 +270,21 @@ object BylawParameterCatalog {
         return linkedMapOf(AMOUNT to amount.toPlainString(), CURRENCY to currencyCode)
     }
 
+    /** A string, as an amount is, so that no reader rounds it. */
+    private fun upToHundred(
+        key: BylawParameterKey,
+        value: Any?,
+    ): String =
+        (value as? String)
+            ?.takeIf { it.length <= MAX_AMOUNT_LENGTH && AMOUNT_TEXT.matches(it) }
+            ?.let { BigDecimal(it).stripTrailingZeros() }
+            ?.takeIf { it.signum() > 0 && it <= HUNDRED && it.scale() <= MAX_RATIO_SCALE }
+            ?.toPlainString()
+            ?: refuse(
+                BylawErrors.VALUE_INVALID,
+                "${key.key} is a decimal string above 0 and up to 100, with 6 decimals at most.",
+            )
+
     private fun whole(
         key: BylawParameterKey,
         value: Any?,
@@ -263,12 +305,6 @@ object BylawParameterCatalog {
         }
         return number.toInt()
     }
-
-    private fun flag(
-        key: BylawParameterKey,
-        value: Any?,
-    ): Boolean =
-        value as? Boolean ?: refuse(BylawErrors.VALUE_INVALID, "${key.key} is true or false.")
 
     private fun oneOf(
         key: BylawParameterKey,
@@ -307,6 +343,11 @@ object BylawParameterCatalog {
         return types.sorted().map { it.name }
     }
 }
+
+private fun flag(
+    key: BylawParameterKey,
+    value: Any?,
+): Boolean = value as? Boolean ?: refuse(BylawErrors.VALUE_INVALID, "${key.key} is true or false.")
 
 private fun refuse(
     code: String,

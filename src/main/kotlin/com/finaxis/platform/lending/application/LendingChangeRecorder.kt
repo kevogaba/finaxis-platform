@@ -20,6 +20,18 @@ class LendingChangeRecorder(
     private val auditService: AuditService,
     private val recorder: ConfigurationChangeRecorder,
 ) {
+    /** By [action], [record] of [table], which nobody has to decide on, was created. */
+    fun created(
+        action: String,
+        actorId: UUID,
+        record: CreatedRecord,
+        table: String,
+        columns: Map<String, Any?>,
+    ) {
+        auditService.record(LendingAuditCommands.created(action, actorId, record))
+        write(actorId, record, table, added(columns))
+    }
+
     /** By [action], [record] of [table] was proposed with [columns]. */
     fun proposed(
         action: String,
@@ -33,9 +45,7 @@ class LendingChangeRecorder(
             actorId,
             record,
             table,
-            (columns + (STATUS to record.decision.status))
-                .filterValues { it != null }
-                .map { (column, value) -> ColumnChange.added(column, value) },
+            added(columns + (STATUS to record.decision.status)),
         )
     }
 
@@ -70,9 +80,14 @@ class LendingChangeRecorder(
         write(actorId, record, table, alsoChanged + status, approvedBy = actorId)
     }
 
+    private fun added(columns: Map<String, Any?>): List<ColumnChange> =
+        columns
+            .filterValues { it != null }
+            .map { (column, value) -> ColumnChange.added(column, value) }
+
     private fun write(
         actorId: UUID,
-        record: DecidedRecord,
+        record: CreatedRecord,
         table: String,
         columns: List<ColumnChange>,
         approvedBy: UUID? = null,

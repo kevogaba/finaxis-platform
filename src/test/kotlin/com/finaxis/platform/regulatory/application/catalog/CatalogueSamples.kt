@@ -315,6 +315,27 @@ object CatalogueSamples {
             ),
             flag(RegulatoryParameterCatalog.MEMBER_TO_MEMBER_TRANSFER_ALLOWED, OWNER_DECISION),
             flag(RegulatoryParameterCatalog.LOAN_COMMITTEE_REQUIRED, OWNER_DECISION),
+            KeySample(
+                RegulatoryParameterCatalog.LOAN_MAX_TERM_MONTHS,
+                OWNER_DECISION,
+                accepted = listOf("1", "60", "480"),
+                refused = listOf("0", "481", "\"60\"", "1.5"),
+            ),
+            flag(RegulatoryParameterCatalog.LOAN_PREPAYMENT_CHARGE_ALLOWED, OWNER_DECISION),
+            KeySample(
+                RegulatoryParameterCatalog.LOAN_SECURITY_RULE,
+                OWNER_DECISION,
+                accepted = listOf("\"NONE\"", "\"PARTIAL\"", "\"FULL\""),
+                refused = listOf("\"SOME\"", """["FULL"]""", "true"),
+            ),
+            flag(RegulatoryParameterCatalog.LOAN_PRODUCT_NEEDS_AUTHORITY, OWNER_DECISION),
+            flag(RegulatoryParameterCatalog.DELINQUENT_INTEREST_CAPPED, OWNER_DECISION),
+            KeySample(
+                RegulatoryParameterCatalog.LOAN_DELINQUENT_AFTER_DAYS,
+                OWNER_DECISION,
+                accepted = listOf("1", "60", "365"),
+                refused = listOf("0", "366", "\"60\"", "1.5"),
+            ),
             percent(
                 RegulatoryParameterCatalog.INTEREST_WITHHOLDING_TAX_PERCENT,
                 sample = "15",

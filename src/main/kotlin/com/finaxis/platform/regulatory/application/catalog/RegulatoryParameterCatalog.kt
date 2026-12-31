@@ -220,6 +220,27 @@ object RegulatoryParameterCatalog {
     /** Whether a committee has to approve every loan (ADR 0069 N2). */
     const val LOAN_COMMITTEE_REQUIRED = "loan_committee_required"
 
+    /** The longest term of a loan, in months (ADR 0069 N1). */
+    const val LOAN_MAX_TERM_MONTHS = "loan_max_term_months"
+
+    /** Whether paying a loan off early may cost the member a charge (ADR 0069 N1). */
+    const val LOAN_PREPAYMENT_CHARGE_ALLOWED = "loan_prepayment_charge_allowed"
+
+    /** How much of a loan has to be secured: `NONE`, `PARTIAL` or `FULL` (ADR 0069 N1). */
+    const val LOAN_SECURITY_RULE = "loan_security_rule"
+
+    /** Whether a loan product needs the regulator's approval (ADR 0069 N1). */
+    const val LOAN_PRODUCT_NEEDS_AUTHORITY = "loan_product_needs_authority"
+
+    /**
+     * Whether the interest on a delinquent loan is capped at what was owed when it became
+     * delinquent (ADR 0069 N7).
+     */
+    const val DELINQUENT_INTEREST_CAPPED = "delinquent_interest_capped"
+
+    /** The days in arrears after which a loan is delinquent (ADR 0069 N7). */
+    const val LOAN_DELINQUENT_AFTER_DAYS = "loan_delinquent_after_days"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

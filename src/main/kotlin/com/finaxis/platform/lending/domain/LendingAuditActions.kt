@@ -46,4 +46,19 @@ object LendingAuditActions {
 
     /** A figure was withdrawn, or a withdrawal was refused. */
     const val CORE_CAPITAL_WITHDRAW = "core_capital.withdraw"
+
+    /** A loan product was created. */
+    const val PRODUCT_CREATE = "loan_product.create"
+
+    /** Terms of a product were proposed. */
+    const val PRODUCT_PROPOSE = "loan_product.propose"
+
+    /** Terms were approved, or an approval was refused. */
+    const val PRODUCT_APPROVE = "loan_product.approve"
+
+    /** Terms were rejected, or a rejection was refused. */
+    const val PRODUCT_REJECT = "loan_product.reject"
+
+    /** Terms were withdrawn, or a withdrawal was refused. */
+    const val PRODUCT_WITHDRAW = "loan_product.withdraw"
 }

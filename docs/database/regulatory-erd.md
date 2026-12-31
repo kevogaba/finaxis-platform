@@ -1543,6 +1543,18 @@ definition byte for byte and names no figure.
   Not published yet
 - `loan_committee_required`: GAP
   Not published yet
+- `loan_max_term_months`: GAP
+  Not published yet
+- `loan_prepayment_charge_allowed`: GAP
+  Not published yet
+- `loan_security_rule`: GAP
+  Not published yet
+- `loan_product_needs_authority`: GAP
+  Not published yet
+- `delinquent_interest_capped`: GAP
+  Not published yet
+- `loan_delinquent_after_days`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1632,6 +1644,18 @@ definition byte for byte and names no figure.
   Not published yet
 - `loan_committee_required`: GAP
   Not published yet
+- `loan_max_term_months`: GAP
+  Not published yet
+- `loan_prepayment_charge_allowed`: GAP
+  Not published yet
+- `loan_security_rule`: GAP
+  Not published yet
+- `loan_product_needs_authority`: GAP
+  Not published yet
+- `delinquent_interest_capped`: GAP
+  Not published yet
+- `loan_delinquent_after_days`: GAP
+  Not published yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1720,6 +1744,18 @@ definition byte for byte and names no figure.
 - `deposit_offset_notice_days`: GAP
   Not published yet
 - `loan_committee_required`: GAP
+  Not published yet
+- `loan_max_term_months`: GAP
+  Not published yet
+- `loan_prepayment_charge_allowed`: GAP
+  Not published yet
+- `loan_security_rule`: GAP
+  Not published yet
+- `loan_product_needs_authority`: GAP
+  Not published yet
+- `delinquent_interest_capped`: GAP
+  Not published yet
+- `loan_delinquent_after_days`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
@@ -1823,6 +1859,18 @@ definition byte for byte and names no figure.
 - `deposit_offset_notice_days`: GAP
   Not published yet
 - `loan_committee_required`: GAP
+  Not published yet
+- `loan_max_term_months`: GAP
+  Not published yet
+- `loan_prepayment_charge_allowed`: GAP
+  Not published yet
+- `loan_security_rule`: GAP
+  Not published yet
+- `loan_product_needs_authority`: GAP
+  Not published yet
+- `delinquent_interest_capped`: GAP
+  Not published yet
+- `loan_delinquent_after_days`: GAP
   Not published yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
@@ -2983,6 +3031,12 @@ after those, which are E3's (#553 to #562), and the last two, which are E4's (#5
 | `deposit_refund_max_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 | `deposit_offset_notice_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 | `loan_committee_required` | `BOOLEAN` |  | GAP | GAP | GAP | GAP |
+| `loan_max_term_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
+| `loan_prepayment_charge_allowed` | `BOOLEAN` |  | GAP | GAP | GAP | GAP |
+| `loan_security_rule` | `ENUM` |  | GAP | GAP | GAP | GAP |
+| `loan_product_needs_authority` | `BOOLEAN` |  | GAP | GAP | GAP | GAP |
+| `delinquent_interest_capped` | `BOOLEAN` |  | GAP | GAP | GAP | GAP |
+| `loan_delinquent_after_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -3078,6 +3132,12 @@ is made all the same; without the second, no offset is approved. Zero days is a 
 `loan_committee_required` is #606's (ADR 0069 N2): whether the credit committee decides on every
 loan. Until a version carries it, no approval policy for loans is proposed or approved
 (`docs/operations/publish-loan-keys.md`).
+
+The six keys after it are #605's (ADR 0069 N1, N7): the longest term of a loan, whether paying one
+off early may cost a charge, how much of a loan has to be secured (`NONE`, `PARTIAL` or `FULL`),
+whether a loan product needs the regulator's approval, and whether the interest of a loan stops at
+what was owed when it became delinquent, and after how many days in arrears that is. Until a version
+carries them, no loan product is proposed or approved.
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the

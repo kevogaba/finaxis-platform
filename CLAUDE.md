@@ -712,6 +712,16 @@ switch (`LendingApprovalSwitches`). `LendingDecisions` is the one judge of who m
 `LendingPermissionGuard` (`iam`) and `LendingTenantLookup` (`lifecycle`) are in its base package; a
 `LendingActor` is built by `LendingCaller` only, and an audit row by `LendingAuditCommands` only.
 `AuthorityOperationClass.LOAN_APPROVE` has no adopter until #610.
+#605 built the loan products (`V139`; `/api/v1/tenant/loan-products` and `-product-versions`;
+`LoanProductService`, `LoanProductVersionService`): a product is a code and a name, and its versions
+state everything a loan does, never edited once proposed. `LoanTermsRules` judges the terms alone,
+`LoanTermsChecks` against the approval policy, receipts switched on and the mapping set
+(`LoanPostingEvent.neededBy`; principal and accrued interest on their control accounts), and
+`LoanTermsLegalChecks` against the pack (`PolicySnapshot.lending`, six keys in no pack version yet,
+`docs/operations/publish-loan-keys.md`) and the optional by-laws `loan_deposit_multiple`,
+`loan_minimum_net_pay_percent`, `loan_minimum_membership_months` and `loan_minimum_share_capital`,
+at proposal and again at approval. **No code asks which product a loan has** (`ProductCodeRuleTests`):
+a new behaviour is a term of the version.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2472,6 +2482,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   and payout codes `loan.*` and `loan_finances.view` (`…010` to `…017`), `TENANT` scope, held by the
   administrators only. The catalogue is now 233 codes, 232 `ACTIVE`.
   `LoanPolicyPermissionMigrationTests` re-runs the permission section.
+- `V139__loan_products.sql` — **three tables, three permissions, no trigger** (#605, ADR 0069 N1):
+  `loan_product` (code, name and currency; no status), `loan_product_version` (its terms; `V101`'s
+  states, one `PENDING` per product, an exclusion keeps windows apart) and `loan_charge`
+  (append-only). The application role holds `SELECT, INSERT` and a column-level `UPDATE` of the
+  product's bookkeeping and the version's decision columns. `loan_product.view` (`LOW`,
+  `47000000-…-018`), `.propose` (`MEDIUM`, `…019`) and `.approve` (`HIGH`, `…020`), `TENANT` scope,
+  held by the administrators only. The catalogue is now 236 codes, 235 `ACTIVE`.
+  `LoanProductPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2621,6 +2639,7 @@ permissions).
 `V136` is the refunds and offsets of deposits (two tables, one column, two permissions).
 `V137` is the size of a data file and of a payout batch (two CHECKs).
 `V138` is the approval policies, insider register and core capital (four tables, 17 permissions).
+`V139` is the loan products and their versioned terms (three tables, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

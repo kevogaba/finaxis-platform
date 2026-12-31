@@ -97,11 +97,14 @@ class LoanPolicyPermissionMigrationTests(
         ) > 0L
 
     private fun revoke(roleId: String) {
-        jdbcTemplate.update(
-            "DELETE FROM role_permission WHERE role_id = ?::uuid AND permission_id IN " +
-                "(SELECT id FROM permission WHERE module_code = 'lending')",
-            roleId,
-        )
+        CODES.forEach { code ->
+            jdbcTemplate.update(
+                "DELETE FROM role_permission WHERE role_id = ?::uuid AND permission_id = " +
+                    "(SELECT id FROM permission WHERE permission_code = ?)",
+                roleId,
+                code,
+            )
+        }
     }
 
     private fun runPermissionSection() {

@@ -851,7 +851,7 @@ The terms go to the change log (module `deposits`, entity types `deposit_product
   `family`, `depositAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`, and
   `signedBy`, the member ids of the signatories, where some had to sign; never the amount.
 
-## Lending set-up (#606)
+## Lending set-up (#606, #605)
 
 `LendingAuditCommands` is the only builder of a lending audit row (`LendingAuditFreeTextRuleTests`):
 no amount, no reason and no typed text. Every row is `HIGH`, with `status`, and `selfApproved` where
@@ -865,8 +865,11 @@ the proposer approved. A self-decision or a withdrawal by another person is one 
   `loginUserId` and `endsOn`. Whose relative the member is, and how, is not a fact.
 - `core_capital.propose`, `.approve`, `.reject` and `.withdraw`, resource type
   `CORE_CAPITAL_FIGURE`, with `asOf`.
+- `loan_product.create`, resource type `LOAN_PRODUCT`, with `productCode` and `currencyCode`, and
+  `loan_product.propose`, `.approve`, `.reject` and `.withdraw`, resource type
+  `LOAN_PRODUCT_VERSION`, with `productId`, `versionNumber`, `effectiveFrom` and `chargeCount`.
 
-Policies and core capital figures also go to the change log (module `lending`). The insider register
+Products, policies and core capital figures also go to the change log (module `lending`). The insider register
 does not: it is personal data about members, and the change log is never erased.
 
 ## Share products (#553)

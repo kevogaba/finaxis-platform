@@ -326,6 +326,10 @@ the stages of a policy ask for, `loan.view`, `loan_finances.view`, `loan.apprais
 and board codes to roles of its own. `docs/database/lending-erd.md` ("Permissions") lists each with
 its risk and views. The catalogue is now 233 codes, 232 `ACTIVE`.
 
+`V139__loan_products.sql` (#605) adds `loan_product.view` (`LOW`, `47000000-…-018`), `.propose`
+(`MEDIUM`, `…019`) and `.approve` (`HIGH`, `…020`), `TENANT` scope, checked tenant-wide and held by
+the administrators only. The catalogue is now 236 codes, 235 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

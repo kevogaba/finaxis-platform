@@ -3,7 +3,8 @@
 This document is the database-design authority for epic #603 (E6 Lending).
 [ADR 0069](../adr/0069-lending.md) records the decisions (D1-D14), the owner decisions (O1-O7) and
 the design points (N1-N18) it implements. Built so far: "Policies and set-up" and the first 17
-permissions, by `V138__loan_approval_policies.sql` (#606).
+permissions, by `V138__loan_approval_policies.sql` (#606), and "Products" with the permissions
+`…018` to `…020`, by `V139__loan_products.sql` (#605).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0069 where a decision moves) first, then write the forward-only migration.

@@ -1007,6 +1007,27 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V139 (#605): a product never changes, and nobody rewrites the terms of a version.
+            "loan_product" to
+                appendOnly.copy(
+                    updatableColumns = setOf("updated_at", "updated_by", "row_version"),
+                ),
+            "loan_product_version" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "loan_charge" to appendOnly,
             // V138 (#606): nobody rewrites what a policy, an insider entry or a core capital figure
             // says; erasure alone overwrites how two members are related.
             "approval_policy" to

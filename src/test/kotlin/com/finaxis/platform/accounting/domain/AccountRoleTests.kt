@@ -40,6 +40,7 @@ class AccountRoleTests {
                 "CASH_OVER_SHORT",
                 "TRANSIT",
                 "SUSPENSE",
+                "INSURANCE_PAYABLE",
             ),
             AccountRole.entries.map { it.name },
         )
@@ -81,6 +82,7 @@ class AccountRoleTests {
                 AccountRole.CASH_OVER_SHORT to (setOf(income, expense) to false),
                 AccountRole.TRANSIT to (setOf(asset) to false),
                 AccountRole.SUSPENSE to (setOf(liability) to true),
+                AccountRole.INSURANCE_PAYABLE to (setOf(liability) to false),
             )
 
         expected.forEach { (role, shape) ->

@@ -10,6 +10,7 @@ import com.finaxis.platform.regulatory.application.policy.EntityDocument
 import com.finaxis.platform.regulatory.application.policy.EntityIdentifier
 import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import com.finaxis.platform.regulatory.application.policy.IndividualDocument
+import com.finaxis.platform.regulatory.application.policy.LoanSecurityRule
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.application.policy.RegulatoryMoney
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicyErrors
@@ -122,6 +123,10 @@ internal class PolicySnapshotDecoder {
 
             RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE -> {
                 IdentityVerificationSource.valueOf(text)
+            }
+
+            RegulatoryParameterCatalog.LOAN_SECURITY_RULE -> {
+                LoanSecurityRule.valueOf(text)
             }
 
             RegulatoryParameterCatalog.UNCLAIMED_DESTINATION -> {

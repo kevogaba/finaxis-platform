@@ -194,6 +194,12 @@ object ApiPaths {
         /** Who approves which loans (#606). */
         const val LOAN_APPROVAL_POLICIES = "$TENANT/loan-approval-policies"
 
+        /** Loan products and the versions of each (#605). */
+        const val LOAN_PRODUCTS = "$TENANT/loan-products"
+
+        /** One version of a loan product's terms, and its decision (#605). */
+        const val LOAN_PRODUCT_VERSIONS = "$TENANT/loan-product-versions"
+
         /** The register of insiders (#606). */
         const val LOAN_INSIDERS = "/loan-insiders"
 
@@ -542,6 +548,12 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.LOAN_APPROVAL_POLICIES]. */
     const val LOAN_APPROVAL_POLICIES = "$API_V1${Routes.LOAN_APPROVAL_POLICIES}"
+
+    /** Absolute URL of [Routes.LOAN_PRODUCTS]. */
+    const val LOAN_PRODUCTS = "$API_V1${Routes.LOAN_PRODUCTS}"
+
+    /** Absolute URL of [Routes.LOAN_PRODUCT_VERSIONS]. */
+    const val LOAN_PRODUCT_VERSIONS = "$API_V1${Routes.LOAN_PRODUCT_VERSIONS}"
 
     /** Absolute URL of [Routes.LOAN_INSIDERS]. */
     const val LOAN_INSIDERS = "$API_V1${Routes.LOAN_INSIDERS}"

@@ -476,6 +476,7 @@ class HighRiskOperationAuditCoverageTests(
                 "bosa_deposit.offset" to "deposit_offset.approve",
                 "savings.offset" to "deposit_offset.approve",
                 "loan_policy.approve" to "loan_policy.approve",
+                "loan_product.approve" to "loan_product.approve",
                 "loan_insider.approve" to "loan_insider.approve",
                 "core_capital.approve" to "core_capital.approve",
                 "loan.approve" to "loan.approve",
