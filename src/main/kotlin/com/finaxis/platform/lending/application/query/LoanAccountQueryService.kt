@@ -1,0 +1,95 @@
+package com.finaxis.platform.lending.application.query
+
+import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.GatedRead
+import com.finaxis.platform.common.application.MissingPermissionException
+import com.finaxis.platform.common.web.api.requireValidPage
+import com.finaxis.platform.lending.LendingBranchVisibility
+import com.finaxis.platform.lending.LendingPermissionGuard
+import com.finaxis.platform.lending.application.LendingPage
+import com.finaxis.platform.lending.application.accounts.LoanAccount
+import com.finaxis.platform.lending.application.accounts.LoanAccountStore
+import com.finaxis.platform.lending.application.accounts.LoanFilter
+import com.finaxis.platform.lending.application.accounts.LoanInstalment
+import com.finaxis.platform.lending.application.accounts.LoanMovement
+import com.finaxis.platform.lending.application.query.LendingActor
+import com.finaxis.platform.lending.application.unseen
+import com.finaxis.platform.lending.domain.LendingPermissions
+import org.springframework.stereotype.Service
+import java.util.UUID
+
+/**
+ * The gated reads of loans (ADR 0030 point 5): `loan.view` tenant-wide or at the branch of the
+ * loan. A schedule and the movements are pages, because a loan may have hundreds of each.
+ */
+@Service
+class LoanAccountQueryService(
+    private val guard: LendingPermissionGuard,
+    private val loans: LoanAccountStore,
+) {
+    /** A page of loans, the newest first. */
+    @GatedRead
+    fun list(
+        actor: LendingActor,
+        filter: LoanFilter,
+        page: Int,
+        size: Int,
+    ): LendingPage<LoanAccount> {
+        val visibility = visibility(actor)
+        requireValidPage(page, size)
+        if (filter.branchId?.let(visibility::covers) == false) throw ForbiddenOperationException()
+        return loans.list(actor.organisationId, filter, visibility.restriction, page, size)
+    }
+
+    /** One loan with what is owed on it. */
+    @GatedRead
+    fun get(
+        actor: LendingActor,
+        id: UUID,
+    ): LoanAccount {
+        val visibility = visibility(actor)
+        return loans
+            .find(actor.organisationId, id)
+            ?.takeIf { visibility.covers(it.branchId) }
+            ?: throw unseen(visibility)
+    }
+
+    /** A page of the running schedule of a loan. */
+    @GatedRead
+    fun schedule(
+        actor: LendingActor,
+        id: UUID,
+        page: Int,
+        size: Int,
+    ): Pair<LoanAccount, LendingPage<LoanInstalment>> {
+        val loan = get(actor, id)
+        requireValidPage(page, size)
+        return loan to loans.schedule(loan, page, size)
+    }
+
+    /** A page of what happened to a loan, the newest first. */
+    @GatedRead
+    fun movements(
+        actor: LendingActor,
+        id: UUID,
+        page: Int,
+        size: Int,
+    ): Pair<LoanAccount, LendingPage<LoanMovement>> {
+        val loan = get(actor, id)
+        requireValidPage(page, size)
+        return loan to loans.movements(loan, page, size)
+    }
+
+    private fun visibility(actor: LendingActor): LendingBranchVisibility {
+        val visibility =
+            guard.branchVisibility(
+                actor.actorId,
+                actor.organisationId,
+                LendingPermissions.LOAN_VIEW,
+            )
+        if (visibility.restriction?.isEmpty() == true) {
+            throw MissingPermissionException(LendingPermissions.LOAN_VIEW)
+        }
+        return visibility
+    }
+}

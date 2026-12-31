@@ -218,6 +218,7 @@ class MemberErasureApiIntegrationTests
                     "deposit_opening_line",
                     "checkoff_schedule_line",
                     "suspense_item",
+                    "loan_account",
                 )
 
             assertEquals(erased + nothingPersonal, referring)

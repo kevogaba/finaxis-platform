@@ -213,6 +213,12 @@ enum class ResourceKind {
     /** A file of [LOAN_APPLICATION] (#608). */
     LOAN_DOCUMENT,
 
+    /** An ACTIVE loan of [CHANGED_MEMBER] (#609). */
+    LOAN,
+
+    /** The payout of [LOAN] (#609). */
+    LOAN_MOVEMENT,
+
     /** A PENDING core capital figure (#606). */
     CORE_CAPITAL_FIGURE,
 
@@ -479,6 +485,7 @@ object SegregationRegistry {
             "{loan_insider_id}" to resource(ResourceKind.LOAN_INSIDER),
             "{loan_application_id}" to resource(ResourceKind.LOAN_APPLICATION),
             "{loan_document_id}" to resource(ResourceKind.LOAN_DOCUMENT),
+            "{loan_id}" to resource(ResourceKind.LOAN),
             "{core_capital_figure_id}" to resource(ResourceKind.CORE_CAPITAL_FIGURE),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
@@ -572,6 +579,7 @@ object SegregationRegistry {
             "GET /api/{version}/loan-insiders|member_id" to ResourceKind.CHANGED_MEMBER,
             // And the seeded loan application (#608).
             "GET /api/{version}/loan-applications|member_id" to ResourceKind.CHANGED_MEMBER,
+            "GET /api/{version}/loans|member_id" to ResourceKind.CHANGED_MEMBER,
             // The listing resumes after a member (#560).
             "GET /api/{version}/share-buildup-arrears|cursor" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/deposits/bosa-contribution-arrears|cursor" to

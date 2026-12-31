@@ -1,0 +1,139 @@
+package com.finaxis.platform.lending.domain
+
+import java.math.BigDecimal
+import java.util.UUID
+
+/** How a loan stands. */
+enum class LoanStatus {
+    /** It was paid out and something of it may still be owed. */
+    ACTIVE,
+
+    /** It was cleared. */
+    CLOSED,
+
+    /** Its payout was undone. */
+    CANCELLED,
+}
+
+/** What happened to a loan. */
+enum class LoanMovementType {
+    /** Money was paid out, or set aside to clear an earlier loan. */
+    DISBURSEMENT,
+
+    /** A charge was held back from the loan or added to it. */
+    CHARGE,
+
+    /** The member paid. */
+    REPAYMENT,
+
+    /** A charge fell due. */
+    FEE,
+
+    /** A penalty was charged. */
+    PENALTY,
+
+    /** Interest, a charge or a penalty was waived. */
+    WAIVER,
+
+    /** What was overdue became principal. */
+    ARREARS_CAPITALISED,
+
+    /** The society brought the loan in with its opening balances. */
+    OPENING,
+
+    /** An earlier movement was undone. */
+    REVERSAL,
+}
+
+/** Where a repayment came from. */
+enum class RepaymentSource {
+    /** A receipt that payments recorded. */
+    RECEIPT,
+
+    /** The member's deposits. */
+    DEPOSITS,
+
+    /** The member's shares. */
+    SHARES,
+
+    /** A new loan that cleared this one. */
+    NEW_LOAN,
+}
+
+/** The part of a debt that a fact of a posting is about (ADR 0069 N9). Penalties are fees. */
+enum class LoanFact {
+    /** The loan itself. */
+    PRINCIPAL,
+
+    /** The interest it earned. */
+    INTEREST,
+
+    /** Its charges and penalties. */
+    FEES,
+}
+
+/**
+ * What is owed on a loan, or what a movement does to it: added when positive, taken off when
+ * negative.
+ */
+data class LoanParts(
+    val principal: BigDecimal = BigDecimal.ZERO,
+    val interest: BigDecimal = BigDecimal.ZERO,
+    val fees: BigDecimal = BigDecimal.ZERO,
+    val penalty: BigDecimal = BigDecimal.ZERO,
+) {
+    /** All of it together. */
+    val total: BigDecimal get() = principal + interest + fees + penalty
+
+    /** Whether nothing is below zero. */
+    val isOwed: Boolean get() = all.all { it.signum() >= 0 }
+
+    private val all get() = listOf(principal, interest, fees, penalty)
+
+    /** What is owed after [movement]. */
+    operator fun plus(movement: LoanParts): LoanParts =
+        LoanParts(
+            principal + movement.principal,
+            interest + movement.interest,
+            fees + movement.fees,
+            penalty + movement.penalty,
+        )
+
+    /** The opposite of this. */
+    operator fun unaryMinus(): LoanParts =
+        LoanParts(principal.negate(), interest.negate(), fees.negate(), penalty.negate())
+
+    /** Whether [other] is the same amounts, whatever their decimals. */
+    fun isSameAs(other: LoanParts): Boolean =
+        all.zip(other.all).all { (mine, theirs) -> mine.compareTo(theirs) == 0 }
+
+    /** How much of it [fact] names, without its sign. */
+    fun amountOf(fact: LoanFact): BigDecimal =
+        when (fact) {
+            LoanFact.PRINCIPAL -> principal
+            LoanFact.INTEREST -> interest
+            LoanFact.FEES -> fees + penalty
+        }.abs()
+
+    /** The facts that are about a part which is not zero. */
+    val changed: Set<LoanFact>
+        get() =
+            buildSet {
+                if (principal.signum() != 0) add(LoanFact.PRINCIPAL)
+                if (interest.signum() != 0) add(LoanFact.INTEREST)
+                if (fees.signum() != 0 || penalty.signum() != 0) add(LoanFact.FEES)
+            }
+
+    override fun toString(): String = "LoanParts([redacted])"
+}
+
+/** The source references that lending gives its own movements; no payment may use one. */
+object LoanReferences {
+    private const val REVERSAL = "reversal:"
+
+    /** Whether [reference] looks like one of these. */
+    fun isReserved(reference: String): Boolean = reference.startsWith(REVERSAL)
+
+    /** The undoing of the movement [movementId]. */
+    fun reversalOf(movementId: UUID): String = "$REVERSAL$movementId"
+}

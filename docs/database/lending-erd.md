@@ -353,7 +353,7 @@ APP, TENANT.
 | `loan_account_id` | `UUID` | no | FK |
 | `schedule_version`, `instalment_number` | `INTEGER`, `SMALLINT` | no | Unique together for the loan |
 | `period_from`, `due_on` | `DATE` | no | The day the period's interest starts, and the day it is due; ordered |
-| `principal_due`, `interest_due`, `fees_due` | Money | no | `>= 0`; not all zero, except in interest grace |
+| `principal_due`, `interest_due`, `fees_due` | Money | no | `>= 0`; all zero in interest grace, and for a loan without interest in principal grace |
 | `interest_earned` | Money | no | `>= 0`; what the period earns. It differs from `interest_due` in interest grace and at the first instalment after it (N7); both add up to the same over a version |
 
 A new version holds only the instalments still ahead. Privileges: `SELECT, INSERT`.

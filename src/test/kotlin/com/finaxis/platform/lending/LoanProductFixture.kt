@@ -212,7 +212,7 @@ internal class LoanProductFixture(
         maker = tenant.maker,
     )
 
-    /** Approves the rule of [event], with a fact for each role that takes a part of the amount. */
+    /** Approves the rule of [event], with a fact for each part of the debt. */
     private fun approveRule(
         tenant: PostingRuleFixture.Tenant,
         event: LoanPostingEvent,
@@ -241,7 +241,7 @@ internal class LoanProductFixture(
         rules.submit(
             tenant,
             version,
-            event.credits.map { FinancialFact(it.name, sample) },
+            event.facts.map { FinancialFact(it.name, sample) },
         )
         withRequestContext {
             ruleService.approve(rules.transition(tenant, version.id, tenant.checker))
@@ -249,11 +249,11 @@ internal class LoanProductFixture(
     }
 
     private fun legsOf(event: LoanPostingEvent): List<PostingRuleLeg> =
-        event.credits
-            .flatMap { credit ->
+        event.legs
+            .flatMap { leg ->
                 listOf(
-                    Triple(PostingSide.DEBIT, event.debits.single(), credit.name),
-                    Triple(PostingSide.CREDIT, credit, credit.name),
+                    Triple(PostingSide.DEBIT, leg.debit, leg.fact.name),
+                    Triple(PostingSide.CREDIT, leg.credit, leg.fact.name),
                 )
             }.mapIndexed { index, (side, role, fact) ->
                 roleLeg(index + 1, side, role).copy(amountSource = fact)

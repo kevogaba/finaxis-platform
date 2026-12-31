@@ -405,6 +405,7 @@ class ApplicationRolePrivilegesTests(
                 "deposit_refund",
                 "deposit_term",
                 "approval_policy",
+                "loan_account",
                 "loan_application",
                 "loan_application_stage",
                 "loan_decision",

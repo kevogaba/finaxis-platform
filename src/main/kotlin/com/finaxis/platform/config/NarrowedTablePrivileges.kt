@@ -1110,6 +1110,24 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "loan_application_transition_log" to appendOnly,
+            // V141 (#609): what a loan was granted as never changes, nor what happened to it.
+            "loan_account" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "schedule_version",
+                            "instalments",
+                            "status",
+                            "matures_on",
+                            "closed_on",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "loan_schedule_line" to appendOnly,
+            "loan_movement" to appendOnly,
+            "loan_balance" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "loan_insider" to
                 appendOnly.copy(
                     updatableColumns =

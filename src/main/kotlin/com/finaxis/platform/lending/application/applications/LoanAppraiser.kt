@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.application.applications
 
 import com.finaxis.platform.deposits.DepositPositions
+import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.capital.CoreCapitalStore
 import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.application.product.LoanProductVersion
@@ -16,7 +17,6 @@ import com.finaxis.platform.lending.domain.LoanAppraisal
 import com.finaxis.platform.lending.domain.LoanFlag
 import com.finaxis.platform.lending.domain.LoanQuote
 import com.finaxis.platform.lending.domain.LoanTerms
-import com.finaxis.platform.lending.domain.RunningLoans
 import com.finaxis.platform.lending.domain.SecurityKind
 import com.finaxis.platform.member.AdmittedMembers
 import com.finaxis.platform.member.application.policy.SocietyLoanRules
@@ -65,6 +65,7 @@ class AppraisalFigureSource(
     private val shares: MemberShareCapital,
     private val members: AdmittedMembers,
     private val capital: CoreCapitalStore,
+    private val loans: LoanAccountStore,
 ) {
     /** The figures of [today]; refuses while no approved core capital figure applies. */
     fun of(
@@ -81,8 +82,8 @@ class AppraisalFigureSource(
             deposits = deposits.of(organisationId, memberId).bosa.sumOf { it.balance },
             shareCapital = shares.of(organisationId, memberId, application.currencyCode),
             membershipMonths = membershipMonths(application, today),
-            // No loan runs before the loan accounts of #609.
-            loans = NO_LOANS,
+            loans =
+                loans.running(organisationId, memberId, application.productVersionId, today),
             coreCapital =
                 capital.latest(organisationId, today)?.terms?.amount ?: conflict(
                     LoanApplicationErrors.CORE_CAPITAL_MISSING,
@@ -100,16 +101,6 @@ class AppraisalFigureSource(
             .singleOrNull()
             ?.let { ChronoUnit.MONTHS.between(it.admittedOn, today).toInt() }
             ?: 0
-
-    private companion object {
-        val NO_LOANS =
-            RunningLoans(
-                outstanding = BigDecimal.ZERO,
-                monthlyInstalments = BigDecimal.ZERO,
-                ofProduct = 0,
-                inDefault = false,
-            )
-    }
 }
 
 /** The limits of an appraisal and the versions they come from. */
