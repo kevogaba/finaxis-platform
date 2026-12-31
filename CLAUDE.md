@@ -722,6 +722,11 @@ state everything a loan does, never edited once proposed. `LoanTermsRules` judge
 `loan_minimum_net_pay_percent`, `loan_minimum_membership_months` and `loan_minimum_share_capital`,
 at proposal and again at approval. **No code asks which product a loan has** (`ProductCodeRuleTests`):
 a new behaviour is a term of the version.
+#607 built the schedule engine, with no migration: `LoanSchedule` is the one place that works out
+instalments, from periods (`DueDates`), a day count (`partOfYear`, exact fractions) and the terms,
+always with `BigDecimal`; `LoanQuotes` adds the charges and `EffectiveRate` the yearly cost. `GET
+.../loan-product-versions/{id}/quote` (`LoanQuoteService`, `loan_product.view`) is the calculator and
+stores nothing. **A later schedule calls `LoanSchedule`, never a formula of its own.**
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

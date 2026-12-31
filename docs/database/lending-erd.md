@@ -190,7 +190,7 @@ STD, TENANT, DECISION. Proposed whole and never edited.
 | `principal_grace`, `interest_grace` | `SMALLINT` | no | Instalments, `>= 0`; interest not above principal, and both below `instalments_min`; `0` for `BULLET` |
 | `due_day` | `SMALLINT` | yes | 1-31; `MONTHLY` and `QUARTERLY` only |
 | `first_instalment_days` | `SMALLINT` | no | 0-92 |
-| `rounding_step` | Money | no | `> 0`; a multiple of the currency's minor unit (service rule) |
+| `rounding_step` | Money | no | `> 0`; a multiple of the currency's minor unit (service rule). The equal instalment, or the equal part of the principal, is a multiple of it |
 | `route` | `TEXT[]` | no | The product's own stages in order: `APPRAISAL` always, `EMPLOYER_CONFIRMATION`, `SECURITY_CONFIRMATION`. The policy's follow |
 | `appraisal_rules` | `JSONB` | no | `[{type, limit}]`, each type once (N5) |
 | `security` | `JSONB` | no | `[{kind, cover_percent}]`, each kind once; empty for none |

@@ -31,4 +31,7 @@ object LoanProductErrors {
 
     /** The law asks for the Authority's approval, and the terms name none (422). */
     const val AUTHORITY_APPROVAL_REQUIRED = "lending.authority_approval_required"
+
+    /** The calculator is asked for a loan the product does not have. */
+    const val QUOTE_INVALID = "lending.quote_invalid"
 }

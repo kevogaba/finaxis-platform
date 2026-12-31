@@ -271,8 +271,15 @@ of #619.
 - **The interest of a period is the rate times the period's part of a year** by the product's day
   count: `ACTUAL_365`, `ACTUAL_360`, `ACTUAL_ACTUAL` or `THIRTY_360`. The equal instalment is worked
   out from those very parts, so months of 28 and 31 days still give equal instalments.
-- Every amount is a multiple of the product's rounding step (such as one shilling), and the last
-  line takes the rest. The lines always add up to the principal and the interest exactly.
+- **Rounding** (amended by #607). Interest is rounded once for each period, to the currency's minor
+  unit. The equal instalment of `FLAT` and `REDUCING_ANNUITY`, and the equal part of the principal
+  of `REDUCING_EQUAL_PRINCIPAL`, are a multiple of the product's rounding step (such as one
+  shilling), and the last line takes the rest. The lines always add up to the principal and the
+  interest exactly. Rounding the interest itself to the step would have made it differ from the
+  interest that each day earns (N7).
+- An amount too small for so many instalments of so coarse a step has no schedule, and is refused.
+- **What a loan costs a year** is the yearly rate at which everything the member pays, on its days,
+  is worth what they got on the first: interest and every charge but the one for clearing it early.
 - **Grace.** In principal grace only interest is due. In interest grace nothing is due: the interest
   is earned, not added to the principal, and is due with the first instalment after it.
 - Due dates are the day of the month of the payout, or the product's fixed `due_day`, which suits

@@ -25,7 +25,11 @@ internal class LendingResourceSeeder(
         val rows = LoanProductRows(dsl)
         val product = rows.product(holder.organisation) { code = "SEG_LOAN" }
         val references = LoanProductRows.References(anyMappingSet(holder), policy)
-        val version = rows.version(product, references, holder.admin, holder.today)
+        val version =
+            rows.version(product, references, holder.admin, holder.today) {
+                // The amount the suite asks the calculator about.
+                amountMax = BigDecimal("1000")
+            }
         rows.charge(version)
         return mapOf(
             ResourceKind.LOAN_APPROVAL_POLICY to policy,
