@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-30, #604, epic #603). It is accepted when the owner merges it. Decisions
+**Accepted** (2026-12-30, #604, epic #603), once the owner merges its pull request. Decisions
 D1-D14, the approval model, workflows W1-W5 and the epic's seven open decisions (option A each) were
 signed off by the owner on 2026-12-17. They are recorded here unchanged, except where a design point
 below amends one and says so. The [owner decisions](#owner-decisions) O1-O7 were made on 2026-12-30.

@@ -3354,10 +3354,10 @@ which is the member's home branch. A mutation answers `{id, status, row_version}
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
-| `GET /api/v1/loan-applications?status&member_id&branch_id&overdue&page&size` | `loan.view` | `200` page, newest first; `overdue` keeps those past the day the law wants a decision |
+| `GET /api/v1/loan-applications?status&member_id&branch_id&open_stage&overdue&page&size` | `loan.view` | `200` page, newest first; `overdue` keeps those past the day the law wants a decision |
 | `GET /api/v1/loan-applications/{loan_application_id}` | `loan.view` | `200` with the stages of every round |
 | `GET .../{loan_application_id}/finances` | `loan_finances.view`, or the writer of a draft | `200`; each reading is audited |
-| `POST /api/v1/loan-applications` `{member_id, loan_product_id, answers}` | `loan_application.capture` | `201` a draft |
+| `POST /api/v1/loan-applications` `{member_id, loan_product_id, answers, kind, changes_loan_id}` | `loan_application.capture` | `201` a draft |
 | `PUT .../{loan_application_id}` `{row_version, answers}` | as above; the writer only | `200` |
 | `POST .../{loan_application_id}/submit` `{row_version}` | `loan_application.capture` | `200` |
 | `POST .../{loan_application_id}/withdraw` `{row_version, reason}` | `loan_application.capture`; while it is a draft or in review | `200` |
@@ -3385,6 +3385,93 @@ as they were; an empty `other_loans` says that there are none. Files are JPEG, P
 | `422` | `lending.product_not_found`, `lending.member_not_found` | The society has no such product, or no such admitted member |
 | `422` | `lending.document_type_not_allowed` | This kind of file is not added here |
 | `503` | `document_store.unavailable` | The document store cannot be used; try again |
+
+### Loan decisions, offers and payouts (#608, #610, #613, #615)
+
+**The stage that is open decides who may decide** (ADR 0069 N2 to N5, N11, N13). Nobody decides
+twice in a round, or on an application they captured, submitted or have an interest in, and whoever
+approved a loan last never pays it out. No setting changes that. Every route holds tenant-wide or at
+the application's branch.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/loan-applications/{loan_application_id}/decisions` `{row_version, outcome, amount, no_interest_declared, overridden_rules, reason, refusal_code}` | `loan.view` and the stage's: `loan.appraise`, `loan.recommend`, `loan.approve`, `loan.committee_approve` or `loan.board_approve` | `200 {id, status, row_version}` |
+| `GET .../{loan_application_id}/appraisal?amount` | `loan.view` and `loan_finances.view` | `200`; `provisional` when it is worked out now and not on record; each reading is audited |
+| `GET .../{loan_application_id}/security` | `loan.view` | `200` each kind of security that is asked for, and whether it is there |
+| `GET .../{loan_application_id}/offer` | `loan.view` | `200` the offer as it was made |
+| `POST .../{loan_application_id}/acceptance?row_version&signed_by` (the signed agreement as the body) | `loan_application.capture` | `200`; the member's deposits are pledged |
+| `POST .../{loan_application_id}/payouts` `{row_version, channel, amount}` | `loan.disburse`, with the branch selected | `201` with the loan and what the member got |
+| `POST .../{loan_application_id}/new-schedule` `{row_version}` | `loan.disburse`, with the branch selected | `200` a `RESCHEDULE` or `RESTRUCTURE` is carried out |
+
+An application has a `kind`: `NEW`, `TOP_UP`, `REFINANCE`, `RESCHEDULE` or `RESTRUCTURE`; every kind
+but `NEW` names the running loan in `changes_loan_id`. A top-up or refinancing is a new loan with a
+new number, and its payout clears the old one in the same transaction. `channel` is `SAVINGS`,
+`BANK`, `MOBILE_MONEY` or `CHEQUE`; `amount` is for a product that pays out in parts.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `lending.decider_took_part`, `lending.decider_is_interested` | The person had a part in the application, or an interest in it |
+| `403` | `lending.authority_limit_exceeded` | The loan is above the person's `LOAN_APPROVE` limit, or they have none |
+| `403` | `lending.payer_approved_loan`, `lending.payer_is_interested` | The person may not pay this loan out |
+| `409` | `lending.appraisal_failed` | A rule fails that nobody may approve against here |
+| `409` | `lending.core_capital_missing` | No approved core capital figure applies |
+| `409` | `lending.security_not_met`, `lending.security_provider_missing` | The security is not there, or nothing can confirm it yet |
+| `409` | `lending.offer_expired`, `lending.acceptance_method_not_allowed` | The offer can't be accepted, or not this way |
+| `409` | `lending.loan_instalment_overdue`, `lending.loan_fully_paid_out` | A further part can't be paid out |
+| `409` | `lending.savings_unavailable` | The member has no savings account that takes the money |
+| `409` | `lending.top_up_not_allowed`, `lending.loan_change_pending`, `lending.changed_loan_not_running` | The running loan can't be changed, or another application is about it |
+| `409` | `lending.amount_below_what_is_owed`, `lending.refinance_amount_too_low` | The amount does not cover the loan it replaces |
+| `409` | `lending.application_wrong_kind` | A new schedule is not paid out, and money is not a new schedule |
+| `422` | `lending.decision_invalid`, `lending.signatories_invalid`, `lending.changed_loan_invalid`, `lending.payout_amount_invalid`, `lending.tranches_not_allowed` | What was stated does not fit |
+
+### Loans (#609 to #618)
+
+**What each member owes** (ADR 0069 N7 to N12). A member repays through a
+receipt (obligation `LOAN`), a check-off, or an offset below; no route takes a repayment of its own.
+Reads need `loan.view`, tenant-wide or at the loan's branch.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/loans?status&member_id&branch_id&late&page&size`, `GET .../{loan_id}` | `loan.view` | `200` with what is owed and how late it is |
+| `GET .../{loan_id}/clearance` | `loan.view` | `200` what the member pays today to be rid of the loan |
+| `GET .../{loan_id}/schedule?schedule_version&page&size` | `loan.view` | `200` the instalments of the running schedule or an earlier one |
+| `GET .../{loan_id}/movements?page&size` | `loan.view` | `200` payouts, repayments and charges, newest first, each with its journal |
+| `GET .../{loan_id}/disbursements?page&size` | `loan.view` | `200` the payouts |
+| `GET .../{loan_id}/changes?page&size` | `loan.view` | `200` each time a decision gave it another schedule |
+| `GET .../{loan_id}/deductions?page&size` | `loan.view` | `200` the months in which an employer paid something else than was asked |
+| `GET .../{loan_id}/statement?from&to&cursor&size` | `loan.view` | `200` the principal line by line; at most 366 days |
+| `POST .../{loan_id}/offsets` `{payer, account_id, amount, notice_given_on, reason, share_offset_kind, approving_officers}` | `loan.offset`, and the account's own offset code | `201`; nothing moves yet |
+| `POST .../{loan_id}/offsets/{offset_id}/approve` | the same; not who asked, while the account's switch is on | `200`; the loan is paid that much |
+| `POST .../{loan_id}/waivers` `{kind, amount, reason}` | `loan_waiver.request` | `201 {id, status, row_version}` |
+| `GET /api/v1/loan-waivers?loan_id&status&page&size`, `GET .../{loan_waiver_id}` | `loan.view` | `200` |
+| `POST .../{loan_waiver_id}/approve` | `loan_waiver.approve`, within the person's `LOAN_WAIVE` limit; not who asked, while `require_maker_checker_for_loan_waivers` is on | `200` |
+| `POST .../{loan_waiver_id}/reject` `{reason}` | `loan_waiver.approve`; never who asked | `200` |
+| `POST .../{loan_waiver_id}/withdraw` | `loan_waiver.request`; who asked only | `200` |
+
+A waiver's `kind` is `PENALTY_WAIVER`, `FEE_WAIVER` or `INTEREST_WAIVER`; principal and insurance are
+never waived. An offset is read, rejected and withdrawn among the offsets of
+[deposits](#refunds-and-offsets-of-deposits-600) or shares.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `lending.waiver_authority_limit`, `lending.waiver_decider_is_interested` | The person has no limit that covers the waiver, or is related to the borrower |
+| `404` | `resource_not_found`, `lending.loan_schedule_not_found` | No such loan, or no such version of its schedule |
+| `409` | `lending.loan_not_active`, `lending.loan_cancelled` | The loan runs no more, or was cancelled and has no statement |
+| `409` | `lending.loan_movement_exceeds_balance`, `lending.waiver_exceeds_waivable` | More than is owed, or more than can be waived |
+| `409` | `lending.offset_not_waiting`, `lending.offset_of_another_member`, `lending.offset_mapping_invalid` | The offset can't be asked for or approved |
+| `409` | `lending.pending_exists` | A waiver of this kind waits for the loan already |
+
+### Opening loans (#618)
+
+**The loans a society already has**, behind the draft of an opening balance batch
+([the runbook](../operations/opening-loans.md)). They have no approval of their own: the batch's
+second person approves them.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/loan-openings/{opening_balance_batch_id}/lines?page&size`, `GET .../totals` | `opening_balance.view` | `200` |
+| `PUT .../{opening_balance_batch_id}/lines` `{lines}` | `opening_balance.prepare`; the batch's maker | `200` with the totals by branch; at most 500 lines, a `principal` of `0` takes one out |
+| `POST .../{opening_balance_batch_id}/import` `{csv, check_only}` | `opening_balance.prepare`; the batch's maker | `200` with every row at fault; loads whole or not at all |
 
 ### Lending set-up (#606)
 

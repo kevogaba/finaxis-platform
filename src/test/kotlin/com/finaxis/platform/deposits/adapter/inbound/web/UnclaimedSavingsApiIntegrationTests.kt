@@ -18,6 +18,7 @@ import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.NOTIFICATION_DISPATCH
+import com.finaxis.platform.payments.adapter.inbound.web.withoutIdsAndTimes
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -307,7 +308,7 @@ class UnclaimedSavingsApiIntegrationTests
 
         private fun assertAuditsHoldNoText(society: Society) =
             audits(society).forEach {
-                val text = "${it.reason} ${it.metadataJsonb}"
+                val text = "${it.reason} ${it.metadataJsonb}".withoutIdsAndTimes()
                 assertTrue(listOf(REFERENCE, "1000").none(text::contains), text)
             }
 

@@ -833,6 +833,9 @@ before anything happened to them. `LoanOpeningService` (the batch's maker, 500 a
 `LoanOpeningImportService` (a CSV, all or nothing, no approval of its own) share the rules of
 `LoanOpeningJudge`. `GET /api/v1/loans/{id}/statement` states the principal (`LoanStatements`). **A
 loan's number is unique among those not cancelled.**
+#619 recorded the gate in `docs/architecture/lending-readiness-report.md` (it waits for the owner's
+sign-off, and is **not a go-live approval**), the set-up order in `docs/operations/lending-setup.md`
+and the month-end peak test, `./gradlew loanRepaymentPeak`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
