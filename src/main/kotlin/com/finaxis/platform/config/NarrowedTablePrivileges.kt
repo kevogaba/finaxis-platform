@@ -1175,6 +1175,24 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V145 (#614): nobody rewrites which loan a waiver is of, or how much. The reason only
+            // so that erasure can overwrite it.
+            "loan_adjustment" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "request_reason",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "loan_movement_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V136 (#600): nobody rewrites whom a refund is for or its amount, nor what an offset
             // pays, how much was asked and when the member was told.
             "deposit_refund" to

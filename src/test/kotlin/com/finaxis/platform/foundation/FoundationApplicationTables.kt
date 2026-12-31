@@ -103,6 +103,7 @@ val APPLICATION_TABLES =
         "kyc_review",
         "loan_account",
         "loan_accrual_run",
+        "loan_adjustment",
         "loan_application",
         "loan_application_stage",
         "loan_application_transition_log",

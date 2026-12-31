@@ -17,16 +17,24 @@ class LoanInterests(
         actorId: UUID,
         application: LoanApplication,
         today: LocalDate,
+    ): Boolean = has(actorId, application.organisationId, application.memberId, today)
+
+    /** Whether [actorId] is the member [borrowerId], signs for them or is related to one. */
+    fun has(
+        actorId: UUID,
+        organisationId: UUID,
+        borrowerId: UUID,
+        today: LocalDate,
     ): Boolean {
         val signatories =
             mandates
-                .of(application.organisationId, application.memberId)
+                .of(organisationId, borrowerId)
                 ?.signatoryMemberIds
                 .orEmpty()
         return insiders.isLoginOfOrRelatedTo(
-            application.organisationId,
+            organisationId,
             actorId,
-            signatories + application.memberId,
+            signatories + borrowerId,
             today,
         )
     }

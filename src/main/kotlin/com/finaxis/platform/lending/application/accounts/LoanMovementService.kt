@@ -127,7 +127,8 @@ class LoanMovementService(
 
     /**
      * Posts what happens to a loan and applies it to its balance, once for each reference. It
-     * never takes off more than is owed, and a repayment that leaves nothing owed closes the loan.
+     * never takes off more than is owed, and a repayment or a waiver that leaves nothing owed
+     * closes the loan.
      */
     fun move(command: MoveLoanCommand): LoanMovement {
         requireReference(command.reference)
@@ -141,7 +142,7 @@ class LoanMovementService(
         val left = requireOwed(loan, command.parts, command.interestAdjustment)
         val type = checkNotNull(command.event.movement) { "The event is no movement." }
         val posted = command.posted ?: firstPosted(loan, command)
-        val clears = type == LoanMovementType.REPAYMENT && left.total.signum() == 0
+        val clears = type in LoanProgress.SETTLING && left.total.signum() == 0
         val next =
             command.schedule
                 ?.takeUnless { clears }

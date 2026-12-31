@@ -92,6 +92,22 @@ class LoanInterestDays(
         return true
     }
 
+    /**
+     * Charges the next late loans of [scope] the penalties they cost by [today]; false when there
+     * is none left. Runs inside the posting's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun penaliseBatch(
+        scope: LoanInterestScope,
+        rules: LoanEarningRules,
+        today: LocalDate,
+    ): Boolean {
+        val loans = queue.nextToPenalise(scope, today, CHARGE_SIZE)
+        if (loans.isEmpty()) return false
+        upkeep.penalise(batchOf(scope, rules, loans), today)
+        return true
+    }
+
     private fun batchOf(
         scope: LoanInterestScope,
         rules: LoanEarningRules,

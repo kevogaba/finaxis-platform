@@ -39,7 +39,7 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 238 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 240 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
@@ -289,13 +289,13 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 238
+        const val CATALOGUE_SIZE = 240
         const val VIEW_COUNT = 55
         const val CONTEXT_COUNT = 3
         const val EXTRA_VIEW_COUNT = 19
-        const val MUTATION_COUNT = 180
+        const val MUTATION_COUNT = 182
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 212
+        const val TENANT_SCOPE_COUNT = 214
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -461,6 +461,8 @@ class PermissionCatalogueMetadataTests(
                 "loan.board_approve" to setOf("loan.view"),
                 "loan.disburse" to setOf("loan.view"),
                 "loan.offset" to setOf("loan.view"),
+                "loan_waiver.request" to setOf("loan.view"),
+                "loan_waiver.approve" to setOf("loan.view"),
                 "loan_product.propose" to setOf("loan_product.view"),
                 "loan_product.approve" to setOf("loan_product.view"),
                 "bosa_interest.prepare" to setOf("bosa_deposit.view"),

@@ -69,3 +69,17 @@ class CoreCapitalSwitch :
                 "severity. The figure limits what one member may borrow, so SASRA expects a " +
                 "second person.",
     )
+
+/** The switch of the waivers. */
+@Component
+class LoanWaiverSwitch :
+    LendingApprovalSwitch(
+        act = LendingApprovalAct.WAIVER,
+        key = "require_maker_checker_for_loan_waivers",
+        label = "Require maker-checker for loan waivers",
+        description =
+            "When on, the person who asked to waive a penalty, a charge or interest of a loan " +
+                "cannot approve it. Turning it off lets them, if they may approve and have a " +
+                "limit for it; each such approval is audited as high severity. A waiver is " +
+                "income the society gives up, so SASRA expects a second person.",
+    )

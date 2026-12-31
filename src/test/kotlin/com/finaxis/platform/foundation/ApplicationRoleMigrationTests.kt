@@ -2,6 +2,7 @@ package com.finaxis.platform.foundation
 
 import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.references.ROLE
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.FlywayException
 import org.junit.jupiter.api.Test
@@ -173,6 +174,6 @@ class ApplicationRoleMigrationTests {
         const val RUNTIME = "platform_runtime"
 
         /** The highest migration; a later migration raises it. */
-        const val LATEST_VERSION = "144"
+        const val LATEST_VERSION = "145"
     }
 }

@@ -3,8 +3,8 @@ package com.finaxis.platform.lending.application
 import java.util.UUID
 
 /**
- * The acts of the lending set-up whose second person a tenant may switch off (ADR 0069 N14). No
- * decision on a loan and no payout is among them: nobody can switch those off (O2).
+ * The acts of lending whose second person a tenant may switch off (ADR 0069 N14). No
+ * decision to lend and no payout is among them: nobody can switch those off (O2).
  */
 enum class LendingApprovalAct {
     /** The approval of a policy that says who approves which loans. */
@@ -18,6 +18,9 @@ enum class LendingApprovalAct {
 
     /** A core capital figure. */
     CORE_CAPITAL,
+
+    /** What a member need not pay of a loan after all. */
+    WAIVER,
 }
 
 /** Whether a tenant keeps the second person on an act of the set-up (ADR 0066). */

@@ -72,13 +72,28 @@ internal class LoanReviewFixture(
     fun approver(
         at: Office,
         amount: String,
+    ): UUID =
+        limited(
+            at,
+            amount,
+            AuthorityOperationClass.LOAN_APPROVE,
+            LendingPermissions.LOAN_APPROVE,
+        )
+
+    /** Somebody who holds [permissions] and may do acts of [operation] up to [amount]. */
+    fun limited(
+        at: Office,
+        amount: String,
+        operation: AuthorityOperationClass,
+        vararg permissions: String,
     ): UUID {
-        val person = officer(at, LendingPermissions.LOAN_APPROVE)
+        val codes = permissions.toList() + LendingPermissions.LOAN_VIEW
+        val person = offices.lending.officer(at.tenant.id, *codes.toTypedArray())
         limits.approved(
             LimitRow(
                 organisation = at.tenant.id,
                 subject = person,
-                operationClass = AuthorityOperationClass.LOAN_APPROVE,
+                operationClass = operation,
                 amount = amount,
                 from = at.tenant.today.minusDays(1),
                 proposedBy = at.tenant.maker,

@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.application.repayment
 
+import com.finaxis.platform.lending.application.accounts.DueLoanCharge
 import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.LoanDues
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
@@ -28,6 +29,8 @@ data class RepayableLoan(
     /** The codes of the charges for clearing it early that it already bears. */
     val chargesTaken: Set<String>,
     val today: LocalDate,
+    /** The charges that are due and that no movement of the loan holds yet. */
+    val pending: List<DueLoanCharge> = emptyList(),
 ) {
     override fun toString(): String = "RepayableLoan(id=${loan.id})"
 }

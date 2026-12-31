@@ -19,6 +19,8 @@ data class LoanEarnings(
     val ahead: BigDecimal = BigDecimal.ZERO,
     /** The due date up to which the charges of its instalments are charged. */
     val feesChargedTo: LocalDate? = null,
+    /** The day up to which its penalties are worked out; null before the first. */
+    val penalisedTo: LocalDate? = null,
     /** From this day on it earns nothing. */
     val suspendedFrom: LocalDate? = null,
     /** Set while it is delinquent. */
@@ -35,6 +37,9 @@ data class LoanDelinquency(
     /** The interest and the penalties since. */
     val chargedSince: BigDecimal,
 ) {
+    /** What it may still cost where the law limits that. */
+    val left: BigDecimal get() = (owedThen - chargedSince).max(BigDecimal.ZERO)
+
     override fun toString(): String = "LoanDelinquency(since=$since)"
 }
 
@@ -170,7 +175,7 @@ object LoanAccrual {
     ): BigDecimal? =
         delinquency
             ?.takeIf { basis.rule.value.capped }
-            ?.let { (it.owedThen - it.chargedSince).max(BigDecimal.ZERO) }
+            ?.left
 
     private fun gainOn(
         loan: LoanAccount,

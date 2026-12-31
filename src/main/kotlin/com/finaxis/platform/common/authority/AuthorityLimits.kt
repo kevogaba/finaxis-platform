@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.authority
 
+import com.finaxis.platform.jooq.tables.references.CASH_TRANSFER
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -30,6 +31,9 @@ enum class AuthorityOperationClass {
 
     /** Approving a loan at an `APPROVAL` stage (ADR 0069 N3). */
     LOAN_APPROVE,
+
+    /** Waiving a penalty, a charge or interest of a loan (#614). */
+    LOAN_WAIVE,
 }
 
 /**

@@ -81,6 +81,7 @@ private fun toEarnings(balance: LoanBalanceRecord) =
         accruedTo = balance.accruedTo,
         ahead = checkNotNull(balance.accruedAhead),
         feesChargedTo = balance.feesChargedTo,
+        penalisedTo = balance.penalisedTo,
         suspendedFrom = balance.accrualSuspendedFrom,
         delinquency =
             balance.delinquentSince?.let {

@@ -9,6 +9,7 @@ import com.finaxis.platform.lending.application.security.LoanPledges
 import com.finaxis.platform.lending.application.security.PledgedLoan
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanParts
+import com.finaxis.platform.lending.domain.LoanReferences
 import com.finaxis.platform.lending.domain.LoanStatus
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -84,10 +85,8 @@ class LoanProgress(
         movement: LoanMovement,
         actorId: UUID,
     ): LoanAccount {
-        when {
-            loan.status == LoanStatus.CLOSED -> reopen(loan, movement, actorId)
-            movement.type in SETTLING -> unschedule(loan, movement, actorId)
-        }
+        if (loan.status == LoanStatus.CLOSED) reopen(loan, movement, actorId)
+        if (movement.type in SETTLING && !movement.clearsLoan) unschedule(loan, movement, actorId)
         return current(loan)
     }
 
@@ -114,7 +113,9 @@ class LoanProgress(
         movement: LoanMovement,
         actorId: UUID,
     ) {
-        if (!movement.clearsLoan) {
+        // Nothing undoes a waiver, so it never stands in the way of a cheque that bounced.
+        val waived = loans.movementsNamed(loan, LoanReferences.WAIVER).any { it.clearsLoan }
+        if (!movement.clearsLoan && !waived) {
             conflict(
                 LoanAccountErrors.CLOSED,
                 "The loan is closed. Undo the repayment that cleared it first.",
@@ -149,7 +150,8 @@ class LoanProgress(
 
     /** What a movement settles of the running schedule. */
     companion object {
-        private val SETTLING = setOf(LoanMovementType.REPAYMENT, LoanMovementType.WAIVER)
+        /** The movements that settle what a schedule asks for. */
+        val SETTLING = setOf(LoanMovementType.REPAYMENT, LoanMovementType.WAIVER)
         private val LENDING = setOf(LoanMovementType.DISBURSEMENT, LoanMovementType.CHARGE)
 
         /** What [parts], taken off by a movement of [type] or given back by its undoing, settle. */

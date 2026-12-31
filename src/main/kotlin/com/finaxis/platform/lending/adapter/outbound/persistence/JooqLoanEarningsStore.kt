@@ -4,10 +4,13 @@ import com.finaxis.platform.jooq.tables.records.LoanBalanceRecord
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
+import com.finaxis.platform.jooq.tables.references.LOAN_MOVEMENT
 import com.finaxis.platform.jooq.tables.references.LOAN_SCHEDULE_LINE
 import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.LoanEarningsStore
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
+import com.finaxis.platform.lending.domain.LoanMovementType
+import com.finaxis.platform.lending.domain.LoanReferences
 import org.jooq.DSLContext
 import org.jooq.Query
 import org.jooq.UpdateSetMoreStep
@@ -76,6 +79,27 @@ class JooqLoanEarningsStore(
             .fetch()
             .associate { checkNotNull(it.value1()) to checkNotNull(it.value2()) }
 
+    override fun penalised(
+        organisationId: UUID,
+        loanIds: Set<UUID>,
+    ): Map<UUID, Map<LocalDate, BigDecimal>> =
+        dsl
+            .select(
+                LOAN_MOVEMENT.LOAN_ACCOUNT_ID,
+                LOAN_MOVEMENT.SOURCE_REFERENCE,
+                LOAN_MOVEMENT.PENALTY,
+            ).from(LOAN_MOVEMENT)
+            .where(LOAN_MOVEMENT.ORGANISATION_ID.eq(organisationId))
+            .and(LOAN_MOVEMENT.LOAN_ACCOUNT_ID.`in`(loanIds))
+            .and(LOAN_MOVEMENT.MOVEMENT_TYPE.eq(LoanMovementType.PENALTY.name))
+            .fetch()
+            .groupBy { checkNotNull(it.value1()) }
+            .mapValues { (_, ofLoan) ->
+                ofLoan
+                    .groupBy { LoanReferences.penalisedInstalment(checkNotNull(it.value2())) }
+                    .mapValues { (_, ofLine) -> ofLine.sumOf { checkNotNull(it.value3()) } }
+            }
+
     override fun keep(
         loans: List<LoanAccount>,
         actorId: UUID,
@@ -99,6 +123,7 @@ class JooqLoanEarningsStore(
             .set(LOAN_BALANCE.DAYS_PAST_DUE, position.daysPastDue)
             .set(LOAN_BALANCE.ACCRUED_TO, earnings.accruedTo)
             .set(LOAN_BALANCE.ACCRUED_AHEAD, earnings.ahead)
+            .set(LOAN_BALANCE.PENALISED_TO, earnings.penalisedTo)
             .set(LOAN_BALANCE.DELINQUENT_SINCE, delinquency?.since)
             .set(LOAN_BALANCE.OWED_WHEN_DELINQUENT, delinquency?.owedThen)
             .set(LOAN_BALANCE.CHARGED_SINCE, delinquency?.chargedSince)

@@ -2,6 +2,7 @@ package com.finaxis.platform.lending.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
+import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT_VERSION
 import com.finaxis.platform.jooq.tables.references.LOAN_SCHEDULE_LINE
 import com.finaxis.platform.lending.application.interest.LoanChargeQueue
 import com.finaxis.platform.lending.application.interest.LoanInterestScope
@@ -51,6 +52,28 @@ class JooqLoanChargeQueue(
             .where(loansOf(scope))
             .and(notCharged())
             .and(LOAN_SCHEDULE_LINE.DUE_ON.eq(dueOn))
+            .orderBy(LOAN_ACCOUNT.ID)
+            .limit(limit)
+            .fetch { checkNotNull(it.value1()) }
+
+    override fun nextToPenalise(
+        scope: LoanInterestScope,
+        day: LocalDate,
+        limit: Int,
+    ): List<UUID> =
+        dsl
+            .select(LOAN_ACCOUNT.ID)
+            .from(LOAN_ACCOUNT)
+            .join(LOAN_BALANCE)
+            .on(balanceOfLoan())
+            .join(LOAN_PRODUCT_VERSION)
+            .on(LOAN_PRODUCT_VERSION.ORGANISATION_ID.eq(LOAN_ACCOUNT.ORGANISATION_ID))
+            .and(LOAN_PRODUCT_VERSION.ID.eq(LOAN_ACCOUNT.LOAN_PRODUCT_VERSION_ID))
+            .where(loansOf(scope))
+            .and(running())
+            .and(LOAN_PRODUCT_VERSION.PENALTY_RULE.isNotNull)
+            .and(LOAN_BALANCE.PAST_DUE_SINCE.isNotNull)
+            .and(DSL.coalesce(LOAN_BALANCE.PENALISED_TO, LOAN_ACCOUNT.DISBURSED_ON).lt(day))
             .orderBy(LOAN_ACCOUNT.ID)
             .limit(limit)
             .fetch { checkNotNull(it.value1()) }

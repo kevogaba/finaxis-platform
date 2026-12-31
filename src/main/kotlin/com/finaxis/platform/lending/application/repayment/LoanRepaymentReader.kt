@@ -56,6 +56,7 @@ class LoanRepaymentReader(
                         loans.movementsNamed(loan, LoanReferences.reversalOf(it.id)).isEmpty()
                     }.mapTo(mutableSetOf()) { it.sourceReference.split(':')[1] },
             today = now.today,
+            pending = now.charges,
         )
     }
 
