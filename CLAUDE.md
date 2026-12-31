@@ -696,9 +696,10 @@ since 2026-12-30, **not a go-live approval**: its go-live conditions are open) a
 daily-interest peak test, `./gradlew savingsInterestPeak`
 (`docs/development/savings-interest-peak-test.md`).
 
-**Partly built:** the `lending` module (epic #603, E6: loan products, approval policies,
+**Built:** the `lending` module (epic #603, E6: loan products, approval policies,
 applications, loan accounts, daily interest, repayments and changes). The design is
-`docs/adr/0069-lending.md` and `docs/database/lending-erd.md`, which every E6 migration transcribes.
+`docs/adr/0069-lending.md` (Accepted) and `docs/database/lending-erd.md`, which every E6 migration
+transcribes.
 **The rule of the different person is never switchable for a decision on a loan or its payout**; what
 a loan needs of guarantors and collateral, its class and provisions are E6B's. An application a
 member makes online is epic #911's, and N4 of the ADR leaves the room.
@@ -833,9 +834,9 @@ before anything happened to them. `LoanOpeningService` (the batch's maker, 500 a
 `LoanOpeningImportService` (a CSV, all or nothing, no approval of its own) share the rules of
 `LoanOpeningJudge`. `GET /api/v1/loans/{id}/statement` states the principal (`LoanStatements`). **A
 loan's number is unique among those not cancelled.**
-#619 recorded the gate in `docs/architecture/lending-readiness-report.md` (it waits for the owner's
-sign-off, and is **not a go-live approval**), the set-up order in `docs/operations/lending-setup.md`
-and the month-end peak test, `./gradlew loanRepaymentPeak`.
+#619 recorded the gate in `docs/architecture/lending-readiness-report.md` (**GO for product work**
+since 2026-12-31, **not a go-live approval**: its go-live conditions are open), the set-up order in
+`docs/operations/lending-setup.md` and the month-end peak test, `./gradlew loanRepaymentPeak`.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
