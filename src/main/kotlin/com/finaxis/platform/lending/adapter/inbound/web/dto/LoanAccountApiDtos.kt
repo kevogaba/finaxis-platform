@@ -1,6 +1,8 @@
 package com.finaxis.platform.lending.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.common.payments.DeductionVariance
+import com.finaxis.platform.common.payments.DeductionVarianceKind
 import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
@@ -75,6 +77,31 @@ data class LoanInstalmentResponse(
     val feesDue: String,
     val totalDue: String,
 )
+
+/** One month in which an employer did not pay what it was asked to for the loan's member. */
+data class LoanDeductionResponse(
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(description = "The first day of the month")
+    val period: LocalDate,
+    val employerId: UUID,
+    val kind: DeductionVarianceKind,
+    @field:Schema(description = "What the employer was asked to deduct for the member in all")
+    val expected: String,
+    @field:Schema(description = "What was credited to the member")
+    val credited: String,
+    val currencyCode: String,
+)
+
+/** Maps a difference to its response. */
+internal fun DeductionVariance.toResponse() =
+    LoanDeductionResponse(
+        period = period,
+        employerId = employerId,
+        kind = kind,
+        expected = expected.inCurrency(currencyCode),
+        credited = credited.inCurrency(currencyCode),
+        currencyCode = currencyCode,
+    )
 
 /** One thing that happened to a loan. */
 data class LoanMovementResponse(

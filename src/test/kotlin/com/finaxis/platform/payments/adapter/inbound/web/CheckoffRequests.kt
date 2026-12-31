@@ -49,14 +49,17 @@ internal class CheckoffRequests(
         val today: LocalDate get() = receiver.payer.society.today
     }
 
-    /** A new society that asks one employer. */
-    fun month(): Month {
-        val receiver = fixture.receiver()
+    /** A new society, or that of [receiver], that asks one employer for the month [ahead]. */
+    fun month(
+        receiver: Receiver = fixture.receiver(),
+        ahead: Long = 0,
+    ): Month {
         val maker = receiver.payer.maker()
         val employer = staff.employer(receiver.tenant, "EMP")
         val period =
             receiver.payer.society.today
                 .withDayOfMonth(1)
+                .plusMonths(ahead)
         val opened =
             with(requests) {
                 send(

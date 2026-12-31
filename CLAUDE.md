@@ -814,6 +814,12 @@ give the loan another schedule under its own terms (`LoanChangeService`, `POST .
 `loan.disburse`), recorded in `loan_restructure`. `GET
 /api/v1/loans/{id}/schedule?schedule_version=` reads any earlier schedule and `/changes` lists the
 decided ones.
+#616 connected lending to the rest, with no migration: `LoanExitClearance` (a running loan or an open
+application holds an exit), `LoanGuarantorCheck` (`LOAN_IN_ARREARS`), the day-end check
+`loan_interest_posted` (it only warns) and `GET /api/v1/loans/{id}/deductions` (what an employer did
+not deduct as asked). Check-off asks for each loan's next instalment through `LoanObligations`, and
+an appraisal counts BOSA deposits, never savings. **No product implements `MemberActivity` yet, on
+purpose: lending alone would make every member who only saves dormant.**
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

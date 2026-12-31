@@ -39,6 +39,9 @@ class LedgerObligationProvider(
     /** The members whose money it takes none of. */
     val refusing: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
+    /** Its references are `LOAN-1` and the like: an id is the real product's. */
+    override fun owns(reference: String): Boolean = reference.startsWith("${type.name}-")
+
     override fun obligationsOf(query: ObligationQuery): List<Obligation> =
         owed[query.memberId].orEmpty()
 

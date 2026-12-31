@@ -4,6 +4,8 @@ import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.payments.DeductionVariance
+import com.finaxis.platform.common.payments.DeductionVariances
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.lending.LendingBranchVisibility
 import com.finaxis.platform.lending.LendingPermissionGuard
@@ -39,6 +41,7 @@ class LoanAccountQueryService(
     private val disbursements: LoanDisbursementStore,
     private val repayable: LoanRepaymentReader,
     private val restructures: LoanRestructureStore,
+    private val variances: DeductionVariances,
 ) {
     /** A page of loans, the newest first. */
     @GatedRead
@@ -126,6 +129,24 @@ class LoanAccountQueryService(
         val loan = get(actor, id)
         requireValidPage(page, size)
         return loan to loans.movements(loan, page, size)
+    }
+
+    /**
+     * A page of the months since a loan was paid out in which an employer of its member paid
+     * something else than it was asked to, the latest first (#616).
+     */
+    @GatedRead
+    fun deductions(
+        actor: LendingActor,
+        id: UUID,
+        page: Int,
+        size: Int,
+    ): LendingPage<DeductionVariance> {
+        val loan = get(actor, id)
+        requireValidPage(page, size)
+        val since = loan.terms.disbursedOn.withDayOfMonth(1)
+        val all = variances.of(loan.organisationId, loan.memberId, since)
+        return LendingPage(all.chunked(size).getOrElse(page) { emptyList() }, all.size.toLong())
     }
 
     /** A page of the payouts of a loan, the newest first. */

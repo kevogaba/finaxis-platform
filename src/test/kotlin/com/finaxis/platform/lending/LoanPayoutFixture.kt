@@ -8,8 +8,6 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.records.LoanChargeRecord
 import com.finaxis.platform.jooq.tables.records.LoanProductVersionRecord
 import com.finaxis.platform.jooq.tables.references.BRANCH
-import com.finaxis.platform.jooq.tables.references.DEPOSIT_ACCOUNT
-import com.finaxis.platform.jooq.tables.references.DEPOSIT_BALANCE
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT
 import com.finaxis.platform.jooq.tables.references.DEPOSIT_PRODUCT_VERSION
 import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT_VERSION
@@ -196,7 +194,7 @@ internal class LoanPayoutFixture(
                     .copy(amountSource = "DEPOSIT_IN"),
             ),
         )
-        return account(at, member, savingsProduct(at, set))
+        return dsl.depositAccount(at, member, savingsProduct(at, set), BigDecimal.ZERO)
     }
 
     private fun savingsProduct(
@@ -241,40 +239,6 @@ internal class LoanPayoutFixture(
             insert()
         }
         return product
-    }
-
-    private fun account(
-        at: Office,
-        member: UUID,
-        product: UUID,
-    ): UUID {
-        val now = OffsetDateTime.now()
-        val account =
-            dsl
-                .newRecord(DEPOSIT_ACCOUNT)
-                .apply {
-                    organisationId = at.tenant.id
-                    memberId = member
-                    depositProductId = product
-                    depositFamily = "FOSA"
-                    branchId = at.tenant.branch
-                    accountNumber = "S-$member"
-                    status = "OPEN"
-                    openedOn = at.tenant.today
-                    createdAt = now
-                    updatedAt = now
-                    insert()
-                }.id!!
-        dsl.newRecord(DEPOSIT_BALANCE).apply {
-            depositAccountId = account
-            organisationId = at.tenant.id
-            ledgerBalance = BigDecimal.ZERO
-            accruedInterest = BigDecimal.ZERO
-            createdAt = now
-            updatedAt = now
-            insert()
-        }
-        return account
     }
 
     companion object {
