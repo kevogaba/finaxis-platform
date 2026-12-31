@@ -168,6 +168,7 @@ class FxRevaluationApiIntegrationTests(
         val s = fixture.scenario("fx-api-open")
         fixture.post(s, s.usdAsset, PostingSide.DEBIT, "100.00", "130")
         fixture.approveClosing(s, "132")
+        fixture.beforePeriodEnd(s)
 
         run(s, s.admin, s.tenant.periodId).andExpect {
             status { isConflict() }

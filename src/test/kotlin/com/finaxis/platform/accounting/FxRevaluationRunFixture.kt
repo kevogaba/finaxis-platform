@@ -101,10 +101,18 @@ internal class FxRevaluationRunFixture(
     }
 
     /** Moves the business date past the period end, as the close of the period requires. */
-    fun endPeriod(scenario: Scenario) {
+    fun endPeriod(scenario: Scenario) = moveTo(scenario, scenario.periodEnd.plusDays(1))
+
+    /** Puts the business date before the period's last day, which today itself may be. */
+    fun beforePeriodEnd(scenario: Scenario) = moveTo(scenario, scenario.periodEnd.minusDays(1))
+
+    private fun moveTo(
+        scenario: Scenario,
+        date: LocalDate,
+    ) {
         dsl
             .update(BUSINESS_DATE)
-            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, scenario.periodEnd.plusDays(1))
+            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
             .where(BUSINESS_DATE.ORGANISATION_ID.eq(scenario.organisationId))
             .execute()
     }

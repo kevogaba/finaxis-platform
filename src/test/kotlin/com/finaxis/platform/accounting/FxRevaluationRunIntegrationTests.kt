@@ -339,6 +339,7 @@ class FxRevaluationRunIntegrationTests(
         val s = fixture.scenario("fx-run-states")
         fixture.post(s, s.usdAsset, PostingSide.DEBIT, "100.00", "130")
         fixture.approveClosing(s, "132")
+        fixture.beforePeriodEnd(s)
 
         assertEquals(
             PostingErrorCodes.FX_REVALUATION_PERIOD_NOT_ENDED,

@@ -388,6 +388,13 @@ tasks.named("detekt") {
     dependsOn("detektMain", "detektTest")
 }
 
+// The plugin runs every detekt task in one shared class loader, and with it one Kotlin compiler
+// environment. A task that ends while another still analyses disposes of what the other uses, and
+// that one then fails with "Bus is already disposed". So they run one after the other.
+tasks.named("detektTest") {
+    mustRunAfter("detektMain")
+}
+
 // The type-resolution tasks analyse the whole source set, which includes the code jOOQ generates
 // into `build/generated-src` (package `com.finaxis.platform.jooq`). It is output the project cannot
 // edit. The pattern is relative to each source root, so it names the package, not the directory.
