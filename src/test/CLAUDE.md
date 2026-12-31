@@ -57,7 +57,8 @@ shared configuration:
 - `ownerDsl` opens a new connection for every statement. Batch its reads and compute anything that
   cannot change, such as table and column lists, once.
 - An ArchUnit rule over production code reads `ProductionClasses.all`; it never imports the
-  classes itself.
+  classes itself. That model takes about 1 GB, so only a class in the `architecture` package
+  uses it: that package runs early. Elsewhere use `ProductionClasses.names` or `mentioning`.
 - **Heavy computation does not share a JVM with mocks.** Once any test has mocked a class, Mockito
   slows every `Object.equals` in that JVM. A 20 s job took 5 minutes. Start a separate process, as
   `ModulithArchitectureTest` does for the module documentation.

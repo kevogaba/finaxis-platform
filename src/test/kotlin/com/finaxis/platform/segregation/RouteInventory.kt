@@ -35,12 +35,8 @@ data class RouteInfo(
 object SegregationRouteInventory {
     private val VARIABLE = Regex("\\{([^}:]+)")
 
-    private val productionNames: Set<String> by lazy {
-        ProductionClasses.all.map { it.name }.toSet()
-    }
-
-    /** The production filter: `ProductionClasses.all` names the handler's user class. */
-    val production: (Class<*>) -> Boolean = { type -> type.name in productionNames }
+    /** The production filter: `ProductionClasses.names` has the handler's user class. */
+    val production: (Class<*>) -> Boolean = { type -> type.name in ProductionClasses.names }
 
     /** Every route of [mapping] whose handler's user class passes [include], sorted by key. */
     fun collect(

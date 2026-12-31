@@ -49,7 +49,8 @@ class DataKeySegregationTests(
     @Test
     fun `only the pinned classes use the tenant data cipher`() {
         val users =
-            ProductionClasses.all
+            ProductionClasses
+                .mentioning(TenantDataCipher::class.java)
                 .filter { cls ->
                     cls.name != TenantDataCipher::class.java.name &&
                         cls.directDependenciesFromSelf.any {

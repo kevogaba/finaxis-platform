@@ -319,6 +319,13 @@ back until one gave up with `GC overhead limit exceeded`. Shard 2 of 4, on a 16 
 
 A larger heap works too, but leaves three forks on the CI runner too little memory.
 
+Lending (#603) made both larger again, and a test JVM of shard 2 ran out of heap on CI. Its
+garbage-collection log, taken on a 16 GB machine, showed where: up to 2,227 MB were live, in ten full
+collections back to back, exactly while the `segregation` classes ran. They loaded the code model
+late, beside six full contexts, and only to read the names of the classes. They now read the names
+from the class files (`ProductionClasses.names`, `mentioning`), and only the `architecture` package,
+which runs early, loads the model. In that part of the run at most 1,776 MB are now live.
+
 The parallel collector on its own is not safe here: with a cache of 10 and without the soft-reference
 setting, both test JVMs spent the run in back-to-back full collections. Change these together.
 
