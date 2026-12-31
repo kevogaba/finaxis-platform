@@ -13,9 +13,11 @@ import com.finaxis.platform.deposits.adapter.inbound.web.dto.InterestDeclaration
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.InterestTotalsResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.deposits.adapter.inbound.web.dto.toStateResponse
+import com.finaxis.platform.deposits.application.declaration.DeclarationFilter
 import com.finaxis.platform.deposits.application.declaration.InterestDeclarationQueryService
 import com.finaxis.platform.deposits.application.declaration.InterestDeclarationService
 import com.finaxis.platform.deposits.domain.BosaPolicy
+import com.finaxis.platform.deposits.domain.DeclarationKind
 import com.finaxis.platform.deposits.domain.DeclarationStatus
 import com.finaxis.platform.deposits.domain.DepositPermissions
 import io.swagger.v3.oas.annotations.Operation
@@ -148,12 +150,19 @@ class BosaInterestDeclarationController(
     )
     fun list(
         @RequestParam("bosa_product_id", required = false) productId: UUID?,
+        @RequestParam(required = false) kind: DeclarationKind?,
         @RequestParam(required = false) status: DeclarationStatus?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<InterestDeclarationResponse> {
         val result =
-            reads.list(DepositCaller.tenant(), BosaPolicy, productId, status, page, size)
+            reads.list(
+                DepositCaller.tenant(),
+                BosaPolicy,
+                DeclarationFilter(productId, kind, status),
+                page,
+                size,
+            )
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,
@@ -188,7 +197,8 @@ class BosaInterestDeclarationController(
         summary = "Read what declared BOSA interest comes to",
         description =
             "What an approver reads first: the accounts, their interest before tax, what was " +
-                "withheld and paid so far and what is still owed. Requires `bosa_deposit.view` " +
+                "withheld and paid so far, what is still owed, and the tax and what members get " +
+                "of all of it at today's rate. Requires `bosa_deposit.view` " +
                 "tenant-wide.",
     )
     @ApiResponses(

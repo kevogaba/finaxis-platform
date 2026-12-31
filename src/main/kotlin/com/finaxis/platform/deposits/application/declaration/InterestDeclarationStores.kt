@@ -2,6 +2,7 @@ package com.finaxis.platform.deposits.application.declaration
 
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
+import com.finaxis.platform.deposits.domain.DeclarationKind
 import com.finaxis.platform.deposits.domain.DeclarationStatus
 import com.finaxis.platform.deposits.domain.InterestRoute
 import java.math.BigDecimal
@@ -66,13 +67,19 @@ interface InterestDeclarationStore {
     ): InterestDeclaration
 }
 
+/** Which declarations a list holds; what is null is not asked. */
+data class DeclarationFilter(
+    val productId: UUID?,
+    val kind: DeclarationKind?,
+    val status: DeclarationStatus?,
+)
+
 /** What the declarations of a tenant come to, for the module's own rules and for people. */
 interface InterestDeclarationReader {
-    /** A page of the declarations, newest first, of [productId] and in [status] when given. */
+    /** A page of the declarations [filter] asks for, newest first. */
     fun page(
         scope: FamilyScope,
-        productId: UUID?,
-        status: DeclarationStatus?,
+        filter: DeclarationFilter,
         page: Int,
         size: Int,
     ): DepositPage<InterestDeclaration>
@@ -87,6 +94,15 @@ interface InterestDeclarationReader {
 
     /** What the declaration came to. */
     fun totals(declaration: InterestDeclaration): DeclarationTotals
+
+    /**
+     * The tax of the whole declaration: what each share was taxed, or would be at [taxPercent] when
+     * it is not paid yet, each rounded alone.
+     */
+    fun taxAt(
+        declaration: InterestDeclaration,
+        taxPercent: BigDecimal,
+    ): BigDecimal
 
     /** What the approved declarations that draw on [appropriationId] come to together. */
     fun committed(

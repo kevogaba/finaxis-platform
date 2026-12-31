@@ -1,7 +1,7 @@
 package com.finaxis.platform.deposits.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
-import com.finaxis.platform.deposits.application.declaration.DeclarationTotals
+import com.finaxis.platform.deposits.application.declaration.DeclarationOutcome
 import com.finaxis.platform.deposits.application.declaration.DeclareInterimCommand
 import com.finaxis.platform.deposits.application.declaration.DeclareYearCommand
 import com.finaxis.platform.deposits.application.declaration.DeclaredTerms
@@ -157,6 +157,26 @@ data class InterestTotalsResponse(
         description = "What is posted and still owed: before tax for a share never taxed.",
     )
     val owedAmount: String,
+    @field:Schema(
+        nullable = true,
+        example = "15",
+        description =
+            "The rate the first payment fixed, or the one in force today. Null when the " +
+                "regulatory pack states none: nobody can be paid then.",
+    )
+    val taxPercent: String?,
+    @field:Schema(
+        nullable = true,
+        example = "18000.00",
+        description = "The tax on all of it at that rate, paid or not.",
+    )
+    val expectedTaxAmount: String?,
+    @field:Schema(
+        nullable = true,
+        example = "102000.00",
+        description = "What the members get of all of it, after tax.",
+    )
+    val expectedNetAmount: String?,
 ) {
     override fun toString(): String = "InterestTotalsResponse(id=$id)"
 }
@@ -227,7 +247,7 @@ internal fun InterestDeclaration.toResponse(): InterestDeclarationResponse {
 }
 
 /** The response of what [declaration] came to. */
-internal fun DeclarationTotals.toResponse(
+internal fun DeclarationOutcome.toResponse(
     declaration: InterestDeclaration,
 ): InterestTotalsResponse {
     val currency = declaration.product.currencyCode
@@ -235,11 +255,14 @@ internal fun DeclarationTotals.toResponse(
         id = declaration.id,
         status = declaration.status,
         currencyCode = currency,
-        accounts = accounts,
-        grossAmount = gross.inCurrency(currency),
-        withholdingTaxAmount = withholdingTax.inCurrency(currency),
-        paidAmount = paid.inCurrency(currency),
-        owedAmount = owed.inCurrency(currency),
+        accounts = totals.accounts,
+        grossAmount = totals.gross.inCurrency(currency),
+        withholdingTaxAmount = totals.withholdingTax.inCurrency(currency),
+        paidAmount = totals.paid.inCurrency(currency),
+        owedAmount = totals.owed.inCurrency(currency),
+        taxPercent = taxPercent?.asPercent(),
+        expectedTaxAmount = expectedTax?.inCurrency(currency),
+        expectedNetAmount = expectedNet?.inCurrency(currency),
     )
 }
 

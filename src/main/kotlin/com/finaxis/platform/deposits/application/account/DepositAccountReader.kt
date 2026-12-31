@@ -3,8 +3,10 @@ package com.finaxis.platform.deposits.application.account
 import com.finaxis.platform.deposits.application.product.DepositPage
 import com.finaxis.platform.deposits.application.product.FamilyScope
 import com.finaxis.platform.deposits.domain.DepositAccountStatus
+import com.finaxis.platform.deposits.domain.FamilyPolicy
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 
 /** Which accounts to list; a null filter leaves it open. */
@@ -13,7 +15,29 @@ data class DepositAccountFilter(
     val productId: UUID? = null,
     val branchId: UUID? = null,
     val status: DepositAccountStatus? = null,
+    val number: DepositNumberFilter? = null,
 )
+
+/**
+ * A number somebody was given at the counter: an account's own [number], or the member's, whose
+ * accounts all have a number that starts with [memberStem]. Either is matched whole.
+ */
+data class DepositNumberFilter(
+    val number: String,
+    val memberStem: String,
+) {
+    /** Reads what a person typed. */
+    companion object {
+        /** Reads what was typed as a number of the family of [policy]; blank asks for nothing. */
+        fun of(
+            policy: FamilyPolicy,
+            raw: String?,
+        ): DepositNumberFilter? =
+            raw?.trim()?.uppercase(Locale.ROOT)?.takeIf(String::isNotEmpty)?.let {
+                DepositNumberFilter(it, "${policy.numberPrefix}$it-")
+            }
+    }
+}
 
 /** What an account held at the start and at the end of a window of days. */
 data class WindowBalances(

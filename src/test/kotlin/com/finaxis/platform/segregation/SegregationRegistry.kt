@@ -150,6 +150,9 @@ enum class ResourceKind {
     /** The savings account of [CHANGED_MEMBER], which holds something (#588). */
     SAVINGS_ACCOUNT,
 
+    /** Another one of theirs, on which a term runs, so that it can be ended early. */
+    FIXED_SAVINGS_ACCOUNT,
+
     /** A day's interest of [SAVINGS_PRODUCT] in the head office (#592). */
     SAVINGS_INTEREST_RUN,
 
@@ -919,6 +922,7 @@ object SegregationRegistry {
                 mapOf("entity_id" to "{{OWNER_ID:AUTHORITY_LIMIT}}"),
             // The administrator reads it and asked for what is seeded, which only `own` lists.
             "GET /api/{version}/payment-approvals" to mapOf("own" to "true"),
+            "GET /api/{version}/deposits/approvals" to mapOf("own" to "true"),
         )
 
     /**

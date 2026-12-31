@@ -121,6 +121,21 @@ internal class DepositAccountFixture(
         change: (DepositTerms) -> DepositTerms = { it },
     ): UUID =
         withRequestContext {
+            val (product, version) = proposeTerms(tenant, policy, type, code, change)
+            bean<DepositProductVersionService>()
+                .approve(DepositActor(tenant.checker, tenant.id), policy, version)
+            product
+        }
+
+    /** The same with its terms still to be approved; answers the product and its terms. */
+    fun proposeTerms(
+        tenant: Tenant,
+        policy: FamilyPolicy,
+        type: DepositProductType,
+        code: String,
+        change: (DepositTerms) -> DepositTerms = { it },
+    ): Pair<UUID, UUID> =
+        withRequestContext {
             val maker = DepositActor(tenant.maker, tenant.id)
             val created =
                 bean<DepositProductService>().create(
@@ -128,11 +143,10 @@ internal class DepositAccountFixture(
                     policy,
                     CreateDepositProductCommand(code, "Product $code", type),
                 )
-            val versions = bean<DepositProductVersionService>()
             val terms = change(terms(tenant, policy))
-            val version = versions.propose(maker, policy, created.id, terms)
-            versions.approve(DepositActor(tenant.checker, tenant.id), policy, version.id)
-            created.id
+            val version =
+                bean<DepositProductVersionService>().propose(maker, policy, created.id, terms)
+            created.id to version.id
         }
 
     /** A product of [society] with no terms in force. */

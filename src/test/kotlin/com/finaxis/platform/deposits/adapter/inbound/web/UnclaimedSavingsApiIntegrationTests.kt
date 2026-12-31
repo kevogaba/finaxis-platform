@@ -155,8 +155,14 @@ class UnclaimedSavingsApiIntegrationTests
             attach(at.maker, path).expect(200)
             val file = get(at.checker, "$path/meeting-minute").andReturn().response
             assertContentEquals(PDF, file.contentAsByteArray)
+            assertEquals(emptyList(), items(at.checker, ApiPaths.DEPOSIT_APPROVALS))
             send(at.maker, "$path/propose").expect(200)
             refused(409, "deposits.unclaimed_state_invalid") { attach(at.maker, path) }
+            val waiting = items(at.checker, ApiPaths.DEPOSIT_APPROVALS).single()
+            assertEquals(
+                listOf("UNCLAIMED_SAVINGS", path.substringAfterLast('/'), "${at.account}"),
+                listOf("type", "record_id", "parent_record_id").map { waiting.text(it) },
+            )
 
             assertEquals("REMITTED", send(at.checker, "$path/approve").expect(200).text("status"))
 

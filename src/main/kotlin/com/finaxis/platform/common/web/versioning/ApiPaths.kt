@@ -158,6 +158,9 @@ object ApiPaths {
         /** Requests for acts on savings accounts (#588). */
         const val SAVINGS_ACCOUNT_REQUESTS = "/deposits/savings-account-requests"
 
+        /** What waits for a decision in deposits and savings (#585). */
+        const val DEPOSIT_APPROVALS = "/deposits/approvals"
+
         /** Withdrawals of savings and the notices of them (#595). */
         const val SAVINGS_WITHDRAWALS = "/deposits/savings-withdrawals"
 
@@ -491,6 +494,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.SAVINGS_ACCOUNT_REQUESTS]. */
     const val SAVINGS_ACCOUNT_REQUESTS = "$API_V1${Routes.SAVINGS_ACCOUNT_REQUESTS}"
+
+    /** Absolute URL of [Routes.DEPOSIT_APPROVALS]. */
+    const val DEPOSIT_APPROVALS = "$API_V1${Routes.DEPOSIT_APPROVALS}"
 
     /** Absolute URL of [Routes.SAVINGS_WITHDRAWALS]. */
     const val SAVINGS_WITHDRAWALS = "$API_V1${Routes.SAVINGS_WITHDRAWALS}"

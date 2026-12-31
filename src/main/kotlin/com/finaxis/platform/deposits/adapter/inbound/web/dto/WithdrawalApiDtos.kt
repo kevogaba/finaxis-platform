@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.common.payments.PayoutChannel
 import com.finaxis.platform.deposits.application.account.PayWithdrawalCommand
 import com.finaxis.platform.deposits.application.account.SavingsWithdrawal
+import com.finaxis.platform.deposits.application.query.WithdrawalOutlook
 import com.finaxis.platform.deposits.domain.WithdrawalStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotNull
@@ -117,4 +118,69 @@ internal fun SavingsWithdrawal.toResponse() =
         requestedBy = requestedBy,
         requestedAt = requestedAt,
         rowVersion = rowVersion,
+    )
+
+/** What a withdrawal of an account would meet now; amounts are strings of its currency. */
+data class WithdrawalOutlookResponse(
+    val savingsAccountId: UUID,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(example = DATE_EXAMPLE, type = "string")
+    val asOf: LocalDate,
+    @field:Schema(example = "KES")
+    val currencyCode: String,
+    @field:Schema(example = "42350.00")
+    val balance: String,
+    @field:Schema(example = "42350.00", description = "The balance less what is held.")
+    val available: String,
+    @field:Schema(example = "1000.00", description = "What must stay in the account.")
+    val minimumBalance: String?,
+    @field:Schema(
+        example = "41350.00",
+        description = "The most that can be taken out now; zero while there are `refusals`.",
+    )
+    val maximum: String,
+    @field:Schema(
+        example = "50.00",
+        description =
+            "Charged for the withdrawal out of what is left, as much of it as there is; null " +
+                "for nothing.",
+    )
+    val charge: String?,
+    @field:Schema(description = "How many a month the product allows; null for any number.")
+    val monthlyLimit: Int?,
+    val madeThisMonth: Int,
+    @field:Schema(
+        example = "200000.00",
+        description = "Above it the by-laws ask for `notice_days` of notice; null for no notice.",
+    )
+    val noticeAbove: String?,
+    val noticeDays: Int?,
+    @field:Schema(description = "How many must sign; null for an individual.")
+    val requiredSignatories: Int?,
+    @field:Schema(description = "Who can sign, by member id; empty for an individual.")
+    val signatoryMemberIds: Set<UUID>,
+    @field:Schema(
+        description = "The codes any withdrawal is refused with now; empty when one is possible.",
+    )
+    val refusals: List<String>,
+)
+
+/** The response of what a withdrawal would meet. */
+internal fun WithdrawalOutlook.toResponse() =
+    WithdrawalOutlookResponse(
+        savingsAccountId = account.id,
+        asOf = asOf,
+        currencyCode = account.currencyCode,
+        balance = account.ledgerBalance.inCurrency(account.currencyCode),
+        available = account.available.inCurrency(account.currencyCode),
+        minimumBalance = minimumBalance?.inCurrency(account.currencyCode),
+        maximum = maximum.inCurrency(account.currencyCode),
+        charge = charge?.inCurrency(account.currencyCode),
+        monthlyLimit = monthlyLimit,
+        madeThisMonth = madeThisMonth,
+        noticeAbove = notice?.above?.amount?.inCurrency(account.currencyCode),
+        noticeDays = notice?.days,
+        requiredSignatories = mandate?.requiredSignatories,
+        signatoryMemberIds = mandate?.signatoryMemberIds.orEmpty(),
+        refusals = refusals,
     )

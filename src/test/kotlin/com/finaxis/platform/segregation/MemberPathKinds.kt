@@ -48,6 +48,10 @@ internal object MemberPathKinds {
             "GET /api/{version}/share-accounts/{share_account_id}" +
                 "/nominee-parts|{share_account_id}" to
                 resource(ResourceKind.DECEASED_SHARE_ACCOUNT),
+            // Only a term that runs can be ended early.
+            "GET /api/{version}/deposits/savings-accounts/{savings_account_id}" +
+                "/running-term/early-ending|{savings_account_id}" to
+                resource(ResourceKind.FIXED_SAVINGS_ACCOUNT),
             // An exit is of an admitted member (#547).
             "GET /api/{version}/members/{member_id}/exits|{member_id}" to
                 resource(ResourceKind.EXITING_MEMBER),
