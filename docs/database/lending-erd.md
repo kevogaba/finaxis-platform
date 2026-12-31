@@ -601,7 +601,7 @@ planted violation.
 | Fees | For each branch, fees and penalties due equal the fees receivable that `lending` posted | #609 |
 | Schedules | The principal of the running schedule equals what was outstanding when it was made | #609 |
 | Days | No calendar day between the first and the last run is missing | #612 |
-| Pledges | No loan that is closed or cancelled still holds a pledge | #613 |
+| Pledges | No loan that is closed and no application that was withdrawn still holds a pledge; `loan-positions.sql` alone finds it, because `lending` reads no table of `deposits` | #613 |
 
 ## Personal data
 

@@ -1,0 +1,89 @@
+package com.finaxis.platform.lending.application.security
+
+import com.finaxis.platform.lending.LoanSecurity
+import com.finaxis.platform.lending.SecurityAsk
+import com.finaxis.platform.lending.SecurityKind
+import com.finaxis.platform.lending.application.applications.LoanApplication
+import com.finaxis.platform.lending.application.applications.LoanApplicationErrors
+import com.finaxis.platform.lending.application.conflict
+import com.finaxis.platform.lending.domain.SecurityRequirement
+import org.springframework.stereotype.Component
+import java.math.BigDecimal
+
+/** Where one kind of security of an application stands. */
+data class SecurityFinding(
+    val requirement: SecurityRequirement,
+    /** Whether anything can answer for this kind yet. */
+    val answered: Boolean,
+    /** Why it is not met, in codes; empty when it is, or when nothing answers for it. */
+    val missing: Set<String>,
+) {
+    /** Whether the security is there. */
+    val met: Boolean get() = answered && missing.isEmpty()
+}
+
+/** Asks for each kind of security that a loan needs whether it is there (ADR 0069 N11). */
+@Component
+class LoanSecurityChecks(
+    providers: List<LoanSecurity>,
+) {
+    private val byKind: Map<SecurityKind, LoanSecurity> = providers.associateBy { it.kind }
+
+    init {
+        check(byKind.size == providers.size) { "Two beans answer for one kind of security." }
+    }
+
+    /** What there is of [asked] for a loan of [principal] to the applicant. */
+    fun findings(
+        application: LoanApplication,
+        asked: List<SecurityRequirement>,
+        principal: BigDecimal,
+    ): List<SecurityFinding> =
+        asked.map { requirement ->
+            val provider = byKind[requirement.kind]
+            SecurityFinding(
+                requirement = requirement,
+                answered = provider != null,
+                missing =
+                    provider
+                        ?.missing(
+                            SecurityAsk(
+                                organisationId = application.organisationId,
+                                applicationId = application.id,
+                                memberId = application.memberId,
+                                currencyCode = application.currencyCode,
+                                amount =
+                                    LoanPledges.coverOf(
+                                        principal,
+                                        requirement.coverPercent,
+                                        application.currencyCode,
+                                    ),
+                            ),
+                        ).orEmpty(),
+            )
+        }
+
+    /** Requires all of [asked] for a loan of [principal] to the applicant. */
+    fun requireMet(
+        application: LoanApplication,
+        asked: List<SecurityRequirement>,
+        principal: BigDecimal,
+    ) {
+        val open = findings(application, asked, principal).filterNot { it.met }
+        val unanswered = open.filterNot { it.answered }.map { it.requirement.kind }
+        if (unanswered.isNotEmpty()) {
+            conflict(
+                LoanApplicationErrors.SECURITY_PROVIDER_MISSING,
+                "The loan needs security that cannot be confirmed yet: " +
+                    "${unanswered.joinToString()}.",
+            )
+        }
+        if (open.isNotEmpty()) {
+            conflict(
+                LoanApplicationErrors.SECURITY_NOT_MET,
+                "The security of the loan is not there: " +
+                    "${open.flatMap { it.missing }.joinToString()}.",
+            )
+        }
+    }
+}

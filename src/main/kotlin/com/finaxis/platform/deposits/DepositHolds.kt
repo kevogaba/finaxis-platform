@@ -46,6 +46,15 @@ interface DepositHolds {
     ): List<UUID>
 
     /**
+     * Locks the accounts [depositAccountIds] in the one order (N15). Whoever changes pledges of
+     * more than one account in one transaction calls it first.
+     */
+    fun lockAccounts(
+        organisationId: UUID,
+        depositAccountIds: Set<UUID>,
+    )
+
+    /**
      * Lowers the pledge [obligationReference] of [kind] to [remaining] as the loan is repaid; zero
      * ends it. It is never raised: a larger pledge is a new one.
      */

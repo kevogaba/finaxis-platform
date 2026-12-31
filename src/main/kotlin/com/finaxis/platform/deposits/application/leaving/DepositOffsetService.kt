@@ -65,7 +65,11 @@ class DepositOffsetService(
             )
         if (!visibility.covers(account.branchId)) throw unseen(visibility)
         payment.requireStated(request, account, member.businessDate)
-        payment.requirePayable(account, request.obligationReference, request.amount)
+        payment.requirePayable(
+            account,
+            request.pledgeReference ?: request.obligationReference,
+            request.amount,
+        )
         val pending =
             offsets.insert(
                 NewDepositOffset(
@@ -93,7 +97,13 @@ class DepositOffsetService(
             .find(organisationId, depositOffsetId)
             ?.takeIf { it.status == OffsetStatus.PENDING }
             ?.let {
-                PendingDepositOffset(it.id, it.memberId, it.obligationReference, it.amount)
+                PendingDepositOffset(
+                    it.id,
+                    it.depositAccountId,
+                    it.memberId,
+                    it.obligationReference,
+                    it.amount,
+                )
             }
 
     @Transactional(propagation = Propagation.MANDATORY)

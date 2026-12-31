@@ -9,6 +9,8 @@ import com.finaxis.platform.lending.application.product.LoanProductStores
 import com.finaxis.platform.lending.application.query.LendingActor
 import com.finaxis.platform.lending.application.requireBusinessDate
 import com.finaxis.platform.lending.application.requireReason
+import com.finaxis.platform.lending.application.security.LoanPledges
+import com.finaxis.platform.lending.application.security.PledgedLoan
 import com.finaxis.platform.lending.application.unseen
 import com.finaxis.platform.lending.domain.ApplicantFinances
 import com.finaxis.platform.lending.domain.LendingAuditActions
@@ -18,6 +20,7 @@ import com.finaxis.platform.lending.domain.LoanApplicationTransition
 import com.finaxis.platform.lending.domain.LoanRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.util.UUID
 
 /** An application to write down for a member. */
@@ -41,12 +44,14 @@ class AmendLoanApplicationCommand(
  * draft; anyone who may capture there takes it back.
  */
 @Service
+@Suppress("LongParameterList") // What an application is written down for, with and as.
 class LoanApplicationService(
     private val access: LoanApplicationPermissionGuard,
     private val applicants: LoanApplicants,
     private val products: LoanProductStores,
     private val tenants: LendingTenantLookup,
     private val records: LoanApplicationRecords,
+    private val pledges: LoanPledges,
     private val auditService: AuditService,
 ) {
     /** Writes a draft down under the terms in force today. It need not be complete. */
@@ -111,7 +116,10 @@ class LoanApplicationService(
         return recorded(LendingAuditActions.APPLICATION_AMEND, actor, changed)
     }
 
-    /** Takes an application back, or turns its offer down, because the applicant asks so. */
+    /**
+     * Takes an application back, turns its offer down, or gives up an accepted loan of which
+     * nothing was paid out, because the applicant asks so. What they pledged for it is free again.
+     */
     @Transactional
     fun withdraw(
         actor: LendingActor,
@@ -121,6 +129,7 @@ class LoanApplicationService(
         val why = requireReason(reason)
         val application = access.lock(actor, target, WITHDRAWN_FROM.keys)
         records.stages.skipRest(application, actor.actorId)
+        pledges.lowerTo(PledgedLoan.of(application), BigDecimal.ZERO, actor.actorId)
         val withdrawn =
             records.states.apply(
                 actor.actorId,
@@ -158,6 +167,7 @@ class LoanApplicationService(
                 LoanApplicationStatus.DRAFT to LoanApplicationTransition.WITHDRAW,
                 LoanApplicationStatus.IN_REVIEW to LoanApplicationTransition.WITHDRAW_IN_REVIEW,
                 LoanApplicationStatus.OFFERED to LoanApplicationTransition.WITHDRAW_OFFERED,
+                LoanApplicationStatus.ACCEPTED to LoanApplicationTransition.WITHDRAW_ACCEPTED,
             )
     }
 }

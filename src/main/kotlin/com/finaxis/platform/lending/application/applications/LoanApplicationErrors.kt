@@ -53,6 +53,9 @@ object LoanApplicationErrors {
     /** Nothing can confirm guarantors or collateral yet (409). */
     const val SECURITY_PROVIDER_MISSING = "lending.security_provider_missing"
 
+    /** The security that the loan needs is not there (409). */
+    const val SECURITY_NOT_MET = "lending.security_not_met"
+
     /** The last day on which the offer could be accepted is over (409). */
     const val OFFER_EXPIRED = "lending.offer_expired"
 

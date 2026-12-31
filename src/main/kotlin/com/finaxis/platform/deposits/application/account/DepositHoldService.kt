@@ -41,9 +41,14 @@ class DepositHoldService(
                     ?: conflict(DepositAccountErrors.HOLD_ACCOUNT_UNKNOWN, "No such account.")
             }
         owners.values.toSortedSet().forEach { requireStaying(organisationId, it) }
-        owners.keys.sorted().forEach { holds.lockAccount(organisationId, it) }
+        lockAccounts(organisationId, owners.keys)
         return pledges.map { place(organisationId, actorId, it) }
     }
+
+    override fun lockAccounts(
+        organisationId: UUID,
+        depositAccountIds: Set<UUID>,
+    ) = depositAccountIds.sorted().forEach { holds.lockAccount(organisationId, it) }
 
     override fun lower(
         organisationId: UUID,

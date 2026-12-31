@@ -168,7 +168,16 @@ class LoanMovementService(
             positions.reschedule(loan, next, checkNotNull(command.schedule), command.actorId)
         }
         progress.refresh(loan, posted.on, command.actorId)
-        if (clears) progress.close(loan, posted.on, command.actorId)
+        when {
+            clears -> {
+                progress.close(loan, posted.on, command.actorId)
+            }
+
+            type == LoanMovementType.REPAYMENT -> {
+                val again = command.paidFrom == RepaymentSource.DEPOSITS
+                progress.secure(loan, again, command.actorId)
+            }
+        }
         return movement
     }
 
@@ -269,6 +278,9 @@ class LoanMovementService(
                 ),
             )
         progress.refresh(loan, receipt.businessDate, actorId)
+        if (movement.type == LoanMovementType.REPAYMENT) {
+            progress.secure(loan, again = true, actorId)
+        }
         return undoing
     }
 

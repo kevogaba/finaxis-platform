@@ -1,7 +1,7 @@
 -- Loan proof: what members owe on their loans agrees with the loans' own movements and with the
 -- general ledger (issue #609, ADR 0069 N9). A sound tenant returns ZERO rows. Read-only.
 --
--- Six checks, told apart by the finding column:
+-- Seven checks, told apart by the finding column:
 --   * BALANCE_NOT_MOVEMENTS: a loan of which a part of the stored balance (stored) is not the sum
 --     of its movements (expected). The part column names which.
 --   * INTEREST_NOT_DAYS: a product version in a branch whose loans hold interest (stored, without
@@ -15,9 +15,11 @@
 --   * JOURNAL_NOT_MOVEMENTS: a journal that put on the fees account (expected) something else than
 --     the fees and penalties of its movements (stored). No control account reconciles that account.
 --   * JOURNAL_WITHOUT_MOVEMENT: a journal of lending that no movement and no daily run names.
+--   * PLEDGE_LEFT: deposits still pledged (stored) for a loan that is closed, or for an application
+--     that was withdrawn (expected nothing). The part is the reference of the pledge.
 -- The daily proof sweep counts the first three (subledgerPositionViolations), finds the fourth by
--- reconciling the control accounts, and counts the last two over the days it looks back
--- (LoanFeesProof). This file names the rows, over every date.
+-- reconciling the control accounts, and counts the next two over the days it looks back
+-- (LoanFeesProof). The last one is found by this file alone. This file names the rows, over every date.
 --
 -- Parameter, bound by name: :organisation_id. With psql, pass the value quoted:
 --   psql -v organisation_id="'<uuid>'" --csv -f loan-positions.sql
@@ -204,4 +206,21 @@ WHERE je.organisation_id = :organisation_id
       FROM public.loan_accrual_run ar
       WHERE ar.organisation_id = je.organisation_id AND ar.journal_entry_id = je.id
   )
+
+UNION ALL
+
+SELECT 'PLEDGE_LEFT', dh.obligation_reference, la.id, NULL, la.currency_code, dh.amount, 0
+FROM public.deposit_hold dh
+LEFT JOIN public.loan_account la
+  ON la.organisation_id = dh.organisation_id
+ AND coalesce(la.loan_application_id, la.id)::text
+     = pg_catalog.split_part(dh.obligation_reference, ':', 1)
+ AND la.status <> 'CANCELLED'
+LEFT JOIN public.loan_application ap
+  ON ap.organisation_id = dh.organisation_id
+ AND ap.id::text = pg_catalog.split_part(dh.obligation_reference, ':', 1)
+WHERE dh.organisation_id = :organisation_id
+  AND dh.hold_kind = 'LOAN_COLLATERAL'
+  AND dh.status = 'ACTIVE'
+  AND (la.status = 'CLOSED' OR ap.status = 'WITHDRAWN')
 ORDER BY finding, part, loan_account_id, journal_entry_id;

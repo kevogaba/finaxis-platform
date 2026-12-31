@@ -8,11 +8,13 @@ import com.finaxis.platform.lending.adapter.inbound.web.dto.DecideLoanRequest
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LendingChangeResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanAppraisalResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanOfferResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanSecurityResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.toChange
 import com.finaxis.platform.lending.adapter.inbound.web.dto.toCommand
 import com.finaxis.platform.lending.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.lending.application.applications.LoanDecisionService
 import com.finaxis.platform.lending.application.query.LoanReviewQueryService
+import com.finaxis.platform.lending.application.query.LoanSecurityQueryService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -47,6 +49,7 @@ import java.util.UUID
 class LoanReviewController(
     private val decisions: LoanDecisionService,
     private val reviews: LoanReviewQueryService,
+    private val security: LoanSecurityQueryService,
 ) {
     /** Decides at the open stage. */
     @PostMapping("/{loan_application_id}/decisions")
@@ -85,8 +88,8 @@ class LoanReviewController(
             responseCode = "409",
             description =
                 "No stage is open, `row_version` is stale, the member may take no loan, the " +
-                    "appraisal fails a rule nobody may approve against, or no core capital " +
-                    "figure applies",
+                    "appraisal fails a rule nobody may approve against, no core capital " +
+                    "figure applies, or the security to confirm is not there",
         ),
         ApiResponse(
             responseCode = "422",
@@ -137,6 +140,39 @@ class LoanReviewController(
         @Pattern(regexp = AMOUNT_PATTERN) amount: String?,
     ): LoanAppraisalResponse =
         reviews.appraisal(LendingCaller.tenant(), id, amount?.toBigDecimal()).toResponse()
+
+    /** Reads the security. */
+    @GetMapping("/{loan_application_id}/security")
+    @Operation(
+        summary = "Read the security of a loan application",
+        description =
+            "Says for each kind of security the product asks for whether it is there today, and " +
+                "why not. Deposits are pledged when the offer is accepted. Requires `loan.view`, " +
+                "target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "Where the security stands",
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description =
+                "No such application; answered only to a tenant-wide holder. Any other caller " +
+                    "gets the 403 for an unknown or invisible one.",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "The application ended or the loan is paid out",
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description = "The product has no such loan",
+        ),
+    )
+    fun security(
+        @PathVariable("loan_application_id") id: UUID,
+    ): LoanSecurityResponse = security.findings(LendingCaller.tenant(), id).toResponse()
 
     /** Reads the offer. */
     @GetMapping("/{loan_application_id}/offer")

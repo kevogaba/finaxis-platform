@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.adapter.outbound.persistence
 
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.domain.ChargeBasis
 import com.finaxis.platform.lending.domain.ChargeRole
 import com.finaxis.platform.lending.domain.ChargeTiming
@@ -14,7 +15,6 @@ import com.finaxis.platform.lending.domain.PenaltyBase
 import com.finaxis.platform.lending.domain.PenaltyRule
 import com.finaxis.platform.lending.domain.PrepaymentMode
 import com.finaxis.platform.lending.domain.RepaymentFrequency
-import com.finaxis.platform.lending.domain.SecurityKind
 import com.finaxis.platform.lending.domain.SecurityRequirement
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode

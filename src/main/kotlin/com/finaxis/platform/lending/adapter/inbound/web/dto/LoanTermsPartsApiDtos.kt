@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.adapter.inbound.web.dto
 
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.AppraisalRule
 import com.finaxis.platform.lending.domain.AppraisalRuleType
@@ -20,7 +21,6 @@ import com.finaxis.platform.lending.domain.PrepaymentMode
 import com.finaxis.platform.lending.domain.ProductStage
 import com.finaxis.platform.lending.domain.RepaymentFrequency
 import com.finaxis.platform.lending.domain.RepaymentTerms
-import com.finaxis.platform.lending.domain.SecurityKind
 import com.finaxis.platform.lending.domain.SecurityRequirement
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid

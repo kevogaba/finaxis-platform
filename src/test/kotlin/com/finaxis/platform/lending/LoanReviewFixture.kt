@@ -40,9 +40,10 @@ internal class LoanReviewFixture(
         stages: List<PolicyStage> = listOf(LoanProductFixture.BOARD),
         capital: String = "10000000",
         bylaws: Map<String, Any> = emptyMap(),
+        law: Map<String, String> = emptyMap(),
         change: LoanProductVersionRecord.() -> Unit = {},
     ): Office {
-        val at = offices.office(stages, change = change)
+        val at = offices.office(stages, law, change)
         offices.products.approveBylaws(at.tenant, bylaws)
         coreCapital(at.tenant, capital)
         return at

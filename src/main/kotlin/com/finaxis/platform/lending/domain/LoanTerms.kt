@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.domain
 
+import com.finaxis.platform.lending.SecurityKind
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -118,18 +119,6 @@ data class AppraisalRule(
     val type: AppraisalRuleType,
     val limit: BigDecimal,
 )
-
-/** What may secure a loan (ADR 0069 N11). Shares never do. */
-enum class SecurityKind {
-    /** The member's own deposits, pledged. */
-    DEPOSITS,
-
-    /** Members who guarantee it. */
-    GUARANTORS,
-
-    /** Property. */
-    COLLATERAL,
-}
 
 /** How much of the principal, in percent, one [kind] of security covers. */
 data class SecurityRequirement(

@@ -55,6 +55,9 @@ internal object RoutePathKinds {
                 "{loan_application_id}" to resource(ResourceKind.OFFERED_LOAN_APPLICATION),
             "GET /api/{version}/loan-applications/{loan_application_id}/appraisal|" +
                 "{loan_application_id}" to resource(ResourceKind.OFFERED_LOAN_APPLICATION),
+            // The offer names the security, so an offered application answers for it (#613).
+            "GET /api/{version}/loan-applications/{loan_application_id}/security|" +
+                "{loan_application_id}" to resource(ResourceKind.OFFERED_LOAN_APPLICATION),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),

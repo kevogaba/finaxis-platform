@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.application.applications
 
 import com.finaxis.platform.deposits.DepositPositions
+import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.capital.CoreCapitalStore
 import com.finaxis.platform.lending.application.conflict
@@ -17,7 +18,6 @@ import com.finaxis.platform.lending.domain.LoanAppraisal
 import com.finaxis.platform.lending.domain.LoanFlag
 import com.finaxis.platform.lending.domain.LoanQuote
 import com.finaxis.platform.lending.domain.LoanTerms
-import com.finaxis.platform.lending.domain.SecurityKind
 import com.finaxis.platform.member.AdmittedMembers
 import com.finaxis.platform.member.application.policy.SocietyLoanRules
 import com.finaxis.platform.member.application.policy.SocietyPolicy
