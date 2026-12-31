@@ -72,6 +72,8 @@ data class LoanPosition(
     /** The due date of the oldest instalment that is not paid. */
     val pastDueSince: LocalDate?,
     val daysPastDue: Int,
+    /** How far its interest and its charges are. */
+    val earnings: LoanEarnings = LoanEarnings(),
 ) {
     override fun toString(): String = "LoanPosition(daysPastDue=$daysPastDue)"
 }
@@ -178,7 +180,8 @@ data class LoanFilter(
 
 /**
  * The writes of `loan_account`, `loan_movement` and `loan_balance`, always within one tenant and
- * inside the caller's posting transaction. [LoanMovementService] is their one caller.
+ * inside the caller's posting transaction. [LoanMovementService] and [LoanUpkeep] are their
+ * callers.
  */
 interface LoanPositionStore {
     /** Locks the balance of a loan `FOR UPDATE` and reads the loan; null when there is none. */
@@ -265,9 +268,10 @@ interface LoanProgressStore {
         actorId: UUID,
     )
 
-    /** Runs the closed [loan] again. */
+    /** Runs the closed [loan] again; it earns nothing for the days up to [accruedTo]. */
     fun reopen(
         loan: LoanAccount,
+        accruedTo: LocalDate,
         actorId: UUID,
     )
 

@@ -35,7 +35,8 @@ class LoanPayoutUndoing(
     fun lock(
         organisationId: UUID,
         applicationId: UUID,
-    ): LoanAccount = checkNotNull(movements.ofApplication(organisationId, applicationId))
+        actorId: UUID,
+    ): LoanAccount = checkNotNull(movements.ofApplication(organisationId, applicationId, actorId))
 
     /** Reverses the postings of the payout [disbursementId]; returns the loan after them. */
     fun reverse(
@@ -131,7 +132,7 @@ class LoanPayoutReturns(
             checkNotNull(loans.find(organisationId, disbursement.loanId)?.applicationId)
         val application =
             checkNotNull(records.applications.find(organisationId, applicationId, true))
-        val loan = undoing.lock(organisationId, applicationId)
+        val loan = undoing.lock(organisationId, applicationId, payout.actorId)
         val today = tenants.requireBusinessDate(organisationId, lock = true)
         disbursements.markReturned(disbursement, today, payout.actorId)
         val after = undoing.reverse(loan, disbursement.id, payout.actorId)

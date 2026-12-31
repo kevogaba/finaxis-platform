@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.domain
 
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /** How a loan stands. */
@@ -136,11 +137,13 @@ data class LoanParts(
 }
 
 /** The source references that lending gives its own movements; no payment may use one. */
+@Suppress("TooManyFunctions") // One for each thing that a movement can come from.
 object LoanReferences {
     private const val REVERSAL = "reversal:"
     private const val PAYOUT = "payout:"
     private const val PAYMENT = "payment:"
     private const val OFFSET = "offset:"
+    private const val DUE = "due:"
 
     /** What the name of every charge for clearing a loan early starts with, before a colon. */
     const val PAYOFF = "payoff"
@@ -174,6 +177,15 @@ object LoanReferences {
         chargeCode: String,
         repayment: String,
     ): String = "$PAYOFF:$chargeCode:$repayment"
+
+    /** The charge [chargeCode] of the instalment that was due on [dueOn]. */
+    fun due(
+        dueOn: LocalDate,
+        chargeCode: String,
+    ): String = "$DUE$dueOn:$chargeCode"
+
+    /** Whether [reference] is a charge that fell due with an instalment. */
+    fun isOfInstalment(reference: String): Boolean = reference.startsWith(DUE)
 
     /** The payout that [reference], made by [payout], names. */
     fun payoutOf(reference: String): UUID {

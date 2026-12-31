@@ -1,10 +1,14 @@
 package com.finaxis.platform.lending.application.accounts
 
+import com.finaxis.platform.lending.LendingTenantLookup
 import com.finaxis.platform.lending.application.conflict
+import com.finaxis.platform.lending.application.product.LoanProductVersionStore
+import com.finaxis.platform.lending.application.requireBusinessDate
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.LoanStatus
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -16,6 +20,8 @@ import java.util.UUID
 class LoanProgress(
     private val progress: LoanProgressStore,
     private val loans: LoanAccountStore,
+    private val versions: LoanProductVersionStore,
+    private val tenants: LendingTenantLookup,
 ) {
     /** The number of the next schedule of [loan]. */
     fun nextScheduleVersion(loan: LoanAccount): Int = progress.nextScheduleVersion(loan)
@@ -54,6 +60,24 @@ class LoanProgress(
         return current(loan)
     }
 
+    /** What the principal that [movement] lent has earned on [loan]; null when it lent none. */
+    fun earnedBy(
+        loan: LoanAccount,
+        movement: LoanMovement,
+    ): BigDecimal? {
+        if (movement.type !in LENDING) return null
+        val version = checkNotNull(versions.find(loan.organisationId, loan.productVersionId))
+        val today = tenants.requireBusinessDate(loan.organisationId)
+        return LoanAccrual
+            .givenBack(
+                loan,
+                version.terms.interest,
+                movement.parts.principal,
+                movement.valueDate,
+                today,
+            ).takeIf { it.signum() > 0 }
+    }
+
     private fun reopen(
         loan: LoanAccount,
         movement: LoanMovement,
@@ -65,7 +89,9 @@ class LoanProgress(
                 "The loan is closed. Undo the repayment that cleared it first.",
             )
         }
-        progress.reopen(loan, actorId)
+        // The member had paid it, so the days in between earn nothing.
+        val yesterday = tenants.requireBusinessDate(loan.organisationId).minusDays(1)
+        progress.reopen(loan, yesterday, actorId)
     }
 
     private fun unschedule(
@@ -93,6 +119,7 @@ class LoanProgress(
     /** What a movement settles of the running schedule. */
     companion object {
         private val SETTLING = setOf(LoanMovementType.REPAYMENT, LoanMovementType.WAIVER)
+        private val LENDING = setOf(LoanMovementType.DISBURSEMENT, LoanMovementType.CHARGE)
 
         /** What [parts], taken off by a movement of [type] or given back by its undoing, settle. */
         fun settledBy(

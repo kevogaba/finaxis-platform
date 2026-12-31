@@ -1290,6 +1290,22 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "rebate_payment_return" to appendOnly,
+            // V144 (#612): the same for a day of loans.
+            "loan_accrual_run" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "last_loan_id",
+                            "loans",
+                            "total_accrued",
+                            "carried_out",
+                            "journal_entry_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V130 (#592): whose day a run is, and what it began with, is never rewritten.
             "interest_accrual_run" to
                 appendOnly.copy(

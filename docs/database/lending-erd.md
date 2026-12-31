@@ -451,10 +451,23 @@ one product version in one branch, unique together. The version names the accoun
 | `total_accrued` | Money | no | The day's sum, six decimals; may be negative |
 | `carried_in`, `carried_out` | Money | no, yes | Between minus one and one unit, or lower while an undone payout is given back; the second null exactly while `RUNNING` |
 | `journal_entry_id` | `UUID` | yes | The interest's; set exactly when a whole unit was reached |
-| `fees_journal_id`, `insurance_journal_id`, `penalties_journal_id` | `UUID` | yes | FK(journal_entry); each when the run charged some |
 
 Privileges: `SELECT, INSERT`, `UPDATE` of what a run changes and the stamps. The posted amount is
 `carried_in + total_accrued - carried_out`, never negative.
+
+**As built (`V144`).** A run is about interest alone. Charges that fall due are ordinary movements
+of type `FEE`, one journal for a batch of loans, so no run names them (ADR 0069 N7). `loan_balance`
+gains two columns, both the write path's:
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `accrued_ahead` | Money | no | Interest that is on the loan and in no run yet; negative after an undone payout |
+| `fees_charged_to` | `DATE` | yes | The last due date whose charges are on the loan |
+
+For each version and branch, the days add up to what the loans hold: the sum of
+`total_accrued` is the sum of the interest movements and of `interest_accrued`, less
+`accrued_ahead`. `docs/operations/sql/loan-positions.sql` counts where it is not so, and a day that
+was left out.
 
 ## Waivers (#614)
 

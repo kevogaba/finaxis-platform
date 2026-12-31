@@ -780,7 +780,17 @@ makes the new schedule of an early repayment, which only undoing that repayment 
 `.../offsets/{offset_id}/approve` (`LoanOffsetService`, `loan.offset` at the loan's branch and the
 code of the account that pays, `SERIALIZABLE`) pay a loan from the borrower's deposits or shares
 through `DepositOffsets` and `ShareOffsets`, whose modules keep the request, the notice and the second
-person. No interest is worked out yet (#612).
+person.
+#612 built the daily interest (`V144`): `LoanInterestTask`, a `DayLeftTask`, posts one `ACCRUAL`
+journal for each day, product version and branch in whole minor units, then the charges of the
+instalments that fall due; running it again changes nothing. **`LoanUpkeep` is the one place that
+brings a loan up to date**: an act locks a loan through it, so a payment never waits for the run,
+and what an act worked out ahead is kept in `accrued_ahead` until a run counts it. `LoanAccrual` is
+the one function of what a loan earned, always whole from the start of a period, and it holds the
+pack's limit on a delinquent loan (`delinquent_interest_capped`, `loan_delinquent_after_days`). The
+port `LoanAccrualSuspension` (`MANDATORY`) stops and resumes a loan's interest; it checks no
+permission, and whoever classifies loans calls it. `LoanInterestCloseCheck` makes a period wait for
+its last day.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2576,6 +2586,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `loan.offset` (`HIGH`, `47000000-…-022`, requires `loan.view`), `TENANT` scope, held by the
   administrators only. The catalogue is now 238 codes, 237 `ACTIVE`.
   `LoanOffsetPermissionMigrationTests` re-runs the permission section.
+- `V144__loan_accrual.sql` — **one table, two columns, no permission, no trigger** (#612, ADR 0069
+  N7, N8): `loan_accrual_run` (one day of one product version in one branch; one `RUNNING` at a
+  time), `loan_balance.accrued_ahead` and `.fees_charged_to`. The application role holds
+  `SELECT, INSERT` on the run and a column-level `UPDATE` of what it changes, never its day.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2730,6 +2744,7 @@ permissions).
 `V141` is the loan accounts, their schedules, movements and balances (four tables).
 `V142` is the payouts of loans (one table).
 `V143` is the repayments of loans (one column, one permission).
+`V144` is the daily interest of loans (one table, two columns).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

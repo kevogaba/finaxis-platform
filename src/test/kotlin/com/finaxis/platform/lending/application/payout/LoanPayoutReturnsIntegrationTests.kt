@@ -136,7 +136,7 @@ class LoanPayoutReturnsIntegrationTests(
                 val paid = pay(at, offered.id, payer)
                 val account =
                     fixture.accounts.posting(at) {
-                        checkNotNull(ledger.ofApplication(at.tenant.id, offered.id))
+                        checkNotNull(ledger.ofApplication(at.tenant.id, offered.id, at.captor))
                     }
                 fixture.accounts.move(at, account, event, parts)
                 val refusal =

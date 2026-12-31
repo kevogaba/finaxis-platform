@@ -82,7 +82,7 @@ class LoanPayoutService(
         command: PayOutLoanCommand,
     ): LoanPayout {
         val held = access.lock(actor, command.target)
-        val running = postings.loanOf(held)
+        val running = postings.loanOf(held, actor.actorId)
         val planned = planner.plan(held, running, command.amount)
         delivery.requireWay(planned.version, command.channel, held.today)
         val loan = postings.prepare(held, running, planned, actor.actorId)

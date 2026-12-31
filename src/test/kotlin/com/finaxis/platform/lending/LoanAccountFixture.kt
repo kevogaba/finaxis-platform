@@ -154,7 +154,7 @@ internal class LoanAccountFixture(
     ): LoanMovement =
         move(at, loan, LoanPostingEvent.LOAN_CHARGE_DUE, LoanParts(fees = BigDecimal(amount)))
 
-    /** Gives [loan] the accrued interest [amount], as the daily run will leave it. */
+    /** Gives [loan] the accrued interest [amount], which no daily run has counted yet. */
     fun earn(
         loan: LoanAccount,
         amount: String,
@@ -162,6 +162,7 @@ internal class LoanAccountFixture(
         dsl
             .update(LOAN_BALANCE)
             .set(LOAN_BALANCE.INTEREST_ACCRUED, BigDecimal(amount))
+            .set(LOAN_BALANCE.ACCRUED_AHEAD, BigDecimal(amount))
             .where(LOAN_BALANCE.LOAN_ACCOUNT_ID.eq(loan.id))
             .execute()
     }

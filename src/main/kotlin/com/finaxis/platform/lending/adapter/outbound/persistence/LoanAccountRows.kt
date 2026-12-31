@@ -3,10 +3,14 @@ package com.finaxis.platform.lending.adapter.outbound.persistence
 import com.finaxis.platform.jooq.tables.records.LoanAccountRecord
 import com.finaxis.platform.jooq.tables.records.LoanBalanceRecord
 import com.finaxis.platform.jooq.tables.records.LoanMovementRecord
+import com.finaxis.platform.jooq.tables.records.LoanScheduleLineRecord
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_BALANCE
 import com.finaxis.platform.lending.application.accounts.AgreedLoan
 import com.finaxis.platform.lending.application.accounts.LoanAccount
+import com.finaxis.platform.lending.application.accounts.LoanDelinquency
+import com.finaxis.platform.lending.application.accounts.LoanEarnings
+import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
 import com.finaxis.platform.lending.application.accounts.LoanPosition
 import com.finaxis.platform.lending.domain.LoanMovementType
@@ -66,10 +70,27 @@ internal fun toLoanAccount(row: Record2<LoanAccountRecord, LoanBalanceRecord>): 
                 interestDue = checkNotNull(balance.interestDue),
                 pastDueSince = balance.pastDueSince,
                 daysPastDue = checkNotNull(balance.daysPastDue),
+                earnings = toEarnings(balance),
             ),
         rowVersion = checkNotNull(loan.rowVersion),
     )
 }
+
+private fun toEarnings(balance: LoanBalanceRecord) =
+    LoanEarnings(
+        accruedTo = balance.accruedTo,
+        ahead = checkNotNull(balance.accruedAhead),
+        feesChargedTo = balance.feesChargedTo,
+        suspendedFrom = balance.accrualSuspendedFrom,
+        delinquency =
+            balance.delinquentSince?.let {
+                LoanDelinquency(
+                    since = it,
+                    owedThen = checkNotNull(balance.owedWhenDelinquent),
+                    chargedSince = checkNotNull(balance.chargedSince),
+                )
+            },
+    )
 
 /** The movement of a row. */
 internal fun toLoanMovement(row: LoanMovementRecord) =
@@ -95,4 +116,16 @@ internal fun toLoanMovement(row: LoanMovementRecord) =
         madeScheduleVersion = row.madeScheduleVersion,
         recordedAt = checkNotNull(row.createdAt).toInstant(),
         recordedBy = row.createdBy,
+    )
+
+/** The instalment of a row. */
+internal fun toInstalment(row: LoanScheduleLineRecord) =
+    LoanInstalment(
+        number = checkNotNull(row.instalmentNumber).toInt(),
+        periodFrom = checkNotNull(row.periodFrom),
+        dueOn = checkNotNull(row.dueOn),
+        principalDue = checkNotNull(row.principalDue),
+        interestDue = checkNotNull(row.interestDue),
+        feesDue = checkNotNull(row.feesDue),
+        interestEarned = checkNotNull(row.interestEarned),
     )

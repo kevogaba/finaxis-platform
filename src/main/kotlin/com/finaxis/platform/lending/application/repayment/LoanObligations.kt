@@ -55,8 +55,11 @@ class LoanObligations(
     override fun apply(payment: ObligationPayment): ObligationOutcome {
         val loan =
             movements
-                .hold(payment.organisationId, UUID.fromString(payment.reference))
-                ?.takeIf { it.memberId == payment.memberId }
+                .hold(
+                    payment.organisationId,
+                    UUID.fromString(payment.reference),
+                    payment.actorId,
+                )?.takeIf { it.memberId == payment.memberId }
         val reference = LoanReferences.payment(payment.paymentReference)
         return loan?.let { earlier(it, reference) }
             ?: loan?.takeIf { it.status == LoanStatus.ACTIVE }?.let { receive(it, payment) }

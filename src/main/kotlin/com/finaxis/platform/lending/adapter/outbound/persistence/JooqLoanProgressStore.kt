@@ -84,9 +84,16 @@ class JooqLoanProgressStore(
 
     override fun reopen(
         loan: LoanAccount,
+        accruedTo: LocalDate,
         actorId: UUID,
-    ) = changeLoan(loan, LoanStatus.CLOSED, actorId) {
-        set(LOAN_ACCOUNT.STATUS, LoanStatus.ACTIVE.name).setNull(LOAN_ACCOUNT.CLOSED_ON)
+    ) {
+        changeLoan(loan, LoanStatus.CLOSED, actorId) {
+            set(LOAN_ACCOUNT.STATUS, LoanStatus.ACTIVE.name).setNull(LOAN_ACCOUNT.CLOSED_ON)
+        }
+        changeBalance(loan, actorId) {
+            val from = DSL.`val`(accruedTo, LOAN_BALANCE.ACCRUED_TO)
+            set(LOAN_BALANCE.ACCRUED_TO, DSL.greatest(LOAN_BALANCE.ACCRUED_TO, from))
+        }
     }
 
     override fun keepDue(

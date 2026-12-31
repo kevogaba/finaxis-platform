@@ -1,21 +1,28 @@
 -- Loan proof: what members owe on their loans agrees with the loans' own movements and with the
 -- general ledger (issue #609, ADR 0069 N9). A sound tenant returns ZERO rows. Read-only.
 --
--- Four checks, told apart by the finding column:
+-- Six checks, told apart by the finding column:
 --   * BALANCE_NOT_MOVEMENTS: a loan of which a part of the stored balance (stored) is not the sum
 --     of its movements (expected). The part column names which.
---   * MOVEMENTS_NOT_CONTROL: a currency whose movements (stored) are not the balance of the control
---     account of that part (expected): LOAN_PRINCIPAL or ACCRUED_INTEREST_RECEIVABLE.
+--   * INTEREST_NOT_DAYS: a product version in a branch whose loans hold interest (stored, without
+--     what no run has counted yet) that is not what its days earned and its movements moved
+--     (expected). Which loan earned a day's interest is on no row, so they are compared together.
+--   * DAY_LEFT_OUT: a product version in a branch with fewer daily runs (stored) than days from its
+--     first to its last (expected).
+--   * MOVEMENTS_NOT_CONTROL: a currency whose movements and posted days (stored) are not the
+--     balance of the control account of that part (expected): LOAN_PRINCIPAL or
+--     ACCRUED_INTEREST_RECEIVABLE.
 --   * JOURNAL_NOT_MOVEMENTS: a journal that put on the fees account (expected) something else than
 --     the fees and penalties of its movements (stored). No control account reconciles that account.
---   * JOURNAL_WITHOUT_MOVEMENT: a journal of lending that no movement names.
--- The daily proof sweep counts the first (subledgerPositionViolations), finds the second by
+--   * JOURNAL_WITHOUT_MOVEMENT: a journal of lending that no movement and no daily run names.
+-- The daily proof sweep counts the first three (subledgerPositionViolations), finds the fourth by
 -- reconciling the control accounts, and counts the last two over the days it looks back
 -- (LoanFeesProof). This file names the rows, over every date.
 --
 -- Parameter, bound by name: :organisation_id. With psql, pass the value quoted:
 --   psql -v organisation_id="'<uuid>'" --csv -f loan-positions.sql
 --
+-- The part of INTEREST_NOT_DAYS and DAY_LEFT_OUT is the id of the product version.
 -- Columns: finding, part, loan_account_id, journal_entry_id, currency_code, stored and expected;
 -- NULL where a check has none.
 
@@ -24,7 +31,6 @@ WITH moved AS (
            la.currency_code,
            coalesce(sum(lm.principal), 0) AS principal,
            coalesce(sum(lm.interest), 0) AS interest,
-           coalesce(sum(lm.interest + coalesce(lm.interest_adjustment, 0)), 0) AS accrued,
            coalesce(sum(lm.fees), 0) AS fees,
            coalesce(sum(lm.penalty), 0) AS penalty
     FROM public.loan_account la
@@ -39,19 +45,47 @@ parts AS (
     LEFT JOIN public.loan_balance lb ON lb.loan_account_id = m.loan_account_id
     CROSS JOIN LATERAL (VALUES
         ('PRINCIPAL', lb.principal_outstanding, m.principal),
-        ('INTEREST', lb.interest_accrued, m.accrued),
         ('FEES', lb.fees_due, m.fees),
         ('PENALTY', lb.penalty_due, m.penalty)
     ) AS p (part, stored, expected)
 ),
-owed AS (
-    SELECT p.kind, m.currency_code, sum(p.amount) AS total
+days AS (
+    SELECT ar.loan_product_version_id,
+           ar.branch_id,
+           lp.currency_code,
+           sum(ar.total_accrued) AS earned,
+           coalesce(sum(ar.carried_in + ar.total_accrued - ar.carried_out), 0) AS posted,
+           count(*) AS runs,
+           max(ar.accrued_on) - min(ar.accrued_on) + 1 AS span
+    FROM public.loan_accrual_run ar
+    JOIN public.loan_product_version pv
+      ON pv.organisation_id = ar.organisation_id AND pv.id = ar.loan_product_version_id
+    JOIN public.loan_product lp
+      ON lp.organisation_id = pv.organisation_id AND lp.id = pv.loan_product_id
+    WHERE ar.organisation_id = :organisation_id
+    GROUP BY ar.loan_product_version_id, ar.branch_id, lp.currency_code
+),
+held AS (
+    SELECT la.loan_product_version_id,
+           la.branch_id,
+           la.currency_code,
+           sum(lb.interest_accrued - lb.accrued_ahead) AS interest,
+           sum(m.interest) AS moved
     FROM moved m
-    CROSS JOIN LATERAL (VALUES
-        ('LOAN_PRINCIPAL', m.principal),
-        ('ACCRUED_INTEREST_RECEIVABLE', m.interest)
-    ) AS p (kind, amount)
-    GROUP BY p.kind, m.currency_code
+    JOIN public.loan_account la ON la.id = m.loan_account_id
+    JOIN public.loan_balance lb ON lb.loan_account_id = m.loan_account_id
+    GROUP BY la.loan_product_version_id, la.branch_id, la.currency_code
+),
+owed AS (
+    SELECT p.kind, p.currency_code, sum(p.amount) AS total
+    FROM (
+        SELECT 'LOAN_PRINCIPAL', m.currency_code, m.principal FROM moved m
+        UNION ALL
+        SELECT 'ACCRUED_INTEREST_RECEIVABLE', m.currency_code, m.interest FROM moved m
+        UNION ALL
+        SELECT 'ACCRUED_INTEREST_RECEIVABLE', d.currency_code, d.posted FROM days d
+    ) AS p (kind, currency_code, amount)
+    GROUP BY p.kind, p.currency_code
 ),
 control AS (
     SELECT ga.control_subledger_kind AS kind,
@@ -103,6 +137,32 @@ WHERE stored IS DISTINCT FROM expected
 
 UNION ALL
 
+SELECT 'INTEREST_NOT_DAYS',
+       h.loan_product_version_id::text,
+       NULL::uuid,
+       NULL::uuid,
+       h.currency_code,
+       h.interest,
+       h.moved + coalesce(d.earned, 0)
+FROM held h
+LEFT JOIN days d
+  ON d.loan_product_version_id = h.loan_product_version_id AND d.branch_id = h.branch_id
+WHERE h.interest <> h.moved + coalesce(d.earned, 0)
+
+UNION ALL
+
+SELECT 'DAY_LEFT_OUT',
+       d.loan_product_version_id::text,
+       NULL::uuid,
+       NULL::uuid,
+       d.currency_code,
+       d.runs,
+       d.span
+FROM days d
+WHERE d.runs <> d.span
+
+UNION ALL
+
 SELECT 'MOVEMENTS_NOT_CONTROL',
        coalesce(o.kind, c.kind),
        NULL::uuid,
@@ -138,5 +198,10 @@ WHERE je.organisation_id = :organisation_id
       SELECT 1
       FROM public.loan_movement lm
       WHERE lm.organisation_id = je.organisation_id AND lm.journal_entry_id = je.id
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM public.loan_accrual_run ar
+      WHERE ar.organisation_id = je.organisation_id AND ar.journal_entry_id = je.id
   )
 ORDER BY finding, part, loan_account_id, journal_entry_id;
