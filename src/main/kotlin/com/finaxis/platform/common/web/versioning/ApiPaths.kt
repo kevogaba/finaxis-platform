@@ -213,6 +213,9 @@ object ApiPaths {
         /** What people ask to waive of loans (#614). */
         const val LOAN_WAIVERS = "/loan-waivers"
 
+        /** What waits for a decision in lending, but for the applications (#603). */
+        const val LOAN_APPROVALS = "/loan-approvals"
+
         /** The loans that ran in the old books, behind an opening batch. */
         const val LOAN_OPENINGS = "/loan-openings"
 
@@ -579,6 +582,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.LOAN_WAIVERS]. */
     const val LOAN_WAIVERS = "$API_V1${Routes.LOAN_WAIVERS}"
+
+    /** Absolute URL of [Routes.LOAN_APPROVALS]. */
+    const val LOAN_APPROVALS = "$API_V1${Routes.LOAN_APPROVALS}"
 
     /** Absolute URL of [Routes.LOAN_OPENINGS]. */
     const val LOAN_OPENINGS = "$API_V1${Routes.LOAN_OPENINGS}"

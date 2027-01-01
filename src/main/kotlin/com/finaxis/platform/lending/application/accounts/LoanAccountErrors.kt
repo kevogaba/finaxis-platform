@@ -25,4 +25,10 @@ object LoanAccountErrors {
 
     /** The loan never had a schedule of the version asked for (404). */
     const val SCHEDULE_NOT_FOUND = "lending.loan_schedule_not_found"
+
+    /** The amount of a repayment asked about is not one the currency has (422). */
+    const val AMOUNT_INVALID = "lending.repayment_amount_invalid"
+
+    /** The amount is more than clears the loan (409). */
+    const val ABOVE_CLEARANCE = "lending.repayment_above_clearance"
 }

@@ -295,6 +295,8 @@ class SegregationSeederIntegrationTests(
                     Locator("loan_application", "id", "organisation_id"),
                 ResourceKind.OFFERED_LOAN_APPLICATION to
                     Locator("loan_application", "id", "organisation_id"),
+                ResourceKind.DISBURSED_LOAN_APPLICATION to
+                    Locator("loan_application", "id", "organisation_id"),
                 ResourceKind.LOAN_DOCUMENT to
                     Locator("loan_document", "id", "organisation_id"),
                 ResourceKind.LOAN to Locator("loan_account", "id", "organisation_id"),

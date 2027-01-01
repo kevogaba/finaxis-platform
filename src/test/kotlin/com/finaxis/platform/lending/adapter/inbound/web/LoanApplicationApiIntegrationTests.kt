@@ -89,6 +89,7 @@ class LoanApplicationApiIntegrationTests
 
             val read = get(at, "/$id").expect(200)
             val application = read.required("application")
+            assertListedWithItsProduct(at, application)
             assertEquals(
                 listOf("50000.00", "KES", "1", "A dairy cow", "AGRICULTURE"),
                 application.said(
@@ -119,6 +120,16 @@ class LoanApplicationApiIntegrationTests
                     .orderBy(LOAN_APPLICATION_TRANSITION_LOG.ID)
                     .fetch(LOAN_APPLICATION_TRANSITION_LOG.TRANSITION_NAME),
             )
+        }
+
+        private fun assertListedWithItsProduct(
+            at: Office,
+            application: JsonNode,
+        ) {
+            val id = application.text("id")
+            val listed = get(at, "").expect(200).items().first { it.text("id") == id }
+            assertEquals(application.text("loan_product_id"), listed.text("loan_product_id"))
+            assertTrue(listed.text("loan_product_name").isNotBlank())
         }
 
         @Test

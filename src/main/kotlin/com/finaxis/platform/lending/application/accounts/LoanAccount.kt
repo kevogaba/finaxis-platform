@@ -177,6 +177,13 @@ data class LoanFilter(
     val branchId: UUID? = null,
     /** Only those with an instalment that is late. */
     val late: Boolean = false,
+    /** The loan of this number, in whatever case it is typed. */
+    val loanNumber: String? = null,
+    val productId: UUID? = null,
+    val applicationId: UUID? = null,
+    /** Only those at least, and at most, so many days late. */
+    val daysLateFrom: Int? = null,
+    val daysLateTo: Int? = null,
 )
 
 /**

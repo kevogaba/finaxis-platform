@@ -20,6 +20,7 @@ import com.finaxis.platform.lending.application.applications.LoanApplicationFilt
 import com.finaxis.platform.lending.application.applications.LoanApplicationQuotes
 import com.finaxis.platform.lending.application.applications.LoanApplicationStore
 import com.finaxis.platform.lending.application.applications.LoanAppraiser
+import com.finaxis.platform.lending.application.applications.LoanDecisionDesk
 import com.finaxis.platform.lending.application.applications.LoanDecisionStore
 import com.finaxis.platform.lending.application.applications.LoanDocument
 import com.finaxis.platform.lending.application.applications.LoanDocumentStore
@@ -29,6 +30,8 @@ import com.finaxis.platform.lending.application.applications.RouteStageStore
 import com.finaxis.platform.lending.application.applications.auditFacts
 import com.finaxis.platform.lending.application.applications.requireFigures
 import com.finaxis.platform.lending.application.conflict
+import com.finaxis.platform.lending.application.product.LoanProductName
+import com.finaxis.platform.lending.application.product.LoanProductNames
 import com.finaxis.platform.lending.application.requireBusinessDate
 import com.finaxis.platform.lending.application.unseen
 import com.finaxis.platform.lending.domain.ApplicantFinances
@@ -46,9 +49,16 @@ import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.util.UUID
 
-/** An application with its route. */
+/** An application with the product it is for. */
+data class ListedLoanApplication(
+    val application: LoanApplication,
+    val product: LoanProductName,
+)
+
+/** An application with its product and its route. */
 data class LoanApplicationDetail(
     val application: LoanApplication,
+    val product: LoanProductName,
     val stages: List<RouteStage>,
     /** What was decided at each of them, by stage. */
     val decisions: Map<UUID, List<LoanDecision>>,
@@ -139,6 +149,55 @@ class LoanApplicationSight(
         guard.branchVisibility(actor.actorId, actor.organisationId, permission)
 }
 
+/** What a list of applications shows, beside what the store filters by. */
+data class LoanApplicationCriteria(
+    val filter: LoanApplicationFilter = LoanApplicationFilter(),
+    /** Only those not decided by the day the law gives. */
+    val overdue: Boolean = false,
+    /** Only those that the caller may still decide on. */
+    val waitingForCaller: Boolean = false,
+)
+
+/** The gated list of loan applications: `loan.view` tenant-wide or at each one's branch. */
+@Service
+class LoanApplicationListQueryService(
+    private val sight: LoanApplicationSight,
+    private val applications: LoanApplicationStore,
+    private val desk: LoanDecisionDesk,
+    private val products: LoanProductNames,
+    private val tenants: LendingTenantLookup,
+) {
+    /** A page of them, the newest first; those that wait for the caller, the most urgent first. */
+    @GatedRead
+    fun list(
+        actor: LendingActor,
+        criteria: LoanApplicationCriteria,
+        page: Int,
+        size: Int,
+    ): LendingPage<ListedLoanApplication> {
+        val visibility = sight.visibility(actor)
+        requireValidPage(page, size)
+        var filter = criteria.filter
+        if (filter.branchId?.let(visibility::covers) == false) throw ForbiddenOperationException()
+        if (criteria.overdue || criteria.waitingForCaller) {
+            val today = tenants.requireBusinessDate(actor.organisationId)
+            if (criteria.overdue) filter = filter.copy(overdueOn = today)
+            if (criteria.waitingForCaller) {
+                val reach = desk.reachOf(actor, today) ?: return LendingPage(emptyList(), 0)
+                filter = filter.copy(waitingFor = reach)
+            }
+        }
+        val organisationId = actor.organisationId
+        val shown = applications.list(organisationId, filter, visibility.restriction, page, size)
+        val names =
+            products.ofVersions(organisationId, shown.items.map { it.productVersionId }.toSet())
+        return LendingPage(
+            shown.items.map { ListedLoanApplication(it, names.getValue(it.productVersionId)) },
+            shown.totalItems,
+        )
+    }
+}
+
 /**
  * The gated reads of loan applications (ADR 0030 point 5): `loan.view` tenant-wide or at the
  * application's branch. What the applicant earns and owes also needs `loan_finances.view`, and
@@ -150,36 +209,9 @@ class LoanApplicationQueryService(
     private val applications: LoanApplicationStore,
     private val stages: RouteStageStore,
     private val decisions: LoanDecisionStore,
-    private val tenants: LendingTenantLookup,
+    private val products: LoanProductNames,
     private val auditService: AuditService,
 ) {
-    /** A page of applications, the newest first; with [overdue] only those not decided in time. */
-    @GatedRead
-    fun list(
-        actor: LendingActor,
-        filter: LoanApplicationFilter,
-        overdue: Boolean,
-        page: Int,
-        size: Int,
-    ): LendingPage<LoanApplication> {
-        val visibility = sight.visibility(actor)
-        requireValidPage(page, size)
-        if (filter.branchId?.let(visibility::covers) == false) throw ForbiddenOperationException()
-        val asked =
-            if (overdue) {
-                filter.copy(overdueOn = tenants.requireBusinessDate(actor.organisationId))
-            } else {
-                filter
-            }
-        return applications.list(
-            actor.organisationId,
-            asked,
-            visibility.restriction,
-            page,
-            size,
-        )
-    }
-
     /** One application of any status with the stages of all its rounds. */
     @GatedRead
     fun get(
@@ -187,8 +219,10 @@ class LoanApplicationQueryService(
         id: UUID,
     ): LoanApplicationDetail {
         val application = sight.find(actor, id)
+        val version = application.productVersionId
         return LoanApplicationDetail(
             application,
+            products.ofVersions(actor.organisationId, setOf(version)).getValue(version),
             stages.of(application),
             decisions.of(application).groupBy { it.stageId },
         )

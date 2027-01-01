@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.application.payout
 
 import com.finaxis.platform.lending.application.accounts.LoanAccount
+import com.finaxis.platform.lending.application.accounts.LoanAccountErrors
 import com.finaxis.platform.lending.application.accounts.LoanAccountStore
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.isOverdue
@@ -15,6 +16,7 @@ import com.finaxis.platform.lending.application.invalid
 import com.finaxis.platform.lending.application.product.LoanProductVersion
 import com.finaxis.platform.lending.domain.LoanAmounts
 import com.finaxis.platform.lending.domain.LoanDrawdown
+import com.finaxis.platform.lending.domain.LoanStatus
 import com.finaxis.platform.lending.domain.isAmount
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -25,11 +27,24 @@ class PlannedPayout(
     val version: LoanProductVersion,
     /** The principal of the whole loan, when all of it is paid out. */
     val approvedPrincipal: BigDecimal,
-    val drawdown: LoanDrawdown,
+    /** What is paid out now, and of how much. */
+    val share: DrawnShare,
     /** The schedule the loan runs on after it. */
     val schedule: List<LoanInstalment>,
     /** The earlier loan that it pays off; null when it pays none off. */
     val replaced: LoanToClear?,
+) {
+    /** What is paid out now. */
+    val drawdown: LoanDrawdown get() = share.drawdown
+}
+
+/** What is paid out now of a loan. */
+class DrawnShare(
+    val drawdown: LoanDrawdown,
+    /** What was left of the approved amount before it. */
+    val available: BigDecimal,
+    /** Whether less than that may be paid out. */
+    val inParts: Boolean,
 )
 
 /**
@@ -63,15 +78,19 @@ class LoanPayoutPlanner(
                 "The application gives a running loan another schedule and pays nothing out.",
             )
         }
+        if (loan != null && loan.status != LoanStatus.ACTIVE) {
+            conflict(LoanAccountErrors.NOT_ACTIVE, "The loan is closed or cancelled.")
+        }
         val quoted = quotes.of(application, application.amount, held.today)
         if (loan == null) {
             decisions.requireLawful(appraiser.appraise(application, quoted, held.today))
         }
-        val drawdown = drawdownOf(quoted, loan, asked, replaced)
+        val share = shareOf(quoted, loan, asked, replaced)
+        val drawdown = share.drawdown
         return PlannedPayout(
             version = quoted.version,
             approvedPrincipal = quoted.quote.principal,
-            drawdown = drawdown,
+            share = share,
             schedule =
                 if (loan == null) {
                     LoanSchedules.first(
@@ -88,12 +107,12 @@ class LoanPayoutPlanner(
     }
 
     /** The charges are the product's, on the approved amount, taken once by the first payout. */
-    private fun drawdownOf(
+    private fun shareOf(
         quoted: QuotedApplication,
         loan: LoanAccount?,
         asked: BigDecimal?,
         replaced: LoanToClear?,
-    ): LoanDrawdown {
+    ): DrawnShare {
         val quote = quoted.quote
         val standing = loan?.let(disbursements::standing).orEmpty()
         val charged = standing.any { it.amounts.charges.signum() > 0 }
@@ -122,8 +141,9 @@ class LoanPayoutPlanner(
                 .filter { it.charge.timing.fromLoan && it.amount.signum() > 0 }
                 .takeUnless { charged }
                 .orEmpty()
-        return LoanDrawdown(amount, charges, replaced?.total ?: BigDecimal.ZERO)
-            .also { requireEnough(it, replaced != null) }
+        val drawdown = LoanDrawdown(amount, charges, replaced?.total ?: BigDecimal.ZERO)
+        requireEnough(drawdown, replaced != null)
+        return DrawnShare(drawdown, left, inParts)
     }
 
     /** Nothing may be left for the member only where the earlier loan took all of it. */

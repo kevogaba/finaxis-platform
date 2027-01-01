@@ -23,6 +23,8 @@ import com.finaxis.platform.lending.LendingApi
 import com.finaxis.platform.lending.LoanApplicationFixture.Office
 import com.finaxis.platform.lending.LoanPayoutFixture
 import com.finaxis.platform.lending.LoanPayoutFixture.Offered
+import com.finaxis.platform.lending.application.accounts.LoanAccountStore
+import com.finaxis.platform.lending.application.accounts.LoanEarningsStore
 import com.finaxis.platform.lending.application.accounts.LoanMovementService
 import com.finaxis.platform.lending.application.applications.LoanApplicationTarget
 import com.finaxis.platform.lending.application.query.LendingActor
@@ -64,6 +66,8 @@ class LoanPayoutReturnsIntegrationTests(
     private val payouts: LoanPayoutService,
     private val returns: LoanPayoutReturns,
     private val ledger: LoanMovementService,
+    private val accounts: LoanAccountStore,
+    private val earnings: LoanEarningsStore,
     private val transactionManager: PlatformTransactionManager,
     database: IsolatedPostgresDatabase,
     context: ApplicationContext,
@@ -119,6 +123,26 @@ class LoanPayoutReturnsIntegrationTests(
         assertAmount("500", rest.chargesAmount)
         assertEquals(3, rest.trancheNumber?.toInt())
         assertAmount("50000", scheduled(loan(loan.id!!)))
+    }
+
+    @Test
+    fun `a loan keeps the schedule it was read with when another part changes it`() {
+        val at = fixture.office { tranchesAllowed = true }
+        val offered = fixture.accepted(at)
+        val payer = fixture.payer(at)
+        val id = pay(at, offered.id, payer, "20000").loanAccountId!!
+        val read = checkNotNull(accounts.find(at.tenant.id, id))
+
+        pay(at, offered.id, payer)
+
+        val later = checkNotNull(accounts.find(at.tenant.id, id))
+        assertNotEquals(read.scheduleVersion, later.scheduleVersion)
+        val asked =
+            listOf(read, later).map { loan ->
+                earnings.schedulesOf(listOf(loan)).getValue(id).sumOf { it.principalDue }
+            }
+        assertAmount("20000", asked.first())
+        assertAmount("50000", asked.last())
     }
 
     @Test

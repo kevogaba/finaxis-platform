@@ -12,6 +12,16 @@ class LoanInterests(
     private val insiders: InsiderLookup,
     private val mandates: MemberMandates,
 ) {
+    /** The members whose loans [actorId] has an interest in; empty for a login of no member. */
+    fun membersOf(
+        actorId: UUID,
+        organisationId: UUID,
+        today: LocalDate,
+    ): Set<UUID> {
+        val own = insiders.interestsOf(organisationId, actorId, today)
+        return own + mandates.signedForBy(organisationId, own)
+    }
+
     /** Whether [actorId] is the applicant, signs for them or is related to one of these. */
     fun has(
         actorId: UUID,

@@ -22,6 +22,12 @@ class MemberMandateReader(
         val member = members.findSummary(organisationId, memberId, null) ?: return null
         return mandateOf(member) { signatories.current(organisationId, member.id) }
     }
+
+    @Transactional(readOnly = true)
+    override fun signedForBy(
+        organisationId: UUID,
+        signatoryMemberIds: Set<UUID>,
+    ): Set<UUID> = signatories.signedForBy(organisationId, signatoryMemberIds)
 }
 
 /** The mandate of [member], or null for an individual, who signs alone. */

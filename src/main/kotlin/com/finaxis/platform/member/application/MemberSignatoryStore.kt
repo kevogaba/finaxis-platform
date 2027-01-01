@@ -86,6 +86,12 @@ interface MemberSignatoryStore {
      */
     fun signedFor(search: SignedForSearch): SignedForPage
 
+    /** The members that one of [signatoryMemberIds] counts as a signatory of now. */
+    fun signedForBy(
+        organisationId: UUID,
+        signatoryMemberIds: Set<UUID>,
+    ): Set<UUID>
+
     /**
      * As [current], holding each signatory's member row `FOR SHARE` until the transaction ends,
      * so that none can leave between a check and the act that relies on it.

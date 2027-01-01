@@ -12,6 +12,7 @@ import com.finaxis.platform.lending.application.interest.LoanInterestDays
 import com.finaxis.platform.lending.application.opening.LoanOpeningDetail
 import com.finaxis.platform.lending.application.opening.LoanOpeningJudge
 import com.finaxis.platform.lending.application.opening.LoanOpeningLedger
+import com.finaxis.platform.lending.application.query.LoanOverviewQueryService
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -43,6 +44,8 @@ class LoanLedgerRuleTests {
                 LoanAccrualStops::class.java,
                 // It only reads what a loan to be changed had earned (#615).
                 LoanApplicationQuotes::class.java,
+                // And it only reads the schedules, for what falls due next on a page of loans.
+                LoanOverviewQueryService::class.java,
             ).map { it.name }
                 .toSet(),
             usersOf(LoanEarningsStore::class.java),

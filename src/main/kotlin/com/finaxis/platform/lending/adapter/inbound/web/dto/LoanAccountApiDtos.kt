@@ -6,6 +6,7 @@ import com.finaxis.platform.common.payments.DeductionVarianceKind
 import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
+import com.finaxis.platform.lending.application.query.LoanOverview
 import com.finaxis.platform.lending.domain.LoanMovementType
 import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.LoanStatus
@@ -35,6 +36,8 @@ data class LoanAccountResponse(
     val branchId: UUID,
     @field:Schema(description = "Null for a loan the society brought in when it opened.")
     val loanApplicationId: UUID?,
+    val loanProductId: UUID,
+    val loanProductName: String,
     val loanProductVersionId: UUID,
     val currencyCode: String,
     val annualRatePercent: String,
@@ -61,6 +64,8 @@ data class LoanAccountResponse(
     @field:Schema(description = "The due date of the oldest instalment that is not paid.")
     val pastDueSince: LocalDate?,
     val daysPastDue: Int,
+    @field:Schema(description = "How far its payments are; null for a loan that does not run.")
+    val payments: LoanPaymentsResponse?,
     val rowVersion: Long,
 )
 
@@ -122,31 +127,36 @@ data class LoanMovementResponse(
     val recordedBy: UUID?,
 )
 
-internal fun LoanAccount.toResponse() =
-    LoanAccountResponse(
-        id = id,
-        loanNumber = loanNumber,
-        memberId = memberId,
-        branchId = branchId,
-        loanApplicationId = applicationId,
-        loanProductVersionId = productVersionId,
-        currencyCode = currencyCode,
-        annualRatePercent = terms.annualRate.stripTrailingZeros().toPlainString(),
-        approvedPrincipal = terms.approvedPrincipal.inCurrency(currencyCode),
-        instalments = terms.instalments,
-        scheduleVersion = scheduleVersion,
-        replacesLoanId = terms.replacesLoanId,
-        status = status,
-        disbursedOn = terms.disbursedOn,
-        maturesOn = terms.maturesOn,
-        closedOn = closedOn,
-        owed = position.owed.toResponse(currencyCode),
-        principalDue = position.principalDue.inCurrency(currencyCode),
-        interestDue = position.interestDue.inCurrency(currencyCode),
-        pastDueSince = position.pastDueSince,
-        daysPastDue = position.daysPastDue,
-        rowVersion = rowVersion,
-    )
+internal fun LoanOverview.toResponse() =
+    with(loan) {
+        LoanAccountResponse(
+            id = id,
+            loanNumber = loanNumber,
+            memberId = memberId,
+            branchId = branchId,
+            loanApplicationId = applicationId,
+            loanProductId = product.productId,
+            loanProductName = product.name,
+            loanProductVersionId = productVersionId,
+            currencyCode = currencyCode,
+            annualRatePercent = terms.annualRate.stripTrailingZeros().toPlainString(),
+            approvedPrincipal = terms.approvedPrincipal.inCurrency(currencyCode),
+            instalments = terms.instalments,
+            scheduleVersion = scheduleVersion,
+            replacesLoanId = terms.replacesLoanId,
+            status = status,
+            disbursedOn = terms.disbursedOn,
+            maturesOn = terms.maturesOn,
+            closedOn = closedOn,
+            owed = position.owed.toResponse(currencyCode),
+            principalDue = position.principalDue.inCurrency(currencyCode),
+            interestDue = position.interestDue.inCurrency(currencyCode),
+            pastDueSince = position.pastDueSince,
+            daysPastDue = position.daysPastDue,
+            payments = payments?.toResponse(currencyCode),
+            rowVersion = rowVersion,
+        )
+    }
 
 internal fun LoanInstalment.toResponse(currencyCode: String) =
     LoanInstalmentResponse(

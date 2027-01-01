@@ -302,6 +302,9 @@ enum class ResourceKind {
     /** Another application of that member, appraised and offered (#608). */
     OFFERED_LOAN_APPLICATION,
 
+    /** One that is paid out in part (#610). */
+    DISBURSED_LOAN_APPLICATION,
+
     /** A file of [LOAN_APPLICATION] (#608). */
     LOAN_DOCUMENT,
 
@@ -683,6 +686,8 @@ object SegregationRegistry {
             // And the seeded loan application (#608).
             "GET /api/{version}/loan-applications|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET /api/{version}/loans|member_id" to ResourceKind.CHANGED_MEMBER,
+            "GET /api/{version}/loans|loan_product_id" to ResourceKind.LOAN_PRODUCT,
+            "GET /api/{version}/loans|loan_application_id" to ResourceKind.LOAN_APPLICATION,
             "GET /api/{version}/loan-waivers|loan_id" to ResourceKind.LOAN,
             // Who signs for that member's loan is a member too (#610).
             "POST /api/{version}/loan-applications/{loan_application_id}/acceptance|signed_by" to
@@ -1031,8 +1036,6 @@ object SegregationRegistry {
      */
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
-            "loan_application_stage" to
-                "written by a submission; the seeder's application is a draft",
             "loan_application_transition_log" to
                 "written by a submission; the seeder's application is a draft",
             "loan_decision" to
@@ -1112,6 +1115,9 @@ object SegregationRegistry {
             // The administrator reads it and asked for what is seeded, which only `own` lists.
             "GET /api/{version}/payment-approvals" to mapOf("own" to "true"),
             "GET /api/{version}/deposits/approvals" to mapOf("own" to "true"),
+            "GET /api/{version}/loan-approvals" to mapOf("own" to "true"),
+            // The seeded loan owes less than the amount the calculator is asked about.
+            "GET /api/{version}/loans/{loan_id}/repayment-outlook" to mapOf("amount" to "1"),
         )
 
     /**
