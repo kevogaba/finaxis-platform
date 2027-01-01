@@ -12,8 +12,7 @@ class SegregationPackageRuleTests {
     @Test
     fun `no production class lives in the segregation packages`() {
         val found =
-            ProductionClasses.all
-                .map { it.name }
+            ProductionClasses.names
                 .filter { it.startsWith(SEGREGATION_PACKAGE) }
 
         assertThat(found)
