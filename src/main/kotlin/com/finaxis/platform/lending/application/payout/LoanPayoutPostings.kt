@@ -7,6 +7,7 @@ import com.finaxis.platform.lending.application.accounts.LoanMovementService
 import com.finaxis.platform.lending.application.accounts.MoveLoanCommand
 import com.finaxis.platform.lending.application.accounts.OpenLoanCommand
 import com.finaxis.platform.lending.application.accounts.RescheduleLoanCommand
+import com.finaxis.platform.lending.application.security.LoanSecurityChecks
 import com.finaxis.platform.lending.domain.LoanParts
 import com.finaxis.platform.lending.domain.LoanPayoutChannel
 import com.finaxis.platform.lending.domain.LoanPostingEvent
@@ -20,6 +21,7 @@ import java.util.UUID
 class LoanPayoutPostings(
     private val movements: LoanMovementService,
     private val refinancing: LoanRefinancing,
+    private val security: LoanSecurityChecks,
 ) {
     /** The loan of the application of [held], locked, or null before its first payout. */
     fun loanOf(
@@ -42,7 +44,9 @@ class LoanPayoutPostings(
         actorId: UUID,
     ): LoanAccount =
         if (loan == null) {
-            movements.open(openingOf(held, planned, actorId))
+            movements.open(openingOf(held, planned, actorId)).also {
+                security.opened(held.application, it.id, actorId)
+            }
         } else {
             movements.reschedule(
                 RescheduleLoanCommand(

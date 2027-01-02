@@ -9,6 +9,8 @@ import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayHandler
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayResponse
+import com.finaxis.platform.creditrisk.adapter.inbound.web.CreditRiskCaller
+import com.finaxis.platform.creditrisk.application.query.CreditRiskActor
 import com.finaxis.platform.deposits.adapter.inbound.web.DepositCaller
 import com.finaxis.platform.deposits.application.opening.DepositOpeningImportService
 import com.finaxis.platform.deposits.application.query.DepositActor
@@ -154,6 +156,8 @@ internal object ReadGateRules {
     private const val MEMBER_QUERY_PACKAGE = "com.finaxis.platform.member.application.query"
     private const val PAYMENTS_QUERY_PACKAGE = "com.finaxis.platform.payments.application.query"
     private const val DEPOSITS_QUERY_PACKAGE = "com.finaxis.platform.deposits.application.query"
+    private const val CREDITRISK_QUERY_PACKAGE =
+        "com.finaxis.platform.creditrisk.application.query"
     private const val LENDING_QUERY_PACKAGE = "com.finaxis.platform.lending.application.query"
     private const val SHARES_QUERY_PACKAGE = "com.finaxis.platform.shares.application.query"
     private val BOOTSTRAP_SERVICE: String = InitialAdministratorBootstrapService::class.java.name
@@ -241,7 +245,9 @@ internal object ReadGateRules {
      * [PaymentActor], built by `PaymentCaller` only ([paymentActorsAreBuiltOnlyByTheCaller]), and a
      * deposit query (#587) a [DepositActor], built by `DepositCaller` only
      * ([depositActorsAreBuiltOnlyByTheCaller]), and a lending query (#606) a [LendingActor], built
-     * by `LendingCaller` only ([lendingActorsAreBuiltOnlyByTheCaller]).
+     * by `LendingCaller` only ([lendingActorsAreBuiltOnlyByTheCaller]), and a credit risk query
+     * (#625) a [CreditRiskActor], built by `CreditRiskCaller` only
+     * ([creditRiskActorsAreBuiltOnlyByTheCaller]).
      * Every other `..application.query..` service takes a `FoundationCaller`.
      * [gatedMethodsAuthoriseBeforeReading] still applies to both.
      */
@@ -277,6 +283,10 @@ internal object ReadGateRules {
 
                             isQueryOf(method, LENDING_QUERY_PACKAGE) -> {
                                 takesFirst(method, LendingActor::class.java)
+                            }
+
+                            isQueryOf(method, CREDITRISK_QUERY_PACKAGE) -> {
+                                takesFirst(method, CreditRiskActor::class.java)
                             }
 
                             isQueryOf(method, SHARES_QUERY_PACKAGE) -> {
@@ -501,6 +511,30 @@ internal object ReadGateRules {
                         it.targetOwner.isEquivalentTo(LendingActor::class.java)
                 },
             ).because("a lending operation's actor must come from the authenticated request only")
+
+    /**
+     * A [CreditRiskActor] is built from the authenticated request by `CreditRiskCaller` only
+     * (#625).
+     */
+    fun creditRiskActorsAreBuiltOnlyByTheCaller(): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT_PACKAGE..")
+            .and(
+                object : DescribedPredicate<JavaClass>("are not the caller or the actor") {
+                    override fun test(input: JavaClass): Boolean =
+                        !isOrNestedIn(input, CreditRiskCaller::class.java.name) &&
+                            !isOrNestedIn(input, CreditRiskActor::class.java.name)
+                },
+            ).should()
+            .accessTargetWhere(
+                access("a CreditRiskActor constructor or copy") {
+                    (it.target.name == "<init>" || it.target.name.startsWith("copy")) &&
+                        it.targetOwner.isEquivalentTo(CreditRiskActor::class.java)
+                },
+            ).because(
+                "a credit risk operation's actor must come from the authenticated request only",
+            )
 
     /**
      * A [PaymentActor] is built from the authenticated request by `PaymentCaller` (#568), or by

@@ -33,13 +33,13 @@ class LoanWaiverAuthority(
     ) {
         val today = tenants.requireBusinessDate(actor.organisationId)
         val loan = waiver.loan
-        if (interests.has(actor.actorId, actor.organisationId, loan.memberId, today)) {
+        if (interests.has(actor.actorId, loan.credit, loan.memberId, today)) {
             refuse(
                 actor,
                 waiver,
                 LoanWaiverErrors.DECIDER_IS_INTERESTED,
-                "The borrower, somebody who signs for them and somebody related to them may " +
-                    "not approve the waiver.",
+                "The borrower, somebody who signs for them or guarantees the loan and " +
+                    "somebody related to them may not approve the waiver.",
             )
         }
         val outcome =

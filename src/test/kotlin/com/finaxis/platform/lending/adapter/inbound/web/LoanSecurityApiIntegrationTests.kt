@@ -101,8 +101,8 @@ class LoanSecurityApiIntegrationTests
         }
 
         @Test
-        fun `an application that needs guarantors waits and says why`() {
-            val at = office("DEPOSITS" to 50, "GUARANTORS" to 50)
+        fun `an application that needs collateral waits and says why`() {
+            val at = office("DEPOSITS" to 50, "COLLATERAL" to 50)
             val member =
                 fixture.reviews.offices.lending
                     .member(at.tenant)
@@ -113,9 +113,9 @@ class LoanSecurityApiIntegrationTests
             val refusal = confirm(at, id).expect(409)
 
             assertEquals("lending.security_provider_missing", refusal.text("code"))
-            assertTrue("GUARANTORS" in refusal.text("detail"))
+            assertTrue("COLLATERAL" in refusal.text("detail"))
             assertEquals("IN_REVIEW", status(id))
-            assertEquals("DEPOSITS MET , GUARANTORS NOT_AVAILABLE ", security(at, id))
+            assertEquals("DEPOSITS MET , COLLATERAL NOT_AVAILABLE ", security(at, id))
         }
 
         @Test

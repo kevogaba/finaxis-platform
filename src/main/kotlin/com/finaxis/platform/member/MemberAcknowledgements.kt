@@ -63,6 +63,20 @@ data class RequestAcknowledgement(
 )
 
 /**
+ * A product's own reasons against the answer to one of its requests, asked while the answer is
+ * recorded, with the member held. Each is a stable code, never text or an amount. A product answers
+ * for its own subjects only, and says nothing of any other.
+ */
+fun interface AcknowledgementCheck {
+    /** Why [memberId] cannot agree to [subjectRef] now; empty when they can. */
+    fun reasons(
+        organisationId: UUID,
+        memberId: UUID,
+        subjectRef: UUID,
+    ): Set<String>
+}
+
+/**
  * The way a product asks a member to agree (ADR 0062 D12) and learns whether they did. It asks no
  * permission: the product authorises its own act. Staff record the answer through the member
  * module's routes.

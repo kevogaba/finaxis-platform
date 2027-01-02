@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.application.accounts
 
+import com.finaxis.platform.lending.SecuredCredit
 import com.finaxis.platform.lending.application.CreatedRecord
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.domain.LoanChange
@@ -33,6 +34,9 @@ data class LoanAccount(
     val rowVersion: Long,
 ) : CreatedRecord {
     override val resourceType = "LOAN_ACCOUNT"
+
+    /** What its security stands for. */
+    val credit: SecuredCredit get() = SecuredCredit(organisationId, applicationId, id)
 
     override fun auditFacts(): Map<String, Any> =
         mapOf(

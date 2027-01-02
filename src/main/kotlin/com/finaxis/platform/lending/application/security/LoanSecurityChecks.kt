@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.application.security
 
 import com.finaxis.platform.lending.LoanSecurity
+import com.finaxis.platform.lending.SecuredCredit
 import com.finaxis.platform.lending.SecurityAsk
 import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.lending.application.applications.LoanApplication
@@ -9,6 +10,7 @@ import com.finaxis.platform.lending.application.conflict
 import com.finaxis.platform.lending.domain.SecurityRequirement
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.util.UUID
 
 /** Where one kind of security of an application stands. */
 data class SecurityFinding(
@@ -25,7 +27,7 @@ data class SecurityFinding(
 /** Asks for each kind of security that a loan needs whether it is there (ADR 0069 N11). */
 @Component
 class LoanSecurityChecks(
-    providers: List<LoanSecurity>,
+    private val providers: List<LoanSecurity>,
 ) {
     private val byKind: Map<SecurityKind, LoanSecurity> = providers.associateBy { it.kind }
 
@@ -66,6 +68,45 @@ class LoanSecurityChecks(
                         ).orEmpty(),
             )
         }
+
+    /** The members who stand behind [credit]. */
+    fun membersBehind(credit: SecuredCredit): Set<UUID> =
+        providers.flatMapTo(mutableSetOf()) { it.membersBehind(credit) }
+
+    /** The credits that one of [memberIds] stands behind. */
+    fun creditsOf(
+        organisationId: UUID,
+        memberIds: Set<UUID>,
+    ): Set<SecuredCredit> =
+        if (memberIds.isEmpty()) {
+            emptySet()
+        } else {
+            providers.flatMapTo(mutableSetOf()) { it.creditsOf(organisationId, memberIds) }
+        }
+
+    /** Holds what others pledged for [application], whose loan is of [principal]. */
+    fun accepted(
+        application: LoanApplication,
+        principal: BigDecimal,
+        actorId: UUID,
+    ) = providers.forEach {
+        it.accepted(application.organisationId, application.id, principal, actorId)
+    }
+
+    /** Tells every provider that [application] became the loan [loanId]. */
+    fun opened(
+        application: LoanApplication,
+        loanId: UUID,
+        actorId: UUID,
+    ) = providers.forEach {
+        it.opened(application.organisationId, application.id, loanId, actorId)
+    }
+
+    /** Frees what secured [application], which ended without a loan. */
+    fun ended(
+        application: LoanApplication,
+        actorId: UUID,
+    ) = providers.forEach { it.ended(application.organisationId, application.id, actorId) }
 
     /** Requires all of [asked] for a loan of [principal] to the applicant. */
     fun requireMet(

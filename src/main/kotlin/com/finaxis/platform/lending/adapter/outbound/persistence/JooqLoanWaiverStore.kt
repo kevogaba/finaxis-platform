@@ -2,6 +2,7 @@ package com.finaxis.platform.lending.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.references.LOAN_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.LOAN_ADJUSTMENT
+import com.finaxis.platform.lending.SecuredCredit
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.application.waiver.LoanWaiver
 import com.finaxis.platform.lending.application.waiver.LoanWaiverStore
@@ -124,6 +125,7 @@ class JooqLoanWaiverStore(
                         LOAN_ACCOUNT.MEMBER_ID,
                         LOAN_ACCOUNT.BRANCH_ID,
                         LOAN_ACCOUNT.CURRENCY_CODE,
+                        LOAN_ACCOUNT.LOAN_APPLICATION_ID,
                     ),
             ).from(LOAN_ADJUSTMENT)
             .join(LOAN_ACCOUNT)
@@ -142,6 +144,12 @@ class JooqLoanWaiverStore(
                     memberId = checkNotNull(joined[LOAN_ACCOUNT.MEMBER_ID]),
                     branchId = checkNotNull(joined[LOAN_ACCOUNT.BRANCH_ID]),
                     currencyCode = checkNotNull(joined[LOAN_ACCOUNT.CURRENCY_CODE]),
+                    credit =
+                        SecuredCredit(
+                            checkNotNull(row.organisationId),
+                            joined[LOAN_ACCOUNT.LOAN_APPLICATION_ID],
+                            checkNotNull(row.loanAccountId),
+                        ),
                 ),
             terms =
                 WaiverTerms(

@@ -850,6 +850,17 @@ since 2026-12-31, **not a go-live approval**: its go-live conditions are open), 
 provisions, recovery and write-off). The design is `docs/adr/0070-credit-risk.md` and
 `docs/database/credit-risk-erd.md`, which every E6B migration transcribes. `lending` never depends on
 it. #623 built the descriptor and `V149`.
+#625 built the guarantees (`V150`; `POST /api/v1/loan-applications/{id}/guarantees` and
+`/api/v1/guarantees`; `GuaranteeService`, `GuaranteeSubstitutionService`, `GuaranteeQueryService`,
+at the loan's branch): a member is asked until the offer is accepted and answers through
+`MemberAcknowledgements`, whose row is the only record of the consent. They stand one for one with
+what they have free in deposits and savings, never with shares. `GuarantorSecurity` answers the kind
+`GUARANTORS`: the money is held at acceptance (`GuaranteeHolds`, the one caller of `DepositHolds`
+here and the one writer of `guarantee_lien` and `guarantee_movement`) and freed when the loan is
+given up. One guarantor takes the place of another in two steps (switch
+`require_maker_checker_for_guarantee_substitutions`, off by default). A live guarantee holds its
+guarantor's exit. A `CreditRiskActor` is built by `CreditRiskCaller` only, and an audit row by
+`CreditRiskAuditCommands` only.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -2674,6 +2685,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `INTEREST_IN_SUSPENSE`. `credit_risk.view` (`LOW`, `48000000-…-001`), `TENANT` scope, held by the
   administrators only. The catalogue is now 241 codes, 240 `ACTIVE`.
   `CreditRiskPermissionMigrationTests` re-runs the permission section.
+- `V150__guarantees.sql` — **three tables, one column, three permissions, no trigger** (#625, ADR
+  0070 N2): `guarantee` (`REQUESTED`, `ACTIVE`, `RELEASED`, `CANCELLED`; one live row for each
+  guarantor and loan; its decision columns are a change of guarantor's), `guarantee_lien` (what it
+  holds of one deposit account), `guarantee_movement` (append-only; the exposure is their sum) and
+  `loan_product_version.guarantee_release_rule` (`PRO_RATA` for every earlier version). The
+  application role holds `SELECT, INSERT` on all three, a column-level `UPDATE` of a guarantee's
+  progress, never its members, amount or rule, and of a lien's amount. `guarantee.view` and
+  `.capture` (`MEDIUM`, `48000000-…-002`, `…003`) and `.approve` (`HIGH`, `…004`), `TENANT` scope,
+  held by the administrators only. The catalogue is now 244 codes, 243 `ACTIVE`.
+  `GuaranteePermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2834,6 +2855,7 @@ permissions).
 `V147` is the messages to members about their loans (data only).
 `V148` is the opening detail of the members' loans (one table).
 `V149` is the vocabulary of credit risk (two control classes, one permission).
+`V150` is the guarantees and what they hold (three tables, one column, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

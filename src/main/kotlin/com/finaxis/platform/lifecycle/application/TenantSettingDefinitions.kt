@@ -8,9 +8,9 @@ import com.finaxis.platform.lifecycle.domain.TenantSettingValueType
 import org.springframework.stereotype.Component
 
 /**
- * Every tenant setting: the [TenantSettingCatalog] and one `BOOLEAN` setting, default `true`, for
- * each [MakerCheckerSwitch] bean a flow declares (ADR 0066). Two settings of one key stop the
- * start-up.
+ * Every tenant setting: the [TenantSettingCatalog] and one `BOOLEAN` setting, default `true` unless
+ * it says otherwise, for each [MakerCheckerSwitch] bean a flow declares (ADR 0066). Two settings of
+ * one key stop the start-up.
  */
 @Component
 class TenantSettingDefinitions(
@@ -49,7 +49,7 @@ class TenantSettingDefinitions(
             valueType = TenantSettingValueType.BOOLEAN,
             sensitive = false,
             platformAdminOnly = false,
-            defaultValue = "true",
+            defaultValue = switch.onByDefault.toString(),
             label = switch.label,
             description = switch.description,
             group = APPROVALS_GROUP,

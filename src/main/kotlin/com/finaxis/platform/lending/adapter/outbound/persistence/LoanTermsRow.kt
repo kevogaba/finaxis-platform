@@ -2,6 +2,7 @@ package com.finaxis.platform.lending.adapter.outbound.persistence
 
 import com.finaxis.platform.jooq.tables.records.LoanProductVersionRecord
 import com.finaxis.platform.jooq.tables.references.LOAN_PRODUCT_VERSION
+import com.finaxis.platform.lending.GuaranteeReleaseRule
 import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.AppraisalTerms
 import com.finaxis.platform.lending.domain.DayCount
@@ -57,6 +58,7 @@ internal object LoanTermsRow {
                 AUTHORITY_APPROVAL_REFERENCE to terms.authorityApprovalReference,
                 MAPPING_SET_ID to terms.mappingSetId,
                 APPROVAL_POLICY_ID to terms.approvalPolicyId,
+                GUARANTEE_RELEASE_RULE to terms.guaranteeReleaseRule.name,
             )
         }
 
@@ -95,6 +97,8 @@ internal object LoanTermsRow {
         authorityApprovalReference = row.authorityApprovalReference,
         mappingSetId = checkNotNull(row.mappingSetId),
         approvalPolicyId = checkNotNull(row.approvalPolicyId),
+        guaranteeReleaseRule =
+            GuaranteeReleaseRule.valueOf(checkNotNull(row.guaranteeReleaseRule)),
     )
 
     private fun repaymentOf(row: LoanProductVersionRecord) =

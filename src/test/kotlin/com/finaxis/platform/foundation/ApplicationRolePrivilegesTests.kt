@@ -420,6 +420,8 @@ class ApplicationRolePrivilegesTests(
                 "loan_product_version",
                 "core_capital_figure",
                 "loan_adjustment",
+                "guarantee",
+                "guarantee_lien",
                 "interest_accrual_run",
                 "rebate_allocation",
                 "rebate_declaration",
