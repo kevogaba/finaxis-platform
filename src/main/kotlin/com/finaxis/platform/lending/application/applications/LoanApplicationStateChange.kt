@@ -6,6 +6,7 @@ import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.lending.application.message.LoanMessages
+import com.finaxis.platform.lending.application.security.LoanSecurityChecks
 import com.finaxis.platform.lending.domain.LoanApplicationAggregate
 import com.finaxis.platform.lending.domain.LoanApplicationLifecycle
 import com.finaxis.platform.lending.domain.LoanApplicationTransition
@@ -14,7 +15,8 @@ import java.util.UUID
 
 /**
  * The one place that changes the status of a loan application, with the row of its history (ADR
- * 0069 N4) and the message that tells the member of it (#617). It checks no permission and writes
+ * 0069 N4), the message that tells the member of it (#617) and, when it ends without a loan, the
+ * freeing of what others pledged for it (#625). It checks no permission and writes
  * no audit row: the service that calls it has checked the caller, locked the application and
  * records the act.
  */
@@ -22,6 +24,7 @@ import java.util.UUID
 class LoanApplicationStateChange(
     private val executor: TransitionExecutor,
     private val applications: LoanApplicationStore,
+    private val security: LoanSecurityChecks,
     private val messages: LoanMessages,
 ) {
     /**
@@ -64,7 +67,20 @@ class LoanApplicationStateChange(
                 },
             ),
         )
+        if (transition in ENDING) security.ended(saved, actorId)
         messages.moved(saved, transition)
         return saved
+    }
+
+    private companion object {
+        val ENDING =
+            setOf(
+                LoanApplicationTransition.REJECT,
+                LoanApplicationTransition.WITHDRAW,
+                LoanApplicationTransition.WITHDRAW_IN_REVIEW,
+                LoanApplicationTransition.WITHDRAW_OFFERED,
+                LoanApplicationTransition.WITHDRAW_ACCEPTED,
+                LoanApplicationTransition.EXPIRE,
+            )
     }
 }

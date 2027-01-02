@@ -6,7 +6,6 @@ import com.finaxis.platform.common.documents.DocumentStore
 import com.finaxis.platform.common.makerchecker.MakerCheckerSwitches
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementStatus
-import com.finaxis.platform.member.GuarantorEligibility
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberDocumentRecorder
 import com.finaxis.platform.member.application.MemberDocumentStore
@@ -43,7 +42,7 @@ class AcknowledgementDeskService(
     private val guard: MemberPermissionGuard,
     private val lock: AcknowledgementLock,
     private val store: MemberAcknowledgementStore,
-    private val eligibility: GuarantorEligibility,
+    private val consent: AcknowledgementConsent,
     private val switches: MakerCheckerSwitches,
     private val formSwitch: GuarantorFormSwitch,
     private val documents: MemberDocumentStore,
@@ -78,7 +77,7 @@ class AcknowledgementDeskService(
             )
         val hand = lock.hold(command, visibility(command, MemberPermissions.CAPTURE))
         hand.acknowledgement.requireNoForm()
-        eligibility.requireEligible(hand.member.organisationId, hand.member.id)
+        consent.requirePossible(hand)
         val form =
             documents.insert(
                 hand.member.organisationId,
@@ -107,7 +106,7 @@ class AcknowledgementDeskService(
         requireForm(hand.acknowledgement)
         val selfApproved = hand.acknowledgement.recordedBy == actorId
         if (selfApproved) requireSelfApprovalAllowed(actorId, hand)
-        eligibility.requireEligible(hand.member.organisationId, hand.member.id)
+        consent.requirePossible(hand)
         val now = clock.instant()
         return save(
             MemberAuditActions.ACKNOWLEDGEMENT_CONFIRM,

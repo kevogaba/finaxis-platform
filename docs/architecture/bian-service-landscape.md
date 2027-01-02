@@ -390,7 +390,8 @@ committee of members.
 ### creditrisk
 
 Epic #621, [ADR 0070](../adr/0070-credit-risk.md). Declared by #623 with its two control accounts;
-no act is built yet.
+the members who
+guarantee a loan are built (#625).
 
 | Field | Value |
 | --- | --- |

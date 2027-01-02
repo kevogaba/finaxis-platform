@@ -120,7 +120,8 @@ outstanding where the two differ. The days are used.
 ### N2. Guarantees (#625; amends D2, W1)
 
 - A guarantee names a loan application or a running loan, a member and an amount. It is asked for by
-  staff while the application is a draft or under review.
+  staff until the offer is accepted: while the application is a draft, under review or offered.
+  The member has 30 days to answer, and is asked again after that.
 - **Capacity** is what the guarantor has free in member deposits and savings (`DepositPositions`),
   one for one (O2), less what they consented to and is not held yet. **Shares never count**: Kenyan
   law forbids them and ADR 0069 N11 already excludes them. It is stricter than the Tanzanian law,
@@ -141,6 +142,14 @@ outstanding where the two differ. The days are used.
 - **Substitution**: a new guarantee names the one it replaces, its guarantor consents, and an
   approval places the new holds and frees the old ones together.
 - A live guarantee holds the guarantor's exit (`MemberExitClearance`).
+- **First come, first served.** A request and a consent count the guarantor's other consented
+  promises; the confirmation of the security and the acceptance count what is free then. So of two
+  applications that lean on the same money, the one accepted first has it. At acceptance a
+  guarantee nobody agreed to is cancelled.
+- A top-up or a refinancing is a new loan: its guarantors need the money for both until the old one
+  closes.
+- Two members who guarantee each other's loans may see one of two acceptances made at the same
+  moment refused by the database as a deadlock; it is asked for again.
 
 ### N3. Exposure and release (#627; settles D3)
 

@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.application.applications
 
+import com.finaxis.platform.lending.SecuredCredit
 import com.finaxis.platform.lending.application.CreatedRecord
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.domain.AcceptanceMethod
@@ -101,6 +102,9 @@ data class LoanApplication(
     /** The earlier loan that its own pays off; null when it pays none off. */
     val replacedLoanId: UUID? get() = change?.takeIf { it.kind.replaces }?.loanId
 
+    /** What its security stands for, the loan it is about included. */
+    val credit: SecuredCredit get() = SecuredCredit(organisationId, id, change?.loanId)
+
     /**
      * The amount that is on the table, before any charge. Of an application that only gives a loan
      * another schedule, it is the most principal the loan may then have.
@@ -178,12 +182,14 @@ data class LoanApplicationFilter(
 
 /**
  * Where a person may decide on applications: the [stages] with the branches each is limited to
- * (null is every branch), and the members whose loans are [closedTo] them.
+ * (null is every branch), the members whose loans are [closedTo] them, and the applications and
+ * loans of others in which they have an interest, [closedCredits].
  */
 data class DecisionReach(
     val actorId: UUID,
     val stages: Map<RouteStageType, Set<UUID>?>,
     val closedTo: Set<UUID>,
+    val closedCredits: Set<SecuredCredit> = emptySet(),
 )
 
 /** `loan_application` (`V140`), always within one tenant. */

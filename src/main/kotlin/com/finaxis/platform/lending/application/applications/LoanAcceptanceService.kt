@@ -54,11 +54,31 @@ class LoanAcceptanceChecks(
     fun requireOpen(application: LoanApplication) =
         requireOpen(application, tenants.requireBusinessDate(application.organisationId))
 
-    /** Holds the member of [seen] and requires that they may take a loan. */
-    fun holdMember(seen: LoanApplication) =
-        submissions.requireEligible(
-            standings.lockForAct(seen.organisationId, seen.memberId),
-        )
+    /**
+     * Holds the member of [seen], who may take a loan, and the members who stand behind it, in the
+     * order of their ids; returns whom it held beside the member.
+     */
+    fun holdMembers(seen: LoanApplication): Set<UUID> {
+        val behind = security.membersBehind(seen.credit)
+        (behind + seen.memberId).sorted().forEach {
+            val standing = standings.lockForAct(seen.organisationId, it)
+            if (it == seen.memberId) submissions.requireEligible(standing)
+        }
+        return behind
+    }
+
+    /** Requires that nobody but those [held] came to stand behind the locked [application]. */
+    fun requireHeld(
+        application: LoanApplication,
+        held: Set<UUID>,
+    ) {
+        if (!held.containsAll(security.membersBehind(application.credit))) {
+            conflict(
+                LoanApplicationErrors.STALE,
+                "The application changed since it was read. Read it again.",
+            )
+        }
+    }
 
     /** Requires everything of the locked [application] again, and [signedBy] to bind it. */
     fun requireAcceptable(
@@ -71,10 +91,10 @@ class LoanAcceptanceChecks(
     }
 
     /**
-     * Requires the security the offer of [application] names, and pledges the member's deposits
-     * for the part that they cover (N11). An amount that is pledged can back no second loan. What
-     * is pledged for a loan that this one pays off moves over when it is paid out, and a running
-     * loan that gets another schedule keeps the pledges it has.
+     * Requires the security the offer of [application] names, pledges the member's deposits for
+     * the part that they cover (N11) and holds what others pledged. An amount that is pledged can
+     * back no second loan. What is pledged for a loan that this one pays off moves over when it is
+     * paid out, and a running loan that gets another schedule keeps the pledges it has.
      */
     fun secure(
         application: LoanApplication,
@@ -92,6 +112,7 @@ class LoanAcceptanceChecks(
             val missing = pledges.raiseTo(PledgedLoan.of(application), now, actorId)
             check(missing.signum() == 0) { "The deposits changed while they were pledged." }
         }
+        security.accepted(application, principal, actorId)
     }
 
     private fun requireOpen(
@@ -151,7 +172,7 @@ class LoanAcceptanceService(
 ) {
     /**
      * Accepts the offer. The file is stored before any row lock ([DocumentStore]), so everything
-     * is checked before it and again under the locks: the member, then the application.
+     * is checked before it and again under the locks: the members, then the application.
      */
     @Transactional
     fun accept(
@@ -168,8 +189,9 @@ class LoanAcceptanceService(
                 command.agreement.contentType,
                 actor.actorId,
             )
-        checks.holdMember(seen)
+        val held = checks.holdMembers(seen)
         val offered = access.lock(actor, command.target, OFFERED)
+        checks.requireHeld(offered, held)
         checks.requireAcceptable(offered, command.signedBy)
         checks.secure(offered, actor.actorId)
         val agreement =

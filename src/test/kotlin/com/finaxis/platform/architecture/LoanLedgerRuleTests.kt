@@ -13,6 +13,7 @@ import com.finaxis.platform.lending.application.opening.LoanOpeningDetail
 import com.finaxis.platform.lending.application.opening.LoanOpeningJudge
 import com.finaxis.platform.lending.application.opening.LoanOpeningLedger
 import com.finaxis.platform.lending.application.query.LoanOverviewQueryService
+import com.finaxis.platform.lending.application.security.SecuredLoanReader
 import com.tngtech.archunit.core.domain.JavaClass
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -27,7 +28,11 @@ class LoanLedgerRuleTests {
     fun `only the movement service and the upkeep use what moves a loan`() {
         val writers = setOf(LoanMovementService::class.java.name, LoanUpkeep::class.java.name)
 
-        assertEquals(writers, usersOf(LoanPositionStore::class.java))
+        // The reader only tells credit risk of a loan, and locks it for that (#625).
+        assertEquals(
+            writers + SecuredLoanReader::class.java.name,
+            usersOf(LoanPositionStore::class.java),
+        )
         assertEquals(
             writers + LoanInterestDays::class.java.name,
             usersOf(LoanLedgerPosting::class.java),

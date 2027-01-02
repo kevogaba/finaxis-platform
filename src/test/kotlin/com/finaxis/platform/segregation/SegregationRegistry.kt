@@ -320,6 +320,9 @@ enum class ResourceKind {
     /** A PENDING request to waive a penalty of [LOAN] (#614). */
     LOAN_WAIVER,
 
+    /** An ACTIVE guarantee of [LOAN], given by [MEMBER] (#625). */
+    GUARANTEE,
+
     /** That [LOAN] got another schedule once (#615). */
     LOAN_CHANGE,
 
@@ -591,6 +594,7 @@ object SegregationRegistry {
             "{loan_document_id}" to resource(ResourceKind.LOAN_DOCUMENT),
             "{loan_id}" to resource(ResourceKind.LOAN),
             "{loan_waiver_id}" to resource(ResourceKind.LOAN_WAIVER),
+            "{guarantee_id}" to resource(ResourceKind.GUARANTEE),
             "{offset_id}" to resource(ResourceKind.SAVINGS_OFFSET),
             "{core_capital_figure_id}" to resource(ResourceKind.CORE_CAPITAL_FIGURE),
             "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
@@ -689,6 +693,12 @@ object SegregationRegistry {
             "GET /api/{version}/loans|loan_product_id" to ResourceKind.LOAN_PRODUCT,
             "GET /api/{version}/loans|loan_application_id" to ResourceKind.LOAN_APPLICATION,
             "GET /api/{version}/loan-waivers|loan_id" to ResourceKind.LOAN,
+            // The seeded guarantee is one member's, for the loan of the other (#625).
+            "GET /api/{version}/guarantees|guarantor_member_id" to ResourceKind.MEMBER,
+            "GET /api/{version}/guarantees|borrower_member_id" to ResourceKind.CHANGED_MEMBER,
+            "GET /api/{version}/guarantees|loan_application_id" to
+                ResourceKind.DISBURSED_LOAN_APPLICATION,
+            "GET /api/{version}/guarantees|loan_id" to ResourceKind.LOAN,
             // Who signs for that member's loan is a member too (#610).
             "POST /api/{version}/loan-applications/{loan_application_id}/acceptance|signed_by" to
                 ResourceKind.CHANGED_MEMBER,

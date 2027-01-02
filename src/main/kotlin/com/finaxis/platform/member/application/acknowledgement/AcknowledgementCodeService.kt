@@ -5,7 +5,6 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementStatus
-import com.finaxis.platform.member.GuarantorEligibility
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.domain.MemberAuditActions
@@ -27,7 +26,7 @@ class AcknowledgementCodeService(
     private val lock: AcknowledgementLock,
     private val store: MemberAcknowledgementStore,
     private val codes: AcknowledgementCodes,
-    private val eligibility: GuarantorEligibility,
+    private val consent: AcknowledgementConsent,
     private val recorder: AcknowledgementRecorder,
     private val clock: Clock,
 ) {
@@ -50,7 +49,7 @@ class AcknowledgementCodeService(
                 safeDetail = "Every code of this request has been sent. Use a signed form.",
             )
         }
-        eligibility.requireEligible(organisationId, hand.member.id)
+        consent.requirePossible(hand)
         val actorId = command.actor.actorId
         val saved = store.update(held, held, actorId)
         codes.send(saved)
@@ -102,7 +101,7 @@ class AcknowledgementCodeService(
                 ),
             )
         }
-        eligibility.requireEligible(organisationId, hand.member.id)
+        consent.requirePossible(hand)
         store.releaseAttempt(organisationId, id)
         store.holdCode(organisationId, id, null, null)
         val confirmed =

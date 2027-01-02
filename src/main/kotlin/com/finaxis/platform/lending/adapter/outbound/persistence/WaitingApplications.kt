@@ -4,6 +4,7 @@ import com.finaxis.platform.jooq.tables.references.APPROVAL_POLICY_STAGE
 import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION
 import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION_STAGE
 import com.finaxis.platform.jooq.tables.references.LOAN_DECISION
+import com.finaxis.platform.lending.SecuredCredit
 import com.finaxis.platform.lending.application.applications.DecisionReach
 import com.finaxis.platform.lending.domain.RouteStageStatus
 import com.finaxis.platform.lending.domain.RouteStageType
@@ -22,9 +23,29 @@ internal fun waitsFor(reach: DecisionReach): Condition =
         } else {
             LOAN_APPLICATION.MEMBER_ID.notIn(reach.closedTo)
         },
+        notAbout(reach.closedCredits),
         DSL.exists(openStage(reach)),
         DSL.notExists(decided(reach.actorId)),
     )
+
+/** Neither one of the applications of [credits] nor an application about one of their loans. */
+private fun notAbout(credits: Set<SecuredCredit>): Condition {
+    val applications = credits.mapNotNull { it.applicationId }
+    val loans = credits.mapNotNull { it.loanId }
+    return DSL.and(
+        if (applications.isEmpty()) {
+            DSL.noCondition()
+        } else {
+            LOAN_APPLICATION.ID.notIn(applications)
+        },
+        if (loans.isEmpty()) {
+            DSL.noCondition()
+        } else {
+            LOAN_APPLICATION.CHANGES_LOAN_ID.isNull
+                .or(LOAN_APPLICATION.CHANGES_LOAN_ID.notIn(loans))
+        },
+    )
+}
 
 private fun openStage(reach: DecisionReach) =
     DSL

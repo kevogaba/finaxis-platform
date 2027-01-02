@@ -219,6 +219,9 @@ object ApiPaths {
         /** The loans that ran in the old books, behind an opening batch. */
         const val LOAN_OPENINGS = "/loan-openings"
 
+        /** Members who stand for the loans of others (#625). */
+        const val GUARANTEES = "/guarantees"
+
         /** The society's core capital (#606). */
         const val CORE_CAPITAL_FIGURES = "$TENANT/core-capital-figures"
 
@@ -585,6 +588,9 @@ object ApiPaths {
 
     /** Absolute URL of [Routes.LOAN_APPROVALS]. */
     const val LOAN_APPROVALS = "$API_V1${Routes.LOAN_APPROVALS}"
+
+    /** Absolute URL of [Routes.GUARANTEES]. */
+    const val GUARANTEES = "$API_V1${Routes.GUARANTEES}"
 
     /** Absolute URL of [Routes.LOAN_OPENINGS]. */
     const val LOAN_OPENINGS = "$API_V1${Routes.LOAN_OPENINGS}"
