@@ -136,13 +136,23 @@ interface InsiderLookup {
 
     /**
      * Whether the login [userAccountId] is that of one of [memberIds], or of somebody whom an
-     * entry relates to one of them, either way round. It goes by the entries that wait too, and
-     * by those that did not end before [today].
+     * entry relates to one of them; see [interestsOf].
      */
     fun isLoginOfOrRelatedTo(
         organisationId: UUID,
         userAccountId: UUID,
         memberIds: Set<UUID>,
         today: LocalDate,
-    ): Boolean
+    ): Boolean = interestsOf(organisationId, userAccountId, today).any { it in memberIds }
+
+    /**
+     * The members whose login [userAccountId] is, with everybody an entry relates to one of them,
+     * either way round; empty for a login of no member. It goes by the entries that wait too, and
+     * by those that did not end before [today].
+     */
+    fun interestsOf(
+        organisationId: UUID,
+        userAccountId: UUID,
+        today: LocalDate,
+    ): Set<UUID>
 }

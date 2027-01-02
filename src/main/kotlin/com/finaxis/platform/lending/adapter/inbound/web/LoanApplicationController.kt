@@ -20,6 +20,8 @@ import com.finaxis.platform.lending.application.applications.LoanApplicationFilt
 import com.finaxis.platform.lending.application.applications.LoanApplicationService
 import com.finaxis.platform.lending.application.applications.LoanApplicationTarget
 import com.finaxis.platform.lending.application.applications.LoanSubmissionService
+import com.finaxis.platform.lending.application.query.LoanApplicationCriteria
+import com.finaxis.platform.lending.application.query.LoanApplicationListQueryService
 import com.finaxis.platform.lending.application.query.LoanApplicationQueryService
 import com.finaxis.platform.lending.domain.LendingPermissions
 import com.finaxis.platform.lending.domain.LoanApplicationStatus
@@ -61,6 +63,7 @@ class LoanApplicationController(
     private val applications: LoanApplicationService,
     private val submissions: LoanSubmissionService,
     private val queries: LoanApplicationQueryService,
+    private val lists: LoanApplicationListQueryService,
 ) {
     /** Lists them. */
     @GetMapping
@@ -68,8 +71,10 @@ class LoanApplicationController(
         summary = "List loan applications",
         description =
             "Lists the applications of the branches you may see, newest first. `overdue` keeps " +
-                "those still undecided after the day the law gives. Requires `loan.view`, " +
-                "target-aware.",
+                "those still undecided after the day the law gives. `waiting_for_me` keeps those " +
+                "at a stage you may decide at, in which you had no part and have no interest, " +
+                "the most urgent first; your own limit is looked at when you decide. Requires " +
+                "`loan.view`, target-aware.",
     )
     @ApiResponses(
         ApiResponse(
@@ -91,14 +96,19 @@ class LoanApplicationController(
         @Parameter(description = "Only those that wait for a decision at such a stage.")
         @RequestParam("open_stage", required = false) openStage: RouteStageType?,
         @RequestParam(defaultValue = "false") overdue: Boolean,
+        @Parameter(description = "Only those that you may still decide on.")
+        @RequestParam("waiting_for_me", defaultValue = "false") waitingForMe: Boolean,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<LoanApplicationResponse> {
         val result =
-            queries.list(
+            lists.list(
                 LendingCaller.tenant(),
-                LoanApplicationFilter(status, memberId, branchId, openStage = openStage),
-                overdue,
+                LoanApplicationCriteria(
+                    LoanApplicationFilter(status, memberId, branchId, openStage = openStage),
+                    overdue,
+                    waitingForMe,
+                ),
                 page,
                 size,
             )

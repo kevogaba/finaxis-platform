@@ -115,6 +115,7 @@ internal object OwnDataReads {
                 ResourceKind.LOAN_DOCUMENT,
             "GET /api/{version}/loans" to ResourceKind.LOAN,
             "GET /api/{version}/loan-waivers" to ResourceKind.LOAN_WAIVER,
+            "GET /api/{version}/loan-approvals" to ResourceKind.LOAN_WAIVER,
             "GET /api/{version}/loans/{loan_id}/changes" to ResourceKind.LOAN_CHANGE,
             "GET /api/{version}/loans/{loan_id}/movements" to ResourceKind.LOAN_MOVEMENT,
             "GET /api/{version}/loans/{loan_id}/disbursements" to ResourceKind.LOAN_DISBURSEMENT,

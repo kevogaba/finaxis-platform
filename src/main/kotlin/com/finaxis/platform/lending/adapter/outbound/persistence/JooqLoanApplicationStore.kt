@@ -270,8 +270,16 @@ class JooqLoanApplicationStore(
                             .and(LOAN_APPLICATION.DECIDE_BY.lt(it))
                     },
                     filter.openStage?.let(::waitsAt),
+                    filter.waitingFor?.let(::waitsFor),
                 ),
             )
+        val newest = LOAN_APPLICATION.APPLICATION_NUMBER.desc()
+        val order =
+            if (filter.waitingFor == null) {
+                listOf(newest)
+            } else {
+                listOf(LOAN_APPLICATION.DECIDE_BY.asc().nullsLast(), newest)
+            }
         val currency = dsl.currencyOf(organisationId)
         return LendingPage(
             items =
@@ -279,7 +287,7 @@ class JooqLoanApplicationStore(
                     .select(LOAN_APPLICATION.fields().toList() - LOAN_APPLICATION.OFFER)
                     .from(LOAN_APPLICATION)
                     .where(shown)
-                    .orderBy(LOAN_APPLICATION.APPLICATION_NUMBER.desc())
+                    .orderBy(order)
                     .limit(size)
                     .offset(page.toLong() * size)
                     .fetchInto(LOAN_APPLICATION)

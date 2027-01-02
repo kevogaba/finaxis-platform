@@ -35,6 +35,15 @@ class LoanToClear(
 
     /** What clears it, the charge for doing so early included. */
     val total: BigDecimal get() = plan.parts.total
+
+    /** Works it out. */
+    companion object {
+        /** All that clears [of] today. */
+        fun of(of: RepayableLoan): LoanToClear {
+            val plan = LoanRepaymentRules.planOf(of, LoanRepaymentRules.clearanceOf(of).total)
+            return LoanToClear(of, checkNotNull(plan) { "What clears a loan does not clear it." })
+        }
+    }
 }
 
 /**
@@ -66,9 +75,7 @@ class LoanRefinancing(
                 movements.hold(application.organisationId, loanId, actorId),
                 application.memberId,
             )
-        val of = reader.of(loan)
-        val plan = LoanRepaymentRules.planOf(of, LoanRepaymentRules.clearanceOf(of).total)
-        return LoanToClear(of, checkNotNull(plan) { "What clears a loan does not clear it." })
+        return LoanToClear.of(reader.of(loan))
     }
 
     /** Clears [earlier] with what [setAside] of the payout [disbursementId] put aside for it. */

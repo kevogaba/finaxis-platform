@@ -12,6 +12,7 @@ import com.finaxis.platform.member.application.SignedForMember
 import com.finaxis.platform.member.application.SignedForPage
 import com.finaxis.platform.member.application.SignedForSearch
 import com.finaxis.platform.member.domain.MemberStatus
+import com.finaxis.platform.member.domain.countsTowardsMandate
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -47,6 +48,28 @@ class JooqMemberSignatoryStore(
                 checkNotNull(it[MEMBER.ID]) to
                     SignatoryName(it[MEMBER.MEMBER_NUMBER], checkNotNull(it[MEMBER.DISPLAY_NAME]))
             }
+    }
+
+    override fun signedForBy(
+        organisationId: UUID,
+        signatoryMemberIds: Set<UUID>,
+    ): Set<UUID> {
+        if (signatoryMemberIds.isEmpty()) return emptySet()
+        return dsl
+            .selectDistinct(MEMBER_SIGNATORY.MEMBER_ID)
+            .from(MEMBER_SIGNATORY)
+            .join(MEMBER)
+            .on(MEMBER.ORGANISATION_ID.eq(MEMBER_SIGNATORY.ORGANISATION_ID))
+            .and(MEMBER.ID.eq(MEMBER_SIGNATORY.SIGNATORY_MEMBER_ID))
+            .where(MEMBER_SIGNATORY.ORGANISATION_ID.eq(organisationId))
+            .and(MEMBER_SIGNATORY.SIGNATORY_MEMBER_ID.`in`(signatoryMemberIds))
+            .and(MEMBER_SIGNATORY.ENDED_AT.isNull)
+            .and(
+                MEMBER.STATUS.`in`(
+                    MemberStatus.entries.filter { it.countsTowardsMandate }.map { it.name },
+                ),
+            ).fetch { checkNotNull(it.value1()) }
+            .toSet()
     }
 
     override fun signedFor(search: SignedForSearch): SignedForPage {

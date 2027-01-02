@@ -58,6 +58,9 @@ internal object RoutePathKinds {
             // The offer names the security, so an offered application answers for it (#613).
             "GET /api/{version}/loan-applications/{loan_application_id}/security|" +
                 "{loan_application_id}" to resource(ResourceKind.OFFERED_LOAN_APPLICATION),
+            // Only an accepted application is paid out, and of this one a part is left (#610).
+            "GET /api/{version}/loan-applications/{loan_application_id}/payout-outlook|" +
+                "{loan_application_id}" to resource(ResourceKind.DISBURSED_LOAN_APPLICATION),
             // A change is made to an admitted member (#545).
             "GET /api/{version}/members/{member_id}/changes|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),

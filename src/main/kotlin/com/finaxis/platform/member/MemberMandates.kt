@@ -22,7 +22,7 @@ data class MemberMandate(
  * The mandate of a member (ADR 0062 D10), for `MemberStanding` and products. It asks no
  * permission: a route that shows signatories uses the gated read instead.
  */
-fun interface MemberMandates {
+interface MemberMandates {
     /**
      * The mandate of [memberId] in [organisationId], or null when there is no such member or the
      * member is an individual, who signs alone.
@@ -31,4 +31,10 @@ fun interface MemberMandates {
         organisationId: UUID,
         memberId: UUID,
     ): MemberMandate?
+
+    /** The members of [organisationId] that one of [signatoryMemberIds] can sign for now. */
+    fun signedForBy(
+        organisationId: UUID,
+        signatoryMemberIds: Set<UUID>,
+    ): Set<UUID>
 }

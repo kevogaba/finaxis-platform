@@ -5,6 +5,7 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyTransactionMode
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LendingChangeResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanPayoutOutlookResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanPayoutResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.PayOutLoanRequest
 import com.finaxis.platform.lending.adapter.inbound.web.dto.toChange
@@ -15,6 +16,7 @@ import com.finaxis.platform.lending.application.applications.LoanAcceptanceServi
 import com.finaxis.platform.lending.application.applications.LoanApplicationTarget
 import com.finaxis.platform.lending.application.applications.LoanFile
 import com.finaxis.platform.lending.application.payout.LoanPayoutService
+import com.finaxis.platform.lending.application.query.LoanPayoutOutlookQueryService
 import com.finaxis.platform.lending.domain.LendingPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -33,12 +35,14 @@ import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.math.BigDecimal
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBody
 
@@ -51,6 +55,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 class LoanPayoutController(
     private val acceptances: LoanAcceptanceService,
     private val payouts: LoanPayoutService,
+    private val outlooks: LoanPayoutOutlookQueryService,
 ) {
     /** Accepts the offer. The body is the signed agreement's bytes. */
     @PostMapping("/{loan_application_id}/acceptance")
@@ -133,6 +138,34 @@ class LoanPayoutController(
                     signedBy.orEmpty(),
                 ),
             ).toChange()
+
+    /** What a payout would come to; it stores nothing. */
+    @GetMapping("/{loan_application_id}/payout-outlook")
+    @Operation(
+        summary = "See what paying out a loan would come to",
+        description =
+            "The charges, the earlier loan it pays off, what the member gets and the " +
+                "instalments after it, if it were paid out today, and whether you may be the " +
+                "one who pays it out. It refuses what the payout would refuse, and stores " +
+                "nothing. Requires `loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What it would come to"),
+        ApiResponse(
+            responseCode = "404",
+            description = "No such application; answered only to a tenant-wide holder",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "It is not accepted, or a payout would be refused today",
+        ),
+        ApiResponse(responseCode = "422", description = "The amount is not admissible"),
+    )
+    fun payoutOutlook(
+        @PathVariable("loan_application_id") id: UUID,
+        @Parameter(description = "The part to pay out; all that is left when omitted.")
+        @RequestParam(required = false) amount: BigDecimal?,
+    ): LoanPayoutOutlookResponse = outlooks.of(LendingCaller.tenant(), id, amount).toResponse()
 
     /** Pays the loan out. */
     @PostMapping("/{loan_application_id}/payouts")

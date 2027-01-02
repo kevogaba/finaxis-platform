@@ -172,6 +172,18 @@ data class LoanApplicationFilter(
     val overdueOn: LocalDate? = null,
     /** Only those that wait for a decision at such a stage. */
     val openStage: RouteStageType? = null,
+    /** Only those that this person may still decide on, the most urgent first. */
+    val waitingFor: DecisionReach? = null,
+)
+
+/**
+ * Where a person may decide on applications: the [stages] with the branches each is limited to
+ * (null is every branch), and the members whose loans are [closedTo] them.
+ */
+data class DecisionReach(
+    val actorId: UUID,
+    val stages: Map<RouteStageType, Set<UUID>?>,
+    val closedTo: Set<UUID>,
 )
 
 /** `loan_application` (`V140`), always within one tenant. */

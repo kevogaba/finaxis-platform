@@ -4,15 +4,18 @@ import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanAccountResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanArrearsSummaryResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanChangeResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanClearanceResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanDeductionResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanDisbursementResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanInstalmentResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.LoanMovementResponse
+import com.finaxis.platform.lending.adapter.inbound.web.dto.RepaymentOutlookResponse
 import com.finaxis.platform.lending.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.query.LoanAccountQueryService
+import com.finaxis.platform.lending.application.query.LoanOverviewQueryService
 import com.finaxis.platform.lending.domain.LoanStatus
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.math.BigDecimal
 import java.util.UUID
 
 private const val NOT_FOUND =
@@ -43,13 +47,15 @@ private const val NOT_FOUND =
 @Validated
 class LoanAccountController(
     private val loans: LoanAccountQueryService,
+    private val overview: LoanOverviewQueryService,
 ) {
     /** Lists them. */
     @GetMapping
     @Operation(
         summary = "List loans",
         description =
-            "Lists the loans of the branches you may see, newest first, each with what is owed. " +
+            "Lists the loans of the branches you may see, newest first, each with what is owed " +
+                "and the next payment. `loan_number` finds one loan, whatever the case. " +
                 "Requires `loan.view`, target-aware.",
     )
     @ApiResponses(
@@ -66,11 +72,31 @@ class LoanAccountController(
         @RequestParam("branch_id", required = false) branchId: UUID?,
         @Parameter(description = "Only those with an instalment that is late.")
         @RequestParam(defaultValue = "false") late: Boolean,
+        @Parameter(description = "The whole number of a loan.")
+        @RequestParam("loan_number", required = false) loanNumber: String?,
+        @RequestParam("loan_product_id", required = false) productId: UUID?,
+        @Parameter(description = "The loan that an application led to.")
+        @RequestParam("loan_application_id", required = false) applicationId: UUID?,
+        @Parameter(description = "Only those at least so many days late.")
+        @RequestParam("days_late_from", required = false) daysLateFrom: Int?,
+        @Parameter(description = "Only those at most so many days late.")
+        @RequestParam("days_late_to", required = false) daysLateTo: Int?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<LoanAccountResponse> {
-        val filter = LoanFilter(status, memberId, branchId, late)
-        val result = loans.list(LendingCaller.tenant(), filter, page, size)
+        val filter =
+            LoanFilter(
+                status = status,
+                memberId = memberId,
+                branchId = branchId,
+                late = late,
+                loanNumber = loanNumber,
+                productId = productId,
+                applicationId = applicationId,
+                daysLateFrom = daysLateFrom,
+                daysLateTo = daysLateTo,
+            )
+        val result = overview.list(LendingCaller.tenant(), filter, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,
@@ -78,6 +104,23 @@ class LoanAccountController(
             totalItems = result.totalItems,
         )
     }
+
+    /** Adds the late ones up. */
+    @GetMapping("/arrears-summary")
+    @Operation(
+        summary = "Add up the late loans",
+        description =
+            "Returns how many loans are late, what is overdue on them and the principal still " +
+                "owed, by how many days late they are, of one branch or of all those you may " +
+                "see. Requires `loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The bands with a late loan"),
+        ApiResponse(responseCode = "400", description = "The branch is not admissible"),
+    )
+    fun arrears(
+        @RequestParam("branch_id", required = false) branchId: UUID?,
+    ): LoanArrearsSummaryResponse = overview.arrears(LendingCaller.tenant(), branchId).toResponse()
 
     /** Reads one. */
     @GetMapping("/{loan_id}")
@@ -93,7 +136,7 @@ class LoanAccountController(
     )
     fun get(
         @PathVariable("loan_id") id: UUID,
-    ): LoanAccountResponse = loans.get(LendingCaller.tenant(), id).toResponse()
+    ): LoanAccountResponse = overview.get(LendingCaller.tenant(), id).toResponse()
 
     /** Reads what clears it. */
     @GetMapping("/{loan_id}/clearance")
@@ -114,6 +157,31 @@ class LoanAccountController(
         val (loan, clearance) = loans.clearance(LendingCaller.tenant(), id)
         return clearance.toResponse(loan.id, loan.currencyCode)
     }
+
+    /** Reads what a repayment would do. */
+    @GetMapping("/{loan_id}/repayment-outlook")
+    @Operation(
+        summary = "Read what a repayment would do to a loan today",
+        description =
+            "Returns what `amount` pays of each part of the debt, whether it clears the loan, " +
+                "and the instalments still to come before and after it. It stores nothing. " +
+                "Requires `loan.view`, target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "What it would do"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+        ApiResponse(
+            responseCode = "409",
+            description = "The loan does not run, or the amount is more than clears it",
+        ),
+        ApiResponse(responseCode = "422", description = "The amount is not admissible"),
+    )
+    fun repaymentOutlook(
+        @PathVariable("loan_id") id: UUID,
+        @Parameter(description = "What the member would pay.")
+        @RequestParam amount: BigDecimal,
+    ): RepaymentOutlookResponse =
+        loans.repaymentOutlook(LendingCaller.tenant(), id, amount).toResponse()
 
     /** Reads its schedule. */
     @GetMapping("/{loan_id}/schedule")

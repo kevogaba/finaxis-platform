@@ -821,6 +821,14 @@ application holds an exit), `LoanGuarantorCheck` (`LOAN_IN_ARREARS`), the day-en
 not deduct as asked). Check-off asks for each loan's next instalment through `LoanObligations`, and
 an appraisal counts BOSA deposits, never savings. **No product implements `MemberActivity` yet, on
 purpose: lending alone would make every member who only saves dormant.**
+`GET /api/v1/loan-approvals` (`LoanApprovalQueryService`) is the one list of what waits for a
+decision in lending other than on a loan, of the kinds the caller may decide: **a new maker-checker
+act in lending joins `LoanApprovalType` and its store** (an offset does not: it is approved on its
+loan). `GET /api/v1/loan-applications?waiting_for_me=true` is the work list of who decides on loans:
+`LoanDecisionDesk` says what a person may reach, by the rules of `LoanDecisionAuthority` (**a new bar
+on a decision joins both**). Two reads tell what an act would come to and store nothing:
+`LoanPayoutOutlookQueryService` (the plan of `LoanPayoutPlanner`) and the repayment outlook of
+`LoanAccountQueryService`.
 #617 built the messages (`V147`): `LoanApplicationStateChange` asks for those about an application
 (`LoanMessages`), and the job `loan-reminder-daily` (`LoanReminderDaily`) for an instalment due
 within three days, once, and for a late loan, once a month. **What a text says of its subject (a

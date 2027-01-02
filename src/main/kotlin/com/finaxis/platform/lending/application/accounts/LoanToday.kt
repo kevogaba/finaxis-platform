@@ -138,7 +138,7 @@ interface LoanEarningsStore {
         loanIds: List<UUID>,
     ): List<LoanAccount>
 
-    /** The running schedule of each of [loans]. */
+    /** The schedule that each of [loans] was running on when it was read. */
     fun schedulesOf(loans: List<LoanAccount>): Map<UUID, List<LoanInstalment>>
 
     /**

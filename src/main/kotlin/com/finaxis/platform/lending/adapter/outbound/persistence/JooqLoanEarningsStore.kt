@@ -51,13 +51,13 @@ class JooqLoanEarningsStore(
         return dsl
             .select(LOAN_SCHEDULE_LINE)
             .from(LOAN_SCHEDULE_LINE)
-            .join(LOAN_ACCOUNT)
-            .on(LOAN_ACCOUNT.ORGANISATION_ID.eq(LOAN_SCHEDULE_LINE.ORGANISATION_ID))
-            .and(LOAN_ACCOUNT.ID.eq(LOAN_SCHEDULE_LINE.LOAN_ACCOUNT_ID))
-            .and(LOAN_ACCOUNT.SCHEDULE_VERSION.eq(LOAN_SCHEDULE_LINE.SCHEDULE_VERSION))
             .where(LOAN_SCHEDULE_LINE.ORGANISATION_ID.eq(organisationId))
-            .and(LOAN_SCHEDULE_LINE.LOAN_ACCOUNT_ID.`in`(loans.map { it.id }))
-            .orderBy(LOAN_SCHEDULE_LINE.LOAN_ACCOUNT_ID, LOAN_SCHEDULE_LINE.INSTALMENT_NUMBER)
+            // The schedule each loan was read with, so that the two agree if it changes.
+            .and(
+                DSL
+                    .row(LOAN_SCHEDULE_LINE.LOAN_ACCOUNT_ID, LOAN_SCHEDULE_LINE.SCHEDULE_VERSION)
+                    .`in`(loans.map { DSL.row(it.id, it.scheduleVersion) }),
+            ).orderBy(LOAN_SCHEDULE_LINE.LOAN_ACCOUNT_ID, LOAN_SCHEDULE_LINE.INSTALMENT_NUMBER)
             .fetch { it.value1() }
             .groupBy({ checkNotNull(it.loanAccountId) }, ::toInstalment)
     }

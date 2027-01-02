@@ -8,6 +8,7 @@ import com.finaxis.platform.lending.application.applications.LoanApplicationTarg
 import com.finaxis.platform.lending.application.applications.RouteStage
 import com.finaxis.platform.lending.application.applications.StartLoanApplicationCommand
 import com.finaxis.platform.lending.application.invalid
+import com.finaxis.platform.lending.application.query.ListedLoanApplication
 import com.finaxis.platform.lending.application.query.LoanApplicationDetail
 import com.finaxis.platform.lending.domain.AcceptanceMethod
 import com.finaxis.platform.lending.domain.ApplicantFinances
@@ -152,6 +153,8 @@ data class LoanApplicationResponse(
     val changesLoanId: UUID?,
     val memberId: UUID,
     val branchId: UUID,
+    val loanProductId: UUID,
+    val loanProductName: String,
     val loanProductVersionId: UUID,
     val currencyCode: String,
     val requestedAmount: String,
@@ -311,45 +314,49 @@ private fun ApplicantFinancesRequest.toFinances() =
 internal fun LoanApplication.toChange() =
     LendingChangeResponse(id = id, status = status.name, rowVersion = rowVersion)
 
-internal fun LoanApplication.toResponse() =
-    LoanApplicationResponse(
-        id = id,
-        applicationNumber = number,
-        kind = kind,
-        changesLoanId = change?.loanId,
-        memberId = memberId,
-        branchId = branchId,
-        loanProductVersionId = productVersionId,
-        currencyCode = currencyCode,
-        requestedAmount = request.amount.inCurrency(currencyCode),
-        instalments = request.instalments,
-        purpose = request.purpose,
-        economicSector = request.economicSector,
-        insiderDeclared = request.insiderDeclared,
-        creditConsent = request.creditConsent,
-        status = status,
-        statusReason = statusReason,
-        round = round,
-        flags = flags.sorted(),
-        capturedBy = capturedBy,
-        capturedAt = createdAt.atUtc(),
-        submittedBy = submission?.submittedBy,
-        submittedOn = submission?.submittedOn,
-        decideBy = submission?.decideBy,
-        approvedAmount = review.approvedAmount?.inCurrency(currencyCode),
-        decidedOn = review.decidedOn,
-        refusalCode = review.refusalCode,
-        offerExpiresOn = offer?.expiresOn,
-        acceptanceMethod = acceptance?.method,
-        acceptedAt = acceptance?.acceptedAt?.atUtc(),
-        acceptanceRecordedBy = acceptance?.recordedBy,
-        signedByMemberIds = acceptance?.signedByMemberIds.orEmpty().sorted(),
-        rowVersion = rowVersion,
-    )
+internal fun ListedLoanApplication.toResponse() =
+    with(application) {
+        LoanApplicationResponse(
+            id = id,
+            applicationNumber = number,
+            kind = kind,
+            changesLoanId = change?.loanId,
+            memberId = memberId,
+            branchId = branchId,
+            loanProductId = product.productId,
+            loanProductName = product.name,
+            loanProductVersionId = productVersionId,
+            currencyCode = currencyCode,
+            requestedAmount = request.amount.inCurrency(currencyCode),
+            instalments = request.instalments,
+            purpose = request.purpose,
+            economicSector = request.economicSector,
+            insiderDeclared = request.insiderDeclared,
+            creditConsent = request.creditConsent,
+            status = status,
+            statusReason = statusReason,
+            round = round,
+            flags = flags.sorted(),
+            capturedBy = capturedBy,
+            capturedAt = createdAt.atUtc(),
+            submittedBy = submission?.submittedBy,
+            submittedOn = submission?.submittedOn,
+            decideBy = submission?.decideBy,
+            approvedAmount = review.approvedAmount?.inCurrency(currencyCode),
+            decidedOn = review.decidedOn,
+            refusalCode = review.refusalCode,
+            offerExpiresOn = offer?.expiresOn,
+            acceptanceMethod = acceptance?.method,
+            acceptedAt = acceptance?.acceptedAt?.atUtc(),
+            acceptanceRecordedBy = acceptance?.recordedBy,
+            signedByMemberIds = acceptance?.signedByMemberIds.orEmpty().sorted(),
+            rowVersion = rowVersion,
+        )
+    }
 
 internal fun LoanApplicationDetail.toResponse() =
     LoanApplicationDetailResponse(
-        application.toResponse(),
+        ListedLoanApplication(application, product).toResponse(),
         stages.map { stage ->
             stage.toResponse(
                 decisions[stage.id].orEmpty().map { it.toResponse(application.currencyCode) },

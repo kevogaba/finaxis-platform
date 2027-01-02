@@ -3354,8 +3354,8 @@ which is the member's home branch. A mutation answers `{id, status, row_version}
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
-| `GET /api/v1/loan-applications?status&member_id&branch_id&open_stage&overdue&page&size` | `loan.view` | `200` page, newest first; `overdue` keeps those past the day the law wants a decision |
-| `GET /api/v1/loan-applications/{loan_application_id}` | `loan.view` | `200` with the stages of every round |
+| `GET /api/v1/loan-applications?status&member_id&branch_id&open_stage&overdue&waiting_for_me&page&size` | `loan.view` | `200` page, newest first; `overdue` keeps those past the day the law wants a decision; `waiting_for_me` those whose open stage the caller may decide at, the most urgent first. It leaves out what the caller captured, submitted or already decided in this round, and the loans of themselves, of those they are related to in the insider register and of the groups and companies they sign for |
+| `GET /api/v1/loan-applications/{loan_application_id}` | `loan.view` | `200` with its product and the stages of every round |
 | `GET .../{loan_application_id}/finances` | `loan_finances.view`, or the writer of a draft | `200`; each reading is audited |
 | `POST /api/v1/loan-applications` `{member_id, loan_product_id, answers, kind, changes_loan_id}` | `loan_application.capture` | `201` a draft |
 | `PUT .../{loan_application_id}` `{row_version, answers}` | as above; the writer only | `200` |
@@ -3400,6 +3400,7 @@ the application's branch.
 | `GET .../{loan_application_id}/security` | `loan.view` | `200` each kind of security that is asked for, and whether it is there |
 | `GET .../{loan_application_id}/offer` | `loan.view` | `200` the offer as it was made |
 | `POST .../{loan_application_id}/acceptance?row_version&signed_by` (the signed agreement as the body) | `loan_application.capture` | `200`; the member's deposits are pledged |
+| `GET .../{loan_application_id}/payout-outlook?amount` | `loan.view` | `200` what paying the loan, or `amount` of it, would give today: the charges, an earlier loan cleared, the net amount and the schedule, and in `payer_bar` why the caller may not pay it out. It stores nothing; `409 lending.application_wrong_state` before acceptance |
 | `POST .../{loan_application_id}/payouts` `{row_version, channel, amount}` | `loan.disburse`, with the branch selected | `201` with the loan and what the member got |
 | `POST .../{loan_application_id}/new-schedule` `{row_version}` | `loan.disburse`, with the branch selected | `200` a `RESCHEDULE` or `RESTRUCTURE` is carried out |
 
@@ -3432,7 +3433,9 @@ Reads need `loan.view`, tenant-wide or at the loan's branch.
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
-| `GET /api/v1/loans?status&member_id&branch_id&late&page&size`, `GET .../{loan_id}` | `loan.view` | `200` with what is owed and how late it is |
+| `GET /api/v1/loans?status&member_id&branch_id&late&loan_number&loan_product_id&loan_application_id&days_late_from&days_late_to&page&size`, `GET .../{loan_id}` | `loan.view` | `200` with its product, what is owed, how late it is and, while it runs, how far its `payments` are |
+| `GET /api/v1/loans/arrears-summary?branch_id` | `loan.view` | `200` the late loans added up for 1 to 30, 31 to 90, 91 to 180 and more days |
+| `GET .../{loan_id}/repayment-outlook?amount` | `loan.view` | `200` what a repayment of `amount` would do today; it stores nothing. `409 lending.repayment_above_clearance` above what clears the loan |
 | `GET .../{loan_id}/clearance` | `loan.view` | `200` what the member pays today to be rid of the loan |
 | `GET .../{loan_id}/schedule?schedule_version&page&size` | `loan.view` | `200` the instalments of the running schedule or an earlier one |
 | `GET .../{loan_id}/movements?page&size` | `loan.view` | `200` payouts, repayments and charges, newest first, each with its journal |
@@ -3443,6 +3446,7 @@ Reads need `loan.view`, tenant-wide or at the loan's branch.
 | `POST .../{loan_id}/offsets` `{payer, account_id, amount, notice_given_on, reason, share_offset_kind, approving_officers}` | `loan.offset`, and the account's own offset code | `201`; nothing moves yet |
 | `POST .../{loan_id}/offsets/{offset_id}/approve` | the same; not who asked, while the account's switch is on | `200`; the loan is paid that much |
 | `POST .../{loan_id}/waivers` `{kind, amount, reason}` | `loan_waiver.request` | `201 {id, status, row_version}` |
+| `GET /api/v1/loan-approvals?type&branch_id&own&page&size`, `GET .../pending-count?own` | any one of `loan_waiver.approve`, `loan_product.approve`, `loan_policy.approve`, `loan_insider.approve`, `core_capital.approve` | `200` what waits for a decision other than on a loan, of the kinds the caller may decide, the oldest first; `own` lists the caller's own requests instead |
 | `GET /api/v1/loan-waivers?loan_id&status&page&size`, `GET .../{loan_waiver_id}` | `loan.view` | `200` |
 | `POST .../{loan_waiver_id}/approve` | `loan_waiver.approve`, within the person's `LOAN_WAIVE` limit; not who asked, while `require_maker_checker_for_loan_waivers` is on | `200` |
 | `POST .../{loan_waiver_id}/reject` `{reason}` | `loan_waiver.approve`; never who asked | `200` |

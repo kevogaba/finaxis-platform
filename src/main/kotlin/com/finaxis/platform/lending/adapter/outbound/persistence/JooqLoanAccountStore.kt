@@ -59,6 +59,11 @@ class JooqLoanAccountStore(
                     filter.memberId?.let(LOAN_ACCOUNT.MEMBER_ID::eq),
                     filter.branchId?.let(LOAN_ACCOUNT.BRANCH_ID::eq),
                     LOAN_BALANCE.DAYS_PAST_DUE.gt(0).takeIf { filter.late },
+                    filter.loanNumber?.let { LOAN_ACCOUNT.LOAN_NUMBER.equalIgnoreCase(it.trim()) },
+                    filter.productId?.let(::ofProduct),
+                    filter.applicationId?.let(LOAN_ACCOUNT.LOAN_APPLICATION_ID::eq),
+                    filter.daysLateFrom?.let(LOAN_BALANCE.DAYS_PAST_DUE::ge),
+                    filter.daysLateTo?.let(LOAN_BALANCE.DAYS_PAST_DUE::le),
                 ),
             )
         return LendingPage(
@@ -73,6 +78,15 @@ class JooqLoanAccountStore(
             totalItems = dsl.fetchCount(dsl.selectLoans().where(shown)).toLong(),
         )
     }
+
+    private fun ofProduct(productId: UUID): Condition =
+        LOAN_ACCOUNT.LOAN_PRODUCT_VERSION_ID.`in`(
+            DSL
+                .select(LOAN_PRODUCT_VERSION.ID)
+                .from(LOAN_PRODUCT_VERSION)
+                .where(LOAN_PRODUCT_VERSION.ORGANISATION_ID.eq(LOAN_ACCOUNT.ORGANISATION_ID))
+                .and(LOAN_PRODUCT_VERSION.LOAN_PRODUCT_ID.eq(productId)),
+        )
 
     override fun schedule(
         loan: LoanAccount,

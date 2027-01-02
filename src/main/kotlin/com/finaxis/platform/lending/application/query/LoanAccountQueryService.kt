@@ -1,74 +1,62 @@
 package com.finaxis.platform.lending.application.query
 
-import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.GatedRead
-import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.payments.DeductionVariance
 import com.finaxis.platform.common.payments.DeductionVariances
 import com.finaxis.platform.common.web.api.requireValidPage
-import com.finaxis.platform.lending.LendingBranchVisibility
-import com.finaxis.platform.lending.LendingPermissionGuard
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.application.accounts.LoanAccount
 import com.finaxis.platform.lending.application.accounts.LoanAccountErrors
 import com.finaxis.platform.lending.application.accounts.LoanAccountStore
-import com.finaxis.platform.lending.application.accounts.LoanFilter
 import com.finaxis.platform.lending.application.accounts.LoanInstalment
 import com.finaxis.platform.lending.application.accounts.LoanMovement
 import com.finaxis.platform.lending.application.change.LoanRestructure
 import com.finaxis.platform.lending.application.change.LoanRestructureStore
 import com.finaxis.platform.lending.application.conflict
+import com.finaxis.platform.lending.application.invalid
 import com.finaxis.platform.lending.application.payout.LoanDisbursement
 import com.finaxis.platform.lending.application.payout.LoanDisbursementStore
 import com.finaxis.platform.lending.application.repayment.LoanClearance
 import com.finaxis.platform.lending.application.repayment.LoanRepaymentReader
 import com.finaxis.platform.lending.application.repayment.LoanRepaymentRules
-import com.finaxis.platform.lending.application.unseen
-import com.finaxis.platform.lending.domain.LendingPermissions
+import com.finaxis.platform.lending.application.repayment.RepayableLoan
+import com.finaxis.platform.lending.application.repayment.RepaymentPlan
 import com.finaxis.platform.lending.domain.LoanStatus
+import com.finaxis.platform.lending.domain.isAmount
 import org.springframework.stereotype.Service
+import java.math.BigDecimal
 import java.util.UUID
 
+/** What a repayment would do to [of]. */
+data class RepaymentOutlook(
+    val of: RepayableLoan,
+    val plan: RepaymentPlan,
+) {
+    /** Whether it pays all that is owed. */
+    val clears: Boolean
+        get() = plan.parts.total.compareTo(LoanRepaymentRules.clearanceOf(of).total) == 0
+}
+
 /**
- * The gated reads of loans (ADR 0030 point 5): `loan.view` tenant-wide or at the branch of the
+ * The gated reads of one loan (ADR 0030 point 5): `loan.view` tenant-wide or at the branch of the
  * loan. A schedule and the movements are pages, because a loan may have hundreds of each.
  */
 @Service
 class LoanAccountQueryService(
-    private val guard: LendingPermissionGuard,
+    private val sight: LoanSight,
     private val loans: LoanAccountStore,
     private val disbursements: LoanDisbursementStore,
     private val repayable: LoanRepaymentReader,
     private val restructures: LoanRestructureStore,
     private val variances: DeductionVariances,
 ) {
-    /** A page of loans, the newest first. */
-    @GatedRead
-    fun list(
-        actor: LendingActor,
-        filter: LoanFilter,
-        page: Int,
-        size: Int,
-    ): LendingPage<LoanAccount> {
-        val visibility = visibility(actor)
-        requireValidPage(page, size)
-        if (filter.branchId?.let(visibility::covers) == false) throw ForbiddenOperationException()
-        return loans.list(actor.organisationId, filter, visibility.restriction, page, size)
-    }
-
-    /** One loan with what is owed on it. */
+    /** One loan. */
     @GatedRead
     fun get(
         actor: LendingActor,
         id: UUID,
-    ): LoanAccount {
-        val visibility = visibility(actor)
-        return loans
-            .find(actor.organisationId, id)
-            ?.takeIf { visibility.covers(it.branchId) }
-            ?: throw unseen(visibility)
-    }
+    ): LoanAccount = sight.find(actor, id)
 
     /** What clears a running loan today. */
     @GatedRead
@@ -76,11 +64,32 @@ class LoanAccountQueryService(
         actor: LendingActor,
         id: UUID,
     ): Pair<LoanAccount, LoanClearance> {
-        val loan = get(actor, id)
-        if (loan.status != LoanStatus.ACTIVE) {
-            conflict(LoanAccountErrors.NOT_ACTIVE, "The loan is closed or cancelled.")
-        }
+        val loan = requireActive(get(actor, id))
         return loan to LoanRepaymentRules.clearanceOf(repayable.of(loan))
+    }
+
+    /** What a repayment of [amount] would do to a running loan today; it stores nothing. */
+    @GatedRead
+    fun repaymentOutlook(
+        actor: LendingActor,
+        id: UUID,
+        amount: BigDecimal,
+    ): RepaymentOutlook {
+        val loan = requireActive(get(actor, id))
+        if (!isAmount(amount, loan.currencyCode)) {
+            invalid(
+                LoanAccountErrors.AMOUNT_INVALID,
+                "The amount has to be above zero, in whole minor units of the currency.",
+                "amount",
+            )
+        }
+        val of = repayable.of(loan)
+        val plan =
+            LoanRepaymentRules.planOf(of, amount) ?: conflict(
+                LoanAccountErrors.ABOVE_CLEARANCE,
+                "The amount is more than clears the loan today.",
+            )
+        return RepaymentOutlook(of, plan)
     }
 
     /** A page of the schedule [version] of a loan, or of the running one when it is null. */
@@ -161,17 +170,11 @@ class LoanAccountQueryService(
         requireValidPage(page, size)
         return loan to disbursements.list(loan, page, size)
     }
+}
 
-    private fun visibility(actor: LendingActor): LendingBranchVisibility {
-        val visibility =
-            guard.branchVisibility(
-                actor.actorId,
-                actor.organisationId,
-                LendingPermissions.LOAN_VIEW,
-            )
-        if (visibility.restriction?.isEmpty() == true) {
-            throw MissingPermissionException(LendingPermissions.LOAN_VIEW)
-        }
-        return visibility
+private fun requireActive(loan: LoanAccount): LoanAccount {
+    if (loan.status != LoanStatus.ACTIVE) {
+        conflict(LoanAccountErrors.NOT_ACTIVE, "The loan is closed or cancelled.")
     }
+    return loan
 }

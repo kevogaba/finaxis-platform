@@ -23,6 +23,7 @@ import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.MemberStandings
 import org.springframework.stereotype.Component
 import java.time.LocalDate
+import java.util.UUID
 
 /** An accepted application, locked, with what a payout of it goes by. */
 class HeldPayout(
@@ -30,6 +31,25 @@ class HeldPayout(
     val standing: MemberStanding?,
     val today: LocalDate,
 )
+
+/** Why a person may not pay a loan out. */
+enum class PayerBar(
+    val code: String,
+    val detail: String,
+) {
+    /** They approved it at the last stage. */
+    APPROVED_LAST(
+        LoanPayoutErrors.PAYER_APPROVED,
+        "Whoever approved the loan last does not pay it out.",
+    ),
+
+    /** It is their own loan, or that of somebody close to them. */
+    INTERESTED(
+        LoanPayoutErrors.PAYER_IS_INTERESTED,
+        "The borrower, somebody who signs for them and somebody related to them may not pay the " +
+            "loan out.",
+    ),
+}
 
 /**
  * Who may pay a loan out (ADR 0069 N3, O2): somebody other than whoever approved it last, with no
@@ -43,29 +63,34 @@ class LoanPayerAuthority(
     private val interests: LoanInterests,
     private val auditService: AuditService,
 ) {
+    /** Why [actorId] may not pay [application] out, or null when they may; it records nothing. */
+    fun barOf(
+        actorId: UUID,
+        application: LoanApplication,
+        today: LocalDate,
+    ): PayerBar? =
+        when {
+            actorId in lastApprovers(application) -> PayerBar.APPROVED_LAST
+            interests.has(actorId, application, today) -> PayerBar.INTERESTED
+            else -> null
+        }
+
     /** Requires that [actor] may pay [application] out. */
     fun requireMayPay(
         actor: LendingActor,
         application: LoanApplication,
         today: LocalDate,
     ) {
-        if (actor.actorId in lastApprovers(application)) {
-            refuse(
-                actor,
+        val bar = barOf(actor.actorId, application, today) ?: return
+        auditService.recordIndependently(
+            LendingAuditCommands.denied(
+                LendingAuditActions.LOAN_PAY_OUT,
+                actor.actorId,
                 application,
-                LoanPayoutErrors.PAYER_APPROVED,
-                "Whoever approved the loan last does not pay it out.",
-            )
-        }
-        if (interests.has(actor.actorId, application, today)) {
-            refuse(
-                actor,
-                application,
-                LoanPayoutErrors.PAYER_IS_INTERESTED,
-                "The borrower, somebody who signs for them and somebody related to them may " +
-                    "not pay the loan out.",
-            )
-        }
+                bar.code,
+            ),
+        )
+        throw ForbiddenOperationException(code = bar.code, safeDetail = bar.detail)
     }
 
     private fun lastApprovers(application: LoanApplication) =
@@ -80,23 +105,6 @@ class LoanPayerAuthority(
                     .filter { it.stageId == last.id && it.outcome.agrees }
                     .map { it.decidedBy }
             }
-
-    private fun refuse(
-        actor: LendingActor,
-        application: LoanApplication,
-        code: String,
-        detail: String,
-    ): Nothing {
-        auditService.recordIndependently(
-            LendingAuditCommands.denied(
-                LendingAuditActions.LOAN_PAY_OUT,
-                actor.actorId,
-                application,
-                code,
-            ),
-        )
-        throw ForbiddenOperationException(code = code, safeDetail = detail)
-    }
 }
 
 /**

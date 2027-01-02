@@ -20,6 +20,7 @@ internal class LoanAccountSeeder(
     fun seed(
         holder: ShareAccountSeeder.Holder,
         version: UUID,
+        application: UUID,
     ): Map<ResourceKind, UUID> {
         val now = OffsetDateTime.now()
         val loan =
@@ -29,6 +30,7 @@ internal class LoanAccountSeeder(
                 memberId = holder.member
                 branchId = holder.branch
                 loanProductVersionId = version
+                loanApplicationId = application
                 currencyCode = "KES"
                 annualRate = BigDecimal("12")
                 approvedPrincipal = AMOUNT

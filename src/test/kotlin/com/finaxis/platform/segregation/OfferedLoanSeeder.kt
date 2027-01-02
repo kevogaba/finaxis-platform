@@ -2,6 +2,7 @@ package com.finaxis.platform.segregation
 
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION
+import com.finaxis.platform.jooq.tables.references.LOAN_APPLICATION_STAGE
 import com.finaxis.platform.lending.application.applications.LoanApplicationQuotes
 import com.finaxis.platform.lending.application.applications.LoanApplicationStore
 import com.finaxis.platform.lending.application.applications.LoanOfferCodec
@@ -34,9 +35,49 @@ internal class OfferedLoanSeeder(
         holder: ShareAccountSeeder.Holder,
         version: UUID,
         policy: UUID,
+    ): UUID = offered(holder, version, policy, number = 2)
+
+    /** One that was accepted, and of which the seeded loan is the first part (#610). */
+    fun paidInPart(
+        holder: ShareAccountSeeder.Holder,
+        version: UUID,
+        policy: UUID,
+    ): UUID {
+        val id = offered(holder, version, policy, number = 3)
+        dsl
+            .update(LOAN_APPLICATION)
+            .set(LOAN_APPLICATION.STATUS, "DISBURSED")
+            .set(LOAN_APPLICATION.ACCEPTANCE_METHOD, "SIGNED_AGREEMENT")
+            .set(LOAN_APPLICATION.ACCEPTED_AT, OffsetDateTime.now())
+            .set(LOAN_APPLICATION.ACCEPTANCE_RECORDED_BY, holder.admin)
+            .where(LOAN_APPLICATION.ID.eq(id))
+            .execute()
+        // The stage at which the last decision was taken, which the outlook of a payout asks for.
+        dsl.newRecord(LOAN_APPLICATION_STAGE).apply {
+            organisationId = holder.organisation
+            loanApplicationId = id
+            round = 1
+            sequence = 1
+            stageType = "APPRAISAL"
+            quorum = 1
+            status = "PASSED"
+            openedAt = OffsetDateTime.now()
+            closedAt = openedAt
+            createdAt = openedAt
+            updatedAt = openedAt
+            insert()
+        }
+        return id
+    }
+
+    private fun offered(
+        holder: ShareAccountSeeder.Holder,
+        version: UUID,
+        policy: UUID,
+        number: Long,
     ): UUID =
         TenantDataScope.within(holder.organisation) {
-            val id = inReview(holder, version, policy)
+            val id = inReview(holder, version, policy, number)
             val before = checkNotNull(applications.find(holder.organisation, id))
             val quoted = quotes.of(before, before.amount, holder.today)
             val reviewed =
@@ -69,11 +110,12 @@ internal class OfferedLoanSeeder(
         holder: ShareAccountSeeder.Holder,
         version: UUID,
         policy: UUID,
+        number: Long,
     ): UUID {
         val record = dsl.newRecord(LOAN_APPLICATION)
         val now = OffsetDateTime.now()
         record.organisationId = holder.organisation
-        record.applicationNumber = 2
+        record.applicationNumber = number
         record.origin = "STAFF"
         record.kind = "NEW"
         record.memberId = holder.member
@@ -81,7 +123,7 @@ internal class OfferedLoanSeeder(
         record.capturedBy = holder.admin
         record.loanProductVersionId = version
         record.approvalPolicyId = policy
-        record.requestedAmount = BigDecimal("100")
+        record.requestedAmount = BigDecimal("200")
         record.instalments = 6
         record.purpose = holder.marker
         record.insiderDeclared = false
