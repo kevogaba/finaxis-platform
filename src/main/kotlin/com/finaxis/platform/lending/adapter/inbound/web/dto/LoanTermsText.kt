@@ -28,6 +28,7 @@ internal fun LoanTerms.toText(currencyCode: String) =
         authorityApprovalReference = authorityApprovalReference,
         mappingSetId = mappingSetId,
         approvalPolicyId = approvalPolicyId,
+        guaranteeReleaseRule = guaranteeReleaseRule,
     )
 
 internal fun InterestTerms.toText() =

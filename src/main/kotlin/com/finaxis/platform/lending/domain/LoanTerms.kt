@@ -1,5 +1,6 @@
 package com.finaxis.platform.lending.domain
 
+import com.finaxis.platform.lending.GuaranteeReleaseRule
 import com.finaxis.platform.lending.SecurityKind
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -305,6 +306,8 @@ data class LoanTerms(
     val mappingSetId: UUID,
     /** Any version of the policy meant: an application takes the one in force (N1). */
     val approvalPolicyId: UUID,
+    /** How what its guarantors stand for falls while it is repaid (ADR 0070 N3). */
+    val guaranteeReleaseRule: GuaranteeReleaseRule = GuaranteeReleaseRule.PRO_RATA,
 ) {
     /**
      * These terms for a loan that already runs and gets another schedule under which it owes at

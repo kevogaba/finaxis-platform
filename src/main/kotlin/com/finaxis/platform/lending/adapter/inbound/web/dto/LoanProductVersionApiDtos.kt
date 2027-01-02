@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.lending.GuaranteeReleaseRule
 import com.finaxis.platform.lending.application.product.LoanProductVersion
 import com.finaxis.platform.lending.domain.LoanTerms
 import io.swagger.v3.oas.annotations.media.Schema
@@ -58,6 +59,12 @@ data class LoanTermsDto(
     @field:NotNull
     @field:Schema(description = "Any version of the policy; the one in force is what applies.")
     val approvalPolicyId: UUID?,
+    @field:Schema(
+        description =
+            "Whether guarantees fall with the principal, which is the default, or end with the " +
+                "loan.",
+    )
+    val guaranteeReleaseRule: GuaranteeReleaseRule?,
 ) {
     internal fun toTerms() =
         LoanTerms(
@@ -76,6 +83,7 @@ data class LoanTermsDto(
             authorityApprovalReference = authorityApprovalReference,
             mappingSetId = checkNotNull(mappingSetId),
             approvalPolicyId = checkNotNull(approvalPolicyId),
+            guaranteeReleaseRule = guaranteeReleaseRule ?: GuaranteeReleaseRule.PRO_RATA,
         )
 }
 

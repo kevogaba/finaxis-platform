@@ -351,6 +351,9 @@ object MemberErrors {
     /** A request for the same purpose and subject is pending. */
     const val ACKNOWLEDGEMENT_PENDING = "member.acknowledgement_pending"
 
+    /** The product that asked has a reason of its own against the member's answer. */
+    const val ACKNOWLEDGEMENT_NOT_POSSIBLE = "member.acknowledgement_not_possible"
+
     /** Only a pending request is answered, withdrawn or given a form. */
     const val ACKNOWLEDGEMENT_NOT_PENDING = "member.acknowledgement_not_pending"
 

@@ -3465,6 +3465,34 @@ never waived. An offset is read, rejected and withdrawn among the offsets of
 | `409` | `lending.offset_not_waiting`, `lending.offset_of_another_member`, `lending.offset_mapping_invalid` | The offset can't be asked for or approved |
 | `409` | `lending.pending_exists` | A waiver of this kind waits for the loan already |
 
+### Guarantees (#625)
+
+**Members who stand for the loan of another** (ADR 0070 N2), one for one with what they have free in
+deposits and savings. They answer through their acknowledgement (`member_acknowledgement_id`), by a
+signed form or a code. Their money is held when the offer is accepted. Each route is checked at the
+loan's branch.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/loan-applications/{loan_application_id}/guarantees` `{guarantor_member_id, amount}` | `guarantee.capture` | `201 {id, status, row_version}`; nothing is held yet |
+| `GET /api/v1/guarantees?guarantor_member_id&borrower_member_id&loan_application_id&loan_id&status&page&size` | `guarantee.view` | `200`, the newest first, each with its `consent` |
+| `GET .../{guarantee_id}` | `guarantee.view` | `200` with the loan a guarantor has to be told of, what is held of each account and how it changed |
+| `POST .../{guarantee_id}/cancel` | `guarantee.capture` | `200`; only before it holds money |
+| `POST .../{guarantee_id}/substitutions` `{guarantor_member_id, amount}` | `guarantee.capture` | `201` the proposed guarantee; the old one stands until the approval |
+| `POST .../{guarantee_id}/approve` | `guarantee.approve`; not who proposed, while `require_maker_checker_for_guarantee_substitutions` is on | `200`; the new money is held and the old is freed |
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `creditrisk.self_decision`, `creditrisk.interest_in_loan` | The proposer decides, or somebody with an interest in the loan; audited `DENIED` |
+| `409` | `creditrisk.application_not_open`, `creditrisk.guarantee_exists` | The offer was accepted already, or the member stands for the loan already |
+| `409` | `creditrisk.guarantor_money_too_low`, `creditrisk.guarantor_not_eligible`, `creditrisk.consent_missing` | The guarantor cannot stand for it now |
+| `409` | `creditrisk.guarantee_not_requested`, `creditrisk.guarantee_not_active`, `creditrisk.not_a_substitution` | The guarantee is not in the state the act needs |
+| `409` | `creditrisk.business_date_missing` | The tenant has no business date |
+| `422` | `creditrisk.amount_invalid`, `creditrisk.member_not_found`, `creditrisk.guarantor_is_borrower`, `creditrisk.replacement_too_small` | What was stated does not fit |
+
+Where the security of an application stands says `GUARANTEED_TOO_LITTLE`, `GUARANTOR_MONEY_TOO_LOW`
+or `GUARANTOR_NOT_ELIGIBLE` for the kind `GUARANTORS`.
+
 ### Opening loans (#618)
 
 **The loans a society already has**, behind the draft of an opening balance batch

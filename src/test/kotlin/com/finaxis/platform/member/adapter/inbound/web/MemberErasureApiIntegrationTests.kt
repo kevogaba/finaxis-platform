@@ -220,6 +220,7 @@ class MemberErasureApiIntegrationTests
                     "suspense_item",
                     "loan_account",
                     "loan_opening_line",
+                    "guarantee",
                 )
 
             assertEquals(erased + nothingPersonal, referring)

@@ -351,6 +351,13 @@ that covers the amount; without one they approve nothing. The catalogue is now 2
 `credit_risk.view` (`LOW`, `…001`), `TENANT` scope, held by the administrators only. The catalogue is
 now 241 codes, 240 `ACTIVE`.
 
+`V150__guarantees.sql` (#625) adds `guarantee.view` and `guarantee.capture` (`MEDIUM`,
+`48000000-…-002`, `…003`) and `guarantee.approve` (`HIGH`, `…004`), `TENANT` scope, checked at the
+branch of the loan and held by the administrators only. Capture also requires `loan.view` and
+`member.view`. Whoever proposed a change of guarantor may approve it unless the tenant turned
+`require_maker_checker_for_guarantee_substitutions` on; whoever has an interest in the loan never
+may, whatever the switch says. The catalogue is now 244 codes, 243 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

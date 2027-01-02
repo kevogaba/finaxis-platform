@@ -181,6 +181,7 @@ on has its own `BOOLEAN` setting `require_maker_checker_for_<decision>`, default
 | `require_maker_checker_for_core_capital` | Approving a core capital figure (#606) |
 | `require_maker_checker_for_loan_products` | Approving the terms of a loan product (#605) |
 | `require_maker_checker_for_loan_waivers` | Approving that a member need not pay a penalty, a charge or interest (#614) |
+| `require_maker_checker_for_guarantee_substitutions` | Approving that one guarantor of a loan takes the place of another (#625); **off unless stored `true`** |
 | `require_maker_checker_for_share_products` | Approving a share product's terms (#553) |
 | `require_maker_checker_for_share_reversals` | Approving the reversal of a share movement (#554); off, the reversal is one step |
 | `require_maker_checker_for_share_transfers` | Approving a share transfer (#556) |
@@ -249,6 +250,11 @@ same for a legal hold and its release.
 matching approve permission, marked `selfApproved` and audited `HIGH`. **They cover the set-up of
 lending and what is waived: a decision on a loan and its payout always take another person, and no
 setting changes that** (ADR 0069 N14).
+
+`require_maker_checker_for_guarantee_substitutions` is **off by default** and can be turned on (ADR
+0070 N11): off, the person who proposed the change may approve it if they hold `guarantee.approve`,
+marked `selfApproved` and audited `HIGH`. Whatever it says, somebody with an interest in the loan
+never approves it.
 
 `require_maker_checker_for_settlement_accounts`: off, the person who proposed a settlement account
 may approve it if they hold `settlement_account.approve`, marked `selfApproved` and audited `HIGH`

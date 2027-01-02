@@ -46,8 +46,8 @@ enum class PayerBar(
     /** It is their own loan, or that of somebody close to them. */
     INTERESTED(
         LoanPayoutErrors.PAYER_IS_INTERESTED,
-        "The borrower, somebody who signs for them and somebody related to them may not pay the " +
-            "loan out.",
+        "The borrower, somebody who signs for them or guarantees the loan and somebody related " +
+            "to them may not pay it out.",
     ),
 }
 

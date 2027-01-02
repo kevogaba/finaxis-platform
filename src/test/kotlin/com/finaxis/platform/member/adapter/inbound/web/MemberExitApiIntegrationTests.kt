@@ -117,7 +117,7 @@ class MemberExitApiIntegrationTests
             // Every product is asked and answers with no reason to wait.
             val asked = waiting.required("clearance").toList()
             assertEquals(
-                listOf("deposits", "lending", "payments", "shares"),
+                listOf("creditrisk", "deposits", "lending", "payments", "shares"),
                 asked.map { it.text("product") },
             )
             asked.forEach { assertEquals(0, it.required("reasons").size()) }

@@ -100,6 +100,8 @@ object LendingBodySamples {
                 """.trimIndent(),
             "RequestLoanWaiverRequest" to
                 """{"kind": "FEE_WAIVER", "amount": "1.00", "reason": "Segregation"}""",
+            "RequestGuaranteeRequest" to
+                """{"guarantor_member_id": "{{MEMBER}}", "amount": "1.00"}""",
             "WithdrawLoanApplicationRequest" to
                 """{"row_version": 0, "reason": "Segregation"}""",
             "EndLoanInsiderRequest" to """{"ends_on": "{{TODAY}}"}""",

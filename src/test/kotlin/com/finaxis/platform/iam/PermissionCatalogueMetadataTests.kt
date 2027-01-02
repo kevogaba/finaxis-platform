@@ -39,7 +39,7 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 241 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 244 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
@@ -160,7 +160,8 @@ class PermissionCatalogueMetadataTests(
                 "opening-balance mutation that needs one (V71) and of each appropriation " +
                 "mutation (V74), of each member-payout-account mutation (V116) of " +
                 "receipt.record (V117), of the maintain mutation of each deposit family (V127) " +
-                "and of loan_application.capture (V140)",
+                "and of loan_application.capture (V140), and the second and third of " +
+                "guarantee.capture (V150)",
         )
     }
 
@@ -289,13 +290,13 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 241
-        const val VIEW_COUNT = 56
+        const val CATALOGUE_SIZE = 244
+        const val VIEW_COUNT = 57
         const val CONTEXT_COUNT = 3
-        const val EXTRA_VIEW_COUNT = 19
-        const val MUTATION_COUNT = 182
+        const val EXTRA_VIEW_COUNT = 21
+        const val MUTATION_COUNT = 184
         const val PLATFORM_SCOPE_COUNT = 26
-        const val TENANT_SCOPE_COUNT = 215
+        const val TENANT_SCOPE_COUNT = 218
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -463,6 +464,8 @@ class PermissionCatalogueMetadataTests(
                 "loan.offset" to setOf("loan.view"),
                 "loan_waiver.request" to setOf("loan.view"),
                 "loan_waiver.approve" to setOf("loan.view"),
+                "guarantee.capture" to setOf("guarantee.view", "loan.view", "member.view"),
+                "guarantee.approve" to setOf("guarantee.view"),
                 "loan_product.propose" to setOf("loan_product.view"),
                 "loan_product.approve" to setOf("loan_product.view"),
                 "bosa_interest.prepare" to setOf("bosa_deposit.view"),

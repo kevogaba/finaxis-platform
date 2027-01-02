@@ -151,6 +151,7 @@ class ProbeSender(
         val REFERENCE_LOOKUP_CODES =
             setOf(
                 "accounting.branch_not_in_organisation",
+                "creditrisk.member_not_found",
                 "deposits.hold_account_unknown",
                 "deposits.product_unknown",
                 "iam.authority_limit_user_not_member",

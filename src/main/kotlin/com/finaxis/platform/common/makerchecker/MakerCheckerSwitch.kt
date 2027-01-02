@@ -2,7 +2,9 @@ package com.finaxis.platform.common.makerchecker
 
 /**
  * One flow's own maker-checker switch (ADR 0066): the tenant setting [key], on unless the tenant
- * stores the literal `false`, and turned off only by a request a second person approves.
+ * stores the literal `false`, and turned off only by a request a second person approves. One that
+ * is not [onByDefault] is on only while the tenant stores the literal `true`, as the switch of the
+ * period close is (ADR 0048); turning it off again takes two people as well.
  *
  * A flow declares its switch as a bean, `@Component class XSwitch : MakerCheckerSwitch(...)`,
  * which adds it to the tenant settings catalogue, and passes that bean to
@@ -15,6 +17,8 @@ open class MakerCheckerSwitch(
     val label: String,
     /** What the second person guards, as a settings screen shows it. */
     val description: String,
+    /** What holds for a tenant that stored nothing. */
+    val onByDefault: Boolean = true,
 ) {
     init {
         require(KEY_PATTERN.matches(key)) {

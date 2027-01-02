@@ -3,7 +3,8 @@
 This document is the database-design authority for epic #621 (E6B Credit risk). [ADR
 0070](../adr/0070-credit-risk.md) records the decisions (D1-D13), the owner decisions (O1-O6) and
 the design points (N1-N14) it implements. Built so far: the two control
-classes and the permission `…001`, by `V149__credit_risk_vocabulary.sql` (#623).
+classes and the permission `…001`, by `V149__credit_risk_vocabulary.sql` (#623); the guarantees,
+what they hold and the permissions `…002` to `…004`, by `V150__guarantees.sql` (#625).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0070 where a decision moves) first, then write the forward-only migration.
@@ -73,11 +74,13 @@ STD, TENANT.
 | `loan_application_id` | `UUID` | yes | FK; null for a guarantee loaded from the old books |
 | `loan_account_id` | `UUID` | yes | FK; set when the loan is opened |
 | `borrower_member_id` | `UUID` | no | FK(member); `<> guarantor_member_id` |
+| `branch_id` | `UUID` | no | FK(branch); the branch of the loan, where reads and acts are checked |
 | `currency_code` | `CHAR(3)` | no | |
 | `amount` | Money | no | `> 0`; what the guarantor agreed to. Never changed |
 | `release_rule` | `TEXT` | no | `PRO_RATA`, `ON_PAYOFF`; copied from the product version |
 | `status` | `TEXT` | no | `REQUESTED`, `ACTIVE`, `RELEASED`, `CANCELLED` |
 | `member_acknowledgement_id` | `UUID` | yes | FK; the consent, which names this row as its subject. Null only for an imported one |
+| `secured_principal` | Money | yes | `> 0`, set exactly from `ACTIVE`: the principal owed when it became active, in whose proportion it falls |
 | `exposure` | Money | no | `>= 0`, `<= amount`; the sum of the movements; above zero only when `ACTIVE` |
 | `shortfall` | Money | no | `>= 0`, `<= exposure`; what of the exposure no lien holds, after an undone repayment (N3) |
 | `replaces_guarantee_id` | `UUID` | yes | FK(guarantee); one live row for each |
@@ -85,8 +88,8 @@ STD, TENANT.
 | `proposed_by`, `proposed_at`, `approved_by`, `approved_at`, `self_approved` | | yes | A substitution's or an import's decision: the last three together, and only with the first two |
 
 At least one of the application and the loan is set. One row that is `REQUESTED` or `ACTIVE` for
-each guarantor and application, and for each guarantor and loan. Index `(organisation_id,
-guarantor_member_id) WHERE status IN ('REQUESTED', 'ACTIVE')`. Privileges: `SELECT, INSERT`,
+each guarantor and application, and for each guarantor and loan. Indexes on the
+guarantor, on the application and on the loan, whatever the status. Privileges: `SELECT, INSERT`,
 `UPDATE` of everything from `loan_account_id` on that an act changes, never the two members, the
 application, the amount or the rule.
 

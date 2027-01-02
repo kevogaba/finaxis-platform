@@ -108,10 +108,22 @@ internal class LendingFixture(
     fun switchOff(
         tenant: Tenant,
         key: String,
+    ) = switch(tenant, key, on = false)
+
+    /** Stores that [tenant] wants a second person for what [key] says. */
+    fun switchOn(
+        tenant: Tenant,
+        key: String,
+    ) = switch(tenant, key, on = true)
+
+    private fun switch(
+        tenant: Tenant,
+        key: String,
+        on: Boolean,
     ) {
         context
             .getBean(OrganisationSettingsStore::class.java)
-            .upsertSetting(tenant.id, key, "false", "BOOLEAN", false, tenant.maker)
+            .upsertSetting(tenant.id, key, "$on", "BOOLEAN", false, tenant.maker)
     }
 
     companion object {

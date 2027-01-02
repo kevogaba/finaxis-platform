@@ -34,7 +34,12 @@ class LoanDecisionDesk(
                 .toMap()
         if (stages.isEmpty()) return null
         val closed = interests.membersOf(actor.actorId, actor.organisationId, today)
-        return DecisionReach(actor.actorId, stages, closed)
+        return DecisionReach(
+            actor.actorId,
+            stages,
+            closed,
+            interests.creditsOf(actor.organisationId, closed),
+        )
     }
 
     private fun visibility(

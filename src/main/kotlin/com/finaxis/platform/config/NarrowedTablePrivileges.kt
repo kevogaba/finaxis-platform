@@ -1177,6 +1177,36 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V150 (#625): nobody rewrites who stands for which loan, for how much, or how it
+            // falls; nor which account a guarantee holds.
+            "guarantee" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "loan_account_id",
+                            "status",
+                            "member_acknowledgement_id",
+                            "secured_principal",
+                            "exposure",
+                            "shortfall",
+                            "activated_on",
+                            "ended_on",
+                            "proposed_by",
+                            "proposed_at",
+                            "approved_by",
+                            "approved_at",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "guarantee_lien" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf("amount", "updated_at", "updated_by", "row_version"),
+                ),
+            "guarantee_movement" to appendOnly,
             // V145 (#614): nobody rewrites which loan a waiver is of, or how much. The reason only
             // so that erasure can overwrite it.
             "loan_adjustment" to

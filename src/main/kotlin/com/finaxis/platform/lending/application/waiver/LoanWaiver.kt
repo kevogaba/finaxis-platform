@@ -1,6 +1,7 @@
 package com.finaxis.platform.lending.application.waiver
 
 import com.finaxis.platform.jooq.tables.references.AUTHORITY_LIMIT
+import com.finaxis.platform.lending.SecuredCredit
 import com.finaxis.platform.lending.application.DecidedRecord
 import com.finaxis.platform.lending.application.LendingPage
 import com.finaxis.platform.lending.domain.Decision
@@ -25,6 +26,8 @@ data class WaivedLoan(
     val memberId: UUID,
     val branchId: UUID,
     val currencyCode: String,
+    /** What its security stands for. */
+    val credit: SecuredCredit,
 )
 
 /** A request to waive part of a loan, and the decision (`loan_adjustment`). */

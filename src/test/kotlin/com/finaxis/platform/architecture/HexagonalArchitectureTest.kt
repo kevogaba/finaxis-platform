@@ -3,6 +3,10 @@ package com.finaxis.platform.architecture
 import com.finaxis.platform.accounting.AppropriatedFund
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerMovement
+import com.finaxis.platform.lending.GuaranteeReleaseRule
+import com.finaxis.platform.lending.SecuredCredit
+import com.finaxis.platform.lending.SecuredLoan
+import com.finaxis.platform.lending.SecuredLoanPhase
 import com.finaxis.platform.lending.SecurityKind
 import com.finaxis.platform.member.AcknowledgementMethod
 import com.finaxis.platform.member.AcknowledgementPurpose
@@ -170,6 +174,11 @@ class HexagonalArchitectureTest {
                     .or(JavaClass.Predicates.equivalentTo(ShareOffsetKind::class.java))
                     // And what may secure a loan, published with `LoanSecurity` (#613).
                     .or(JavaClass.Predicates.equivalentTo(SecurityKind::class.java))
+                    // And the loan a guarantor is told of, published with `SecuredLoans` (#625).
+                    .or(JavaClass.Predicates.equivalentTo(SecuredCredit::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(SecuredLoan::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(SecuredLoanPhase::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(GuaranteeReleaseRule::class.java))
                     // And a line of a member's statement, published by accounting with the
                     // statement contract (#439).
                     .or(JavaClass.Predicates.equivalentTo(SubledgerMovement::class.java))

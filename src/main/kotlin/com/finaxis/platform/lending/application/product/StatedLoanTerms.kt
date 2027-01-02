@@ -39,6 +39,7 @@ internal fun stated(terms: LoanTerms): Map<String, Any?> =
         "authority_approval_reference" to terms.authorityApprovalReference,
         "mapping_set_id" to terms.mappingSetId,
         "approval_policy_id" to terms.approvalPolicyId,
+        "guarantee_release_rule" to terms.guaranteeReleaseRule,
     )
 
 private fun stated(charge: LoanCharge): Map<String, Any?> =

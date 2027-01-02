@@ -34,7 +34,8 @@ class MakerCheckerPolicy(
         switch: MakerCheckerSwitch,
     ): Boolean {
         organisations.lockOrganisationShared(organisationId)
-        return settings.sharedSettingValue(organisationId, switch.key) != "false"
+        val stored = settings.sharedSettingValue(organisationId, switch.key)
+        return if (switch.onByDefault) stored != "false" else stored == "true"
     }
 
     /** Whether a membership approval refuses the inviter and the invited user. */
