@@ -119,7 +119,8 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Planned modules
 
-Billing/fees and financial statements as the product phases land.
+Billing/fees and financial statements as the product phases land. `creditrisk` is designed and not yet
+declared, see [below](#creditrisk).
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -385,6 +386,20 @@ ran in the old books (#618).
 
 BIAN has no domain for a loan to a member that is backed by their own deposits and decided by a
 committee of members.
+
+### creditrisk
+
+Designed for epic #621, [ADR 0070](../adr/0070-credit-risk.md); #623 declares it.
+
+| Field | Value |
+| --- | --- |
+| BIAN Service Domain(s) | Collateral Asset Administration; Collections |
+| Qualifier | **adapted** |
+| Accounting relationship | Suspended interest, provisions and recoveries after a write-off are journals posted through `accounting::posting`; the allowance and the interest in suspense are control accounts |
+| Tenant scoping | Every row is tenant-scoped |
+| `package-info.java` BIAN line | `BIAN: Collateral Asset Administration (adapted), Collections (adapted)` |
+
+A guarantee backed by another member's deposits has no domain of its own in BIAN.
 
 ## Accounting semantic anchor: BIAN Financial Accounting
 
