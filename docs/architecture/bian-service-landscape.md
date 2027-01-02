@@ -115,12 +115,12 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 `accounting`, `iam`, `lifecycle`, `member`, `notifications`, `payments` (see
 [below](#payments)), `deposits` (see [below](#deposits)), `lending` (see [below](#lending)),
+`creditrisk` (see [below](#creditrisk)),
 `regulatory`, `shares`, `common`, `config`, `jooq`.
 
 ### Planned modules
 
-Billing/fees and financial statements as the product phases land. `creditrisk` is designed and not yet
-declared, see [below](#creditrisk).
+Billing/fees and financial statements as the product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -389,7 +389,8 @@ committee of members.
 
 ### creditrisk
 
-Designed for epic #621, [ADR 0070](../adr/0070-credit-risk.md); #623 declares it.
+Epic #621, [ADR 0070](../adr/0070-credit-risk.md). Declared by #623 with its two control accounts;
+no act is built yet.
 
 | Field | Value |
 | --- | --- |

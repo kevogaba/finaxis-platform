@@ -2,7 +2,8 @@
 
 This document is the database-design authority for epic #621 (E6B Credit risk). [ADR
 0070](../adr/0070-credit-risk.md) records the decisions (D1-D13), the owner decisions (O1-O6) and
-the design points (N1-N14) it implements. Nothing is built yet.
+the design points (N1-N14) it implements. Built so far: the two control
+classes and the permission `…001`, by `V149__credit_risk_vocabulary.sql` (#623).
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0070 where a decision moves) first, then write the forward-only migration.

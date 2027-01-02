@@ -39,10 +39,10 @@ enum class AccountRole(
     /** Interest earned. */
     INTEREST_INCOME(setOf(AccountClass.INCOME), admitsControlAccount = false),
 
-    /** Interest accrued but not recognised as income. */
+    /** Interest accrued but not recognised as income; may be its control account (ADR 0070 N1). */
     INTEREST_IN_SUSPENSE(
         setOf(AccountClass.ASSET, AccountClass.LIABILITY),
-        admitsControlAccount = false,
+        admitsControlAccount = true,
     ),
 
     /** Fee and commission income. */
@@ -75,8 +75,8 @@ enum class AccountRole(
     /** Tax withheld or charged and owed to the authority. */
     TAX_PAYABLE(setOf(AccountClass.LIABILITY), admitsControlAccount = false),
 
-    /** Expected credit loss allowance (contra asset). */
-    LOSS_ALLOWANCE(setOf(AccountClass.ASSET, AccountClass.LIABILITY), admitsControlAccount = false),
+    /** Credit loss allowance (contra asset); may be the `LOAN_LOSS_PROVISION` control account. */
+    LOSS_ALLOWANCE(setOf(AccountClass.ASSET, AccountClass.LIABILITY), admitsControlAccount = true),
 
     /** Charge or release of the loss allowance. */
     IMPAIRMENT_EXPENSE(setOf(AccountClass.EXPENSE), admitsControlAccount = false),

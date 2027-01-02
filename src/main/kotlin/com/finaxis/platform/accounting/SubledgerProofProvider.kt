@@ -35,6 +35,12 @@ enum class ControlSubledgerKind {
 
     /** Unallocated or in-transit amounts awaiting classification. */
     SUSPENSE,
+
+    /** What is set aside for loans that may not come back - a contra-asset control (ADR 0070). */
+    LOAN_LOSS_PROVISION,
+
+    /** Interest that borrowers owe and that is no income until they pay it (ADR 0070 N6). */
+    INTEREST_IN_SUSPENSE,
 }
 
 /**

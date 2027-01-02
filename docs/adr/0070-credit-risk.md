@@ -4,8 +4,7 @@
 
 **Proposed** (#622, epic #621). Decisions D1-D13, workflows W1-W5 and the epic's seven open
 decisions were signed off by the owner on 2026-12-17. They stand, except where a design point below
-amends one and says so. The owner made the [decisions](#owner-decisions) O2-O6 on 2027-01-02. O1,
-how the epic is delivered, is open and changes nothing below.
+amends one and says so. The owner made the [decisions](#owner-decisions) O1-O6 on 2027-01-02.
 
 The column-level design is [the credit risk schema](../database/credit-risk-erd.md).
 
@@ -44,7 +43,7 @@ the limits over the whole book. What the law says of each is data of the market'
 
 | # | Question | Decision |
 | --- | --- | --- |
-| O1 | How is the epic delivered? | *Open* |
+| O1 | How is the epic delivered? | Stacked pull requests, one branch for each sub-issue |
 | O2 | How much may a member guarantee? | One for one against free deposits. The by-law multiple of the epic is dropped |
 | O3 | Does suspended interest stay owed? | Yes: the debt goes on, and its interest is no income until it is paid |
 | O4 | How do guarantors share a loss? | The by-laws choose; in proportion when they say nothing |

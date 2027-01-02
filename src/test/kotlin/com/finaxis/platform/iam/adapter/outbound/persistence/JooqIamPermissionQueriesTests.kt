@@ -51,7 +51,7 @@ class JooqIamPermissionQueriesTests(
                 PermissionFilter(page = 4, size = 30, sortBy = "permissionCode", sortDir = "ASC"),
             )
 
-        assertEquals(240, first.page.totalItems)
+        assertEquals(241, first.page.totalItems)
         assertEquals(30, first.items.size)
         assertEquals(30, last.items.size)
         assertEquals("accounting_draft.cancel", first.items.first().permissionCode)
