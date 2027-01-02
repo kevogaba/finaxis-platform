@@ -2217,7 +2217,7 @@ or over-100 percentage; a second residual leg for one fact; an unknown resolutio
 | Constraint | Kind | Purpose |
 | --- | --- | --- |
 | `chk_gl_account_control_kind_present` | `CHECK (is_control_account = (control_subledger_kind IS NOT NULL))` | The flag and the kind travel together |
-| `chk_gl_account_control_kind` | `CHECK (control_subledger_kind IS NULL OR control_subledger_kind IN (…))` | `SAVINGS_DEPOSITS`, `MEMBER_DEPOSITS` (`V126`), `SHARE_CAPITAL`, `LOAN_PRINCIPAL`, `ACCRUED_INTEREST_RECEIVABLE`, `ACCRUED_INTEREST_PAYABLE`, `TELLER_CASH`, `SUSPENSE` — the classes `ControlSubledgerKind` declares |
+| `chk_gl_account_control_kind` | `CHECK (control_subledger_kind IS NULL OR control_subledger_kind IN (…))` | `SAVINGS_DEPOSITS`, `MEMBER_DEPOSITS` (`V126`), `SHARE_CAPITAL`, `LOAN_PRINCIPAL`, `ACCRUED_INTEREST_RECEIVABLE`, `ACCRUED_INTEREST_PAYABLE`, `TELLER_CASH`, `SUSPENSE`, `LOAN_LOSS_PROVISION` and `INTEREST_IN_SUSPENSE` (`V149`) — the classes `ControlSubledgerKind` declares |
 | `chk_gl_account_control_postable` | `CHECK (NOT is_control_account OR account_usage = 'POSTABLE')` | A header cannot hold a position |
 | `chk_gl_account_control_no_manual_posting` | `CHECK (NOT is_control_account OR NOT manual_posting_allowed)` | A hand-written entry would break the reconciliation by definition |
 
@@ -3739,7 +3739,7 @@ marked as control.
 | `PRINCIPAL` | Principal owed by a borrower | ASSET | yes |
 | `INTEREST_RECEIVABLE` | Interest accrued and not yet received | ASSET | yes |
 | `INTEREST_INCOME` | Interest earned | INCOME | no |
-| `INTEREST_IN_SUSPENSE` | Interest accrued but not recognised as income | ASSET, LIABILITY | no |
+| `INTEREST_IN_SUSPENSE` | Interest accrued but not recognised as income; may be the `INTEREST_IN_SUSPENSE` control account (ADR 0070 N1) | ASSET, LIABILITY | yes |
 | `FEES` | Fee and commission income | INCOME | no |
 | `FEES_RECEIVABLE` | Fees charged and not yet received | ASSET | yes |
 | `PENALTY_INCOME` | Penalties for late payment | INCOME | no |
@@ -3749,7 +3749,7 @@ marked as control.
 | `INTEREST_EXPENSE` | Interest payable on deposits, as a cost | EXPENSE | no |
 | `INTEREST_PAYABLE` | Interest accrued to depositors and not yet paid | LIABILITY | yes |
 | `TAX_PAYABLE` | Tax withheld or charged and owed to the authority | LIABILITY | no |
-| `LOSS_ALLOWANCE` | Expected credit loss allowance (contra asset) | ASSET, LIABILITY | no |
+| `LOSS_ALLOWANCE` | Credit loss allowance (contra asset); may be the `LOAN_LOSS_PROVISION` control account (ADR 0070 N1) | ASSET, LIABILITY | yes |
 | `IMPAIRMENT_EXPENSE` | Charge or release of the loss allowance | EXPENSE | no |
 | `RECOVERY_INCOME` | Recoveries on balances already written off | INCOME | no |
 | `CLEARING` | Items in transit between two steps of one process; may be the account designated `RECEIPTS_CLEARING`, which a receipt requires (#573) | ASSET, LIABILITY | no |

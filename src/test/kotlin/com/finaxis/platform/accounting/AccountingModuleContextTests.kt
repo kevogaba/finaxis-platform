@@ -85,13 +85,17 @@ class AccountingModuleContextTests(
     }
 
     @Test
-    fun `the sub-ledger provider registry is wired, and every control class has its owner`() {
+    fun `every control class but the two of credit risk has its owner wired`() {
         // Inverted by #609, which gave the last two classes, those of the loans, their proofs. A
-        // class added without one is reported when a proof asks for it, not by refusing to boot.
+        // class added without one is reported when a proof asks for it, not by refusing to boot:
+        // #629 and #632 prove the two that V149 added.
         val registry = applicationContext.getBean(SubledgerProofProviderRegistry::class.java)
 
         assertEquals(
-            emptyList(),
+            listOf(
+                ControlSubledgerKind.LOAN_LOSS_PROVISION,
+                ControlSubledgerKind.INTEREST_IN_SUSPENSE,
+            ),
             ControlSubledgerKind.entries.filterNot(registry::hasProviderFor),
         )
     }

@@ -846,6 +846,11 @@ loan's number is unique among those not cancelled.**
 since 2026-12-31, **not a go-live approval**: its go-live conditions are open), the set-up order in
 `docs/operations/lending-setup.md` and the month-end peak test, `./gradlew loanRepaymentPeak`.
 
+**Partly built:** the `creditrisk` module (epic #621, E6B: guarantees, collateral, loan classes,
+provisions, recovery and write-off). The design is `docs/adr/0070-credit-risk.md` and
+`docs/database/credit-risk-erd.md`, which every E6B migration transcribes. `lending` never depends on
+it. #623 built the descriptor and `V149`.
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
@@ -2664,6 +2669,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   opening batch states it (a loan gets the id of its line), and `uq_loan_account_number`, which now
   leaves out cancelled loans. The application role holds `SELECT, INSERT, DELETE` and a column-level
   `UPDATE` of the stamps.
+- `V149__credit_risk_vocabulary.sql` — **one widened CHECK, one permission, no table, no trigger**
+  (#623, ADR 0070 N1): `chk_gl_account_control_kind` admits `LOAN_LOSS_PROVISION` and
+  `INTEREST_IN_SUSPENSE`. `credit_risk.view` (`LOW`, `48000000-…-001`), `TENANT` scope, held by the
+  administrators only. The catalogue is now 241 codes, 240 `ACTIVE`.
+  `CreditRiskPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -2823,6 +2833,7 @@ permissions).
 `V146` is the changes to running loans (one table, one column).
 `V147` is the messages to members about their loans (data only).
 `V148` is the opening detail of the members' loans (one table).
+`V149` is the vocabulary of credit risk (two control classes, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

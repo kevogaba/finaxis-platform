@@ -347,6 +347,10 @@ branch and held by the administrators only. An approver also needs a `LOAN_WAIVE
 that covers the amount; without one they approve nothing. The catalogue is now 240 codes, 239
 `ACTIVE`.
 
+`V149__credit_risk_vocabulary.sql` (#623) opens the credit risk block `48000000-…` with
+`credit_risk.view` (`LOW`, `…001`), `TENANT` scope, held by the administrators only. The catalogue is
+now 241 codes, 240 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

@@ -112,6 +112,18 @@ class ControlAccountSchemaIntegrationTests(
     }
 
     @Test
+    fun `every class the application knows is created, and once for a currency`() {
+        val tenant = fixture.createTenant("control-classes")
+        ControlSubledgerKind.entries.forEachIndexed { index, kind ->
+            fixture.insertControlAccount(tenant.organisationId, "31$index", "ASSET", kind)
+
+            assertViolates("uq_gl_account_control_kind") {
+                fixture.insertControlAccount(tenant.organisationId, "32$index", "ASSET", kind)
+            }
+        }
+    }
+
+    @Test
     fun `a reconciliation run is consistent evidence`() {
         val tenant = fixture.createTenant("recon-schema")
         val control =
